@@ -115,6 +115,7 @@ public class KotlinExpressionPrinter {
                     new OutputBuilderImpl().add(new TextImpl(KotlinNames.name(KotlinSmartCasts.copy(mc).name())));
             case MethodCall mc when equality(mc) != null -> equality(equality(mc), "==", q);
             case MethodCall mc when KotlinCollectionFactories.applies(mc) -> KotlinCollectionFactories.print(mc, q);
+            case MethodCall mc when KotlinStreams.applies(mc) -> KotlinStreams.print(mc, q);
             case MethodCall mc -> inCall(mc, () -> nonNullFilter(mc, methodCall(mc, q)));
             case MethodReference mr -> methodReference(mr, q);
             case SwitchExpression se -> KotlinStatementPrinter.whenExpression(se.selector(), se.entries(), false, q);
@@ -1722,7 +1723,7 @@ public class KotlinExpressionPrinter {
      * {@code Objects::nonNull}, {@code x -> x != null}, or a conjunction with that test: jenkins's LogRotator,
      * {@code r -> r != null && !shouldKeepRun(r, lsb, lstb)}.
      */
-    private static boolean nonNullPredicate(Expression e) {
+    static boolean nonNullPredicate(Expression e) {
         if (e instanceof MethodReference mr) {
             return "nonNull".equals(mr.methodInfo().name())
                    && "java.util.Objects".equals(mr.methodInfo().typeInfo().fullyQualifiedName());
@@ -1731,6 +1732,17 @@ public class KotlinExpressionPrinter {
             List<Statement> statements = CstQueries.own(l.methodBody().statements());
             Expression value = CstQueries.returnedValue(statements);
             return value != null && nonNullTest(unwrap(value), l.parameters().getFirst());
+        }
+        return false;
+    }
+
+    /** {@code Objects::nonNull} or {@code x -> x != null}, nothing more: Kotlin's {@code filterNotNull()}. */
+    static boolean onlyNonNullPredicate(Expression e) {
+        Expression u = unwrap(e);
+        if (u instanceof MethodReference) return nonNullPredicate(u);
+        if (u instanceof Lambda l && l.parameters().size() == 1) {
+            Expression value = CstQueries.returnedValue(CstQueries.own(l.methodBody().statements()));
+            return value != null && !(unwrap(value) instanceof And) && nonNullTest(unwrap(value), l.parameters().getFirst());
         }
         return false;
     }

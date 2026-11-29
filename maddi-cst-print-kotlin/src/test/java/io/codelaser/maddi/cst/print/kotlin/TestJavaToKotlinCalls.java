@@ -2300,4 +2300,56 @@ public class TestJavaToKotlinCalls extends CommonJavaToKotlin {
         contains(kotlin, "apply(Util ::parse)");
         compiles(kotlin);
     }
+
+    /**
+     * #233: a stream over a collection as Kotlin's collection operations; through asSequence() where Java's laziness
+     * can show; Java's stream where Kotlin's collections have no such terminal.
+     */
+    @Test
+    public void streamsAsCollectionOperations() {
+        String kotlin = kotlin("""
+                package a;
+                import java.util.*;
+                import java.util.stream.Collectors;
+                class Streams {
+                    private final List<String> names = new ArrayList<>();
+                    private final List<String> trimmed;
+                    Streams(List<String> in) { trimmed = in.stream().map(String::trim).collect(Collectors.toList()); }
+                    int count() { return trimmed.size(); }
+                    List<String> longOnes() {
+                        return names.stream().filter(n -> n.length() > 3).map(String::trim).collect(Collectors.toList());
+                    }
+                    List<String> sortedCopy() {
+                        List<String> copy = names.stream().sorted().toList();
+                        return copy;
+                    }
+                    Set<Integer> lengths() { return names.stream().map(String::length).collect(Collectors.toSet()); }
+                    String joined() { return names.stream().distinct().collect(Collectors.joining(", ", "[", "]")); }
+                    String glued(List<Integer> numbers) { return numbers.stream().map(String::valueOf).collect(Collectors.joining()); }
+                    boolean anyEmpty() { return names.stream().anyMatch(String::isEmpty); }
+                    boolean allShort() { return names.stream().map(String::trim).allMatch(n -> n.length() < 10); }
+                    boolean noneBlank(List<String> nullable) { return nullable.stream().filter(Objects::nonNull).noneMatch(String::isBlank); }
+                    void print() { names.stream().filter(n -> !n.isEmpty()).forEach(System.out::println); }
+                    List<String> byLength(Comparator<String> c) { return names.stream().sorted(c).collect(Collectors.toList()); }
+                    Optional<String> first() { return names.stream().filter(n -> n.startsWith("a")).findFirst(); }
+                }
+                """);
+        // a read-only field: map already made the list
+        contains(kotlin, "trimmed = `in`.map(String ::trim)\n");
+        // a MutableList, a copy as Java's collect makes
+        contains(kotlin, "names.filter { it.length > 3 }.map(String ::trim).toMutableList()");
+        contains(kotlin, "val copy = names.sorted().toMutableList()");
+        contains(kotlin, "names.map { it.length }.toMutableSet()");
+        contains(kotlin, "names.distinct().joinToString(\", \", \"[\", \"]\")");
+        contains(kotlin, ".joinToString(\"\")");
+        contains(kotlin, "names.any(String ::isEmpty)");
+        // lazily, as Java's stream: trim stops at the first long name
+        contains(kotlin, "names.asSequence().map(String ::trim).all { it.length < 10 }");
+        contains(kotlin, "nullable.asSequence().filterNotNull().none(");
+        contains(kotlin, "names.asSequence().filter { !it.isEmpty() }.forEach(System.out ::println)");
+        contains(kotlin, "names.sortedWith(c).toMutableList()");
+        // Optional is #231's
+        contains(kotlin, "names.stream().filter { it.startsWith(\"a\") }.findFirst()");
+        compiles(kotlin);
+    }
 }
