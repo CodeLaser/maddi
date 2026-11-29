@@ -990,7 +990,7 @@ public class TestJavaToKotlinNullability extends CommonJavaToKotlin {
         // a library's parameter takes the null
         contains(kotlin, "filter(Objects ::isNull)");
         // a bound reference; a Collection<?>'s elements are Any? in Kotlin
-        contains(kotlin, ".map { this.upper(it!!) }.toList()");
+        contains(kotlin, "items.map { this.upper(it!!) }.toMutableList()");
         contains(kotlin, "map { S.str(it!!) }");
         // a cast null picks the overload; `null as String` would throw
         contains(kotlin, "pick(null as String?)");

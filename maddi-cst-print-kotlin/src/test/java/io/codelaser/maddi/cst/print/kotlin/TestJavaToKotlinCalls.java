@@ -271,7 +271,7 @@ public class TestJavaToKotlinCalls extends CommonJavaToKotlin {
         // into a non-null parameter the cast null stays as it was
         contains(kotlin, "pick(null as String)");
         contains(kotlin, "Comparator.comparingDouble<Any> { scores.get(it)!! }.reversed()");
-        contains(kotlin, "anyMatch { it.retry() }");
+        contains(kotlin, "fs.any { it.retry() }");
         contains(kotlin, "(actual as Comparable<Any?>).compareTo(expected)");
     }
 

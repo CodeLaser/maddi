@@ -806,12 +806,15 @@ public class TestJavaToKotlinStructure extends CommonJavaToKotlin {
         compiles(kotlin);
     }
 
-    /** After Java's filter(Objects::nonNull) the elements are non-null; Kotlin's stream needs a map { it!! } to know. */
+    /**
+     * After Java's filter(Objects::nonNull) the elements are non-null: Kotlin's filterNotNull() (#233). A test in a
+     * conjunction is a filter, and Kotlin needs a map { it!! } to know.
+     */
     @Test
     public void nonNullFilter() {
         String kotlin = kotlin(NON_NULL_FILTER);
-        contains(kotlin, "filter(Objects ::nonNull).map { it!! }");
-        contains(kotlin, "filter { it != null }.map { it!! }");
+        contains(kotlin, "names.asSequence().map(m ::get).filterNotNull().any { it.contains(x) }");
+        contains(kotlin, "names.asSequence().map(m ::get).filterNotNull().any { it.isEmpty() }");
         // jenkins's LogRotator: the test in a conjunction
         contains(kotlin, "it != null && it.size > 1 }.map { it!! }");
         compiles(kotlin);
