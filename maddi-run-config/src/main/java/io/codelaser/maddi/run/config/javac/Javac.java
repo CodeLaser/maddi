@@ -97,6 +97,9 @@ public record Javac(int sourceRelease,
             } else if ("--enable-preview".equals(option)) {
                 // a flag without a value: the language level's preview features, with -source/--release N
                 builder.enablePreview = true;
+            } else if (option.startsWith("-proc:")) {
+                // -proc:only, -proc:none, -proc:full: whether this run compiles or only processes annotations (#222)
+                builder.annotationProcessing = option.substring("-proc:".length());
             } else if (PluginSourceSets.isWarningFlag(option)) {
                 // ⛔ BEFORE the -X branch below, which would swallow every -Xlint in silence. -Werror and -nowarn
                 // would fall through to the final `else` and be logged as unknown. This is javac's OWN line, so
@@ -246,5 +249,38 @@ public record Javac(int sourceRelease,
     private static List<String> splitPath(String path) {
         if ("\"\"".equals(path)) return List.of();
         return Arrays.stream(path.split(File.pathSeparator)).filter(s -> !s.isBlank()).toList();
+    }
+
+    /**
+     * Two consecutive runs into one destination as one (#222). maven-compiler-plugin logs them on the quarkus
+     * reactor: the same compile twice, the second with the annotation processor's generated directory added to
+     * the source path ({@code kotlin-maven-invoker/target/test-classes}); and a {@code -proc:only} pass followed by
+     * the real compile, {@code -proc:none}, over the generated sources too ({@code grpc-stork-recovery/target/classes}).
+     * One output directory is one source set, so the paths are the union, and the options are the compile's: the
+     * run that is not {@code -proc:only}, else the first.
+     */
+    public static Javac fold(Javac a, Javac b) {
+        boolean aOnlyProcesses = "only".equals(a.annotationProcessing());
+        Javac main = aOnlyProcesses && !"only".equals(b.annotationProcessing()) ? b : a;
+        Javac other = main == a ? b : a;
+        return new Javac(main.sourceRelease, main.targetRelease, main.release, main.destination,
+                main.generatedHeadersDestination != null ? main.generatedHeadersDestination : other.generatedHeadersDestination,
+                main.generatedSourceFilesDestination != null ? main.generatedSourceFilesDestination
+                        : other.generatedSourceFilesDestination,
+                union(main.classpath, other.classpath), union(main.modulePath, other.modulePath),
+                // no source path is "infer the directories from the files", which a union with one would undo
+                main.sourcePath == null || other.sourcePath == null ? null : union(main.sourcePath, other.sourcePath),
+                union(main.sourceFiles, other.sourceFiles), union(main.processorPath, other.processorPath),
+                main.annotationProcessing, main.encoding != null ? main.encoding : other.encoding,
+                union(main.addModules, other.addModules), union(main.addExports, other.addExports),
+                main.warningFlags, main.enablePreview);
+    }
+
+    private static List<String> union(List<String> first, List<String> second) {
+        if (first == null) return second;
+        if (second == null) return first;
+        Set<String> all = new LinkedHashSet<>(first);
+        all.addAll(second);
+        return List.copyOf(all);
     }
 }

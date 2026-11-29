@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.run.config.compile.CompileInvocation;
+import io.codelaser.maddi.run.config.compile.CompileListToSourceSets;
 
 /**
  * A {@code kotlinc} and a {@code javac} invocation that write into ONE output directory, as one invocation.
@@ -38,7 +39,8 @@ record SharedDestination(Kotlinc kotlinc, CompileInvocation javac) implements Co
      * earlier of the two (log order is dependency order). Anything unpaired passes through unchanged.
      */
     static List<CompileInvocation> merge(List<CompileInvocation> all) {
-        List<CompileInvocation> invocations = foldKotlinc(all);
+        // javac + javac first (#222): the pair below takes one javac per destination, and a second one stayed apart
+        List<CompileInvocation> invocations = foldKotlinc(CompileListToSourceSets.foldRepeatedJavac(all));
         Map<String, Kotlinc> kotlincByDestination = new LinkedHashMap<>();
         Map<String, CompileInvocation> javacByDestination = new LinkedHashMap<>();
         for (CompileInvocation inv : invocations) {

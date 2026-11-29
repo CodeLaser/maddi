@@ -16,6 +16,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.codelaser.maddi.cst.api.element.SourceSet;
+import io.codelaser.maddi.run.config.javac.Javac;
 import io.codelaser.maddi.inspection.resource.SourceSetImpl;
 
 /**
@@ -114,7 +115,29 @@ public class CompileListToSourceSets {
         return first == null ? null : combine(first, 0, common);
     }
 
-    public Result compute(List<? extends CompileInvocation> list) {
+    /**
+     * Consecutive javac runs into one destination, folded into one ({@link Javac#fold}, #222). Left apart, the
+     * second's source directories contained the first's, so the containment rule below demoted the first to a
+     * LIBRARY over the module's own output directory, and the survivor was named {@code main2}. Only consecutive
+     * runs: the folded one takes the first one's place in the list, which is dependency order, and nothing can
+     * have been compiled against the first in between.
+     */
+    public static List<CompileInvocation> foldRepeatedJavac(List<? extends CompileInvocation> list) {
+        List<CompileInvocation> result = new ArrayList<>(list.size());
+        for (CompileInvocation inv : list) {
+            if (!result.isEmpty() && inv instanceof Javac javac && result.getLast() instanceof Javac previous
+                && javac.destination() != null && javac.destination().equals(previous.destination())) {
+                LOGGER.info("Two consecutive javac runs into {}, folded into one source set", javac.destination());
+                result.set(result.size() - 1, Javac.fold(previous, javac));
+            } else {
+                result.add(inv);
+            }
+        }
+        return result;
+    }
+
+    public Result compute(List<? extends CompileInvocation> invocations) {
+        List<CompileInvocation> list = foldRepeatedJavac(invocations);
         // computed once: computeBuildUnit warns when it cannot decide, and it should say so once per destination
         Map<String, String> buildUnitByDestination = new LinkedHashMap<>();
         for (CompileInvocation inv : list) {
