@@ -2478,6 +2478,19 @@ internal class KotlinBodyConverter(
         return isStableReference(bare) || (bare is KtBinaryExpressionWithTypeRHS && bare.left.let { isStableReference(it) })
     }
 
+    /**
+     * The Java getter/setter pair a name reads as a property, also on the left of a compound assignment: there K2's
+     * reference resolves to no single symbol, and `r.instant += d` on a `java.util.logging.LogRecord` was a write of
+     * its PRIVATE field `instant`, not `r.setInstant(r.getInstant().plus(d))` (maddi#221).
+     */
+    private fun KaSession.syntheticJavaProperty(name: KtNameReferenceExpression): KaSyntheticJavaPropertySymbol? {
+        (name.mainReference.resolveToSymbol() as? KaSyntheticJavaPropertySymbol)?.let { return it }
+        val resolved = name.resolveToCall()
+        return (resolved?.successfulVariableAccessCall()?.partiallyAppliedSymbol?.symbol
+            ?: resolved?.successfulCallOrNull<org.jetbrains.kotlin.analysis.api.resolution.KaCompoundVariableAccessCall>()
+                ?.variableCall?.partiallyAppliedSymbol?.symbol) as? KaSyntheticJavaPropertySymbol
+    }
+
     private fun KaSession.augmentedOperatorCall(statement: KtBinaryExpression, left: KtExpression, receiver: Expression,
                                                 value: Expression, method: MethodInfo,
                                                 locals: MutableMap<String, Variable>): Statement? {
@@ -2506,9 +2519,16 @@ internal class KotlinBodyConverter(
         val call = operatorCallOn(symbol, name, receiver, value, statement, method) ?: return null
         if (name.endsWith("Assign")) return runtime.newExpressionAsStatement(call)
         // `list += x` on a `var list: List<X>`: a new list, assigned
-        val target = convertExpression(left, method, locals) as? VariableExpression ?: return null
-        return runtime.newExpressionAsStatement(runtime.newAssignmentBuilder().setTarget(target).setValue(call)
-            .setSource(source(statement, "-")).build())
+        val target = convertExpression(left, method, locals)
+        if (target is VariableExpression) {
+            return runtime.newExpressionAsStatement(runtime.newAssignmentBuilder().setTarget(target).setValue(call)
+                .setSource(source(statement, "-")).build())
+        }
+        // ...and through a setter where the property reads as a getter: Gradle's `classpath += files(…)` in a
+        // `Test` block is `setClasspath(getClasspath().plus(files(…)))` (maddi#221). The receiver is read twice.
+        val getter = target as? MethodCall ?: return null
+        if (!rereadable(getter.`object`())) return null
+        return setterCall(getter, call)?.let { runtime.newExpressionAsStatement(it) }
     }
 
     // ---- @InlineOnly stdlib members ------------------------------------------------------------------------------
@@ -4103,7 +4123,7 @@ internal class KotlinBodyConverter(
             is KtNameReferenceExpression -> {
                 val name = selector.getReferencedName()
                 // a Java getter/setter pair Kotlin reads as a property is never the same-named (private) field
-                val field = receiverType?.takeUnless { selector.mainReference.resolveToSymbol() is KaSyntheticJavaPropertySymbol }
+                val field = receiverType?.takeUnless { syntheticJavaProperty(selector) != null }
                     ?.let { members(it) }?.fields()?.firstOrNull { it.name() == name }
                 when {
                     // a WRITTEN getter runs on every read, so the field is not what `obj.x` reads (#82)
@@ -4119,7 +4139,7 @@ internal class KotlinBodyConverter(
                     // a Java getter K2 names: `getSQLState()` for `e.sqlState`, which no capitalization of the property
                     // name reaches (Exposed's ExposedSQLException, JdbcIdentifierManager, maddi#220)
                     else -> receiverType?.let { t ->
-                        (selector.mainReference.resolveToSymbol() as? KaSyntheticJavaPropertySymbol)?.javaGetterSymbol
+                        syntheticJavaProperty(selector)?.javaGetterSymbol
                             ?.name?.asString()?.let { resolveCallee(t, it, listOf()) }
                             ?: resolveAccessor(t, name, selector.expressionType?.let { mapType(it, method.typeInfo()) }
                                 ?.takeIf { it.typeInfo() != null && it.typeParameter() == null }?.erasedForFQN()?.fullyQualifiedName()) }?.let { getter ->
@@ -4587,6 +4607,8 @@ internal class KotlinBodyConverter(
             ?: return null
         val arguments = call.valueArguments.mapNotNull { it.getArgumentExpression()?.let { e -> convertExpression(e, method, locals) } }
         return invokeValue(value, arguments, call, method)
+            // an `invoke` that is a member extension of an implicit receiver (detekt's ConsumeGeneratedConfig, maddi#221)
+            ?: memberExtensionCall(call, "invoke", value, listOf(), arguments, method, locals)
     }
 
     private fun KaSession.invokeValue(value: Expression, arguments: List<Expression>, call: KtCallExpression,
@@ -6053,6 +6075,23 @@ internal class KotlinBodyConverter(
             return convertConstructorCall(call, arguments, method, defaults, outer)
         }
 
+        // a value called through an `invoke` that is a MEMBER EXTENSION of an implicit receiver: Gradle's
+        // `dependencies { driverConfiguration(it) }`, where kotlin-dsl's DependencyHandlerScope declares
+        // `operator fun Configuration.invoke(…)`. The value is the extension receiver, the scope the dispatch
+        // receiver: `$receiver.invoke(driverConfiguration, it)`, as the written `driverConfiguration.invoke(it)` is (maddi#221)
+        if (calleeSymbol?.name?.asString() == "invoke" && name != "invoke" && calleeSymbol.receiverParameter != null) {
+            val value = if (receiver == null) resolveReference(name, method, locals)
+                ?: call.calleeExpression?.let { convertExpression(it, method, locals) }
+            else receiver.second?.let { holder ->
+                resolveAccessor(holder, name)?.let { accessorCall(receiver.first, it) }
+                    ?: members(holder).fields().firstOrNull { it.name() == name }
+                        ?.let { variableExpression(runtime.newFieldReference(it, receiver.first, it.type())) }
+            }
+            value?.takeUnless { isPlaceholder(it) || containsPlaceholder(it) }?.let { v ->
+                memberExtensionCall(call, "invoke", v, contexts, arguments.drop(contexts.size), method, locals, defaults)
+                    ?.let { return it }
+            }
+        }
         // an extension call `recv.ext(args)` routes to the facade's static `ext(recv, args)` (receiver as arg 0).
         // The receiver need not be written: `run { … }` inside a member is `this.run { … }`.
         if (calleeSymbol?.receiverParameter != null) {
@@ -6282,7 +6321,11 @@ internal class KotlinBodyConverter(
     @OptIn(KaExperimentalApi::class)
     private fun KaSession.implicitMemberAccess(expression: KtNameReferenceExpression, method: MethodInfo,
                                                locals: Map<String, Variable>): Expression? {
-        val access = expression.resolveToCall()?.successfulVariableAccessCall() ?: return null
+        val resolved = expression.resolveToCall()
+        // the left of `x += v` is a compound access, whose variable is the property (maddi#221)
+        val access = resolved?.successfulVariableAccessCall()
+            ?: resolved?.successfulCallOrNull<org.jetbrains.kotlin.analysis.api.resolution.KaCompoundVariableAccessCall>()
+                ?.variableCall ?: return null
         val name = expression.getReferencedName()
         // an EXTENSION property on an implicit receiver (`containingClassOrObject` inside `fun KtProperty.f()`): the
         // same getter a written `recv.prop` converts to, top-level or member extension, with that receiver
