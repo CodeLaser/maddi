@@ -596,4 +596,52 @@ public class TestJavaToRustHierarchy extends CommonJavaToRust {
         contains(rust, "impl std::hash::Hash for HsExpr {");
         assertEquals(List.of(), rustcErrors(), rust);
     }
+
+    @Language("java")
+    private static final String INFERS = """
+            package a.b;
+            import java.util.List;
+            public class Inf {
+                public abstract static class Expr {
+                    public int inferType() { return 0; }
+                }
+                public static class Var extends Expr {
+                    private int inferred;
+                    @Override
+                    public int inferType() { inferred = 3; return inferred; }
+                }
+                public static class Const extends Expr {
+                    @Override
+                    public int inferType() { return 1; }
+                }
+                public static int inferAll(List<Expr> exprs) {
+                    int n = 0;
+                    for (Expr e : exprs) n += e.inferType();
+                    return n;
+                }
+            }
+            """;
+
+    /**
+     * CodeLaser/maddi#202 pattern 2: Exprent.inferExprType does not modify, FunctionExprent's and VarExprent's do. The
+     * family is called through its dispatcher, and Java's call reaches whichever override the object has: every method
+     * of the family takes &mut self, the dispatcher too, and its callers hold the object exclusively.
+     */
+    @DisplayName("a hierarchy family whose override modifies: &mut self on the whole family")
+    @Test
+    public void familyTakesTheStrongestReceiver() throws Exception {
+        List<TypeInfo> types = parse(INFERS);
+        TypeInfo inf = types.getFirst();
+        nonModifying(inf.findSubType("Expr"), "inferType");
+        nonModifying(inf.findSubType("Const"), "inferType");
+        modifying(inf.findSubType("Var"), "inferType");
+        modifying(inf, "inferAll");
+        exclusive(method(inf, "inferAll").parameters().getFirst());
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        contains(rust, "pub fn infer_type(&mut self) -> i32 {\n        match self.kind {");
+        assertFalse(rust.contains("infer_type(&self)"), rust);
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
 }

@@ -111,7 +111,16 @@ public interface RustFacts extends NullabilityFacts {
             if (method.isFinalizer()) return Receiver.OWNED;
             // its modifications are not the caller's concern: interior mutability (RustCells)
             if (method.isIgnoreModification()) return Receiver.SHARED;
-            return method.isNonModifying() ? Receiver.SHARED : Receiver.EXCLUSIVE;
+            if (!method.isNonModifying()) return Receiver.EXCLUSIVE;
+            // a method of a closed hierarchy is called through its family's dispatcher, and Java's call reaches
+            // whichever override the object has: &mut self when one of them modifies (Exprent.inferExprType, whose
+            // FunctionExprent and VarExprent set fields; CodeLaser/maddi#202 pattern 2)
+            RustHierarchies.Family family = RustHierarchies.current().family(method);
+            if (family != null && family.dispatched() && family.methods().stream().anyMatch(x -> x != method
+                    && !x.isStatic() && !x.isIgnoreModification() && !x.isNonModifying())) {
+                return Receiver.EXCLUSIVE;
+            }
+            return Receiver.SHARED;
         }
 
         @Override
