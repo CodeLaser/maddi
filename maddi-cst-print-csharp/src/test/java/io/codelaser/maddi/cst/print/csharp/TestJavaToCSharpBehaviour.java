@@ -1204,7 +1204,7 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
-     * A {@code Collection<?>} is C#'s non-generic {@code ICollection}, whose contains(Object) is the compatibility
+     * A {@code Collection<?>} is C#'s non-generic {@code IEnumerable} (#191), whose contains(Object) is the compatibility
      * library's over objects (which called itself). Not captured: a field's or a constructor's stays non-generic,
      * and an argument of either cannot go into {@code ICollection<TE>} (langchain4j's IsIn, CS0411).
      */
@@ -1229,7 +1229,42 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
                     }
                 }
                 """);
-        contains(cs, "IsEmpty(ICollection c)");
+        contains(cs, "IsEmpty(IEnumerable c)");
+        contains(cs, "c == null || c.IsEmpty()");
+    }
+
+    /**
+     * #191: a {@code Set<?>} or {@code Collection<?>} takes any collection, a {@code HashSet<T>} too, which C#'s
+     * non-generic {@code ICollection} did not (CS1503, timefold's ConfigUtils.isEmptyCollection). Every position
+     * alike: a parameter, a field, a constructor's parameter (where capturing the parameters alone failed on
+     * langchain4j).
+     */
+    @Test
+    public void setOfWildcardTakesAHashSet() {
+        String cs = behaves("Sets", """
+                package a;
+                import java.util.*;
+                class Sets {
+                    private final Collection<?> held;
+                    Sets(Collection<?> held) { this.held = held; }
+                    int heldSize() { return held.size(); }
+                    static boolean isEmptyCollection(Collection<?> c) { return c == null || c.isEmpty(); }
+                    static int count(Set<?> s) { return s.size(); }
+                    static boolean containsAny(Collection<?> a, Set<?> b) {
+                        for (Object o : a) if (b.contains(o)) return true;
+                        return false;
+                    }
+                    public static void main(String[] args) {
+                        Set<String> names = new HashSet<>(List.of("a", "b"));
+                        Set<Integer> none = new LinkedHashSet<>();
+                        System.out.println(isEmptyCollection(names) + " " + isEmptyCollection(none) + " " + count(names));
+                        System.out.println(containsAny(List.of("x", "b"), names) + " " + containsAny(names, none));
+                        System.out.println(new Sets(names).heldSize() + " " + new Sets(List.of(1, 2, 3)).heldSize());
+                    }
+                }
+                """);
+        contains(cs, "IsEmptyCollection(IEnumerable c)");
+        contains(cs, "Count(IEnumerable s) => s.Size()");
     }
 
     /**

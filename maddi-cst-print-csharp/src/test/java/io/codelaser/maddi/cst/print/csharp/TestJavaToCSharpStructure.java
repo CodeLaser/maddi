@@ -1592,7 +1592,9 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
     @Test
     public void unboundWildcards() {
         String cs = translate("Checks", UNBOUND);
-        contains(cs, "internal static T EnsureNotEmpty<T>(T c) where T : ICollection {");
+        // a collection or a set is only an IEnumerable, which a HashSet<T> is too (#191)
+        contains(cs, "internal static T EnsureNotEmpty<T>(T c) where T : IEnumerable {");
+        contains(cs, "if (c.IsEmpty()) {");
         contains(cs, "internal static int Size(IList list) => list.Count;");
     }
 

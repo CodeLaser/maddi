@@ -239,7 +239,14 @@ final class CSharpBcl implements LibraryMapping {
         // Java's contains(Object), remove(Object), containsKey(Object), get(Object) of an Object where the collection's
         // C# method takes its element or key type: the compatibility library's, which tests the object's type;
         // a read-only collection (CSharpReadOnly) has LINQ's Contains
-        chooser("java.util.Collection.contains/1", (method, call) -> objectArgument(call) && !readOnlyReceiver(call)
+        // a Collection<?> or Set<?> is C#'s non-generic IEnumerable, which has no Count: the compatibility library's
+        // Size and IsEmpty, and its Contains over objects (CodeLaser/maddi#191)
+        chooser("java.util.Collection.size/0", (method, call) -> nonGenericReceiver(call)
+                ? rule("$0.Size()", COMPAT) : rule("$0.Count"));
+        chooser("java.util.Collection.isEmpty/0", (method, call) -> nonGenericReceiver(call)
+                ? rule("$0.IsEmpty()", COMPAT) : rule("$0.Count == 0"));
+        chooser("java.util.Collection.contains/1", (method, call) -> nonGenericReceiver(call)
+                ? rule("$0.Contains($1)", COMPAT) : objectArgument(call) && !readOnlyReceiver(call)
                 ? rule("$0.ContainsObject($1)", COMPAT) : readOnlyReceiver(call)
                 ? rule("$0.Contains($1)", LINQ) : rule("$0.Contains($1)"));
         // add(E) is a value in Java, always true on a List; C#'s List.Add and ICollection.Add are void, a set's Add
@@ -250,7 +257,7 @@ final class CSharpBcl implements LibraryMapping {
         // exists, Java's rule of filling it when it holds them, the compatibility library's
         chooser("java.util.Collection.toArray/1", (method, call) -> call == null || arrayCreationArgument(call, 0)
                 ? rule("$0.ToArray()", LINQ) : rule("$0.ToArray($1)", COMPAT));
-        // containsAll(Collection<?>): the argument is C#'s non-generic ICollection, without LINQ: the compatibility
+        // containsAll(Collection<?>): the argument is C#'s non-generic IEnumerable, without LINQ: the compatibility
         // library's, over objects
         chooser("java.util.Collection.containsAll/1", (method, call) -> nonGenericArgument(call, 0)
                 ? rule("$0.ContainsAll($1)", COMPAT) : rule("@1.All($0.Contains)", LINQ));
@@ -474,6 +481,21 @@ final class CSharpBcl implements LibraryMapping {
         Statement statement = CSharpContext.state().currentStatement();
         return !(statement instanceof ExpressionAsStatement eas
                  && CSharpExpressionPrinter.unwrap(eas.expression()) == call);
+    }
+
+    /** The receiver is a {@code Collection<?>} or {@code Set<?>}: C#'s non-generic {@code IEnumerable}. */
+    private static boolean nonGenericReceiver(MethodCall call) {
+        if (call == null || call.object() == null) return false;
+        ParameterizedType receiver = call.object().parameterizedType();
+        // <T extends Collection<?>>: the constraint is the non-generic interface too
+        if (receiver != null && receiver.arrays() == 0 && receiver.typeParameter() != null
+            && !receiver.typeParameter().typeBounds().isEmpty()) {
+            receiver = receiver.typeParameter().typeBounds().getFirst();
+        }
+        if (receiver == null || receiver.arrays() != 0 || receiver.typeInfo() == null) return false;
+        return "IEnumerable".equals(CSharpTypeName.nonGenericName(receiver.typeInfo().fullyQualifiedName()))
+               && !receiver.parameters().isEmpty()
+               && receiver.parameters().stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound());
     }
 
     /** Argument {@code index} is a collection of unbound wildcards, {@code Collection<?>}: C#'s non-generic interface. */

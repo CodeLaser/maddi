@@ -876,8 +876,7 @@ final class CSharpWildcardInterfaces {
      * {@code HashSet<T>} is no {@code ICollection}, the cast would fail when it runs).
      */
     private static String nonGenericName(TypeInfo t) {
-        String nonGeneric = CSharpTypeName.nonGeneric(t);
-        return "ICollection".equals(nonGeneric) ? "IEnumerable" : nonGeneric;
+        return CSharpTypeName.nonGeneric(t);
     }
 
     /** The bridge's value of such a member: cast, an {@code IList<G>} is no {@code IList}. */

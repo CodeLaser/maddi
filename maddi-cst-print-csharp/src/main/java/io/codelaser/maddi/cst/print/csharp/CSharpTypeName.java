@@ -78,11 +78,15 @@ public final class CSharpTypeName {
     private static final Set<String> STRUCTS = Set.of("decimal", "Guid", "DateOnly", "TimeOnly", "DateTime",
             "DateTimeOffset", "TimeSpan", "JavaChronoUnit", "JavaPeriod", "JavaTimeUnit");
 
-    /** Collections of {@code ?}: C#'s non-generic interfaces, which all its generic collections implement. */
+    /**
+     * Collections of {@code ?}: C#'s non-generic interfaces, which all its generic collections implement. A collection
+     * or a set is only an {@code IEnumerable}: of the generic ones only {@code List<T>} and arrays are a non-generic
+     * {@code ICollection}, and a {@code HashSet<T>} passed for one was CS1503 (CodeLaser/maddi#191).
+     */
     private static final Map<String, String> NON_GENERIC = Map.of(
             "java.util.List", "IList",
-            "java.util.Collection", "ICollection",
-            "java.util.Set", "ICollection",
+            "java.util.Collection", "IEnumerable",
+            "java.util.Set", "IEnumerable",
             "java.lang.Iterable", "IEnumerable",
             "java.util.Map", "IDictionary",
             "java.lang.Comparable", "IComparable");
@@ -98,6 +102,11 @@ public final class CSharpTypeName {
      * C#'s non-generic interface of a JDK collection, {@code IList} for a {@code List}, which every generic one is
      * (with its using); null for another type.
      */
+    /** The non-generic interface of the JDK type {@code fqn}, without its using; null for another type. */
+    static String nonGenericName(String fqn) {
+        return NON_GENERIC.get(fqn);
+    }
+
     static String nonGeneric(TypeInfo t) {
         String nonGeneric = t == null ? null : NON_GENERIC.get(t.fullyQualifiedName());
         if (nonGeneric != null) CSharpContext.using("IComparable".equals(nonGeneric) ? "System" : "System.Collections");

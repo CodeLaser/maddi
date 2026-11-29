@@ -152,6 +152,30 @@ public static class JavaCollections
         foreach (var x in e) action(x);
     }
 
+    // size() and isEmpty() of a Collection<?> or Set<?>, C#'s non-generic IEnumerable (CodeLaser/maddi#191): what is
+    // a non-generic ICollection counts at once, anything else is walked
+    public static int Size(this System.Collections.IEnumerable e)
+    {
+        if (e is System.Collections.ICollection c) return c.Count;
+        var n = 0;
+        foreach (var _ in e) n++;
+        return n;
+    }
+
+    public static bool IsEmpty(this System.Collections.IEnumerable e)
+    {
+        if (e is System.Collections.ICollection c) return c.Count == 0;
+        var it = e.GetEnumerator();
+        try
+        {
+            return !it.MoveNext();
+        }
+        finally
+        {
+            (it as IDisposable)?.Dispose();
+        }
+    }
+
     // Enumerable's, named: as an extension, Contains would be this one, the nearer namespace's
     public static bool Contains(this System.Collections.IEnumerable e, object? item) =>
         Enumerable.Contains(e.Cast<object>(), item);
@@ -2669,7 +2693,7 @@ public abstract class JavaSet<E> : ISet<E>, IReadOnlyCollection<E>
         }
     }
 
-    public virtual bool ContainsAll(System.Collections.ICollection c) => c.Cast<object>().All(Contains);
+    public virtual bool ContainsAll(System.Collections.IEnumerable c) => c.Cast<object>().All(Contains);
 
     public virtual bool AddAll(ICollection<E> c)
     {
@@ -2678,14 +2702,14 @@ public abstract class JavaSet<E> : ISet<E>, IReadOnlyCollection<E>
         return changed;
     }
 
-    public virtual bool RemoveAll(System.Collections.ICollection c)
+    public virtual bool RemoveAll(System.Collections.IEnumerable c)
     {
         var changed = false;
         foreach (var o in c) changed |= Remove(o!);
         return changed;
     }
 
-    public virtual bool RetainAll(System.Collections.ICollection c)
+    public virtual bool RetainAll(System.Collections.IEnumerable c)
     {
         var keep = c.Cast<object?>().ToList();
         var changed = false;

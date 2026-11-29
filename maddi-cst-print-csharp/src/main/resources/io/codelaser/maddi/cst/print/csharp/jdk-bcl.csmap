@@ -278,9 +278,8 @@ pascal java.util.jar.Manifest -> JavaManifest using Maddi.JavaCompat
 # ---------------------------------------------------------------- collections
 # List, and the deques, which are C#'s List<T> too
 member java.util.List.get/1 -> $0[$1]
-member java.util.Collection.size/0 -> $0.Count
+# Collection.size and isEmpty: choosers in CSharpBcl (a Collection<?> is an IEnumerable, #191)
 member java.util.Map.size/0 -> $0.Count
-member java.util.Collection.isEmpty/0 -> $0.Count == 0
 member java.util.Map.isEmpty/0 -> $0.Count == 0
 member java.util.Collection.clear/0 -> $0.Clear()
 member java.util.Map.clear/0 -> $0.Clear()
