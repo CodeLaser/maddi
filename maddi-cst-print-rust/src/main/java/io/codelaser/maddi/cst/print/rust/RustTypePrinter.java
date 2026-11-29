@@ -387,6 +387,9 @@ final class RustTypePrinter {
         TypeInfo base = sourceParent(typeInfo);
         if (base != null) {
             context.message(RustPrintCode.INHERITANCE_AS_COMPOSITION, typeInfo, base.fullyQualifiedName());
+        } else if (entryBase(typeInfo)) {
+            // its key and value kept, as a base the struct dereferences to (#200)
+            context.message(RustPrintCode.INHERITANCE_AS_COMPOSITION, typeInfo, parent.typeInfo().fullyQualifiedName());
         } else if (parent != null && !parent.typeInfo().isJavaLangObject() && !parent.typeInfo().fullyQualifiedName()
                 .equals("java.lang.Record")) {
             context.message(RustPrintCode.INHERITANCE, typeInfo, parent.typeInfo().fullyQualifiedName());
@@ -1170,6 +1173,7 @@ final class RustTypePrinter {
 
     /** The parent's state in the subclass's literal: the {@code super(…)} call, or the parent's no-argument one. */
     private String baseValue(List<Statement> statements, RustBodyPrinter printer) {
+        if (context.type != null && entryBase(context.type)) return entryValue(statements, printer);
         String owner = base.replaceFirst("<.*$", "");
         if (COLLECTION_BASES.contains(owner)) return owner + "::new()";
         if (statements != null) {
@@ -1214,8 +1218,39 @@ final class RustTypePrinter {
             return null;
         }
         String owned = RustTypes.owned(parent, context, typeInfo);
+        // AbstractMap.SimpleEntry and SimpleImmutableEntry: the (K, V) an entry is, so the subclass keeps the key and
+        // the value it inherits (fernflower's VPPEntry, #200)
+        if (entryBase(typeInfo)) return owned;
         String owner = owned.replaceFirst("<.*$", "");
         return COLLECTION_BASES.contains(owner) || STREAM_BASE.equals(owner) ? owned : null;
+    }
+
+    /** The superclass is a JDK entry class: its state is the {@code (K, V)} tuple. */
+    static boolean entryBase(TypeInfo typeInfo) {
+        ParameterizedType parent = typeInfo.parentClass();
+        return parent != null && parent.typeInfo() != null && parent.typeInfo().compilationUnit().externalLibrary()
+               && !parent.typeInfo().isInterface() && RustTypes.isEntry(parent.typeInfo());
+    }
+
+    /**
+     * An entry superclass's state: {@code super(k, v)} is the tuple; {@code super(entry)} a copy of the other entry's
+     * key and value; no super call, an empty pair.
+     */
+    private String entryValue(List<Statement> statements, RustBodyPrinter printer) {
+        if (statements != null && printer != null) {
+            for (Statement s : statements) {
+                if (s instanceof ExplicitConstructorInvocation eci && eci.isSuper()) {
+                    List<Expression> args = eci.parameterExpressions();
+                    if (args.size() == 2) {
+                        return "(" + printer.ownedText(args.get(0)) + ", " + printer.ownedText(args.get(1)) + ")";
+                    }
+                    if (args.size() == 1) {
+                        return "{ let __e = &" + printer.text(args.getFirst()) + "; (__e.0.clone(), __e.1.clone()) }";
+                    }
+                }
+            }
+        }
+        return "Default::default()";
     }
 
     /** jrt.rs's in-memory stream, the base of a class extending {@code DataInputStream} (fernflower's own stream). */

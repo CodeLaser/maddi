@@ -292,7 +292,7 @@ final class RustJdk {
             return value(iter(o) + ".peekable()");
         }
         if (fqn.startsWith("java.util.stream.")) return stream(o, fqn, name, args, printer);
-        if (RustTypes.isEntry(owner)) return entry(o, name, mc);
+        if (RustTypes.isEntry(owner)) return entry(o, name, args, printer, mc);
         if ("java.math.BigDecimal".equals(fqn)) return bigDecimal(paren(o), name, args, printer, mc);
         if (fqn.startsWith("java.util.function.") || "java.lang.Runnable".equals(fqn)) {
             // a functional interface is a Box<dyn Fn…>: calling its method calls it. Its closure borrows what Java
@@ -767,7 +767,12 @@ final class RustJdk {
     }
 
     /** {@code entry.getKey()}: the entries of a map's iterator are {@code (&K, &V)} tuples. */
-    private static Printed entry(String o, String name, MethodCall mc) {
+    private static Printed entry(String o, String name, List<Expression> args, RustBodyPrinter printer, MethodCall mc) {
+        // Java's setValue returns the value it replaces (#200)
+        if ("setValue".equals(name) && args.size() == 1) {
+            return new Printed("std::mem::replace(&mut " + paren(o) + ".1, " + printer.ownedText(args.getFirst()) + ")",
+                    Held.VALUE, false);
+        }
         List<ParameterizedType> kv = mc.object().parameterizedType().parameters();
         int index = switch (name) {
             case "getKey" -> 0;

@@ -773,4 +773,41 @@ public class TestJavaToRustJdk extends CommonJavaToRust {
         contains(rust, "HashMap::from([(\"ren\".to_string(), \"1\".to_string())])");
         assertEquals(List.of(), rustcErrors(), rust);
     }
+
+    /**
+     * CodeLaser/maddi#200: fernflower's {@code VPPEntry extends AbstractMap.SimpleEntry<VarVersion, VarVersion>} kept
+     * no key and no value. The entry's (K, V) is the struct's base, which it dereferences to: getKey/getValue read it,
+     * setValue replaces the value and returns the old one, and super(k, v) builds it.
+     */
+    @Test
+    public void subclassOfSimpleEntryKeepsItsState() throws Exception {
+        List<TypeInfo> types = parse("""
+                package a.b;
+                import java.util.*;
+                public class Helper {
+                    public static final class VarVersion {
+                        public final int var;
+                        public final int version;
+                        public VarVersion(int var, int version) { this.var = var; this.version = version; }
+                    }
+                    static class VPPEntry extends AbstractMap.SimpleEntry<VarVersion, VarVersion> {
+                        VPPEntry(int var, VarVersion value) { super(new VarVersion(var, 0), value); }
+                    }
+                    static int merge(VPPEntry e) { return e.getKey().var + e.getValue().version; }
+                    static VarVersion swap(VPPEntry e, VarVersion v) { return e.setValue(v); }
+                }
+                """);
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        assertTrue(result.messages().stream().noneMatch(m -> m.code() == RustPrintCode.INHERITANCE
+                                                             || m.code() == RustPrintCode.UNMAPPED_JDK_CALL),
+                result.messages()::toString);
+        String rust = module("a.b");
+        contains(rust, "pub base: (HelperVarVersion, HelperVarVersion),");
+        contains(rust, "base: (HelperVarVersion::new(var, 0), value),");
+        contains(rust, "type Target = (HelperVarVersion, HelperVarVersion);");
+        contains(rust, "return e.0.var + e.1.version;");
+        contains(rust, "return std::mem::replace(&mut e.1, v);");
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
 }
