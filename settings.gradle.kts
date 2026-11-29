@@ -32,6 +32,19 @@ plugins {
     id("org.jetbrains.intellij.platform.settings") version "2.18.1"
 }
 
+// ⛔ THE JDK FLOOR (CodeLaser/maddi#5). No Gradle toolchain is declared, on purpose: the build compiles on the daemon's
+// JDK (CONTRIBUTING.md §Prerequisites), development runs on JDK 26 and 27, and maddi-kotlin-k2 targets 25 because Kotlin
+// caps its JVM target there. What was silent is the floor: maddi-run-kotlin compiles at source level 26 and the openjdk
+// front end reaches into jdk.compiler internals, so an older JAVA_HOME failed late, in one module, with javac's
+// "release version 26 not supported". Refused here, before anything is configured, with the reason.
+val minimumJdk = 26
+val runningJdk = JavaVersion.current().majorVersion.toInt()
+if (runningJdk < minimumJdk) {
+    throw GradleException("maddi builds on JDK $minimumJdk or newer; this Gradle daemon runs on JDK $runningJdk "
+            + "(${System.getProperty("java.home")}). Point JAVA_HOME (or org.gradle.java.home) at a JDK $minimumJdk+: "
+            + "no toolchain is declared, the daemon's JDK is the one that compiles (CONTRIBUTING.md, Prerequisites).")
+}
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
