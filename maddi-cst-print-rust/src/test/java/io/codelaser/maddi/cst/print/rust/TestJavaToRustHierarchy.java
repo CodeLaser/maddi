@@ -624,8 +624,8 @@ public class TestJavaToRustHierarchy extends CommonJavaToRust {
 
     /**
      * CodeLaser/maddi#202 pattern 2: Exprent.inferExprType does not modify, FunctionExprent's and VarExprent's do. The
-     * family is called through its dispatcher, and Java's call reaches whichever override the object has: every method
-     * of the family takes &mut self, the dispatcher too, and its callers hold the object exclusively.
+     * family is called through its dispatcher, and Java's call reaches whichever override the object has: the family's
+     * top, which the dispatcher is, takes &mut self, and its callers hold the object exclusively.
      */
     @DisplayName("a hierarchy family whose override modifies: &mut self on the whole family")
     @Test
@@ -642,6 +642,50 @@ public class TestJavaToRustHierarchy extends CommonJavaToRust {
         String rust = module("a.b");
         contains(rust, "pub fn infer_type(&mut self) -> i32 {\n        match self.kind {");
         assertFalse(rust.contains("infer_type(&self)"), rust);
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
+
+    @Language("java")
+    private static final String NAMERS = """
+            package a.b;
+            import java.util.HashMap;
+            import java.util.Map;
+            public class Nm {
+                public interface Namer { String rename(String name); }
+                public static class Counting implements Namer {
+                    private final Map<String, Integer> seen = new HashMap<>();
+                    public String rename(String name) {
+                        int n = seen.getOrDefault(name, 0) + 1;
+                        seen.put(name, n);
+                        return name + n;
+                    }
+                }
+                public static class Plain implements Namer {
+                    public String rename(String name) { return name; }
+                }
+                public static String twice(Namer namer, String name) { String once = namer.rename(name); return namer.rename(once); }
+            }
+            """;
+
+    /**
+     * CodeLaser/maddi#202 pattern 2, through a trait: fernflower's IVariableNameProvider.renameParameter does not
+     * modify, JADNameProvider's does: the trait's is &mut self. Plain's own stays &self, the trait's impl delegating.
+     */
+    @DisplayName("a trait method whose implementation modifies: &mut self on the trait")
+    @Test
+    public void traitTakesTheStrongestReceiver() throws Exception {
+        List<TypeInfo> types = parse(NAMERS);
+        TypeInfo nm = types.getFirst();
+        nonModifying(nm.findSubType("Namer"), "rename");
+        nonModifying(nm.findSubType("Plain"), "rename");
+        modifying(nm.findSubType("Counting"), "rename");
+        modifying(nm, "twice");
+        exclusive(method(nm, "twice").parameters().getFirst());
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        contains(rust, "pub trait NmNamer {\n    fn rename(&mut self, name: String) -> String;");
+        contains(rust, "impl NmNamer for NmCounting {\n    fn rename(&mut self");
         assertEquals(List.of(), rustcErrors(), rust);
     }
 }
