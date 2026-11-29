@@ -471,11 +471,11 @@ final class RustJdk {
                     // a read-only view: Rust's shared borrow is exactly that
                     printer.printed(args.getFirst());
             case "java.util.Collections.emptySet/0", "java.util.Set.of/0" -> {
-                printer.context().use("std::collections::HashSet");
+                printer.context().use(RustTypes.ORDERED_SET);
                 yield value("HashSet::new()");
             }
             case "java.util.Collections.emptyMap/0", "java.util.Map.of/0" -> {
-                printer.context().use("std::collections::HashMap");
+                printer.context().use(RustTypes.ORDERED_MAP);
                 yield value("HashMap::new()");
             }
             case "java.util.Collections.singletonList/1" -> value("vec![" + printer.ownedText(args.getFirst()) + "]");
@@ -505,7 +505,7 @@ final class RustJdk {
             case "java.lang.System.arraycopy/5" -> value(arraycopy(args, printer));
             case "java.util.Collections.sort/1" -> value(printer.receiver(args.getFirst(), true) + ".sort()");
             case "java.util.Collections.singleton/1" -> {
-                printer.context().use("std::collections::HashSet");
+                printer.context().use(RustTypes.ORDERED_SET);
                 yield value("HashSet::from([" + printer.ownedText(args.getFirst()) + "])");
             }
             case "java.util.Collections.synchronizedList/1", "java.util.Collections.synchronizedSet/1",
@@ -540,11 +540,11 @@ final class RustJdk {
                     yield value(fqn.endsWith("Stream") ? vec + ".into_iter()" : vec);
                 }
                 if (fqn.equals("java.util.Set") && name.equals("of")) {
-                    printer.context().use("std::collections::HashSet");
+                    printer.context().use(RustTypes.ORDERED_SET);
                     yield value("HashSet::from([" + String.join(", ", args.stream().map(printer::ownedText).toList()) + "])");
                 }
                 if (fqn.equals("java.util.Map") && name.equals("of") && n % 2 == 0) {
-                    printer.context().use("std::collections::HashMap");
+                    printer.context().use(RustTypes.ORDERED_MAP);
                     List<String> pairs = new ArrayList<>();
                     for (int i = 0; i < n; i += 2) pairs.add(mapPair(args.get(i), args.get(i + 1), mc, printer));
                     yield value("HashMap::from([" + String.join(", ", pairs) + "])");
@@ -553,7 +553,7 @@ final class RustJdk {
                 if (fqn.equals("java.util.Map") && name.equals("ofEntries")
                     && args.stream().allMatch(a -> a instanceof MethodCall e && "entry".equals(e.methodInfo().name())
                                                    && e.parameterExpressions().size() == 2)) {
-                    printer.context().use("std::collections::HashMap");
+                    printer.context().use(RustTypes.ORDERED_MAP);
                     List<String> pairs = args.stream().map(a -> ((MethodCall) a).parameterExpressions())
                             .map(kv -> mapPair(kv.get(0), kv.get(1), mc, printer)).toList();
                     yield value("HashMap::from([" + String.join(", ", pairs) + "])");
@@ -757,7 +757,7 @@ final class RustJdk {
         return switch (c.methodInfo().name() + "/" + c.parameterExpressions().size()) {
             case "toList/0", "toUnmodifiableList/0" -> value(o + ".collect::<Vec<_>>()");
             case "toSet/0", "toUnmodifiableSet/0" -> {
-                printer.context().use("std::collections::HashSet");
+                printer.context().use(RustTypes.ORDERED_SET);
                 yield value(o + ".collect::<HashSet<_>>()");
             }
             case "joining/0" -> value(o + ".collect::<Vec<_>>().join(\"\")");

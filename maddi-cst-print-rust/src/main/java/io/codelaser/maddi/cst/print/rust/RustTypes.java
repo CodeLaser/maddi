@@ -41,6 +41,10 @@ final class RustTypes {
     }
 
     /** The JDK's types with a {@code std} counterpart, by fully qualified name. */
+    /** jrt.rs's insertion-ordered collections, Java's {@code Set} and {@code Map} (CodeLaser/maddi#199). */
+    static final String ORDERED_SET = "crate::jrt::HashSet";
+    static final String ORDERED_MAP = "crate::jrt::HashMap";
+
     private static final Map<String, Mapped> JDK = Map.ofEntries(
             Map.entry("java.lang.String", new Mapped("String", null)),
             Map.entry("java.lang.CharSequence", new Mapped("String", null)),
@@ -71,17 +75,19 @@ final class RustTypes {
             Map.entry("java.util.List", new Mapped("Vec", null)),
             Map.entry("java.util.ArrayList", new Mapped("Vec", null)),
             Map.entry("java.util.LinkedList", new Mapped("Vec", null)),
-            Map.entry("java.util.Set", new Mapped("HashSet", "std::collections::HashSet")),
-            Map.entry("java.util.HashSet", new Mapped("HashSet", "std::collections::HashSet")),
-            Map.entry("java.util.LinkedHashSet", new Mapped("HashSet", "std::collections::HashSet")),
+            // jrt.rs's HashSet and HashMap iterate in insertion order, as LinkedHashSet and LinkedHashMap do; a Set or Map
+            // variable may hold one, and std's iterate in an order that changes from run to run (CodeLaser/maddi#199)
+            Map.entry("java.util.Set", new Mapped("HashSet", ORDERED_SET)),
+            Map.entry("java.util.HashSet", new Mapped("HashSet", ORDERED_SET)),
+            Map.entry("java.util.LinkedHashSet", new Mapped("HashSet", ORDERED_SET)),
             Map.entry("java.util.SortedSet", new Mapped("BTreeSet", "std::collections::BTreeSet")),
             Map.entry("java.util.NavigableSet", new Mapped("BTreeSet", "std::collections::BTreeSet")),
             Map.entry("java.util.TreeSet", new Mapped("BTreeSet", "std::collections::BTreeSet")),
-            Map.entry("java.util.Map", new Mapped("HashMap", "std::collections::HashMap")),
-            Map.entry("java.util.HashMap", new Mapped("HashMap", "std::collections::HashMap")),
-            Map.entry("java.util.LinkedHashMap", new Mapped("HashMap", "std::collections::HashMap")),
+            Map.entry("java.util.Map", new Mapped("HashMap", ORDERED_MAP)),
+            Map.entry("java.util.HashMap", new Mapped("HashMap", ORDERED_MAP)),
+            Map.entry("java.util.LinkedHashMap", new Mapped("HashMap", ORDERED_MAP)),
             // an enum's variants are Hash and Eq: an EnumMap is a HashMap keyed by them
-            Map.entry("java.util.EnumMap", new Mapped("HashMap", "std::collections::HashMap")),
+            Map.entry("java.util.EnumMap", new Mapped("HashMap", ORDERED_MAP)),
             Map.entry("java.util.SortedMap", new Mapped("BTreeMap", "std::collections::BTreeMap")),
             Map.entry("java.util.NavigableMap", new Mapped("BTreeMap", "std::collections::BTreeMap")),
             Map.entry("java.util.TreeMap", new Mapped("BTreeMap", "std::collections::BTreeMap")),

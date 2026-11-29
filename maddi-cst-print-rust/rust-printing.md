@@ -313,7 +313,10 @@ Analyzer issues the oracle found, each with a minimal repro:
   without type arguments. What holds one compiles; only a call into it (a method, a constructor) is rustc's error, in
   the function that makes it. It has no state, so it is cloned where an immutable value would be.
 - The JDK maps onto `std`: the collections (`Vec`, `HashMap`, `HashSet`, `BTreeMap`, `VecDeque`), `Option`,
-  `String`, and a table of methods (`RustJdk`). An index is a `usize` in Rust: `i as usize`, and a size goes back to
+  `String`, and a table of methods (`RustJdk`). `HashMap` and `HashSet` are jrt.rs's, not `std`'s: Java's `Map` and
+  `Set` (and `LinkedHashMap`, `LinkedHashSet`) iterate in insertion order there, which `LinkedHashMap` guarantees and a
+  `Map` variable may hold, where `std`'s order changes from run to run (CodeLaser/maddi#199). Java's `HashMap` order is
+  not kept, only made deterministic; an `EnumMap` iterates in insertion order, not ordinal order. An index is a `usize` in Rust: `i as usize`, and a size goes back to
   `i32`, so the arithmetic around it stays Java's. Java's implicit numeric widening is spelled out.
 
 The printer writes Rust text directly, not through the `OutputElement` IR the Kotlin and C# printers share: one Java

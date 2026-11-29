@@ -202,4 +202,59 @@ public class TestJavaToRustJUnit extends CommonJavaToRust {
         assertTrue(run.contains("test result: FAILED. 2 passed; 1 failed"), run);
         assertTrue(run.contains("count is 11"), run);
     }
+
+    private static final String ORDER_TEST = """
+            package a.b;
+            import java.util.*;
+            import org.junit.jupiter.api.Test;
+            import static org.junit.jupiter.api.Assertions.*;
+            public class OrderTest {
+                @Test
+                void mapKeepsInsertionOrder() {
+                    Map<String, Integer> m = new LinkedHashMap<>();
+                    m.put("zeta", 1);
+                    m.put("alpha", 2);
+                    m.put("mu", 3);
+                    m.put("beta", 4);
+                    m.remove("alpha");
+                    m.put("zeta", 5);
+                    String keys = "";
+                    for (String k : m.keySet()) keys = keys + k + ",";
+                    assertEquals("zeta,mu,beta,", keys);
+                    int sum = 0;
+                    for (int v : m.values()) sum = sum + v;
+                    assertEquals(12, sum);
+                }
+                @Test
+                void setKeepsInsertionOrder() {
+                    Set<String> s = new LinkedHashSet<>();
+                    s.add("q");
+                    s.add("c");
+                    s.add("x");
+                    s.add("c");
+                    s.remove("q");
+                    s.add("a");
+                    String all = "";
+                    for (String e : s) all = all + e;
+                    assertEquals("cxa", all);
+                }
+            }
+            """;
+
+    /**
+     * CodeLaser/maddi#199: Java's LinkedHashMap and LinkedHashSet iterate in insertion order, and a Map or Set
+     * variable may hold one. jrt.rs's HashMap and HashSet keep that order; std's changed it from run to run.
+     */
+    @Test
+    public void insertionOrderedMapAndSet() throws Exception {
+        List<TypeInfo> types = parse(ORDER_TEST);
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        contains(rust, "use crate::jrt::HashMap;");
+        contains(rust, "use crate::jrt::HashSet;");
+        assertEquals(List.of(), rustcErrors(), rust);
+        String run = rustTests();
+        assertTrue(run.contains("test result: ok. 2 passed"), run + "\n" + rust);
+    }
 }

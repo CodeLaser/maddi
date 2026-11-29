@@ -792,6 +792,549 @@ public final class RustTranslator {
                     r.unwrap_or_else(|e| panic!("IOException: {}: {}", p.display(), e));
                 }
             }
+
+            /// Java's `Map`: a hash map that iterates in insertion order, as `LinkedHashMap` guarantees. `std`'s `HashMap`
+            /// iterates in an order that changes from run to run, and a `Map` variable may hold a `LinkedHashMap`
+            /// (CodeLaser/maddi#199). The entries sit in a `Vec` in insertion order; an index from each key's hash finds them.
+            /// A removed entry leaves a hole until holes outnumber the entries, when the `Vec` is compacted.
+            pub struct HashMap<K, V> {
+                entries: Vec<Option<(K, V)>>,
+                index: std::collections::HashMap<u64, Vec<usize>>,
+                live: usize,
+            }
+
+            fn hash_of<Q: std::hash::Hash + ?Sized>(q: &Q) -> u64 {
+                use std::hash::Hasher;
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                q.hash(&mut h);
+                h.finish()
+            }
+
+            impl<K, V> HashMap<K, V> {
+                pub fn new() -> Self {
+                    HashMap { entries: Vec::new(), index: std::collections::HashMap::new(), live: 0 }
+                }
+                pub fn with_capacity(capacity: usize) -> Self {
+                    HashMap { entries: Vec::with_capacity(capacity), index: std::collections::HashMap::new(), live: 0 }
+                }
+                pub fn len(&self) -> usize {
+                    self.live
+                }
+                pub fn is_empty(&self) -> bool {
+                    self.live == 0
+                }
+                pub fn clear(&mut self) {
+                    self.entries.clear();
+                    self.index.clear();
+                    self.live = 0;
+                }
+                pub fn iter(&self) -> MapIter<'_, K, V> {
+                    MapIter { inner: self.entries.iter(), left: self.live }
+                }
+                pub fn iter_mut(&mut self) -> MapIterMut<'_, K, V> {
+                    MapIterMut { inner: self.entries.iter_mut(), left: self.live }
+                }
+                pub fn keys(&self) -> impl Iterator<Item = &K> + ExactSizeIterator + Clone {
+                    self.iter().map(|(k, _)| k)
+                }
+                pub fn values(&self) -> impl Iterator<Item = &V> + ExactSizeIterator + Clone {
+                    self.iter().map(|(_, v)| v)
+                }
+                pub fn values_mut(&mut self) -> impl Iterator<Item = &mut V> + ExactSizeIterator {
+                    self.iter_mut().map(|(_, v)| v)
+                }
+                pub fn into_keys(self) -> impl Iterator<Item = K> {
+                    self.into_iter().map(|(k, _)| k)
+                }
+                pub fn into_values(self) -> impl Iterator<Item = V> {
+                    self.into_iter().map(|(_, v)| v)
+                }
+            }
+
+            impl<K: std::hash::Hash + Eq, V> HashMap<K, V> {
+                fn slot<Q: std::hash::Hash + Eq + ?Sized>(&self, key: &Q) -> Option<usize>
+                where
+                    K: std::borrow::Borrow<Q>,
+                {
+                    self.index.get(&hash_of(key))?.iter().copied()
+                        .find(|&i| self.entries[i].as_ref().is_some_and(|(k, _)| k.borrow() == key))
+                }
+                pub fn insert(&mut self, key: K, value: V) -> Option<V> {
+                    if let Some(i) = self.slot(&key) {
+                        return Some(std::mem::replace(&mut self.entries[i].as_mut().unwrap().1, value));
+                    }
+                    let h = hash_of(&key);
+                    self.index.entry(h).or_default().push(self.entries.len());
+                    self.entries.push(Some((key, value)));
+                    self.live += 1;
+                    None
+                }
+                pub fn get<Q: std::hash::Hash + Eq + ?Sized>(&self, key: &Q) -> Option<&V>
+                where
+                    K: std::borrow::Borrow<Q>,
+                {
+                    self.slot(key).map(|i| &self.entries[i].as_ref().unwrap().1)
+                }
+                pub fn get_key_value<Q: std::hash::Hash + Eq + ?Sized>(&self, key: &Q) -> Option<(&K, &V)>
+                where
+                    K: std::borrow::Borrow<Q>,
+                {
+                    self.slot(key).map(|i| { let (k, v) = self.entries[i].as_ref().unwrap(); (k, v) })
+                }
+                pub fn get_mut<Q: std::hash::Hash + Eq + ?Sized>(&mut self, key: &Q) -> Option<&mut V>
+                where
+                    K: std::borrow::Borrow<Q>,
+                {
+                    self.slot(key).map(|i| &mut self.entries[i].as_mut().unwrap().1)
+                }
+                pub fn contains_key<Q: std::hash::Hash + Eq + ?Sized>(&self, key: &Q) -> bool
+                where
+                    K: std::borrow::Borrow<Q>,
+                {
+                    self.slot(key).is_some()
+                }
+                /// Java's `remove`: the entry goes, the others keep their order.
+                pub fn remove<Q: std::hash::Hash + Eq + ?Sized>(&mut self, key: &Q) -> Option<V>
+                where
+                    K: std::borrow::Borrow<Q>,
+                {
+                    self.remove_entry(key).map(|(_, v)| v)
+                }
+                pub fn remove_entry<Q: std::hash::Hash + Eq + ?Sized>(&mut self, key: &Q) -> Option<(K, V)>
+                where
+                    K: std::borrow::Borrow<Q>,
+                {
+                    let h = hash_of(key);
+                    let i = self.slot(key)?;
+                    let bucket = self.index.get_mut(&h).unwrap();
+                    bucket.retain(|&j| j != i);
+                    if bucket.is_empty() { self.index.remove(&h); }
+                    self.live -= 1;
+                    let removed = self.entries[i].take();
+                    self.compact();
+                    removed
+                }
+                pub fn retain<F: FnMut(&K, &mut V) -> bool>(&mut self, mut keep: F) {
+                    for e in self.entries.iter_mut() {
+                        if let Some((k, v)) = e {
+                            if !keep(k, v) { *e = None; self.live -= 1; }
+                        }
+                    }
+                    self.reindex();
+                }
+                pub fn entry(&mut self, key: K) -> MapEntry<'_, K, V> {
+                    match self.slot(&key) {
+                        Some(i) => MapEntry::Occupied(OccupiedEntry { map: self, slot: i }),
+                        None => MapEntry::Vacant(VacantEntry { map: self, key }),
+                    }
+                }
+                fn compact(&mut self) {
+                    if self.entries.len() > 16 && self.entries.len() - self.live > self.live { self.reindex(); }
+                }
+                fn reindex(&mut self) {
+                    self.entries.retain(|e| e.is_some());
+                    self.index.clear();
+                    for (i, e) in self.entries.iter().enumerate() {
+                        let h = hash_of(&e.as_ref().unwrap().0);
+                        self.index.entry(h).or_default().push(i);
+                    }
+                }
+            }
+
+            pub enum MapEntry<'a, K, V> {
+                Occupied(OccupiedEntry<'a, K, V>),
+                Vacant(VacantEntry<'a, K, V>),
+            }
+
+            pub struct OccupiedEntry<'a, K, V> {
+                map: &'a mut HashMap<K, V>,
+                slot: usize,
+            }
+
+            pub struct VacantEntry<'a, K, V> {
+                map: &'a mut HashMap<K, V>,
+                key: K,
+            }
+
+            impl<'a, K: std::hash::Hash + Eq, V> MapEntry<'a, K, V> {
+                pub fn or_insert(self, default: V) -> &'a mut V {
+                    self.or_insert_with(|| default)
+                }
+                pub fn or_insert_with<F: FnOnce() -> V>(self, default: F) -> &'a mut V {
+                    match self {
+                        MapEntry::Occupied(o) => &mut o.map.entries[o.slot].as_mut().unwrap().1,
+                        MapEntry::Vacant(v) => v.insert(default()),
+                    }
+                }
+                pub fn or_insert_with_key<F: FnOnce(&K) -> V>(self, default: F) -> &'a mut V {
+                    match self {
+                        MapEntry::Occupied(o) => &mut o.map.entries[o.slot].as_mut().unwrap().1,
+                        MapEntry::Vacant(v) => { let value = default(&v.key); v.insert(value) }
+                    }
+                }
+                pub fn or_default(self) -> &'a mut V
+                where
+                    V: Default,
+                {
+                    self.or_insert_with(V::default)
+                }
+                pub fn and_modify<F: FnOnce(&mut V)>(self, f: F) -> Self {
+                    match self {
+                        MapEntry::Occupied(o) => { f(&mut o.map.entries[o.slot].as_mut().unwrap().1); MapEntry::Occupied(o) }
+                        vacant => vacant,
+                    }
+                }
+                pub fn key(&self) -> &K {
+                    match self {
+                        MapEntry::Occupied(o) => &o.map.entries[o.slot].as_ref().unwrap().0,
+                        MapEntry::Vacant(v) => &v.key,
+                    }
+                }
+            }
+
+            impl<'a, K: std::hash::Hash + Eq, V> VacantEntry<'a, K, V> {
+                pub fn insert(self, value: V) -> &'a mut V {
+                    let i = self.map.entries.len();
+                    self.map.insert(self.key, value);
+                    &mut self.map.entries[i].as_mut().unwrap().1
+                }
+            }
+
+            pub struct MapIter<'a, K, V> {
+                inner: std::slice::Iter<'a, Option<(K, V)>>,
+                left: usize,
+            }
+
+            impl<'a, K, V> Clone for MapIter<'a, K, V> {
+                fn clone(&self) -> Self {
+                    MapIter { inner: self.inner.clone(), left: self.left }
+                }
+            }
+
+            impl<'a, K, V> Iterator for MapIter<'a, K, V> {
+                type Item = (&'a K, &'a V);
+                fn next(&mut self) -> Option<Self::Item> {
+                    for e in self.inner.by_ref() {
+                        if let Some((k, v)) = e { self.left -= 1; return Some((k, v)); }
+                    }
+                    None
+                }
+                fn size_hint(&self) -> (usize, Option<usize>) {
+                    (self.left, Some(self.left))
+                }
+            }
+
+            impl<'a, K, V> ExactSizeIterator for MapIter<'a, K, V> {}
+
+            pub struct MapIterMut<'a, K, V> {
+                inner: std::slice::IterMut<'a, Option<(K, V)>>,
+                left: usize,
+            }
+
+            impl<'a, K, V> Iterator for MapIterMut<'a, K, V> {
+                type Item = (&'a K, &'a mut V);
+                fn next(&mut self) -> Option<Self::Item> {
+                    for e in self.inner.by_ref() {
+                        if let Some((k, v)) = e { self.left -= 1; return Some((&*k, v)); }
+                    }
+                    None
+                }
+                fn size_hint(&self) -> (usize, Option<usize>) {
+                    (self.left, Some(self.left))
+                }
+            }
+
+            impl<'a, K, V> ExactSizeIterator for MapIterMut<'a, K, V> {}
+
+            pub struct MapIntoIter<K, V> {
+                inner: std::vec::IntoIter<Option<(K, V)>>,
+                left: usize,
+            }
+
+            impl<K, V> Iterator for MapIntoIter<K, V> {
+                type Item = (K, V);
+                fn next(&mut self) -> Option<(K, V)> {
+                    for e in self.inner.by_ref() {
+                        if let Some(kv) = e { self.left -= 1; return Some(kv); }
+                    }
+                    None
+                }
+                fn size_hint(&self) -> (usize, Option<usize>) {
+                    (self.left, Some(self.left))
+                }
+            }
+
+            impl<K, V> ExactSizeIterator for MapIntoIter<K, V> {}
+
+            impl<K, V> IntoIterator for HashMap<K, V> {
+                type Item = (K, V);
+                type IntoIter = MapIntoIter<K, V>;
+                fn into_iter(self) -> MapIntoIter<K, V> {
+                    MapIntoIter { left: self.live, inner: self.entries.into_iter() }
+                }
+            }
+
+            impl<'a, K, V> IntoIterator for &'a HashMap<K, V> {
+                type Item = (&'a K, &'a V);
+                type IntoIter = MapIter<'a, K, V>;
+                fn into_iter(self) -> MapIter<'a, K, V> {
+                    self.iter()
+                }
+            }
+
+            impl<'a, K, V> IntoIterator for &'a mut HashMap<K, V> {
+                type Item = (&'a K, &'a mut V);
+                type IntoIter = MapIterMut<'a, K, V>;
+                fn into_iter(self) -> MapIterMut<'a, K, V> {
+                    self.iter_mut()
+                }
+            }
+
+            impl<K: std::hash::Hash + Eq, V> FromIterator<(K, V)> for HashMap<K, V> {
+                fn from_iter<I: IntoIterator<Item = (K, V)>>(iter: I) -> Self {
+                    let mut map = HashMap::new();
+                    map.extend(iter);
+                    map
+                }
+            }
+
+            impl<K: std::hash::Hash + Eq, V> Extend<(K, V)> for HashMap<K, V> {
+                fn extend<I: IntoIterator<Item = (K, V)>>(&mut self, iter: I) {
+                    for (k, v) in iter { self.insert(k, v); }
+                }
+            }
+
+            impl<'a, K: std::hash::Hash + Eq + Clone, V: Clone> Extend<(&'a K, &'a V)> for HashMap<K, V> {
+                fn extend<I: IntoIterator<Item = (&'a K, &'a V)>>(&mut self, iter: I) {
+                    for (k, v) in iter { self.insert(k.clone(), v.clone()); }
+                }
+            }
+
+            impl<K: std::hash::Hash + Eq, V, const N: usize> From<[(K, V); N]> for HashMap<K, V> {
+                fn from(pairs: [(K, V); N]) -> Self {
+                    pairs.into_iter().collect()
+                }
+            }
+
+            impl<K, V> Default for HashMap<K, V> {
+                fn default() -> Self {
+                    HashMap::new()
+                }
+            }
+
+            impl<K: Clone, V: Clone> Clone for HashMap<K, V> {
+                fn clone(&self) -> Self {
+                    HashMap { entries: self.entries.clone(), index: self.index.clone(), live: self.live }
+                }
+            }
+
+            impl<K: std::fmt::Debug, V: std::fmt::Debug> std::fmt::Debug for HashMap<K, V> {
+                fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    f.debug_map().entries(self.iter()).finish()
+                }
+            }
+
+            /// Java's `equals`: the same mappings, in whatever order.
+            impl<K: std::hash::Hash + Eq, V: PartialEq> PartialEq for HashMap<K, V> {
+                fn eq(&self, other: &Self) -> bool {
+                    self.len() == other.len() && self.iter().all(|(k, v)| other.get(k) == Some(v))
+                }
+            }
+
+            impl<K: std::hash::Hash + Eq, V: Eq> Eq for HashMap<K, V> {}
+
+            impl<K: std::hash::Hash + Eq + std::borrow::Borrow<Q>, Q: std::hash::Hash + Eq + ?Sized, V> std::ops::Index<&Q> for HashMap<K, V> {
+                type Output = V;
+                fn index(&self, key: &Q) -> &V {
+                    self.get(key).expect("no entry found for key")
+                }
+            }
+
+            /// Java's `Set`: a hash set that iterates in insertion order, as `LinkedHashSet` guarantees (see [`HashMap`]).
+            pub struct HashSet<T> {
+                map: HashMap<T, ()>,
+            }
+
+            impl<T> HashSet<T> {
+                pub fn new() -> Self {
+                    HashSet { map: HashMap::new() }
+                }
+                pub fn with_capacity(capacity: usize) -> Self {
+                    HashSet { map: HashMap::with_capacity(capacity) }
+                }
+                pub fn len(&self) -> usize {
+                    self.map.len()
+                }
+                pub fn is_empty(&self) -> bool {
+                    self.map.is_empty()
+                }
+                pub fn clear(&mut self) {
+                    self.map.clear()
+                }
+                pub fn iter(&self) -> SetIter<'_, T> {
+                    SetIter { inner: self.map.iter() }
+                }
+            }
+
+            impl<T: std::hash::Hash + Eq> HashSet<T> {
+                pub fn insert(&mut self, value: T) -> bool {
+                    if self.map.contains_key(&value) { return false; }
+                    self.map.insert(value, ());
+                    true
+                }
+                pub fn contains<Q: std::hash::Hash + Eq + ?Sized>(&self, value: &Q) -> bool
+                where
+                    T: std::borrow::Borrow<Q>,
+                {
+                    self.map.contains_key(value)
+                }
+                pub fn get<Q: std::hash::Hash + Eq + ?Sized>(&self, value: &Q) -> Option<&T>
+                where
+                    T: std::borrow::Borrow<Q>,
+                {
+                    self.map.get_key_value(value).map(|(k, _)| k)
+                }
+                pub fn remove<Q: std::hash::Hash + Eq + ?Sized>(&mut self, value: &Q) -> bool
+                where
+                    T: std::borrow::Borrow<Q>,
+                {
+                    self.map.remove(value).is_some()
+                }
+                pub fn take<Q: std::hash::Hash + Eq + ?Sized>(&mut self, value: &Q) -> Option<T>
+                where
+                    T: std::borrow::Borrow<Q>,
+                {
+                    self.map.remove_entry(value).map(|(k, _)| k)
+                }
+                pub fn retain<F: FnMut(&T) -> bool>(&mut self, mut keep: F) {
+                    self.map.retain(|k, _| keep(k))
+                }
+                pub fn is_subset(&self, other: &HashSet<T>) -> bool {
+                    self.iter().all(|e| other.contains(e))
+                }
+                pub fn is_superset(&self, other: &HashSet<T>) -> bool {
+                    other.is_subset(self)
+                }
+                pub fn is_disjoint(&self, other: &HashSet<T>) -> bool {
+                    self.iter().all(|e| !other.contains(e))
+                }
+                pub fn union<'a>(&'a self, other: &'a HashSet<T>) -> impl Iterator<Item = &'a T> + 'a {
+                    self.iter().chain(other.iter().filter(move |e| !self.contains(*e)))
+                }
+                pub fn intersection<'a>(&'a self, other: &'a HashSet<T>) -> impl Iterator<Item = &'a T> + 'a {
+                    self.iter().filter(move |e| other.contains(*e))
+                }
+                pub fn difference<'a>(&'a self, other: &'a HashSet<T>) -> impl Iterator<Item = &'a T> + 'a {
+                    self.iter().filter(move |e| !other.contains(*e))
+                }
+            }
+
+            pub struct SetIter<'a, T> {
+                inner: MapIter<'a, T, ()>,
+            }
+
+            impl<'a, T> Clone for SetIter<'a, T> {
+                fn clone(&self) -> Self {
+                    SetIter { inner: self.inner.clone() }
+                }
+            }
+
+            impl<'a, T> Iterator for SetIter<'a, T> {
+                type Item = &'a T;
+                fn next(&mut self) -> Option<&'a T> {
+                    self.inner.next().map(|(k, _)| k)
+                }
+                fn size_hint(&self) -> (usize, Option<usize>) {
+                    self.inner.size_hint()
+                }
+            }
+
+            impl<'a, T> ExactSizeIterator for SetIter<'a, T> {}
+
+            pub struct SetIntoIter<T> {
+                inner: MapIntoIter<T, ()>,
+            }
+
+            impl<T> Iterator for SetIntoIter<T> {
+                type Item = T;
+                fn next(&mut self) -> Option<T> {
+                    self.inner.next().map(|(k, _)| k)
+                }
+                fn size_hint(&self) -> (usize, Option<usize>) {
+                    self.inner.size_hint()
+                }
+            }
+
+            impl<T> ExactSizeIterator for SetIntoIter<T> {}
+
+            impl<T> IntoIterator for HashSet<T> {
+                type Item = T;
+                type IntoIter = SetIntoIter<T>;
+                fn into_iter(self) -> SetIntoIter<T> {
+                    SetIntoIter { inner: self.map.into_iter() }
+                }
+            }
+
+            impl<'a, T> IntoIterator for &'a HashSet<T> {
+                type Item = &'a T;
+                type IntoIter = SetIter<'a, T>;
+                fn into_iter(self) -> SetIter<'a, T> {
+                    self.iter()
+                }
+            }
+
+            impl<T: std::hash::Hash + Eq> FromIterator<T> for HashSet<T> {
+                fn from_iter<I: IntoIterator<Item = T>>(iter: I) -> Self {
+                    let mut set = HashSet::new();
+                    set.extend(iter);
+                    set
+                }
+            }
+
+            impl<T: std::hash::Hash + Eq> Extend<T> for HashSet<T> {
+                fn extend<I: IntoIterator<Item = T>>(&mut self, iter: I) {
+                    for e in iter { self.insert(e); }
+                }
+            }
+
+            impl<'a, T: std::hash::Hash + Eq + Clone + 'a> Extend<&'a T> for HashSet<T> {
+                fn extend<I: IntoIterator<Item = &'a T>>(&mut self, iter: I) {
+                    for e in iter { self.insert(e.clone()); }
+                }
+            }
+
+            impl<T: std::hash::Hash + Eq, const N: usize> From<[T; N]> for HashSet<T> {
+                fn from(elements: [T; N]) -> Self {
+                    elements.into_iter().collect()
+                }
+            }
+
+            impl<T> Default for HashSet<T> {
+                fn default() -> Self {
+                    HashSet::new()
+                }
+            }
+
+            impl<T: Clone> Clone for HashSet<T> {
+                fn clone(&self) -> Self {
+                    HashSet { map: self.map.clone() }
+                }
+            }
+
+            impl<T: std::fmt::Debug> std::fmt::Debug for HashSet<T> {
+                fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                    f.debug_set().entries(self.iter()).finish()
+                }
+            }
+
+            /// Java's `equals`: the same elements, in whatever order.
+            impl<T: std::hash::Hash + Eq> PartialEq for HashSet<T> {
+                fn eq(&self, other: &Self) -> bool {
+                    self.len() == other.len() && self.iter().all(|e| other.contains(e))
+                }
+            }
+
+            impl<T: std::hash::Hash + Eq> Eq for HashSet<T> {}
             """;
 
     static String cargoToml() {
