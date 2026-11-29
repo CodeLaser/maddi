@@ -706,7 +706,15 @@ final class RustTypePrinter {
                         continue;
                     }
                     if (isHashCode(method)) {
-                        context.message(RustPrintCode.UNSUPPORTED, method, "hashCode in a class hierarchy");
+                        // its own hashCode, an inherent method of the root, which the root's hash_code dispatches
+                        // to (#192); a caching one, which modifies, makes the hierarchy's Hash unsupported
+                        if (method.methodBody() == null || method.isAbstract() || !hashableHierarchy(h)) continue;
+                        methodName = hashCodeName(m);
+                        try {
+                            inherent.append(method(method));
+                        } finally {
+                            methodName = null;
+                        }
                         continue;
                     }
                     RustHierarchies.Family family = hs.family(method);
@@ -729,12 +737,14 @@ final class RustTypePrinter {
                     inherent.append(dispatcher(h, family));
                 }
             }
+            inherent.append(hierarchyHashCode(h));
             traits.append(hierarchyTraits(h, name, generics));
         } finally {
             context.type = outer;
         }
         sb.append("\nimpl").append(generics).append(" ").append(name).append(generics).append(" {\n").append(inherent)
-                .append("}\n").append(traits).append(hierarchyPartialEq(h, name, generics));
+                .append("}\n").append(traits).append(hierarchyPartialEq(h, name, generics))
+                .append(hierarchyHash(h, name, generics));
         if (h.members().stream().anyMatch(RustTypePrinter::hasToString)) {
             sb.append("\nimpl").append(generics).append(" std::fmt::Display for ").append(name).append(generics)
                     .append(" {\n").append(INDENT)
@@ -1032,6 +1042,71 @@ final class RustTypePrinter {
                             : "self." + equalsName(declaring) + "(other)").append(",\n");
         }
         return sb.append(INDENT).append(INDENT).append("}\n").append(INDENT).append("}\n}\n").toString();
+    }
+
+    /** The name of a hierarchy member's own {@code hashCode}: {@code hash_code_var_exprent}. */
+    private static String hashCodeName(TypeInfo member) {
+        return "hash_code_" + RustHierarchies.accessor(member);
+    }
+
+    private static List<MethodInfo> hashCodes(RustHierarchies.Hierarchy h) {
+        return h.members().stream().flatMap(m -> m.methods().stream())
+                .filter(x -> isHashCode(x) && x.methodBody() != null && !x.isAbstract()).toList();
+    }
+
+    /**
+     * The hierarchy's objects can be hashed as Java hashes them: some member declares {@code hashCode}, and none caches
+     * its value (a {@code &mut self}, which Hash's {@code &self} cannot call; reported).
+     */
+    private boolean hashableHierarchy(RustHierarchies.Hierarchy h) {
+        List<MethodInfo> hashCodes = hashCodes(h);
+        if (hashCodes.isEmpty()) return false;
+        return hashCodes.stream().noneMatch(x -> context.facts.receiver(x) == Receiver.EXCLUSIVE);
+    }
+
+    /**
+     * Java's {@code hashCode} of a hierarchy's objects (#192): the nearest {@code hashCode} of the object's class, the
+     * constant 0 when there is none: such an object is compared by identity ({@link #hierarchyPartialEq}), which any
+     * constant agrees with, and its address changes as the value moves. Nothing when
+     * no member declares one.
+     */
+    private String hierarchyHashCode(RustHierarchies.Hierarchy h) {
+        if (hashCodes(h).isEmpty()) return "";
+        if (!hashableHierarchy(h)) {
+            hashCodes(h).stream().filter(x -> context.facts.receiver(x) == Receiver.EXCLUSIVE).forEach(x ->
+                    context.message(RustPrintCode.UNSUPPORTED, x, "a caching hashCode in a class hierarchy"));
+            return "";
+        }
+        RustHierarchies hs = RustHierarchies.current();
+        StringBuilder sb = new StringBuilder(INDENT).append("pub fn hash_code(&self) -> i32 {\n").append(INDENT)
+                .append(INDENT).append("match self.kind {\n");
+        for (TypeInfo member : h.members()) {
+            TypeInfo declaring = null;
+            for (TypeInfo c = member; c != null && declaring == null;
+                 c = c != h.root() && hs.isMember(c) ? c.parentClass().typeInfo() : null) {
+                if (c.methods().stream().anyMatch(m -> isHashCode(m) && m.methodBody() != null && !m.isAbstract())) {
+                    declaring = c;
+                }
+            }
+            sb.append(INDENT.repeat(3)).append(hs.pattern(member)).append(" => ")
+                    // equal by identity there: any constant agrees with it, and an address would not survive a move
+                    .append(declaring == null ? "0"
+                            : "self." + hashCodeName(declaring) + "()").append(",\n");
+        }
+        return sb.append(INDENT).append(INDENT).append("}\n").append(INDENT).append("}\n").toString();
+    }
+
+    /** Rust's {@code Hash} through the root's {@code hash_code}, and {@code Eq} where there is a {@code PartialEq}. */
+    private String hierarchyHash(RustHierarchies.Hierarchy h, String name, String generics) {
+        if (hashCodes(h).isEmpty() || !hashableHierarchy(h)) return "";
+        StringBuilder sb = new StringBuilder();
+        if (declaresEquals(h)) {
+            sb.append("\nimpl").append(generics).append(" Eq for ").append(name).append(generics).append(" {}\n");
+        }
+        return sb.append("\nimpl").append(generics).append(" std::hash::Hash for ").append(name).append(generics)
+                .append(" {\n").append(INDENT).append("fn hash<H: std::hash::Hasher>(&self, state: &mut H) {\n")
+                .append(INDENT).append(INDENT).append("state.write_i32(self.hash_code());\n").append(INDENT)
+                .append("}\n}\n").toString();
     }
 
     /** A member of the hierarchy declares {@code equals}. */

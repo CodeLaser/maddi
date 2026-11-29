@@ -530,4 +530,70 @@ public class TestJavaToRustHierarchy extends CommonJavaToRust {
         contains(rust, "EqsExprKind::EqsField(..) => std::ptr::eq(self, other),");
         assertEquals(List.of(), rustcErrors(), rust);
     }
+
+    @Language("java")
+    private static final String HASHES = """
+            package a.b;
+            import java.util.HashSet;
+            import java.util.Set;
+            public class Hs {
+                public abstract static class Expr {
+                    public abstract int weight();
+                }
+                public static class Var extends Expr {
+                    private final int index;
+                    public Var(int index) { this.index = index; }
+                    public int weight() { return 1; }
+                    @Override
+                    public boolean equals(Object o) { return o instanceof Var v && index == v.index; }
+                    @Override
+                    public int hashCode() { return index; }
+                }
+                public static class Const extends Expr {
+                    private final int value;
+                    public Const(int value) { this.value = value; }
+                    public int weight() { return 0; }
+                    @Override
+                    public boolean equals(Object o) { return o instanceof Const c && value == c.value; }
+                    @Override
+                    public int hashCode() { return 31 * value + 7; }
+                }
+                public static class Field extends Expr {
+                    public int weight() { return 2; }
+                }
+                public static int distinct(Expr a, Expr b) {
+                    Set<Expr> seen = new HashSet<>();
+                    seen.add(a);
+                    seen.add(b);
+                    return seen.size();
+                }
+            }
+            """;
+
+    /**
+     * #192: hashCode in a closed hierarchy, each member's own an inherent method of the root, whose hash_code
+     * dispatches on the kind (0 where no member up the chain declares one, as equals is identity there); Hash
+     * through it, and Eq beside PartialEq. Was UNSUPPORTED, and the enum could be no HashSet element.
+     */
+    @DisplayName("hashCode in a closed hierarchy: each member's own, Hash dispatching on the kind")
+    @Test
+    public void hierarchyHashCode() throws Exception {
+        List<TypeInfo> types = parse(HASHES);
+        TypeInfo hs = types.getFirst();
+        for (String t : List.of("Expr", "Var", "Const", "Field")) nonModifying(hs.findSubType(t), "weight");
+        nonModifying(hs.findSubType("Var"), "hashCode");
+        nonModifying(hs.findSubType("Const"), "hashCode");
+        nonModifying(hs, "distinct");
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        assertTrue(result.messages().stream().noneMatch(m -> m.toString().contains("hashCode")), result.messages()::toString);
+        String rust = module("a.b");
+        contains(rust, "fn hash_code_hs_var(&self) -> i32 {");
+        contains(rust, "pub fn hash_code(&self) -> i32 {");
+        // identity equality: a constant hash, which survives the move into the set
+        contains(rust, "HsExprKind::HsField(..) => 0,");
+        contains(rust, "impl Eq for HsExpr {}");
+        contains(rust, "impl std::hash::Hash for HsExpr {");
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
 }
