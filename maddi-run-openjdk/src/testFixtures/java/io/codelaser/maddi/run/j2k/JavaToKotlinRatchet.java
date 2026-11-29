@@ -1095,6 +1095,8 @@ public record JavaToKotlinRatchet(String name, Path ratchetFile, Set<String> rep
             "open (declarations)", "\\bopen\\s+(?:class|fun|val|var)\\b",
             "data class", "\\bdata\\s+class\\b",
             ".stream()", "\\.stream\\(\\)",
+            // #233: a stream that became collection operations, lazily where Java's laziness shows
+            ".asSequence()", "\\.asSequence\\(\\)",
             "Optional", "\\bOptional\\b",
             ".get(", "\\.get\\(",
             // #231: a lambda as an argument inside the parentheses, f({ … }) or f(a, { … }), where it is last
