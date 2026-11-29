@@ -3099,7 +3099,7 @@ public class KotlinExpressionPrinter {
         return true;
     }
 
-    private static boolean sameUpToStatesAndWildcards(ParameterizedType a, ParameterizedType b) {
+    static boolean sameUpToStatesAndWildcards(ParameterizedType a, ParameterizedType b) {
         if (a == null || b == null || !Objects.equals(a.wildcard(), b.wildcard())
             || !Objects.equals(a.typeInfo(), b.typeInfo()) || a.arrays() != b.arrays()
             || !Objects.equals(a.typeParameter(), b.typeParameter())

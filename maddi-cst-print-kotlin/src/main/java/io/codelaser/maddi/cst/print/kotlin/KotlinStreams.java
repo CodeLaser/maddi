@@ -71,6 +71,7 @@ final class KotlinStreams {
         if (m == null || !STREAM.equals(m.typeInfo().fullyQualifiedName())) return null;
         Terminal terminal = terminal(terminalCall);
         if (terminal == null) return null;
+        if ((terminal == Terminal.LIST || terminal == Terminal.SET) && widened(terminalCall)) return null;
         List<MethodCall> stages = new ArrayList<>();
         Expression object = KotlinExpressionPrinter.unwrap(terminalCall.object());
         while (object instanceof MethodCall stage && stage.methodInfo() != null
@@ -87,6 +88,18 @@ final class KotlinStreams {
             return null;
         }
         return new Chain(source, streamCall, stages, terminal, terminalCall);
+    }
+
+    /*
+    List<Object> all = names.stream().collect(Collectors.toList()): Java's collector takes its element type from the
+    target, Kotlin's toMutableList() from the receiver, and a MutableList<String> is no MutableList<Any>
+     */
+    private static boolean widened(MethodCall terminalCall) {
+        ParameterizedType result = terminalCall.parameterizedType();
+        ParameterizedType stream = terminalCall.object() == null ? null : terminalCall.object().parameterizedType();
+        return result == null || stream == null || result.parameters().size() != 1 || stream.parameters().size() != 1
+               || !KotlinExpressionPrinter.sameUpToStatesAndWildcards(result.parameters().getFirst(),
+                stream.parameters().getFirst());
     }
 
     private static boolean collectionStream(MethodCall mc) {
@@ -197,7 +210,7 @@ final class KotlinStreams {
         MethodCall mc = chain.terminalCall();
         return switch (chain.terminal()) {
             case LIST -> KotlinReadOnly.boundToReadOnly(mc)
-                    ? LIST_STAGES.contains(last) ? null : noArguments("toList")
+                    ? last != null && LIST_STAGES.contains(last) ? null : noArguments("toList")
                     : noArguments("toMutableList");
             case SET -> noArguments(KotlinReadOnly.boundToReadOnly(mc) ? "toSet" : "toMutableSet");
             case JOINING -> joining(mc, q);

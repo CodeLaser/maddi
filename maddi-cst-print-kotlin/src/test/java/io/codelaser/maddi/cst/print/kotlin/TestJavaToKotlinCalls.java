@@ -2313,9 +2313,6 @@ public class TestJavaToKotlinCalls extends CommonJavaToKotlin {
                 import java.util.stream.Collectors;
                 class Streams {
                     private final List<String> names = new ArrayList<>();
-                    private final List<String> trimmed;
-                    Streams(List<String> in) { trimmed = in.stream().map(String::trim).collect(Collectors.toList()); }
-                    int count() { return trimmed.size(); }
                     List<String> longOnes() {
                         return names.stream().filter(n -> n.length() > 3).map(String::trim).collect(Collectors.toList());
                     }
@@ -2332,10 +2329,9 @@ public class TestJavaToKotlinCalls extends CommonJavaToKotlin {
                     void print() { names.stream().filter(n -> !n.isEmpty()).forEach(System.out::println); }
                     List<String> byLength(Comparator<String> c) { return names.stream().sorted(c).collect(Collectors.toList()); }
                     Optional<String> first() { return names.stream().filter(n -> n.startsWith("a")).findFirst(); }
+                    List<Object> all() { return names.stream().map(n -> n + "!").collect(Collectors.toList()); }
                 }
                 """);
-        // a read-only field: map already made the list
-        contains(kotlin, "trimmed = `in`.map(String ::trim)\n");
         // a MutableList, a copy as Java's collect makes
         contains(kotlin, "names.filter { it.length > 3 }.map(String ::trim).toMutableList()");
         contains(kotlin, "val copy = names.sorted().toMutableList()");
@@ -2348,8 +2344,29 @@ public class TestJavaToKotlinCalls extends CommonJavaToKotlin {
         contains(kotlin, "nullable.asSequence().filterNotNull().none(");
         contains(kotlin, "names.asSequence().filter { !it.isEmpty() }.forEach(System.out ::println)");
         contains(kotlin, "names.sortedWith(c).toMutableList()");
+        // the collector's element type is the target's: Kotlin's MutableList<String> is no MutableList<Any>
+        contains(kotlin, "names.stream().map { \"$it!\" }.collect(Collectors.toList<Any>())");
         // Optional is #231's
         contains(kotlin, "names.stream().filter { it.startsWith(\"a\") }.findFirst()");
+        compiles(kotlin);
+    }
+
+    /** #233: into a read-only parameter, the list that the last stage made is the value; toList() where there is none. */
+    @Test
+    public void streamIntoReadOnlyParameter() {
+        String kotlin = kotlin("""
+                package a;
+                import java.util.*;
+                import java.util.stream.Collectors;
+                class Streams {
+                    static int size(List<String> list) { return list.size(); }
+                    static int trimmed(List<String> names) { return size(names.stream().map(String::trim).collect(Collectors.toList())); }
+                    static int copied(List<String> names) { return size(names.stream().toList()); }
+                }
+                """, type -> type.methods().forEach(m -> m.parameters().forEach(
+                p -> p.analysis().set(PropertyImpl.UNMODIFIED_PARAMETER, ValueImpl.BoolImpl.TRUE))));
+        contains(kotlin, "size(names.map(String ::trim))");
+        contains(kotlin, "size(names.toList())");
         compiles(kotlin);
     }
 }
