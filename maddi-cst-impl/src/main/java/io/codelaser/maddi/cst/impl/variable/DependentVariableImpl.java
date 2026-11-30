@@ -100,14 +100,14 @@ public class DependentVariableImpl extends VariableImpl implements DependentVari
         this.indexVariable = indexVariable;
         String arrayFqn = arrayVariable == null ? expressionId(arrayExpression) : arrayVariable.fullyQualifiedName();
         String indexFqn = indexVariable == null ? expressionId(indexExpression) : indexVariable.fullyQualifiedName();
-        fullyQualifiedName = (arrayFqn + "[" + indexFqn + "]").intern(); // see FieldReferenceImpl
+        fullyQualifiedName = VariableNames.intern(arrayFqn + "[" + indexFqn + "]"); // see VariableNames
         String arraySimple = arrayVariable == null
                 ? arrayExpression.print(QualificationImpl.FULLY_QUALIFIED_NAMES).toString()
                 : arrayVariable.simpleName();
         String indexSimple = indexVariable == null
                 ? indexExpression.print(QualificationImpl.FULLY_QUALIFIED_NAMES).toString()
                 : indexVariable.simpleName();
-        simpleName = (arraySimple + "[" + indexSimple + "]").intern();
+        simpleName = VariableNames.intern(arraySimple + "[" + indexSimple + "]");
     }
 
     private static String expressionId(Expression expression) {
