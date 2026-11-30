@@ -1420,6 +1420,12 @@ final class RustTypePrinter {
         }
         String type = RustTypes.owned(f.type(), context, f);
         if (type.contains("dyn ") || type.contains("RefCell<")) return null;
+        // a float has no Hash nor Eq in Rust: ConstExprent's 'Map<Double, String> DOUBLE_CONSTANTS', filled in its
+        // static block, would be an error at every insert rather than at its few reads
+        if (f.type().parameters().stream().anyMatch(p -> p.typeInfo() != null
+                && Set.of("float", "double", "java.lang.Float", "java.lang.Double").contains(p.typeInfo().fullyQualifiedName()))) {
+            return null;
+        }
         boolean initialized = f.initializer() != null && !f.initializer().isEmpty();
         List<Statement> out = new ArrayList<>();
         boolean assigned = false;
