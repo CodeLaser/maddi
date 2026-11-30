@@ -1304,6 +1304,13 @@ public class TestJavaToRustStructure extends CommonJavaToRust {
                     return n;
                 }
                 public static int use() { return count("a") + count("a", "bc", "d"); }
+                // the test base's own doTest, on an object it modifies: 'self.do_test(..)'
+                private int total;
+                public void doTest(String file, String... companions) {
+                    total += file.length() + companions.length;
+                }
+                public void testHello() { doTest("pkg/Hello"); }
+                public void testPair() { doTest("pkg/Pair", "pkg/Pair$1"); }
             }
             """;
 
@@ -1313,12 +1320,16 @@ public class TestJavaToRustStructure extends CommonJavaToRust {
         List<TypeInfo> types = parse(VARARGS);
         TypeInfo varargs = types.getFirst();
         nonModifying(varargs, "count", "use");
+        modifying(varargs, "doTest", "testHello", "testPair");
         RustTranslator.Result result = translate(types);
         assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
         String rust = module("a.b");
         // was 'Self::count("a")' and 'Self::count("a", "bc", "d")': E0061
         contains(rust, "Self::count(\"a\".to_string(), vec![])");
         contains(rust, "Self::count(\"a\".to_string(), vec![\"bc\".to_string(), \"d\".to_string()])");
+        // a call on self, exclusive: was 'self.do_test("pkg/Hello")', E0061 in 167 of fernflower's tests
+        contains(rust, "self.do_test(\"pkg/Hello\".to_string(), vec![]);");
+        contains(rust, "self.do_test(\"pkg/Pair\".to_string(), vec![\"pkg/Pair$1\".to_string()]);");
         assertEquals(List.of(), rustcErrors(), rust);
     }
 

@@ -2227,6 +2227,9 @@ final class RustBodyPrinter {
     }
 
     private List<String> withoutSelfBorrows0(List<Expression> arguments, MethodInfo callee) {
+        // a call on self too ('self.do_test("pkg/X")' of doTest(String, String...)): the varargs packed
+        List<String> packed = varargsList(arguments, callee);
+        if (packed != null) return packed;
         List<String> out = new ArrayList<>();
         for (int i = 0; i < arguments.size(); i++) {
             Expression a = arguments.get(i);
@@ -2361,6 +2364,12 @@ final class RustBodyPrinter {
      there are none. null when the call passes an array itself, or the callee has no varargs.
      */
     private String varargs(List<Expression> arguments, MethodInfo callee) {
+        List<String> packed = varargsList(arguments, callee);
+        return packed == null ? null : String.join(", ", packed);
+    }
+
+    /* as varargs, one entry per parameter of the callee */
+    private List<String> varargsList(List<Expression> arguments, MethodInfo callee) {
         if (callee == null || !callee.isVarargs() || callee.typeInfo().compilationUnit().externalLibrary()) return null;
         int n = callee.parameters().size();
         ParameterInfo last = callee.parameters().getLast();
@@ -2386,7 +2395,7 @@ final class RustBodyPrinter {
             case EXCLUSIVE -> "&mut [" + joined + "]";
             case OWNED -> "vec![" + joined + "]";
         });
-        return String.join(", ", out);
+        return out;
     }
 
     // an argument the callee modifies is a place written through: a getter's exclusive twin
