@@ -550,6 +550,46 @@ public class TestJavaToRustSharing extends CommonJavaToRust {
         assertEquals(List.of(), rustcErrors(), rust);
     }
 
+    @DisplayName("a set of arrays of shared objects, read in a loop: iter(), a set has no iter_mut")
+    @Test
+    public void setOfArraysReadInALoop() throws Exception {
+        List<TypeInfo> types = parse("""
+                package a.b;
+                import java.util.*;
+                public class Finally {
+                    public static class Block {
+                        private final List<Block> predecessors = new ArrayList<>();
+                        public int count() { return predecessors.size(); }
+                        public void addPredecessor(Block b) { predecessors.add(b); }
+                    }
+                    // fernflower's FinallyProcessor.getUniqueNext: a loop reading, a loop modifying the blocks
+                    static Block uniqueNext(Set<Block[]> setNext) {
+                        Block next = null;
+                        for (Block[] arr : setNext) {
+                            if (arr[1].count() == 1) next = arr[1];
+                        }
+                        for (Block[] arr : setNext) {
+                            if (arr[1] != next) arr[0].addPredecessor(next);
+                        }
+                        return next;
+                    }
+                }
+                """);
+        TypeInfo block = types.getFirst().findSubType("Block");
+        modifying(block, "addPredecessor");
+        nonModifying(block, "count");
+        kept(block.findUniqueMethod("addPredecessor", 1).parameters().getFirst(), ValueImpl.IndependentImpl.DEPENDENT);
+        RustTranslator.Result result = translate(types, nullable(Set.of("next", "uniqueNext()")));
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        // was 'set_next.iter_mut()' twice: E0599, a set has no iter_mut
+        contains(rust, "for arr in set_next.iter() {");
+        // the element modified through a handle of its own: 'arr' is a shared borrow of the set's element
+        contains(rust, "arr[0].clone().add_predecessor(next.clone().unwrap());");
+        assertFalse(rust.contains("iter_mut"), rust);
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
+
     @Language("java")
     private static final String DECOMPILERS = """
             package a.b;

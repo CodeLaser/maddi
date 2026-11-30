@@ -2095,9 +2095,14 @@ final class RustBodyPrinter {
             boolean own = mc.object() == null || mc.objectIsImplicit()
                           || mc.object() instanceof VariableExpression ve && ve.variable() instanceof This;
             String object;
-            Printed borrowedHandle = own || !exclusive || !(CstQueries.unwrap(mc.object()) instanceof MethodCall)
+            Printed borrowedHandle = own || !exclusive
+                                     || !(CstQueries.unwrap(mc.object()) instanceof MethodCall
+                                          || elementOfBorrowedArray(mc.object()))
                                      || !RustShared.current().isShared(mc.object().parameterizedType()) ? null
                     : expression(mc.object());
+            if (borrowedHandle != null && elementOfBorrowedArray(mc.object())) {
+                borrowedHandle = new Printed(borrowedHandle.text, Held.SHARED, borrowedHandle.nullable);
+            }
             if (own) {
                 object = context.receiver;
             } else if (borrowedHandle != null && borrowedHandle.held == Held.SHARED) {
@@ -2957,7 +2962,7 @@ final class RustBodyPrinter {
         scope.visit(e -> {
             if (found[0]) return false;
             if (e instanceof MethodCall mc) {
-                if (rootedIn(mc.object(), lv) && modifies(mc)) found[0] = true;
+                if (rootedIn(mc.object(), lv) && modifies(mc) && !throughHandle(mc.object(), lv)) found[0] = true;
                 List<Expression> args = mc.parameterExpressions();
                 MethodInfo callee = mc.methodInfo();
                 for (int i = 0; i < args.size() && i < callee.parameters().size(); i++) {
@@ -2987,7 +2992,7 @@ final class RustBodyPrinter {
                        && mutated(io.patternVariable().localVariable(), scope)) {
                 found[0] = true; // 'if (m instanceof If i) i.deepen()': the pattern variable is m's object
             } else if (e instanceof Assignment a && a.target().variable() instanceof FieldReference fr
-                       && rootedIn(fr.scope(), lv)) {
+                       && rootedIn(fr.scope(), lv) && !throughHandle(fr.scope(), lv)) {
                 found[0] = true;
             } else if (e instanceof Assignment a && a.target().variable() instanceof DependentVariable dv
                        && isLocal(dv.arrayExpression(), lv)) {
@@ -2996,6 +3001,23 @@ final class RustBodyPrinter {
             return !found[0];
         });
         return found[0];
+    }
+
+    /*
+     The object modified is one of Java's shared objects reached from the local, not the local's own
+     ('arr[0].removeSuccessor(b)' on a BasicBlock[] of Shared handles): a handle modifies its object through a shared
+     borrow, the local needs no &mut. FinallyProcessor.getUniqueNext's loops over a Set<BasicBlock[]> were iter_mut().
+     */
+    /* an element of an array a local holds borrowed ('arr[0]' of 'for (BasicBlock[] arr : setNext)', an &Vec<_>) */
+    private boolean elementOfBorrowedArray(Expression e) {
+        return CstQueries.unwrap(e) instanceof VariableExpression ve && ve.variable() instanceof DependentVariable dv
+               && CstQueries.unwrap(dv.arrayExpression()) instanceof VariableExpression av
+               && av.variable() instanceof LocalVariable local && locals.get(local) == Held.SHARED;
+    }
+
+    private static boolean throughHandle(Expression object, Variable lv) {
+        Expression o = CstQueries.unwrap(object);
+        return o != null && !isLocal(o, lv) && RustShared.current().isShared(o.parameterizedType());
     }
 
     private boolean modifies(MethodCall mc) {
