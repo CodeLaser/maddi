@@ -175,9 +175,10 @@ optimistic direction; see "Tooling defects".
 ## Regenerating
 
 1. Source analysis of vavr (`~/git/test-oss/vavr`, main sources only; `corpus/scripts/vavr-main-config.py`
-   derives the input configuration):
+   derives the input configuration), with the CLI in the `maddi-dist` repository; the paths are absolute, and the
+   run needs about 10 GB of heap:
    ```
-   ./gradlew :maddi-run-openjdk:run -PjvmArgs="-Dmaddi.workCeiling=30000000" --args="--input-configuration \
+   ./gradlew :maddi-cli:run -PjvmArgs="-Xmx10g -Dmaddi.workCeiling=30000000" --args="--input-configuration \
      <test-oss>/vavr/inputConfiguration.main.json --preload-analysis-results-dirs <archive>/analyzedPackageFiles/jdk,\
      <archive>/analyzedPackageFiles/libs/test,<archive>/analyzedPackageFiles/libs/log --analysis-steps prep,modification \
      --analysis-results-dir <vavr-results>"
