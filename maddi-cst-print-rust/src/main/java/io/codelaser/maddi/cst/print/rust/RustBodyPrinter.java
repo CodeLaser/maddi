@@ -1226,6 +1226,15 @@ final class RustBodyPrinter {
         return new Printed(text, Held.VALUE, false);
     }
 
+    /** {@code variable} read as {@code text}, until {@link #unalias}: a constructor's hoisted field value. */
+    void alias(Variable variable, String text) {
+        aliases.put(variable, text);
+    }
+
+    void unalias(Variable variable) {
+        aliases.remove(variable);
+    }
+
     private Printed variable(Variable variable, Element where) {
         String alias = aliases.get(variable);
         if (alias != null) return new Printed(alias, Held.SHARED, false);
@@ -1426,6 +1435,12 @@ final class RustBodyPrinter {
 
     // an object of a source class or record: Java compares it by identity; an enum constant, a string or a boxed
     // primitive is a value in Rust, compared by ==
+    /** Held as a {@code Box<dyn I>}: a source interface, neither shared nor a back-link. */
+    private static boolean boxedDyn(ParameterizedType type) {
+        return RustTypes.isDyn(type) && !RustShared.current().isShared(type)
+               && !RustShared.current().isBackLink(type.typeInfo());
+    }
+
     /** {@code p} as an {@code Option<&T>}. */
     String optionalReference(Printed p) {
         if (!p.nullable) return "Some(" + adapt(p, Held.SHARED) + ")";
@@ -1916,6 +1931,11 @@ final class RustBodyPrinter {
             if (!module.equals(context.module)) context.use("crate::" + module + "::" + RustNames.type(m.typeInfo()));
         }
         String name = RustNames.method(m);
+        if (RustNames.interfaceStatic(m)) {
+            String module = RustNames.module(m.typeInfo());
+            if (!module.equals(context.module)) context.use("crate::" + module + "::" + name);
+            return closure + name + "(" + passed(params, m) + ")";
+        }
         if (m.isConstructor() || m.isStatic()) {
             return closure + owner + "::" + name + "(" + passed(params, m) + ")";
         }
@@ -2052,7 +2072,12 @@ final class RustBodyPrinter {
         List<String> exclusiveArgs = exclusive ? withoutSelfBorrowsList(mc.parameterExpressions(), callee) : null;
         String args = exclusive ? String.join(", ", exclusiveArgs) : arguments(mc.parameterExpressions(), callee);
         String call;
-        if (callee.isStatic()) {
+        if (RustNames.interfaceStatic(callee)) {
+            // a function beside the trait
+            String module = RustNames.module(callee.typeInfo());
+            if (!module.equals(context.module)) context.use("crate::" + module + "::" + name);
+            call = name + "(" + args + ")";
+        } else if (callee.isStatic()) {
             TypeInfo owner = callee.typeInfo();
             String prefix = owner == context.type ? "Self" : RustNames.type(owner);
             if (owner != context.type) {
@@ -2426,11 +2451,15 @@ final class RustBodyPrinter {
             // a borrow of the Option's content: '&operand.unwrap()' would move the Option out of a local or a field
             if (!copy && (p.held == Held.VALUE || p.held == Held.PLACE) && !"None".equals(p.text)) {
                 switch (context.passing(pi)) {
+                    // an Option<Box<dyn I>>: its content as a &dyn I, an &Box<dyn I> unsizes to one only when
+                    // Box<dyn I> implements I (E0277)
                     case SHARED -> {
-                        return p.text + (RustTypes.isString(type) ? ".as_deref()" : ".as_ref()") + ".unwrap()";
+                        return p.text + (RustTypes.isString(type) || boxedDyn(argument.parameterizedType())
+                                ? ".as_deref()" : ".as_ref()") + ".unwrap()";
                     }
                     case EXCLUSIVE -> {
-                        return p.text + ".as_mut().unwrap()";
+                        return p.text + (boxedDyn(argument.parameterizedType()) ? ".as_deref_mut()" : ".as_mut()")
+                               + ".unwrap()";
                     }
                     default -> { }
                 }
@@ -2797,7 +2826,10 @@ final class RustBodyPrinter {
      s = new Any()'); not an Rc, which shares the object
      */
     private static String asDyn(String text, Expression e, ParameterizedType target) {
-        if (!RustTypes.isDyn(target) || e instanceof NullConstant || isClosure(e) || text.startsWith("Rc::")) return text;
+        if (!RustTypes.isDyn(target) || e instanceof NullConstant || isClosure(e)) return text;
+        // a new @Immutable(hc) object held as its interface: boxed itself, not in its Rc, which does not implement it
+        if (text.startsWith("Rc::new(") && e instanceof ConstructorCall) return "Box::new(" + text.substring(8);
+        if (text.startsWith("Rc::")) return text;
         TypeInfo from = e.parameterizedType().typeInfo();
         return from == null || from == target.typeInfo() || from.isInterface() || e.parameterizedType().arrays() > 0
                 ? text : "Box::new(" + text + ")";

@@ -1246,10 +1246,9 @@ final class RustJdk {
         return switch (name + "/" + n) {
             // a map of Object (Box<dyn Any>): Java shares the values, immutable ones in practice (fernflower's option
             // strings), and a copy of an immutable value cannot be told from it (jrt.rs's clone_any)
-            case "putAll/1" -> value(o + ".extend(" + printer.text(args.getFirst())
-                                     + ".iter().map(|(k, v)| (k.clone(), "
-                                     + (typeArgument(mc, 1) != null && isObject(typeArgument(mc, 1))
-                                        ? "crate::jrt::clone_any(v)" : "v.clone()") + ")))");
+            // a nullable argument, after its null check: Java's NPE as a panic
+            case "putAll/1" -> value(o + ".extend(" + copiedEntries(printer.receiver(args.getFirst(), false),
+                    valueType(args.getFirst().parameterizedType()), typeArgument(mc, 1)) + ")");
             case "put/2" -> {
                 String key = printer.ownedAs(args.get(0), typeArgument(mc, 0));
                 String v = printer.ownedAs(args.get(1), typeArgument(mc, 1));
@@ -1424,6 +1423,23 @@ final class RustJdk {
         };
     }
 
+    /** A map's value type, {@code null} when it has no two type arguments. */
+    private static ParameterizedType valueType(ParameterizedType map) {
+        return map.parameters().size() == 2 ? map.parameters().get(1) : null;
+    }
+
+    /**
+     * A map's entries, copied for a map whose values are {@code to}: a {@code Box<dyn Any>} for {@code Object}, cloned
+     * by jrt.rs's clone_any, or boxed from a typed value; otherwise cloned.
+     */
+    private static String copiedEntries(String source, ParameterizedType from, ParameterizedType to) {
+        String v;
+        if (to == null || !isObject(to)) v = "v.clone()";
+        else if (from != null && !isObject(from)) v = "Box::new(v.clone()) as Box<dyn std::any::Any>";
+        else v = "crate::jrt::clone_any(v)";
+        return source + ".iter().map(|(k, v)| (k.clone(), " + v + "))";
+    }
+
     private static boolean isObject(ParameterizedType type) {
         return type.typeInfo() != null && type.typeInfo().isJavaLangObject() && type.arrays() == 0;
     }
@@ -1555,6 +1571,15 @@ final class RustJdk {
         String text = printer.receiver(source, false);
         TypeInfo sourceType = source.parameterizedType().typeInfo();
         boolean sameKind = sourceType != null && mapped.equals(RustTypes.mapped(sourceType));
+        // into a map of Object: each value a Box<dyn Any>, boxed from a typed one (new HashMap<String, Object>(DEFAULTS)
+        // of a Map<String, String>), which a Box<dyn Any> has no clone() for either
+        ParameterizedType toValue = cc.parameterizedType().parameters().size() == 2
+                                    && (mapped.endsWith("HashMap") || mapped.endsWith("BTreeMap"))
+                ? cc.parameterizedType().parameters().get(1) : null;
+        if (toValue != null && isObject(toValue)) {
+            return value(copiedEntries(text, valueType(source.parameterizedType()), toValue) + ".collect::<"
+                         + RustTypes.owned(cc.parameterizedType(), printer.context(), cc) + ">()");
+        }
         if (sameKind) return value(printer.movable(source) ? text : text + ".clone()");
         boolean iterator = text.endsWith(".keys()") || text.endsWith(".values()");
         // the collection named: a collect() whose result is used on the spot ('.len()') has no type to infer

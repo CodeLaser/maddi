@@ -551,6 +551,64 @@ public class TestJavaToRustSharing extends CommonJavaToRust {
     }
 
     @Language("java")
+    private static final String DECOMPILERS = """
+            package a.b;
+            public class Decompilers {
+                public interface IData {
+                    String name();
+                }
+                // fernflower's StructContext: holds the back-link Fernflower hands it, and is kept by ClassesProcessor
+                public static class Context {
+                    private final IData data;
+                    private int loaded;
+                    public Context(IData data) { this.data = data; }
+                    public String load() { loaded++; return data.name() + loaded; }
+                }
+                public static class Processor {
+                    private final Context context;
+                    public Processor(Context context) { this.context = context; }
+                    public String process() { return context.load(); }
+                }
+                public static class Decompiler implements IData {
+                    private final Context context;
+                    private final Processor processor;
+                    public Decompiler() {
+                        this.context = new Context(this);
+                        this.processor = new Processor(context);
+                    }
+                    public String name() { return "decompiler"; }
+                    public String run() { return processor.process() + context.load(); }
+                }
+            }
+            """;
+
+    @DisplayName("a class holding a back-link, kept by two holders: shared, not a borrowing view")
+    @Test
+    public void backLinkHolderKeptTwice() throws Exception {
+        List<TypeInfo> types = parse(DECOMPILERS);
+        TypeInfo decompilers = types.getFirst();
+        TypeInfo context = decompilers.findSubType("Context");
+        TypeInfo processor = decompilers.findSubType("Processor");
+        TypeInfo decompiler = decompilers.findSubType("Decompiler");
+        modifying(context, "load");
+        modifying(processor, "process");
+        modifying(decompiler, "run");
+        nonModifying(decompiler, "name");
+        nonModifying(decompilers.findSubType("IData"), "name");
+        kept(context.constructors().getFirst().parameters().getFirst(), ValueImpl.IndependentImpl.DEPENDENT);
+        kept(processor.constructors().getFirst().parameters().getFirst(), ValueImpl.IndependentImpl.DEPENDENT);
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        contains(rust, "data: crate::jrt::WeakShared<dyn DecompilersIData>,");
+        // was 'context: &'a mut DecompilersContext<'a>' in the Processor, built from the Decompiler's own field: a
+        // struct borrowing its sibling, and 'Default::default()' for the processor meanwhile (E0277)
+        contains(rust, "context: crate::jrt::Shared<DecompilersContext>,");
+        assertFalse(rust.contains("Default::default()"), rust);
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
+
+    @Language("java")
     private static final String CONSOLES = """
             package a.b;
             public class Consoles {

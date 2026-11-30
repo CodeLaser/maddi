@@ -255,10 +255,7 @@ final class RustTypePrinter {
         }
         for (MethodInfo m : typeInfo.methods()) {
             if (m.isSynthetic()) continue;
-            if (m.isStatic()) {
-                context.message(RustPrintCode.UNSUPPORTED, m, "static method of an interface");
-                continue;
-            }
+            if (m.isStatic()) continue; // a function beside the trait (RustNames.interfaceStatic)
             Block body = m.methodBody();
             boolean bodyless = m.isAbstract() || body == null || body.isEmpty();
             // a declaration without a body has no bindings: no 'mut' on its parameters
@@ -273,6 +270,10 @@ final class RustTypePrinter {
         }
         for (TypeInfo struct : RustHierarchies.current().downcasts(typeInfo)) sb.append(conversions(struct, false));
         sb.append("}\n");
+        for (MethodInfo m : typeInfo.methods()) {
+            if (m.isSynthetic() || !m.isStatic() || m.methodBody() == null) continue;
+            sb.append("\n").append(signature(m, true)).append(" {\n").append(body(m, 1)).append("}\n");
+        }
         MethodInfo sam = functionalMethod(typeInfo);
         if (sam != null && context.facts.receiver(sam) != Receiver.OWNED && !context.facts.resultBorrowsReceiver(sam)) {
             // a lambda implements the interface: every closure of the method's shape implements the trait
@@ -1745,27 +1746,53 @@ final class RustTypePrinter {
             }
             // the general shape: build 'this' at the empty values, run the body on it; a field without an empty value
             // takes the one its assignment gives, when that can be computed first
-            sb.append(pad).append("let mut this = Self {\n");
-            if (kindInit != null) sb.append(pad).append(INDENT).append("kind: ").append(kindInit).append(",\n");
+            StringBuilder struct = new StringBuilder();
+            struct.append(pad).append("let mut this = Self {\n");
+            if (kindInit != null) struct.append(pad).append(INDENT).append("kind: ").append(kindInit).append(",\n");
             if (base != null) {
-                sb.append(pad).append(INDENT).append("base: ").append(baseValue(statements, printer)).append(",\n");
+                struct.append(pad).append(INDENT).append("base: ").append(baseValue(statements, printer)).append(",\n");
             }
             Map<FieldInfo, Statement> early = new HashMap<>();
+            // an early value that reads an earlier one ('classProcessor = new ClassesProcessor(structContext)'): that
+            // one is computed first, as a local the struct and the later value both take (hoisted)
+            Map<FieldInfo, String> values = new LinkedHashMap<>();
+            Map<FieldInfo, String> hoisted = new LinkedHashMap<>();
             for (FieldInfo f : fields) {
                 String initial = initial(f);
-                Early first = initial.contains("Default::default()") ? earlyAssignment(statements, f) : null;
+                Early first = initial.contains("Default::default()") ? earlyAssignment(statements, f, early) : null;
                 if (first != null) {
                     Expression value = ((Assignment) ((ExpressionAsStatement) first.statement()).expression()).value();
-                    String text = context.borrows.fields(f.owner()).containsKey(f) ? printer.text(value)
-                            : fieldValue(printer, f, value);
+                    List<FieldReference> reads = earlyFieldReads(value, early);
+                    for (FieldReference fr : reads) {
+                        hoisted.putIfAbsent(fr.fieldInfo(), "__" + RustNames.snake(fr.fieldInfo().name()).replace("r#", ""));
+                        printer.alias(fr, hoisted.get(fr.fieldInfo()));
+                    }
+                    String text;
+                    try {
+                        text = context.borrows.fields(f.owner()).containsKey(f) ? printer.text(value)
+                                : fieldValue(printer, f, value);
+                    } finally {
+                        reads.forEach(printer::unalias);
+                    }
                     // a parameter another statement uses may be read or cloned here, not moved into the struct
                     if (first.reused().stream().noneMatch(name -> movedIn(text, name))) {
                         early.put(f, first.statement());
                         initial = text;
+                        // a local too, computed before the struct moves the one it reads in
+                        if (!reads.isEmpty()) hoisted.put(f, "__" + RustNames.snake(f.name()).replace("r#", ""));
+                    } else {
+                        reads.forEach(fr -> hoisted.remove(fr.fieldInfo()));
                     }
                 }
-                sb.append(pad).append(INDENT).append(RustNames.snake(f.name())).append(": ").append(initial).append(",\n");
+                values.put(f, initial);
             }
+            values.forEach((f, initial) -> {
+                String local = hoisted.get(f);
+                if (local != null) sb.append(pad).append("let ").append(local).append(" = ").append(initial).append(";\n");
+                struct.append(pad).append(INDENT).append(RustNames.snake(f.name())).append(": ")
+                        .append(local != null ? local : initial).append(",\n");
+            });
+            sb.append(struct);
             phantom.forEach(tp -> sb.append(pad).append(INDENT).append("_").append(tp.toLowerCase()).append(": PhantomData,\n"));
             sb.append(pad).append("};\n");
             String outer = context.receiver;
@@ -1827,6 +1854,30 @@ final class RustTypePrinter {
     }
 
     private static Early earlyAssignment(List<Statement> statements, FieldInfo f) {
+        return earlyAssignment(statements, f, Map.of());
+    }
+
+    /*
+     The reads of 'this.g' in an early value, for a g whose own early assignment comes before: they read a local
+     (hoisted) holding g's value.
+     */
+    private static List<FieldReference> earlyFieldReads(Expression value, Map<FieldInfo, Statement> early) {
+        List<FieldReference> reads = new ArrayList<>();
+        value.visit(e -> {
+            if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr && fr.scopeIsThis()
+                && early.containsKey(fr.fieldInfo())) {
+                reads.add(fr);
+            }
+            return true;
+        });
+        return reads;
+    }
+
+    /*
+     As above; the value may also read a field of 'earlier', whose early assignment precedes this one, when that read is
+     all it does with the object: the field's value is then computed first.
+     */
+    private static Early earlyAssignment(List<Statement> statements, FieldInfo f, Map<FieldInfo, Statement> earlier) {
         Statement found = null;
         List<Statement> before = new ArrayList<>();
         for (Statement s : statements) {
@@ -1837,7 +1888,23 @@ final class RustTypePrinter {
         }
         if (found == null) return null;
         Expression value = ((Assignment) ((ExpressionAsStatement) found).expression()).value();
-        if (readsThis(value)) return null;
+        if (readsThis(value)) {
+            int at = statements.indexOf(found);
+            boolean[] other = {false};
+            value.visit(e -> {
+                if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr && fr.scopeIsThis()
+                    && !fr.fieldInfo().isStatic()) {
+                    Statement s = earlier.get(fr.fieldInfo());
+                    if (s == null || statements.indexOf(s) > at) other[0] = true;
+                    return false;
+                }
+                if (e instanceof VariableExpression ve && ve.variable() instanceof This) other[0] = true;
+                if (e instanceof MethodCall mc && !mc.methodInfo().isStatic() && mc.objectIsImplicit()) other[0] = true;
+                if (e instanceof ConstructorCall cc && cc.anonymousClass() != null) other[0] = true;
+                return !other[0];
+            });
+            if (other[0] || earlier.isEmpty()) return null;
+        }
         Set<Variable> parameters = new HashSet<>();
         boolean[] local = {false};
         value.visit(e -> {

@@ -810,4 +810,86 @@ public class TestJavaToRustJdk extends CommonJavaToRust {
         contains(rust, "return std::mem::replace(&mut e.1, v);");
         assertEquals(List.of(), rustcErrors(), rust);
     }
+
+    @DisplayName("Fernflower's constructor: a map of Object filled from a typed map, a boxed trait passed, a factory boxed")
+    @Test
+    public void fernflowerConstructorShape() throws Exception {
+        List<TypeInfo> types = parse("""
+                package a.b;
+                import java.util.*;
+                public class Engine {
+                    public interface Preferences {
+                        Map<String, String> DEFAULTS = defaults();
+                        static Map<String, String> defaults() {
+                            Map<String, String> d = new HashMap<>();
+                            d.put("log", "INFO");
+                            return d;
+                        }
+                    }
+                    public interface Renamer {
+                        boolean toBeRenamed(String name);
+                        String nextName(String name);
+                    }
+                    static final class PlainRenamer implements Renamer {
+                        private int count;
+                        public boolean toBeRenamed(String name) { return name.length() < 3; }
+                        public String nextName(String name) { return name + (++count); }
+                    }
+                    public interface NamingFactory { String name(int i); }
+                    static final class IdentityFactory implements NamingFactory {
+                        public String name(int i) { return "v" + i; }
+                    }
+                    static final class Converter {
+                        private final Renamer renamer;
+                        Converter(Renamer renamer) { this.renamer = renamer; }
+                        boolean check(String s) { return renamer.toBeRenamed(s); }
+                    }
+                    private Renamer helper;
+                    private final int size;
+                    private final String first;
+                    private int checked;
+                    public Engine(Map<String, Object> custom) {
+                        Map<String, Object> properties = new HashMap<>(Preferences.DEFAULTS);
+                        if (custom != null) {
+                            properties.putAll(custom);
+                        }
+                        this.size = properties.size();
+                        if ("1".equals(properties.get("rename"))) {
+                            helper = new PlainRenamer();
+                            checked = new Converter(helper).check("ab") ? 1 : 0;
+                        }
+                        NamingFactory f = null;
+                        if (f == null) {
+                            f = new IdentityFactory();
+                        }
+                        first = describe(f);
+                    }
+                    static String describe(NamingFactory factory) { return factory.name(0); }
+                    public String name() { return first + checked; }
+                }
+                """);
+        TypeInfo engine = types.getFirst();
+        immutable(engine.findSubType("IdentityFactory"), ValueImpl.ImmutableImpl.IMMUTABLE_HC);
+        unmodifiedField(engine.findSubType("Preferences"), "DEFAULTS");
+        TypeInfo converter = engine.findSubType("Converter");
+        kept(converter.constructors().getFirst().parameters().getFirst(), ValueImpl.IndependentImpl.DEPENDENT);
+        modifying(converter, "check");
+        modifying(engine.findSubType("Renamer"), "nextName");
+        RustTranslator.Result result = translate(types, nullable(Set.of("helper", "custom")));
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        // the typed defaults boxed into the map of Object; was 'DEFAULTS.clone()', a HashMap<String, String>
+        contains(rust, "ENGINE_PREFERENCES_DEFAULTS.iter().map(|(k, v)| (k.clone(), Box::new(v.clone()) as Box<dyn std::any::Any>))"
+                       + ".collect::<HashMap<String, Box<dyn Any>>>()");
+        // the nullable argument unwrapped after its null check; was 'custom.iter()', an Option's
+        contains(rust, "properties.extend(custom.as_ref().unwrap().iter().map(|(k, v)| (k.clone(), crate::jrt::clone_any(v))));");
+        // the Box's content as the trait object; '.as_mut().unwrap()' is an &mut Box<dyn ..>, E0277
+        contains(rust, "EngineConverter::new(this.helper.as_deref_mut().unwrap())");
+        // an @Immutable(hc) object held as its interface: in a Box, not its Rc
+        contains(rust, "f = Some(Box::new(EngineIdentityFactory::new()));");
+        // an interface's static method: a function beside the trait; 'EnginePreferences::defaults()' was E0782
+        contains(rust, "pub fn engine_preferences_defaults() -> HashMap<String, String> {");
+        contains(rust, "std::sync::LazyLock::new(|| engine_preferences_defaults());");
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
 }

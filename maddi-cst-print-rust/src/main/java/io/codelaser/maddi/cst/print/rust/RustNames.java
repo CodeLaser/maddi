@@ -81,8 +81,19 @@ public final class RustNames {
      * hierarchy's member the name of its family, an associated function of the root ({@link RustHierarchies}).
      */
     public static String method(MethodInfo method) {
+        if (interfaceStatic(method)) return snake(type(method.typeInfo())) + "_" + ownMethod(method);
         String inHierarchy = RustHierarchies.current().callName(method);
         return inHierarchy != null ? inHierarchy : ownMethod(method);
+    }
+
+    /**
+     * A static method of a source interface: a function beside the trait, named after both ({@code
+     * IFernflowerPreferences.getDefaults()} is {@code i_fernflower_preferences_get_defaults()}); a trait has no
+     * function a call can name without a type implementing it ({@code IFernflowerPreferences::get_defaults()}, E0782).
+     */
+    static boolean interfaceStatic(MethodInfo method) {
+        return method.isStatic() && method.typeInfo().isInterface()
+               && !method.typeInfo().compilationUnit().externalLibrary();
     }
 
     /** {@link #method} as the method's own type has it, whatever hierarchy that type is in. */
