@@ -110,10 +110,12 @@
 # 2026-11-27, maddi 14fe5ddb9 (#190 a template's argument beside ?? parenthesized, #204 Optional.map to a value
 # type as MapValue, #186 an interface's member types qualified outside it, #187 erasure adapters equal to
 # their value): 151 errors.
+# 2026-11-30, maddi a9b31830 (#191 a Collection parameter beside an Iterable overload is ICollection, #222 #199 #196
+# #192): 305 -> 306 compiling files, 151 -> 150 errors.
 types	346
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	346
-compilingFiles	305
+compilingFiles	306
 unmappedJdkUses	151
-errors	151
+errors	150
