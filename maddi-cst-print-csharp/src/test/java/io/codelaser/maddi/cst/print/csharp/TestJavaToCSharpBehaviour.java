@@ -1268,6 +1268,32 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * langchain4j's Utils: {@code isNullOrEmpty(Collection<?>)} beside {@code isNullOrEmpty(Iterable<?>)}. Both as
+     * {@code IEnumerable} would be one signature (CS0111) and every call ambiguous (CS0121): the collection's stays the
+     * non-generic {@code ICollection} there; a set, which is none, takes the Iterable's overload.
+     */
+    @Test
+    public void collectionBesideIterableOverload() {
+        String cs = behaves("Utils", """
+                package a;
+                import java.util.*;
+                class Utils {
+                    static boolean isNullOrEmpty(Collection<?> c) { return c == null || c.isEmpty(); }
+                    static boolean isNullOrEmpty(Iterable<?> i) { return i == null || !i.iterator().hasNext(); }
+                    static int count(Set<?> s) { return s.size(); }
+                    public static void main(String[] args) {
+                        List<String> names = List.of("a", "b");
+                        Set<Integer> none = new HashSet<>();
+                        System.out.println(isNullOrEmpty(names) + " " + isNullOrEmpty(none) + " " + count(none));
+                    }
+                }
+                """);
+        contains(cs, "IsNullOrEmpty(ICollection c)");
+        contains(cs, "IsNullOrEmpty(IEnumerable i)");
+        contains(cs, "Count(IEnumerable s) => s.Size()");
+    }
+
+    /**
      * A method reference into the program's delegate whose parameter is a BigDecimal: the lambda's typed parameter is
      * the delegate's {@code decimal?}, which picks the overload (CS1661 with {@code decimal}).
      */
