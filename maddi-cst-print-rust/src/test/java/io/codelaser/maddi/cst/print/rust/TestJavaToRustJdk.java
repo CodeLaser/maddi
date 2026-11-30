@@ -959,4 +959,45 @@ public class TestJavaToRustJdk extends CommonJavaToRust {
         assertTrue(!rust.contains("not translated"), rust);
         assertEquals(List.of(), rustcErrors(), rust);
     }
+
+    @DisplayName("a value class with a cached hash: a map's key handed on owned is a copy")
+    @Test
+    public void cachingValueClassKeyIsCloned() throws Exception {
+        List<TypeInfo> types = parse("""
+                package a.b;
+                import java.util.*;
+                public class Names {
+                    // fernflower's VarVersion
+                    public static final class Pair {
+                        public final int var;
+                        public final int version;
+                        private int hashCode = -1;
+                        public Pair(int var, int version) { this.var = var; this.version = version; }
+                        @Override public boolean equals(Object o) {
+                            return o instanceof Pair p && var == p.var && version == p.version;
+                        }
+                        @Override public int hashCode() {
+                            if (hashCode == -1) hashCode = var * 3 + version;
+                            return hashCode;
+                        }
+                    }
+                    private final Map<Pair, String> names = new HashMap<>();
+                    void setName(Pair pair, String name) { names.put(pair, name); }
+                    void copyFrom(Map<Pair, String> other) {
+                        for (Map.Entry<Pair, String> entry : other.entrySet()) {
+                            Pair pair = entry.getKey();
+                            setName(pair, entry.getValue());
+                        }
+                    }
+                }
+                """);
+        TypeInfo names = types.getFirst();
+        modifying(names, "setName", "copyFrom");
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        // was 'self.set_name(pair, ..)' with 'pair' an &NamesPair out of the iteration: E0308
+        contains(rust, "self.set_name(pair.clone(), ");
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
 }
