@@ -16,7 +16,8 @@ Read [`docs/design/ARCHITECTURE.md`](docs/design/ARCHITECTURE.md) first for the 
 
 - A recent JDK. The project compiles on the Gradle daemon's JDK (development currently happens
   on JDK 26); the IDE-integration flows in `Taskfile.yml` require JDK 25+. There are no Gradle
-  toolchain downloads — what's on your `JAVA_HOME` is what compiles.
+  toolchain downloads — what's on your `JAVA_HOME` is what compiles. The build refuses a JDK older than 26 at
+  once, in `settings.gradle.kts` (#5): `maddi-run-kotlin` compiles at source level 26.
 - Nothing else for the core build. The IDE front ends additionally use Maven (Eclipse/Tycho)
   and Node/npm (VS Code); `task doctor` reports what is installed.
 

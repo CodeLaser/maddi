@@ -141,7 +141,46 @@ final class RustTypes {
         if (RustShared.current().isShared(type)) return true;
         if (ti != null && RustShared.current().isBackLink(ti)) return true;
         return ti != null && !ti.compilationUnit().externalLibrary() && !ti.isInterface()
-               && !ti.typeNature().isEnum() && (facts.immutable(ti) || facts.immutableHc(ti));
+               && !ti.typeNature().isEnum() && (facts.immutable(ti) || facts.immutableHc(ti) || cachingValueClass(ti));
+    }
+
+    /**
+     * A value class the verdicts do not call immutable for a cache: an {@code equals}, instance fields of copied types
+     * or strings, final but for those its {@code hashCode} or {@code toString} alone assigns (fernflower's VarVersion,
+     * '(var, version)' with a lazily computed hash). A copy cannot be told from the shared object; it derives Clone
+     * (RustTypePrinter.valueClass), and is cloned where an owned one is expected.
+     */
+    static boolean cachingValueClass(TypeInfo ti) {
+        if (ti == null || ti.compilationUnit().externalLibrary() || ti.isInterface() || ti.typeNature().isEnum()
+            || ti.typeNature().isRecord() || RustHierarchies.current().isMember(ti)
+            || ti.parentClass() != null && !ti.parentClass().isJavaLangObject()
+            || ti.methods().stream().noneMatch(RustTypePrinter::isEquals)) {
+            return false;
+        }
+        List<io.codelaser.maddi.cst.api.info.FieldInfo> fields = ti.fields().stream()
+                .filter(f -> !f.isStatic() && !f.isSynthetic()).toList();
+        if (fields.isEmpty() || !fields.stream().allMatch(f -> isCopy(f.type()) || isString(f.type()))) return false;
+        for (io.codelaser.maddi.cst.api.info.FieldInfo f : fields) {
+            if (f.isFinal()) continue;
+            for (MethodInfo m : ti.constructorsAndMethods()) {
+                if (m.methodBody() == null || "hashCode".equals(m.name()) || "toString".equals(m.name())) continue;
+                if (assigns(m.methodBody(), f)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean assigns(Element body, io.codelaser.maddi.cst.api.info.FieldInfo f) {
+        boolean[] found = {false};
+        body.visit(e -> {
+            if (e instanceof io.codelaser.maddi.cst.api.expression.Assignment a
+                && a.target().variable() instanceof io.codelaser.maddi.cst.api.variable.FieldReference fr
+                && fr.fieldInfo() == f) {
+                found[0] = true;
+            }
+            return !found[0];
+        });
+        return found[0];
     }
 
     /** {@code @Immutable(hc=true)} source class or record: held as an {@code Rc}, cloned to share it. */

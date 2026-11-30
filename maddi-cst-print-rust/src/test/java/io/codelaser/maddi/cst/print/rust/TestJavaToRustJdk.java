@@ -19,6 +19,7 @@
 package io.codelaser.maddi.cst.print.rust;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -771,6 +772,239 @@ public class TestJavaToRustJdk extends CommonJavaToRust {
         // was 'HashMap::of_entries(...)': E0599
         contains(rust, "HashMap::from([(\"ren\".to_string(), Box::new(\"1\".to_string()) as Box<dyn Any>), (\"mpm\".to_string(), Box::new(20000) as Box<dyn Any>)])");
         contains(rust, "HashMap::from([(\"ren\".to_string(), \"1\".to_string())])");
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
+
+    /**
+     * CodeLaser/maddi#200: fernflower's {@code VPPEntry extends AbstractMap.SimpleEntry<VarVersion, VarVersion>} kept
+     * no key and no value. The entry's (K, V) is the struct's base, which it dereferences to: getKey/getValue read it,
+     * setValue replaces the value and returns the old one, and super(k, v) builds it.
+     */
+    @Test
+    public void subclassOfSimpleEntryKeepsItsState() throws Exception {
+        List<TypeInfo> types = parse("""
+                package a.b;
+                import java.util.*;
+                public class Helper {
+                    public static final class VarVersion {
+                        public final int var;
+                        public final int version;
+                        public VarVersion(int var, int version) { this.var = var; this.version = version; }
+                    }
+                    static class VPPEntry extends AbstractMap.SimpleEntry<VarVersion, VarVersion> {
+                        VPPEntry(int var, VarVersion value) { super(new VarVersion(var, 0), value); }
+                    }
+                    static int merge(VPPEntry e) { return e.getKey().var + e.getValue().version; }
+                    static VarVersion swap(VPPEntry e, VarVersion v) { return e.setValue(v); }
+                }
+                """);
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        assertTrue(result.messages().stream().noneMatch(m -> m.code() == RustPrintCode.INHERITANCE
+                                                             || m.code() == RustPrintCode.UNMAPPED_JDK_CALL),
+                result.messages()::toString);
+        String rust = module("a.b");
+        contains(rust, "pub base: (HelperVarVersion, HelperVarVersion),");
+        contains(rust, "base: (HelperVarVersion::new(var, 0), value),");
+        contains(rust, "type Target = (HelperVarVersion, HelperVarVersion);");
+        contains(rust, "return e.0.var + e.1.version;");
+        contains(rust, "return std::mem::replace(&mut e.1, v);");
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
+
+    @DisplayName("Fernflower's constructor: a map of Object filled from a typed map, a boxed trait passed, a factory boxed")
+    @Test
+    public void fernflowerConstructorShape() throws Exception {
+        List<TypeInfo> types = parse("""
+                package a.b;
+                import java.util.*;
+                public class Engine {
+                    public interface Preferences {
+                        Map<String, String> DEFAULTS = defaults();
+                        static Map<String, String> defaults() {
+                            Map<String, String> d = new HashMap<>();
+                            d.put("log", "INFO");
+                            return d;
+                        }
+                    }
+                    public interface Renamer {
+                        boolean toBeRenamed(String name);
+                        String nextName(String name);
+                    }
+                    static final class PlainRenamer implements Renamer {
+                        private int count;
+                        public boolean toBeRenamed(String name) { return name.length() < 3; }
+                        public String nextName(String name) { return name + (++count); }
+                    }
+                    public interface NamingFactory { String name(int i); }
+                    static final class IdentityFactory implements NamingFactory {
+                        public String name(int i) { return "v" + i; }
+                    }
+                    static final class Converter {
+                        private final Renamer renamer;
+                        Converter(Renamer renamer) { this.renamer = renamer; }
+                        boolean check(String s) { return renamer.toBeRenamed(s); }
+                    }
+                    private Renamer helper;
+                    private final int size;
+                    private final String first;
+                    private int checked;
+                    public Engine(Map<String, Object> custom) {
+                        Map<String, Object> properties = new HashMap<>(Preferences.DEFAULTS);
+                        if (custom != null) {
+                            properties.putAll(custom);
+                        }
+                        this.size = properties.size();
+                        if ("1".equals(properties.get("rename"))) {
+                            helper = new PlainRenamer();
+                            checked = new Converter(helper).check("ab") ? 1 : 0;
+                        }
+                        NamingFactory f = null;
+                        if (f == null) {
+                            f = new IdentityFactory();
+                        }
+                        first = describe(f);
+                    }
+                    static String describe(NamingFactory factory) { return factory.name(0); }
+                    public String name() { return first + checked; }
+                }
+                """);
+        TypeInfo engine = types.getFirst();
+        immutable(engine.findSubType("IdentityFactory"), ValueImpl.ImmutableImpl.IMMUTABLE_HC);
+        unmodifiedField(engine.findSubType("Preferences"), "DEFAULTS");
+        TypeInfo converter = engine.findSubType("Converter");
+        kept(converter.constructors().getFirst().parameters().getFirst(), ValueImpl.IndependentImpl.DEPENDENT);
+        modifying(converter, "check");
+        modifying(engine.findSubType("Renamer"), "nextName");
+        RustTranslator.Result result = translate(types, nullable(Set.of("helper", "custom")));
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        // the typed defaults boxed into the map of Object; was 'DEFAULTS.clone()', a HashMap<String, String>
+        contains(rust, "ENGINE_PREFERENCES_DEFAULTS.iter().map(|(k, v)| (k.clone(), Box::new(v.clone()) as Box<dyn std::any::Any>))"
+                       + ".collect::<HashMap<String, Box<dyn Any>>>()");
+        // the nullable argument unwrapped after its null check; was 'custom.iter()', an Option's
+        contains(rust, "properties.extend(custom.as_ref().unwrap().iter().map(|(k, v)| (k.clone(), crate::jrt::clone_any(v))));");
+        // the Box's content as the trait object; '.as_mut().unwrap()' is an &mut Box<dyn ..>, E0277
+        contains(rust, "EngineConverter::new(this.helper.as_deref_mut().unwrap())");
+        // an @Immutable(hc) object held as its interface: in a Box, not its Rc
+        contains(rust, "f = Some(Box::new(EngineIdentityFactory::new()));");
+        // an interface's static method: a function beside the trait; 'EnginePreferences::defaults()' was E0782
+        contains(rust, "pub fn engine_preferences_defaults() -> HashMap<String, String> {");
+        contains(rust, "std::sync::LazyLock::new(|| engine_preferences_defaults());");
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
+
+    @DisplayName("the boxed types' statics fernflower uses: compare, parseDouble, parseFloat, isNaN")
+    @Test
+    public void numberStatics() throws Exception {
+        List<TypeInfo> types = parse("""
+                package a.b;
+                public class Numbers {
+                    static int order(int a, int b, long c, long d) { return Integer.compare(a, b) + Long.compare(c, d); }
+                    static int orderFloats(double a, double b, float c) { return Double.compare(a, b) + Float.compare(c, 1.5f); }
+                    static double parsed(String s, String t) { return Double.parseDouble(s) + Float.parseFloat(t); }
+                    static boolean odd(double a, float b) { return Double.isNaN(a) || Float.isNaN(b) || Double.isInfinite(a); }
+                }
+                """);
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        assertTrue(result.messages().stream().noneMatch(m -> m.code() == RustPrintCode.UNMAPPED_JDK_CALL),
+                result.messages()::toString);
+        String rust = module("a.b");
+        // were 'i32::compare(a, b)', 'f64::parse_double(s)', 'f64::is_na_n(a)': E0599
+        contains(rust, "return (a.cmp(&b) as i32) + (c.cmp(&d) as i32);");
+        contains(rust, "(a.total_cmp(&b) as i32)");
+        contains(rust, "s.trim().parse::<f64>().unwrap()");
+        contains(rust, "t.trim().parse::<f32>().unwrap()");
+        contains(rust, "a.is_nan() || b.is_nan() || a.is_infinite()");
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
+
+    @DisplayName("a static map filled in a static block: built on first use by the block's statements")
+    @Test
+    public void staticMapFilledInStaticBlock() throws Exception {
+        List<TypeInfo> types = parse("""
+                package a.b;
+                import java.util.*;
+                public class Writer {
+                    public static final int ACC_PUBLIC = 1;
+                    public static final int ACC_STATIC = 8;
+                    // fernflower's ClassWriter.MODIFIERS
+                    private static final Map<Integer, String> MODIFIERS;
+                    static {
+                        MODIFIERS = new LinkedHashMap<>();
+                        MODIFIERS.put(ACC_PUBLIC, "public");
+                        MODIFIERS.put(ACC_STATIC, "static");
+                    }
+                    private static final Map<String, Integer> LENGTHS = new HashMap<>();
+                    static {
+                        final int extra = 2;
+                        LENGTHS.put("a", 1 + extra);
+                    }
+                    // ConstExprent's: a float key has no Hash in Rust, left out
+                    private static final Map<Double, String> DOUBLE_CONSTANTS = new HashMap<>();
+                    static {
+                        DOUBLE_CONSTANTS.put(Math.PI, "Math.PI");
+                    }
+                    static boolean known(double d) { return DOUBLE_CONSTANTS.containsKey(d); }
+                    static String modifiers(int flags) {
+                        StringBuilder sb = new StringBuilder();
+                        for (int modifier : MODIFIERS.keySet()) {
+                            if ((flags & modifier) != 0) sb.append(MODIFIERS.get(modifier)).append(' ');
+                        }
+                        return sb.toString() + LENGTHS.get("a");
+                    }
+                }
+                """);
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        // was '// static MODIFIERS: not translated', and 'Self::MODIFIERS' read: E0599
+        contains(rust, "static WRITER_MODIFIERS: std::sync::LazyLock<HashMap<i32, String>> = std::sync::LazyLock::new(|| {");
+        contains(rust, "__v.insert(Writer::ACC_PUBLIC, \"public\".to_string());");
+        contains(rust, "let extra = 2;");
+        assertFalse(rust.contains("static MODIFIERS: not translated"), rust);
+        contains(rust, "// static DOUBLE_CONSTANTS: not translated");
+    }
+
+    @DisplayName("a value class with a cached hash: a map's key handed on owned is a copy")
+    @Test
+    public void cachingValueClassKeyIsCloned() throws Exception {
+        List<TypeInfo> types = parse("""
+                package a.b;
+                import java.util.*;
+                public class Names {
+                    // fernflower's VarVersion
+                    public static final class Pair {
+                        public final int var;
+                        public final int version;
+                        private int hashCode = -1;
+                        public Pair(int var, int version) { this.var = var; this.version = version; }
+                        @Override public boolean equals(Object o) {
+                            return o instanceof Pair p && var == p.var && version == p.version;
+                        }
+                        @Override public int hashCode() {
+                            if (hashCode == -1) hashCode = var * 3 + version;
+                            return hashCode;
+                        }
+                    }
+                    private final Map<Pair, String> names = new HashMap<>();
+                    void setName(Pair pair, String name) { names.put(pair, name); }
+                    void copyFrom(Map<Pair, String> other) {
+                        for (Map.Entry<Pair, String> entry : other.entrySet()) {
+                            Pair pair = entry.getKey();
+                            setName(pair, entry.getValue());
+                        }
+                    }
+                }
+                """);
+        TypeInfo names = types.getFirst();
+        modifying(names, "setName", "copyFrom");
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        // was 'self.set_name(pair, ..)' with 'pair' an &NamesPair out of the iteration: E0308
+        contains(rust, "self.set_name(pair.clone(), ");
         assertEquals(List.of(), rustcErrors(), rust);
     }
 }

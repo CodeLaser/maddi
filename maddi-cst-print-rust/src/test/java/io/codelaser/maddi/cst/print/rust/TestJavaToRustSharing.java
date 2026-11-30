@@ -550,6 +550,104 @@ public class TestJavaToRustSharing extends CommonJavaToRust {
         assertEquals(List.of(), rustcErrors(), rust);
     }
 
+    @DisplayName("a set of arrays of shared objects, read in a loop: iter(), a set has no iter_mut")
+    @Test
+    public void setOfArraysReadInALoop() throws Exception {
+        List<TypeInfo> types = parse("""
+                package a.b;
+                import java.util.*;
+                public class Finally {
+                    public static class Block {
+                        private final List<Block> predecessors = new ArrayList<>();
+                        public int count() { return predecessors.size(); }
+                        public void addPredecessor(Block b) { predecessors.add(b); }
+                    }
+                    // fernflower's FinallyProcessor.getUniqueNext: a loop reading, a loop modifying the blocks
+                    static Block uniqueNext(Set<Block[]> setNext) {
+                        Block next = null;
+                        for (Block[] arr : setNext) {
+                            if (arr[1].count() == 1) next = arr[1];
+                        }
+                        for (Block[] arr : setNext) {
+                            if (arr[1] != next) arr[0].addPredecessor(next);
+                        }
+                        return next;
+                    }
+                }
+                """);
+        TypeInfo block = types.getFirst().findSubType("Block");
+        modifying(block, "addPredecessor");
+        nonModifying(block, "count");
+        kept(block.findUniqueMethod("addPredecessor", 1).parameters().getFirst(), ValueImpl.IndependentImpl.DEPENDENT);
+        RustTranslator.Result result = translate(types, nullable(Set.of("next", "uniqueNext()")));
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        // was 'set_next.iter_mut()' twice: E0599, a set has no iter_mut
+        contains(rust, "for arr in set_next.iter() {");
+        // the element modified through a handle of its own: 'arr' is a shared borrow of the set's element
+        contains(rust, "arr[0].clone().add_predecessor(next.clone().unwrap());");
+        assertFalse(rust.contains("iter_mut"), rust);
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
+
+    @Language("java")
+    private static final String DECOMPILERS = """
+            package a.b;
+            public class Decompilers {
+                public interface IData {
+                    String name();
+                }
+                // fernflower's StructContext: holds the back-link Fernflower hands it, and is kept by ClassesProcessor
+                public static class Context {
+                    private final IData data;
+                    private int loaded;
+                    public Context(IData data) { this.data = data; }
+                    public String load() { loaded++; return data.name() + loaded; }
+                }
+                public static class Processor {
+                    private final Context context;
+                    public Processor(Context context) { this.context = context; }
+                    public String process() { return context.load(); }
+                }
+                public static class Decompiler implements IData {
+                    private final Context context;
+                    private final Processor processor;
+                    public Decompiler() {
+                        this.context = new Context(this);
+                        this.processor = new Processor(context);
+                    }
+                    public String name() { return "decompiler"; }
+                    public String run() { return processor.process() + context.load(); }
+                }
+            }
+            """;
+
+    @DisplayName("a class holding a back-link, kept by two holders: shared, not a borrowing view")
+    @Test
+    public void backLinkHolderKeptTwice() throws Exception {
+        List<TypeInfo> types = parse(DECOMPILERS);
+        TypeInfo decompilers = types.getFirst();
+        TypeInfo context = decompilers.findSubType("Context");
+        TypeInfo processor = decompilers.findSubType("Processor");
+        TypeInfo decompiler = decompilers.findSubType("Decompiler");
+        modifying(context, "load");
+        modifying(processor, "process");
+        modifying(decompiler, "run");
+        nonModifying(decompiler, "name");
+        nonModifying(decompilers.findSubType("IData"), "name");
+        kept(context.constructors().getFirst().parameters().getFirst(), ValueImpl.IndependentImpl.DEPENDENT);
+        kept(processor.constructors().getFirst().parameters().getFirst(), ValueImpl.IndependentImpl.DEPENDENT);
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        contains(rust, "data: crate::jrt::WeakShared<dyn DecompilersIData>,");
+        // was 'context: &'a mut DecompilersContext<'a>' in the Processor, built from the Decompiler's own field: a
+        // struct borrowing its sibling, and 'Default::default()' for the processor meanwhile (E0277)
+        contains(rust, "context: crate::jrt::Shared<DecompilersContext>,");
+        assertFalse(rust.contains("Default::default()"), rust);
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
+
     @Language("java")
     private static final String CONSOLES = """
             package a.b;

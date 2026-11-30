@@ -255,10 +255,7 @@ final class RustTypePrinter {
         }
         for (MethodInfo m : typeInfo.methods()) {
             if (m.isSynthetic()) continue;
-            if (m.isStatic()) {
-                context.message(RustPrintCode.UNSUPPORTED, m, "static method of an interface");
-                continue;
-            }
+            if (m.isStatic()) continue; // a function beside the trait (RustNames.interfaceStatic)
             Block body = m.methodBody();
             boolean bodyless = m.isAbstract() || body == null || body.isEmpty();
             // a declaration without a body has no bindings: no 'mut' on its parameters
@@ -273,6 +270,10 @@ final class RustTypePrinter {
         }
         for (TypeInfo struct : RustHierarchies.current().downcasts(typeInfo)) sb.append(conversions(struct, false));
         sb.append("}\n");
+        for (MethodInfo m : typeInfo.methods()) {
+            if (m.isSynthetic() || !m.isStatic() || m.methodBody() == null) continue;
+            sb.append("\n").append(signature(m, true)).append(" {\n").append(body(m, 1)).append("}\n");
+        }
         MethodInfo sam = functionalMethod(typeInfo);
         if (sam != null && context.facts.receiver(sam) != Receiver.OWNED && !context.facts.resultBorrowsReceiver(sam)) {
             // a lambda implements the interface: every closure of the method's shape implements the trait
@@ -387,6 +388,9 @@ final class RustTypePrinter {
         TypeInfo base = sourceParent(typeInfo);
         if (base != null) {
             context.message(RustPrintCode.INHERITANCE_AS_COMPOSITION, typeInfo, base.fullyQualifiedName());
+        } else if (entryBase(typeInfo)) {
+            // its key and value kept, as a base the struct dereferences to (#200)
+            context.message(RustPrintCode.INHERITANCE_AS_COMPOSITION, typeInfo, parent.typeInfo().fullyQualifiedName());
         } else if (parent != null && !parent.typeInfo().isJavaLangObject() && !parent.typeInfo().fullyQualifiedName()
                 .equals("java.lang.Record")) {
             context.message(RustPrintCode.INHERITANCE, typeInfo, parent.typeInfo().fullyQualifiedName());
@@ -706,7 +710,15 @@ final class RustTypePrinter {
                         continue;
                     }
                     if (isHashCode(method)) {
-                        context.message(RustPrintCode.UNSUPPORTED, method, "hashCode in a class hierarchy");
+                        // its own hashCode, an inherent method of the root, which the root's hash_code dispatches
+                        // to (#192); a caching one, which modifies, makes the hierarchy's Hash unsupported
+                        if (method.methodBody() == null || method.isAbstract() || !hashableHierarchy(h)) continue;
+                        methodName = hashCodeName(m);
+                        try {
+                            inherent.append(method(method));
+                        } finally {
+                            methodName = null;
+                        }
                         continue;
                     }
                     RustHierarchies.Family family = hs.family(method);
@@ -729,12 +741,14 @@ final class RustTypePrinter {
                     inherent.append(dispatcher(h, family));
                 }
             }
+            inherent.append(hierarchyHashCode(h));
             traits.append(hierarchyTraits(h, name, generics));
         } finally {
             context.type = outer;
         }
         sb.append("\nimpl").append(generics).append(" ").append(name).append(generics).append(" {\n").append(inherent)
-                .append("}\n").append(traits).append(hierarchyPartialEq(h, name, generics));
+                .append("}\n").append(traits).append(hierarchyPartialEq(h, name, generics))
+                .append(hierarchyHash(h, name, generics));
         if (h.members().stream().anyMatch(RustTypePrinter::hasToString)) {
             sb.append("\nimpl").append(generics).append(" std::fmt::Display for ").append(name).append(generics)
                     .append(" {\n").append(INDENT)
@@ -1034,6 +1048,71 @@ final class RustTypePrinter {
         return sb.append(INDENT).append(INDENT).append("}\n").append(INDENT).append("}\n}\n").toString();
     }
 
+    /** The name of a hierarchy member's own {@code hashCode}: {@code hash_code_var_exprent}. */
+    private static String hashCodeName(TypeInfo member) {
+        return "hash_code_" + RustHierarchies.accessor(member);
+    }
+
+    private static List<MethodInfo> hashCodes(RustHierarchies.Hierarchy h) {
+        return h.members().stream().flatMap(m -> m.methods().stream())
+                .filter(x -> isHashCode(x) && x.methodBody() != null && !x.isAbstract()).toList();
+    }
+
+    /**
+     * The hierarchy's objects can be hashed as Java hashes them: some member declares {@code hashCode}, and none caches
+     * its value (a {@code &mut self}, which Hash's {@code &self} cannot call; reported).
+     */
+    private boolean hashableHierarchy(RustHierarchies.Hierarchy h) {
+        List<MethodInfo> hashCodes = hashCodes(h);
+        if (hashCodes.isEmpty()) return false;
+        return hashCodes.stream().noneMatch(x -> context.facts.receiver(x) == Receiver.EXCLUSIVE);
+    }
+
+    /**
+     * Java's {@code hashCode} of a hierarchy's objects (#192): the nearest {@code hashCode} of the object's class, the
+     * constant 0 when there is none: such an object is compared by identity ({@link #hierarchyPartialEq}), which any
+     * constant agrees with, and its address changes as the value moves. Nothing when
+     * no member declares one.
+     */
+    private String hierarchyHashCode(RustHierarchies.Hierarchy h) {
+        if (hashCodes(h).isEmpty()) return "";
+        if (!hashableHierarchy(h)) {
+            hashCodes(h).stream().filter(x -> context.facts.receiver(x) == Receiver.EXCLUSIVE).forEach(x ->
+                    context.message(RustPrintCode.UNSUPPORTED, x, "a caching hashCode in a class hierarchy"));
+            return "";
+        }
+        RustHierarchies hs = RustHierarchies.current();
+        StringBuilder sb = new StringBuilder(INDENT).append("pub fn hash_code(&self) -> i32 {\n").append(INDENT)
+                .append(INDENT).append("match self.kind {\n");
+        for (TypeInfo member : h.members()) {
+            TypeInfo declaring = null;
+            for (TypeInfo c = member; c != null && declaring == null;
+                 c = c != h.root() && hs.isMember(c) ? c.parentClass().typeInfo() : null) {
+                if (c.methods().stream().anyMatch(m -> isHashCode(m) && m.methodBody() != null && !m.isAbstract())) {
+                    declaring = c;
+                }
+            }
+            sb.append(INDENT.repeat(3)).append(hs.pattern(member)).append(" => ")
+                    // equal by identity there: any constant agrees with it, and an address would not survive a move
+                    .append(declaring == null ? "0"
+                            : "self." + hashCodeName(declaring) + "()").append(",\n");
+        }
+        return sb.append(INDENT).append(INDENT).append("}\n").append(INDENT).append("}\n").toString();
+    }
+
+    /** Rust's {@code Hash} through the root's {@code hash_code}, and {@code Eq} where there is a {@code PartialEq}. */
+    private String hierarchyHash(RustHierarchies.Hierarchy h, String name, String generics) {
+        if (hashCodes(h).isEmpty() || !hashableHierarchy(h)) return "";
+        StringBuilder sb = new StringBuilder();
+        if (declaresEquals(h)) {
+            sb.append("\nimpl").append(generics).append(" Eq for ").append(name).append(generics).append(" {}\n");
+        }
+        return sb.append("\nimpl").append(generics).append(" std::hash::Hash for ").append(name).append(generics)
+                .append(" {\n").append(INDENT).append("fn hash<H: std::hash::Hasher>(&self, state: &mut H) {\n")
+                .append(INDENT).append(INDENT).append("state.write_i32(self.hash_code());\n").append(INDENT)
+                .append("}\n}\n").toString();
+    }
+
     /** A member of the hierarchy declares {@code equals}. */
     static boolean declaresEquals(RustHierarchies.Hierarchy h) {
         return h.members().stream().anyMatch(m -> m.methods().stream().anyMatch(x -> isEquals(x) && x.methodBody() != null));
@@ -1095,6 +1174,7 @@ final class RustTypePrinter {
 
     /** The parent's state in the subclass's literal: the {@code super(…)} call, or the parent's no-argument one. */
     private String baseValue(List<Statement> statements, RustBodyPrinter printer) {
+        if (context.type != null && entryBase(context.type)) return entryValue(statements, printer);
         String owner = base.replaceFirst("<.*$", "");
         if (COLLECTION_BASES.contains(owner)) return owner + "::new()";
         if (statements != null) {
@@ -1139,8 +1219,39 @@ final class RustTypePrinter {
             return null;
         }
         String owned = RustTypes.owned(parent, context, typeInfo);
+        // AbstractMap.SimpleEntry and SimpleImmutableEntry: the (K, V) an entry is, so the subclass keeps the key and
+        // the value it inherits (fernflower's VPPEntry, #200)
+        if (entryBase(typeInfo)) return owned;
         String owner = owned.replaceFirst("<.*$", "");
         return COLLECTION_BASES.contains(owner) || STREAM_BASE.equals(owner) ? owned : null;
+    }
+
+    /** The superclass is a JDK entry class: its state is the {@code (K, V)} tuple. */
+    static boolean entryBase(TypeInfo typeInfo) {
+        ParameterizedType parent = typeInfo.parentClass();
+        return parent != null && parent.typeInfo() != null && parent.typeInfo().compilationUnit().externalLibrary()
+               && !parent.typeInfo().isInterface() && RustTypes.isEntry(parent.typeInfo());
+    }
+
+    /**
+     * An entry superclass's state: {@code super(k, v)} is the tuple; {@code super(entry)} a copy of the other entry's
+     * key and value; no super call, an empty pair.
+     */
+    private String entryValue(List<Statement> statements, RustBodyPrinter printer) {
+        if (statements != null && printer != null) {
+            for (Statement s : statements) {
+                if (s instanceof ExplicitConstructorInvocation eci && eci.isSuper()) {
+                    List<Expression> args = eci.parameterExpressions();
+                    if (args.size() == 2) {
+                        return "(" + printer.ownedText(args.get(0)) + ", " + printer.ownedText(args.get(1)) + ")";
+                    }
+                    if (args.size() == 1) {
+                        return "{ let __e = &" + printer.text(args.getFirst()) + "; (__e.0.clone(), __e.1.clone()) }";
+                    }
+                }
+            }
+        }
+        return "Default::default()";
     }
 
     /** jrt.rs's in-memory stream, the base of a class extending {@code DataInputStream} (fernflower's own stream). */
@@ -1291,6 +1402,127 @@ final class RustTypePrinter {
     }
 
     static boolean lazyStatic(FieldInfo f, RustContext context) {
+        return plainLazyStatic(f, context) || staticBlockFill(f, context) != null;
+    }
+
+    /*
+     A static final field its owner's static initializer fills, read only elsewhere (ClassWriter's 'MODIFIERS =
+     new LinkedHashMap<>(); MODIFIERS.put(..)' in 'static { }'): built on first use by those statements, on a local.
+     Answers them, with the local declarations they read and the assignment if there is one; null for another field.
+     Every statement mentioning it is the assignment or a call on it, and reads no other static state of the owner;
+     elsewhere it is only the object of a JDK call that does not modify, or iterated. A private field: no other type
+     sees it.
+     */
+    static List<Statement> staticBlockFill(FieldInfo f, RustContext context) {
+        if (!f.isStatic() || !isFinal(f) || !f.access().isPrivate() || constant(f)
+            || f.owner().compilationUnit().externalLibrary()) {
+            return null;
+        }
+        String type = RustTypes.owned(f.type(), context, f);
+        if (type.contains("dyn ") || type.contains("RefCell<")) return null;
+        // a float has no Hash nor Eq in Rust: ConstExprent's 'Map<Double, String> DOUBLE_CONSTANTS', filled in its
+        // static block, would be an error at every insert rather than at its few reads
+        if (f.type().parameters().stream().anyMatch(p -> p.typeInfo() != null
+                && Set.of("float", "double", "java.lang.Float", "java.lang.Double").contains(p.typeInfo().fullyQualifiedName()))) {
+            return null;
+        }
+        boolean initialized = f.initializer() != null && !f.initializer().isEmpty();
+        List<Statement> out = new ArrayList<>();
+        boolean assigned = false;
+        for (MethodInfo m : f.owner().methods()) {
+            if (!m.isStaticInitializer() || m.methodBody() == null) continue;
+            List<Statement> locals = new ArrayList<>();
+            for (Statement st : m.methodBody().statements()) {
+                if (st instanceof io.codelaser.maddi.cst.api.statement.LocalVariableCreation lvc) {
+                    if (mentions(st, f)) return null;
+                    locals.add(lvc);
+                    continue;
+                }
+                if (!mentions(st, f)) continue;
+                if (!(st instanceof ExpressionAsStatement es)) return null;
+                if (es.expression() instanceof Assignment a && a.target().variable() instanceof FieldReference fr
+                    && fr.fieldInfo() == f) {
+                    if (initialized || assigned || !out.isEmpty() || mentions(a.value(), f)) return null;
+                    assigned = true;
+                } else if (!(es.expression() instanceof MethodCall mc && mc.object() != null
+                             && CstQueries.unwrap(mc.object()) instanceof VariableExpression ve
+                             && ve.variable() instanceof FieldReference fr && fr.fieldInfo() == f)) {
+                    return null;
+                }
+                if (readsOtherStatic(st, f)) return null;
+                // the block's locals it reads, in their order ('final double PI_D = Math.PI;')
+                for (Statement l : locals) {
+                    if (!out.contains(l) && readsLocalOf(st, (io.codelaser.maddi.cst.api.statement.LocalVariableCreation) l)) {
+                        out.add(l);
+                    }
+                }
+                out.add(st);
+            }
+        }
+        if (out.isEmpty() || !initialized && !assigned) return null;
+        for (MethodInfo m : f.owner().constructorsAndMethods()) {
+            if (m.isStaticInitializer() || m.methodBody() == null) continue;
+            if (!onlyRead(m.methodBody(), f)) return null;
+        }
+        return out;
+    }
+
+    // a static field of the owner other than f, not a constant
+    private static boolean readsOtherStatic(Element element, FieldInfo f) {
+        boolean[] found = {false};
+        element.visit(e -> {
+            if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr && fr.fieldInfo() != f
+                && fr.fieldInfo().isStatic() && fr.fieldInfo().owner() == f.owner() && !constant(fr.fieldInfo())) {
+                found[0] = true;
+            }
+            return !found[0];
+        });
+        return found[0];
+    }
+
+    private static boolean readsLocalOf(Element element, io.codelaser.maddi.cst.api.statement.LocalVariableCreation lvc) {
+        Set<LocalVariable> declared = lvc.localVariableStream().collect(Collectors.toSet());
+        boolean[] found = {false};
+        element.visit(e -> {
+            if (e instanceof VariableExpression ve && ve.variable() instanceof LocalVariable lv && declared.contains(lv)) {
+                found[0] = true;
+            }
+            return !found[0];
+        });
+        return found[0];
+    }
+
+    // every mention of f in 'body' the object of a JDK call that does not modify, or a for-each's collection
+    private static boolean onlyRead(Element body, FieldInfo f) {
+        // by identity: two reads of the field are equal expressions
+        Set<Expression> allowed = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        body.visit(e -> {
+            if (e instanceof MethodCall mc && mc.object() != null && mc.methodInfo().typeInfo().compilationUnit().externalLibrary()
+                && !RustJdk.modifies(mc)) {
+                allowed.add(CstQueries.unwrap(mc.object()));
+            } else if (e instanceof io.codelaser.maddi.cst.api.statement.ForEachStatement fe) {
+                Expression c = CstQueries.unwrap(fe.expression());
+                allowed.add(c);
+                // 'for (int m : MODIFIERS.keySet())': a view iterated, only read
+                if (c instanceof MethodCall mc && mc.object() != null && mc.parameterExpressions().isEmpty()
+                    && mc.methodInfo().typeInfo().compilationUnit().externalLibrary()) {
+                    allowed.add(CstQueries.unwrap(mc.object()));
+                }
+            }
+            return true;
+        });
+        boolean[] bad = {false};
+        body.visit(e -> {
+            if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr && fr.fieldInfo() == f
+                && !allowed.contains(e)) {
+                bad[0] = true;
+            }
+            return !bad[0];
+        });
+        return !bad[0];
+    }
+
+    private static boolean plainLazyStatic(FieldInfo f, RustContext context) {
         if (!f.isStatic() || !isFinal(f) || f.initializer() == null || f.initializer().isEmpty()
             || constant(f) || !readOnly(f, context)) {
             return false;
@@ -1399,13 +1631,51 @@ final class RustTypePrinter {
         return type.replaceAll("'(?!static\\b)[a-z_][a-z0-9_]*\\b", "'static");
     }
 
+    /* the value of a staticBlockFill field: a block building it on a local, the static initializer's statements on it */
+    private String filledValue(FieldInfo f, Expression init, List<Statement> fill) {
+        MethodInfo outerMethod = context.method;
+        context.method = f.owner().methods().stream().filter(MethodInfo::isStaticInitializer).findFirst().orElse(null);
+        RustBodyPrinter printer = new RustBodyPrinter(context);
+        List<FieldReference> mentions = new ArrayList<>();
+        fill.forEach(st -> st.visit(e -> {
+            if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr && fr.fieldInfo() == f) {
+                mentions.add(fr);
+            }
+            return true;
+        }));
+        try {
+            StringBuilder sb = new StringBuilder("{\n");
+            Expression start = init;
+            List<Statement> rest = new ArrayList<>();
+            for (Statement st : fill) {
+                if (st instanceof ExpressionAsStatement es && es.expression() instanceof Assignment a
+                    && a.target().variable() instanceof FieldReference fr && fr.fieldInfo() == f) {
+                    start = a.value();
+                } else {
+                    rest.add(st);
+                }
+            }
+            // the locals the statements read come first; the field's own value then
+            List<Statement> locals = rest.stream().filter(st -> st instanceof io.codelaser.maddi.cst.api.statement.LocalVariableCreation).toList();
+            for (Statement l : locals) sb.append(printer.statement(l, 1));
+            sb.append(INDENT).append("let mut __v = ").append(printer.ownedAs(start, f.type())).append(";\n");
+            mentions.forEach(fr -> printer.alias(fr, "__v"));
+            for (Statement st : rest) if (!locals.contains(st)) sb.append(printer.statement(st, 1));
+            return sb.append(INDENT).append("__v\n}").toString();
+        } finally {
+            mentions.forEach(printer::unalias);
+            context.method = outerMethod;
+        }
+    }
+
     private String staticField(FieldInfo f) {
         Expression init = f.initializer();
         boolean constant = constant(f);
-        if (!constant && lazyStatic(f, context)) {
+        List<Statement> fill = constant || plainLazyStatic(f, context) ? null : staticBlockFill(f, context);
+        if (!constant && (fill != null || plainLazyStatic(f, context))) {
             String type = staticType(RustTypes.owned(f.type(), context, f));
             // module level: no Self, the owner by its name
-            String value = new RustBodyPrinter(context).ownedAs(init, f.type())
+            String value = (fill != null ? filledValue(f, init, fill) : new RustBodyPrinter(context).ownedAs(init, f.type()))
                     .replaceAll("\\bSelf::", java.util.regex.Matcher.quoteReplacement(RustNames.type(f.owner()) + "::"));
             if (threadLocalStatic(f, context)) {
                 statics.append("\nthread_local! {\n    /// Translated from the static field `")
@@ -1635,27 +1905,53 @@ final class RustTypePrinter {
             }
             // the general shape: build 'this' at the empty values, run the body on it; a field without an empty value
             // takes the one its assignment gives, when that can be computed first
-            sb.append(pad).append("let mut this = Self {\n");
-            if (kindInit != null) sb.append(pad).append(INDENT).append("kind: ").append(kindInit).append(",\n");
+            StringBuilder struct = new StringBuilder();
+            struct.append(pad).append("let mut this = Self {\n");
+            if (kindInit != null) struct.append(pad).append(INDENT).append("kind: ").append(kindInit).append(",\n");
             if (base != null) {
-                sb.append(pad).append(INDENT).append("base: ").append(baseValue(statements, printer)).append(",\n");
+                struct.append(pad).append(INDENT).append("base: ").append(baseValue(statements, printer)).append(",\n");
             }
             Map<FieldInfo, Statement> early = new HashMap<>();
+            // an early value that reads an earlier one ('classProcessor = new ClassesProcessor(structContext)'): that
+            // one is computed first, as a local the struct and the later value both take (hoisted)
+            Map<FieldInfo, String> values = new LinkedHashMap<>();
+            Map<FieldInfo, String> hoisted = new LinkedHashMap<>();
             for (FieldInfo f : fields) {
                 String initial = initial(f);
-                Early first = initial.contains("Default::default()") ? earlyAssignment(statements, f) : null;
+                Early first = initial.contains("Default::default()") ? earlyAssignment(statements, f, early) : null;
                 if (first != null) {
                     Expression value = ((Assignment) ((ExpressionAsStatement) first.statement()).expression()).value();
-                    String text = context.borrows.fields(f.owner()).containsKey(f) ? printer.text(value)
-                            : fieldValue(printer, f, value);
+                    List<FieldReference> reads = earlyFieldReads(value, early);
+                    for (FieldReference fr : reads) {
+                        hoisted.putIfAbsent(fr.fieldInfo(), "__" + RustNames.snake(fr.fieldInfo().name()).replace("r#", ""));
+                        printer.alias(fr, hoisted.get(fr.fieldInfo()));
+                    }
+                    String text;
+                    try {
+                        text = context.borrows.fields(f.owner()).containsKey(f) ? printer.text(value)
+                                : fieldValue(printer, f, value);
+                    } finally {
+                        reads.forEach(printer::unalias);
+                    }
                     // a parameter another statement uses may be read or cloned here, not moved into the struct
                     if (first.reused().stream().noneMatch(name -> movedIn(text, name))) {
                         early.put(f, first.statement());
                         initial = text;
+                        // a local too, computed before the struct moves the one it reads in
+                        if (!reads.isEmpty()) hoisted.put(f, "__" + RustNames.snake(f.name()).replace("r#", ""));
+                    } else {
+                        reads.forEach(fr -> hoisted.remove(fr.fieldInfo()));
                     }
                 }
-                sb.append(pad).append(INDENT).append(RustNames.snake(f.name())).append(": ").append(initial).append(",\n");
+                values.put(f, initial);
             }
+            values.forEach((f, initial) -> {
+                String local = hoisted.get(f);
+                if (local != null) sb.append(pad).append("let ").append(local).append(" = ").append(initial).append(";\n");
+                struct.append(pad).append(INDENT).append(RustNames.snake(f.name())).append(": ")
+                        .append(local != null ? local : initial).append(",\n");
+            });
+            sb.append(struct);
             phantom.forEach(tp -> sb.append(pad).append(INDENT).append("_").append(tp.toLowerCase()).append(": PhantomData,\n"));
             sb.append(pad).append("};\n");
             String outer = context.receiver;
@@ -1717,6 +2013,30 @@ final class RustTypePrinter {
     }
 
     private static Early earlyAssignment(List<Statement> statements, FieldInfo f) {
+        return earlyAssignment(statements, f, Map.of());
+    }
+
+    /*
+     The reads of 'this.g' in an early value, for a g whose own early assignment comes before: they read a local
+     (hoisted) holding g's value.
+     */
+    private static List<FieldReference> earlyFieldReads(Expression value, Map<FieldInfo, Statement> early) {
+        List<FieldReference> reads = new ArrayList<>();
+        value.visit(e -> {
+            if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr && fr.scopeIsThis()
+                && early.containsKey(fr.fieldInfo())) {
+                reads.add(fr);
+            }
+            return true;
+        });
+        return reads;
+    }
+
+    /*
+     As above; the value may also read a field of 'earlier', whose early assignment precedes this one, when that read is
+     all it does with the object: the field's value is then computed first.
+     */
+    private static Early earlyAssignment(List<Statement> statements, FieldInfo f, Map<FieldInfo, Statement> earlier) {
         Statement found = null;
         List<Statement> before = new ArrayList<>();
         for (Statement s : statements) {
@@ -1727,7 +2047,23 @@ final class RustTypePrinter {
         }
         if (found == null) return null;
         Expression value = ((Assignment) ((ExpressionAsStatement) found).expression()).value();
-        if (readsThis(value)) return null;
+        if (readsThis(value)) {
+            int at = statements.indexOf(found);
+            boolean[] other = {false};
+            value.visit(e -> {
+                if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr && fr.scopeIsThis()
+                    && !fr.fieldInfo().isStatic()) {
+                    Statement s = earlier.get(fr.fieldInfo());
+                    if (s == null || statements.indexOf(s) > at) other[0] = true;
+                    return false;
+                }
+                if (e instanceof VariableExpression ve && ve.variable() instanceof This) other[0] = true;
+                if (e instanceof MethodCall mc && !mc.methodInfo().isStatic() && mc.objectIsImplicit()) other[0] = true;
+                if (e instanceof ConstructorCall cc && cc.anonymousClass() != null) other[0] = true;
+                return !other[0];
+            });
+            if (other[0] || earlier.isEmpty()) return null;
+        }
         Set<Variable> parameters = new HashSet<>();
         boolean[] local = {false};
         value.visit(e -> {

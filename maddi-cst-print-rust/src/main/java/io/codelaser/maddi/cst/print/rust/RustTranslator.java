@@ -112,6 +112,7 @@ public final class RustTranslator {
         Files.createDirectories(src);
         StringBuilder lib = new StringBuilder("// The crate root: one module per Java package.\n\n");
         List<TypeInfo> all = byPackage.values().stream().flatMap(List::stream).toList();
+        RustOverrides outerOverrides = RustOverrides.enter(RustOverrides.of(all));
         RustHierarchies outer = RustHierarchies.enter(RustHierarchies.of(all));
         RustShared outerShared = RustShared.enter(RustShared.of(all, facts));
         try {
@@ -119,6 +120,7 @@ public final class RustTranslator {
         } finally {
             RustShared.restore(outerShared);
             RustHierarchies.restore(outer);
+            RustOverrides.restore(outerOverrides);
         }
     }
 

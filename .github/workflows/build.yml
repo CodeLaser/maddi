@@ -50,7 +50,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # No Gradle toolchain is declared, so the build runs on whatever JAVA_HOME provides.
+      # No Gradle toolchain is declared, so the build runs on whatever JAVA_HOME provides; settings.gradle.kts refuses
+      # one older than 26 (#5).
       # Development happens on JDK 26; the openjdk front end reaches into jdk.compiler
       # internals, so running on an older JDK than the one that built it will not work.
       # KEEP Temurin. It ships no `jmods/` directory, which makes this the only environment that

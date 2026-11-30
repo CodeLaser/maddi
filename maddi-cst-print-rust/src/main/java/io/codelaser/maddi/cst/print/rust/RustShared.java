@@ -148,10 +148,6 @@ final class RustShared {
         Set<TypeInfo> linkedGraph = new HashSet<>();
         for (TypeInfo t : types) visit(t, facts, kept, held, linkedGraph);
         Set<TypeInfo> shared = new HashSet<>();
-        for (TypeInfo t : kept) {
-            if (held.contains(t) && !view(t, facts)) shared.add(t);
-        }
-        shared.addAll(linkedGraph);
         Map<TypeInfo, Set<TypeInfo>> cyclic = new HashMap<>();
         Set<TypeInfo> backLinks = new HashSet<>();
         Map<TypeInfo, Set<TypeInfo>> handedOut = new HashMap<>();
@@ -173,6 +169,12 @@ final class RustShared {
             shared.add(c);
             shared.addAll(impls);
         });
+        // a back-link field is a weak handle, not a borrow: its holder is no view (StructContext's 'saver' and
+        // 'decompiledData', which Fernflower and ConsoleDecompiler hand out in their constructors)
+        for (TypeInfo t : kept) {
+            if (held.contains(t) && !view(t, facts, backLinks)) shared.add(t);
+        }
+        shared.addAll(linkedGraph);
         Map<TypeInfo, Set<TypeInfo>> frozen = new HashMap<>();
         cyclic.forEach((k, v) -> frozen.put(k, Set.copyOf(v)));
         return shared.isEmpty() ? NONE : new RustShared(Set.copyOf(shared), Map.copyOf(frozen), Set.copyOf(backLinks));
@@ -299,13 +301,14 @@ final class RustShared {
      (a List<String> the caller owns) is a borrow with the struct's lifetime, and that design stays: the view borrows,
      it is not shared (TestJavaToRustMapping row 7).
      */
-    private static boolean view(TypeInfo t, RustFacts facts) {
+    private static boolean view(TypeInfo t, RustFacts facts, Set<TypeInfo> backLinks) {
         List<MethodInfo> constructors = t.constructors().stream().filter(c -> !c.isSynthetic()).toList();
         if (constructors.isEmpty()) return false;
         for (FieldInfo f : t.fields()) {
             if (f.isStatic() || f.isSynthetic() || !f.isFinal() || f.initializer() != null && !f.initializer().isEmpty()
                 || RustTypes.isCopy(f.type()) || RustTypes.isString(f.type()) || f.type().isTypeParameter()
-                || RustTypes.isFunctional(f.type()) || candidate(f.type(), facts) != null || owned(f)) {
+                || RustTypes.isFunctional(f.type()) || candidate(f.type(), facts) != null || owned(f)
+                || backLinks.contains(f.type().typeInfo())) {
                 continue;
             }
             if (constructors.stream().allMatch(c -> {

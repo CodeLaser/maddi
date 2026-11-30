@@ -26,6 +26,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.output.Qualification;
@@ -105,6 +106,39 @@ public final class CSharpTypeName {
     /** The non-generic interface of the JDK type {@code fqn}, without its using; null for another type. */
     static String nonGenericName(String fqn) {
         return NON_GENERIC.get(fqn);
+    }
+
+    /*
+     A parameter whose overload has, at its position, another type that is an IEnumerable too (langchain4j's
+     isNullOrEmpty(Collection<?>) beside isNullOrEmpty(Iterable<?>)): its Collection<?> or Set<?> is the non-generic
+     ICollection, as before CodeLaser/maddi#191, or the two would be one signature (CS0111) and every call ambiguous
+     (CS0121). Set around the parameter's type by CSharpMethodPrinter.
+     */
+    static final ThreadLocal<Boolean> COLLECTION_AS_ICOLLECTION = ThreadLocal.withInitial(() -> false);
+
+    /**
+     * Whether the parameter at {@code index} of {@code method} is a {@code Collection<?>} or {@code Set<?>} that an
+     * overload of the same name and arity, in the method's type or in a type whose method it overrides, meets with
+     * another type that is an {@code IEnumerable} at that position.
+     */
+    static boolean enumerableOverload(MethodInfo method, int index) {
+        String own = unboundNonGeneric(method.parameters().get(index).parameterizedType());
+        if (!"java.util.Collection".equals(own) && !"java.util.Set".equals(own)) return false;
+        return java.util.stream.Stream.concat(java.util.stream.Stream.of(method), method.overrides().stream())
+                .flatMap(m -> m.typeInfo().methods().stream().filter(o -> o != m && o.name().equals(m.name())
+                                                                         && o.parameters().size() == m.parameters().size()))
+                .map(o -> unboundNonGeneric(o.parameters().get(index).parameterizedType()))
+                .anyMatch(other -> other != null && !other.equals(own) && "IEnumerable".equals(NON_GENERIC.get(other)));
+    }
+
+    // the JDK type of a collection of '?' that prints as its non-generic interface; null otherwise
+    private static String unboundNonGeneric(ParameterizedType pt) {
+        TypeInfo t = pt.typeInfo();
+        if (t == null || pt.arrays() > 0 || !NON_GENERIC.containsKey(t.fullyQualifiedName()) || pt.parameters().isEmpty()
+            || !pt.parameters().stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound())) {
+            return null;
+        }
+        return t.fullyQualifiedName();
     }
 
     static String nonGeneric(TypeInfo t) {
@@ -342,6 +376,9 @@ public final class CSharpTypeName {
 
         List<ParameterizedType> arguments = pt.parameters();
         String nonGeneric = NON_GENERIC.get(fqn);
+        if (COLLECTION_AS_ICOLLECTION.get() && ("java.util.Collection".equals(fqn) || "java.util.Set".equals(fqn))) {
+            nonGeneric = "ICollection";
+        }
         if (nonGeneric != null && !arguments.isEmpty()
             && arguments.stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound())) {
             // List<?> is any list: C#'s non-generic IList, which every List<T> is

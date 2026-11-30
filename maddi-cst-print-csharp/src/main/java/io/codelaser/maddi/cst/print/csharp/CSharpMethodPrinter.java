@@ -323,6 +323,16 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
     }
 
     private static OutputBuilder parameter(ParameterInfo p, List<String> wildcardNames, Qualification q) {
+        if (!CSharpTypeName.enumerableOverload(p.methodInfo(), p.index())) return parameter0(p, wildcardNames, q);
+        CSharpTypeName.COLLECTION_AS_ICOLLECTION.set(true);
+        try {
+            return parameter0(p, wildcardNames, q);
+        } finally {
+            CSharpTypeName.COLLECTION_AS_ICOLLECTION.set(false);
+        }
+    }
+
+    private static OutputBuilder parameter0(ParameterInfo p, List<String> wildcardNames, Qualification q) {
         CSharpProgram program = CSharpContext.program();
         String type;
         if (wildcardNames != null) {

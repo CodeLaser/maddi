@@ -292,7 +292,7 @@ final class RustJdk {
             return value(iter(o) + ".peekable()");
         }
         if (fqn.startsWith("java.util.stream.")) return stream(o, fqn, name, args, printer);
-        if (RustTypes.isEntry(owner)) return entry(o, name, mc);
+        if (RustTypes.isEntry(owner)) return entry(o, name, args, printer, mc);
         if ("java.math.BigDecimal".equals(fqn)) return bigDecimal(paren(o), name, args, printer, mc);
         if (fqn.startsWith("java.util.function.") || "java.lang.Runnable".equals(fqn)) {
             // a functional interface is a Box<dyn Fn…>: calling its method calls it. Its closure borrows what Java
@@ -427,6 +427,19 @@ final class RustJdk {
             case "java.util.Objects.requireNonNull/1", "java.util.Objects.requireNonNull/2" ->
                     same(printer.text(args.getFirst()));
             case "java.lang.Integer.parseInt/1" -> value(printer.text(args.getFirst()) + ".parse::<i32>().unwrap()");
+            // Java's compare: -1, 0 or 1 as an Ordering is; a float's in Java's total order (NaN above +Infinity)
+            case "java.lang.Integer.compare/2", "java.lang.Long.compare/2", "java.lang.Short.compare/2",
+                 "java.lang.Byte.compare/2", "java.lang.Character.compare/2", "java.lang.Boolean.compare/2" ->
+                    value("(" + operand(printer, args.get(0)) + ".cmp(&" + printer.text(args.get(1)) + ") as i32)");
+            case "java.lang.Double.compare/2", "java.lang.Float.compare/2" ->
+                    value("(" + operand(printer, args.get(0)) + ".total_cmp(&" + printer.text(args.get(1)) + ") as i32)");
+            // parseDouble trims the string first, as Rust's parse does not
+            case "java.lang.Double.parseDouble/1", "java.lang.Float.parseFloat/1" ->
+                    value(operand(printer, args.getFirst()) + ".trim().parse::<"
+                          + ("java.lang.Float".equals(fqn) ? "f32" : "f64") + ">().unwrap()");
+            case "java.lang.Double.isNaN/1", "java.lang.Float.isNaN/1" -> value(operand(printer, args.getFirst()) + ".is_nan()");
+            case "java.lang.Double.isInfinite/1", "java.lang.Float.isInfinite/1" ->
+                    value(operand(printer, args.getFirst()) + ".is_infinite()");
             // Integer.valueOf(int) is the int; valueOf(String) parses
             case "java.lang.Integer.valueOf/1", "java.lang.Long.valueOf/1" ->
                     RustTypes.isString(args.getFirst().parameterizedType())
@@ -767,7 +780,12 @@ final class RustJdk {
     }
 
     /** {@code entry.getKey()}: the entries of a map's iterator are {@code (&K, &V)} tuples. */
-    private static Printed entry(String o, String name, MethodCall mc) {
+    private static Printed entry(String o, String name, List<Expression> args, RustBodyPrinter printer, MethodCall mc) {
+        // Java's setValue returns the value it replaces (#200)
+        if ("setValue".equals(name) && args.size() == 1) {
+            return new Printed("std::mem::replace(&mut " + paren(o) + ".1, " + printer.ownedText(args.getFirst()) + ")",
+                    Held.VALUE, false);
+        }
         List<ParameterizedType> kv = mc.object().parameterizedType().parameters();
         int index = switch (name) {
             case "getKey" -> 0;
@@ -1241,10 +1259,9 @@ final class RustJdk {
         return switch (name + "/" + n) {
             // a map of Object (Box<dyn Any>): Java shares the values, immutable ones in practice (fernflower's option
             // strings), and a copy of an immutable value cannot be told from it (jrt.rs's clone_any)
-            case "putAll/1" -> value(o + ".extend(" + printer.text(args.getFirst())
-                                     + ".iter().map(|(k, v)| (k.clone(), "
-                                     + (typeArgument(mc, 1) != null && isObject(typeArgument(mc, 1))
-                                        ? "crate::jrt::clone_any(v)" : "v.clone()") + ")))");
+            // a nullable argument, after its null check: Java's NPE as a panic
+            case "putAll/1" -> value(o + ".extend(" + copiedEntries(printer.receiver(args.getFirst(), false),
+                    valueType(args.getFirst().parameterizedType()), typeArgument(mc, 1)) + ")");
             case "put/2" -> {
                 String key = printer.ownedAs(args.get(0), typeArgument(mc, 0));
                 String v = printer.ownedAs(args.get(1), typeArgument(mc, 1));
@@ -1419,6 +1436,23 @@ final class RustJdk {
         };
     }
 
+    /** A map's value type, {@code null} when it has no two type arguments. */
+    private static ParameterizedType valueType(ParameterizedType map) {
+        return map.parameters().size() == 2 ? map.parameters().get(1) : null;
+    }
+
+    /**
+     * A map's entries, copied for a map whose values are {@code to}: a {@code Box<dyn Any>} for {@code Object}, cloned
+     * by jrt.rs's clone_any, or boxed from a typed value; otherwise cloned.
+     */
+    private static String copiedEntries(String source, ParameterizedType from, ParameterizedType to) {
+        String v;
+        if (to == null || !isObject(to)) v = "v.clone()";
+        else if (from != null && !isObject(from)) v = "Box::new(v.clone()) as Box<dyn std::any::Any>";
+        else v = "crate::jrt::clone_any(v)";
+        return source + ".iter().map(|(k, v)| (k.clone(), " + v + "))";
+    }
+
     private static boolean isObject(ParameterizedType type) {
         return type.typeInfo() != null && type.typeInfo().isJavaLangObject() && type.arrays() == 0;
     }
@@ -1550,6 +1584,15 @@ final class RustJdk {
         String text = printer.receiver(source, false);
         TypeInfo sourceType = source.parameterizedType().typeInfo();
         boolean sameKind = sourceType != null && mapped.equals(RustTypes.mapped(sourceType));
+        // into a map of Object: each value a Box<dyn Any>, boxed from a typed one (new HashMap<String, Object>(DEFAULTS)
+        // of a Map<String, String>), which a Box<dyn Any> has no clone() for either
+        ParameterizedType toValue = cc.parameterizedType().parameters().size() == 2
+                                    && (mapped.endsWith("HashMap") || mapped.endsWith("BTreeMap"))
+                ? cc.parameterizedType().parameters().get(1) : null;
+        if (toValue != null && isObject(toValue)) {
+            return value(copiedEntries(text, valueType(source.parameterizedType()), toValue) + ".collect::<"
+                         + RustTypes.owned(cc.parameterizedType(), printer.context(), cc) + ">()");
+        }
         if (sameKind) return value(printer.movable(source) ? text : text + ".clone()");
         boolean iterator = text.endsWith(".keys()") || text.endsWith(".values()");
         // the collection named: a collect() whose result is used on the spot ('.len()') has no type to infer

@@ -530,4 +530,162 @@ public class TestJavaToRustHierarchy extends CommonJavaToRust {
         contains(rust, "EqsExprKind::EqsField(..) => std::ptr::eq(self, other),");
         assertEquals(List.of(), rustcErrors(), rust);
     }
+
+    @Language("java")
+    private static final String HASHES = """
+            package a.b;
+            import java.util.HashSet;
+            import java.util.Set;
+            public class Hs {
+                public abstract static class Expr {
+                    public abstract int weight();
+                }
+                public static class Var extends Expr {
+                    private final int index;
+                    public Var(int index) { this.index = index; }
+                    public int weight() { return 1; }
+                    @Override
+                    public boolean equals(Object o) { return o instanceof Var v && index == v.index; }
+                    @Override
+                    public int hashCode() { return index; }
+                }
+                public static class Const extends Expr {
+                    private final int value;
+                    public Const(int value) { this.value = value; }
+                    public int weight() { return 0; }
+                    @Override
+                    public boolean equals(Object o) { return o instanceof Const c && value == c.value; }
+                    @Override
+                    public int hashCode() { return 31 * value + 7; }
+                }
+                public static class Field extends Expr {
+                    public int weight() { return 2; }
+                }
+                public static int distinct(Expr a, Expr b) {
+                    Set<Expr> seen = new HashSet<>();
+                    seen.add(a);
+                    seen.add(b);
+                    return seen.size();
+                }
+            }
+            """;
+
+    /**
+     * #192: hashCode in a closed hierarchy, each member's own an inherent method of the root, whose hash_code
+     * dispatches on the kind (0 where no member up the chain declares one, as equals is identity there); Hash
+     * through it, and Eq beside PartialEq. Was UNSUPPORTED, and the enum could be no HashSet element.
+     */
+    @DisplayName("hashCode in a closed hierarchy: each member's own, Hash dispatching on the kind")
+    @Test
+    public void hierarchyHashCode() throws Exception {
+        List<TypeInfo> types = parse(HASHES);
+        TypeInfo hs = types.getFirst();
+        for (String t : List.of("Expr", "Var", "Const", "Field")) nonModifying(hs.findSubType(t), "weight");
+        nonModifying(hs.findSubType("Var"), "hashCode");
+        nonModifying(hs.findSubType("Const"), "hashCode");
+        nonModifying(hs, "distinct");
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        assertTrue(result.messages().stream().noneMatch(m -> m.toString().contains("hashCode")), result.messages()::toString);
+        String rust = module("a.b");
+        contains(rust, "fn hash_code_hs_var(&self) -> i32 {");
+        contains(rust, "pub fn hash_code(&self) -> i32 {");
+        // identity equality: a constant hash, which survives the move into the set
+        contains(rust, "HsExprKind::HsField(..) => 0,");
+        contains(rust, "impl Eq for HsExpr {}");
+        contains(rust, "impl std::hash::Hash for HsExpr {");
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
+
+    @Language("java")
+    private static final String INFERS = """
+            package a.b;
+            import java.util.List;
+            public class Inf {
+                public abstract static class Expr {
+                    public int inferType() { return 0; }
+                }
+                public static class Var extends Expr {
+                    private int inferred;
+                    @Override
+                    public int inferType() { inferred = 3; return inferred; }
+                }
+                public static class Const extends Expr {
+                    @Override
+                    public int inferType() { return 1; }
+                }
+                public static int inferAll(List<Expr> exprs) {
+                    int n = 0;
+                    for (Expr e : exprs) n += e.inferType();
+                    return n;
+                }
+            }
+            """;
+
+    /**
+     * CodeLaser/maddi#202 pattern 2: Exprent.inferExprType does not modify, FunctionExprent's and VarExprent's do. The
+     * family is called through its dispatcher, and Java's call reaches whichever override the object has: the family's
+     * top, which the dispatcher is, takes &mut self, and its callers hold the object exclusively.
+     */
+    @DisplayName("a hierarchy family whose override modifies: &mut self on the whole family")
+    @Test
+    public void familyTakesTheStrongestReceiver() throws Exception {
+        List<TypeInfo> types = parse(INFERS);
+        TypeInfo inf = types.getFirst();
+        nonModifying(inf.findSubType("Expr"), "inferType");
+        nonModifying(inf.findSubType("Const"), "inferType");
+        modifying(inf.findSubType("Var"), "inferType");
+        modifying(inf, "inferAll");
+        exclusive(method(inf, "inferAll").parameters().getFirst());
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        contains(rust, "pub fn infer_type(&mut self) -> i32 {\n        match self.kind {");
+        assertFalse(rust.contains("infer_type(&self)"), rust);
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
+
+    @Language("java")
+    private static final String NAMERS = """
+            package a.b;
+            import java.util.HashMap;
+            import java.util.Map;
+            public class Nm {
+                public interface Namer { String rename(String name); }
+                public static class Counting implements Namer {
+                    private final Map<String, Integer> seen = new HashMap<>();
+                    public String rename(String name) {
+                        int n = seen.getOrDefault(name, 0) + 1;
+                        seen.put(name, n);
+                        return name + n;
+                    }
+                }
+                public static class Plain implements Namer {
+                    public String rename(String name) { return name; }
+                }
+                public static String twice(Namer namer, String name) { String once = namer.rename(name); return namer.rename(once); }
+            }
+            """;
+
+    /**
+     * CodeLaser/maddi#202 pattern 2, through a trait: fernflower's IVariableNameProvider.renameParameter does not
+     * modify, JADNameProvider's does: the trait's is &mut self. Plain's own stays &self, the trait's impl delegating.
+     */
+    @DisplayName("a trait method whose implementation modifies: &mut self on the trait")
+    @Test
+    public void traitTakesTheStrongestReceiver() throws Exception {
+        List<TypeInfo> types = parse(NAMERS);
+        TypeInfo nm = types.getFirst();
+        nonModifying(nm.findSubType("Namer"), "rename");
+        nonModifying(nm.findSubType("Plain"), "rename");
+        modifying(nm.findSubType("Counting"), "rename");
+        modifying(nm, "twice");
+        exclusive(method(nm, "twice").parameters().getFirst());
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        contains(rust, "pub trait NmNamer {\n    fn rename(&mut self, name: String) -> String;");
+        contains(rust, "impl NmNamer for NmCounting {\n    fn rename(&mut self");
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
 }
