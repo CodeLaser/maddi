@@ -1402,6 +1402,121 @@ final class RustTypePrinter {
     }
 
     static boolean lazyStatic(FieldInfo f, RustContext context) {
+        return plainLazyStatic(f, context) || staticBlockFill(f, context) != null;
+    }
+
+    /*
+     A static final field its owner's static initializer fills, read only elsewhere (ClassWriter's 'MODIFIERS =
+     new LinkedHashMap<>(); MODIFIERS.put(..)' in 'static { }'): built on first use by those statements, on a local.
+     Answers them, with the local declarations they read and the assignment if there is one; null for another field.
+     Every statement mentioning it is the assignment or a call on it, and reads no other static state of the owner;
+     elsewhere it is only the object of a JDK call that does not modify, or iterated. A private field: no other type
+     sees it.
+     */
+    static List<Statement> staticBlockFill(FieldInfo f, RustContext context) {
+        if (!f.isStatic() || !isFinal(f) || !f.access().isPrivate() || constant(f)
+            || f.owner().compilationUnit().externalLibrary()) {
+            return null;
+        }
+        String type = RustTypes.owned(f.type(), context, f);
+        if (type.contains("dyn ") || type.contains("RefCell<")) return null;
+        boolean initialized = f.initializer() != null && !f.initializer().isEmpty();
+        List<Statement> out = new ArrayList<>();
+        boolean assigned = false;
+        for (MethodInfo m : f.owner().methods()) {
+            if (!m.isStaticInitializer() || m.methodBody() == null) continue;
+            List<Statement> locals = new ArrayList<>();
+            for (Statement st : m.methodBody().statements()) {
+                if (st instanceof io.codelaser.maddi.cst.api.statement.LocalVariableCreation lvc) {
+                    if (mentions(st, f)) return null;
+                    locals.add(lvc);
+                    continue;
+                }
+                if (!mentions(st, f)) continue;
+                if (!(st instanceof ExpressionAsStatement es)) return null;
+                if (es.expression() instanceof Assignment a && a.target().variable() instanceof FieldReference fr
+                    && fr.fieldInfo() == f) {
+                    if (initialized || assigned || !out.isEmpty() || mentions(a.value(), f)) return null;
+                    assigned = true;
+                } else if (!(es.expression() instanceof MethodCall mc && mc.object() != null
+                             && CstQueries.unwrap(mc.object()) instanceof VariableExpression ve
+                             && ve.variable() instanceof FieldReference fr && fr.fieldInfo() == f)) {
+                    return null;
+                }
+                if (readsOtherStatic(st, f)) return null;
+                // the block's locals it reads, in their order ('final double PI_D = Math.PI;')
+                for (Statement l : locals) {
+                    if (!out.contains(l) && readsLocalOf(st, (io.codelaser.maddi.cst.api.statement.LocalVariableCreation) l)) {
+                        out.add(l);
+                    }
+                }
+                out.add(st);
+            }
+        }
+        if (out.isEmpty() || !initialized && !assigned) return null;
+        for (MethodInfo m : f.owner().constructorsAndMethods()) {
+            if (m.isStaticInitializer() || m.methodBody() == null) continue;
+            if (!onlyRead(m.methodBody(), f)) return null;
+        }
+        return out;
+    }
+
+    // a static field of the owner other than f, not a constant
+    private static boolean readsOtherStatic(Element element, FieldInfo f) {
+        boolean[] found = {false};
+        element.visit(e -> {
+            if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr && fr.fieldInfo() != f
+                && fr.fieldInfo().isStatic() && fr.fieldInfo().owner() == f.owner() && !constant(fr.fieldInfo())) {
+                found[0] = true;
+            }
+            return !found[0];
+        });
+        return found[0];
+    }
+
+    private static boolean readsLocalOf(Element element, io.codelaser.maddi.cst.api.statement.LocalVariableCreation lvc) {
+        Set<LocalVariable> declared = lvc.localVariableStream().collect(Collectors.toSet());
+        boolean[] found = {false};
+        element.visit(e -> {
+            if (e instanceof VariableExpression ve && ve.variable() instanceof LocalVariable lv && declared.contains(lv)) {
+                found[0] = true;
+            }
+            return !found[0];
+        });
+        return found[0];
+    }
+
+    // every mention of f in 'body' the object of a JDK call that does not modify, or a for-each's collection
+    private static boolean onlyRead(Element body, FieldInfo f) {
+        // by identity: two reads of the field are equal expressions
+        Set<Expression> allowed = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        body.visit(e -> {
+            if (e instanceof MethodCall mc && mc.object() != null && mc.methodInfo().typeInfo().compilationUnit().externalLibrary()
+                && !RustJdk.modifies(mc)) {
+                allowed.add(CstQueries.unwrap(mc.object()));
+            } else if (e instanceof io.codelaser.maddi.cst.api.statement.ForEachStatement fe) {
+                Expression c = CstQueries.unwrap(fe.expression());
+                allowed.add(c);
+                // 'for (int m : MODIFIERS.keySet())': a view iterated, only read
+                if (c instanceof MethodCall mc && mc.object() != null && mc.parameterExpressions().isEmpty()
+                    && mc.methodInfo().typeInfo().compilationUnit().externalLibrary()) {
+                    allowed.add(CstQueries.unwrap(mc.object()));
+                }
+            }
+            return true;
+        });
+        boolean[] bad = {false};
+        body.visit(e -> {
+            if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr && fr.fieldInfo() == f
+                && !allowed.contains(e)) {
+                bad[0] = true;
+            }
+            return !bad[0];
+        });
+        return !bad[0];
+    }
+
+    private static boolean plainLazyStatic(FieldInfo f, RustContext context) {
         if (!f.isStatic() || !isFinal(f) || f.initializer() == null || f.initializer().isEmpty()
             || constant(f) || !readOnly(f, context)) {
             return false;
@@ -1510,13 +1625,51 @@ final class RustTypePrinter {
         return type.replaceAll("'(?!static\\b)[a-z_][a-z0-9_]*\\b", "'static");
     }
 
+    /* the value of a staticBlockFill field: a block building it on a local, the static initializer's statements on it */
+    private String filledValue(FieldInfo f, Expression init, List<Statement> fill) {
+        MethodInfo outerMethod = context.method;
+        context.method = f.owner().methods().stream().filter(MethodInfo::isStaticInitializer).findFirst().orElse(null);
+        RustBodyPrinter printer = new RustBodyPrinter(context);
+        List<FieldReference> mentions = new ArrayList<>();
+        fill.forEach(st -> st.visit(e -> {
+            if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr && fr.fieldInfo() == f) {
+                mentions.add(fr);
+            }
+            return true;
+        }));
+        try {
+            StringBuilder sb = new StringBuilder("{\n");
+            Expression start = init;
+            List<Statement> rest = new ArrayList<>();
+            for (Statement st : fill) {
+                if (st instanceof ExpressionAsStatement es && es.expression() instanceof Assignment a
+                    && a.target().variable() instanceof FieldReference fr && fr.fieldInfo() == f) {
+                    start = a.value();
+                } else {
+                    rest.add(st);
+                }
+            }
+            // the locals the statements read come first; the field's own value then
+            List<Statement> locals = rest.stream().filter(st -> st instanceof io.codelaser.maddi.cst.api.statement.LocalVariableCreation).toList();
+            for (Statement l : locals) sb.append(printer.statement(l, 1));
+            sb.append(INDENT).append("let mut __v = ").append(printer.ownedAs(start, f.type())).append(";\n");
+            mentions.forEach(fr -> printer.alias(fr, "__v"));
+            for (Statement st : rest) if (!locals.contains(st)) sb.append(printer.statement(st, 1));
+            return sb.append(INDENT).append("__v\n}").toString();
+        } finally {
+            mentions.forEach(printer::unalias);
+            context.method = outerMethod;
+        }
+    }
+
     private String staticField(FieldInfo f) {
         Expression init = f.initializer();
         boolean constant = constant(f);
-        if (!constant && lazyStatic(f, context)) {
+        List<Statement> fill = constant || plainLazyStatic(f, context) ? null : staticBlockFill(f, context);
+        if (!constant && (fill != null || plainLazyStatic(f, context))) {
             String type = staticType(RustTypes.owned(f.type(), context, f));
             // module level: no Self, the owner by its name
-            String value = new RustBodyPrinter(context).ownedAs(init, f.type())
+            String value = (fill != null ? filledValue(f, init, fill) : new RustBodyPrinter(context).ownedAs(init, f.type()))
                     .replaceAll("\\bSelf::", java.util.regex.Matcher.quoteReplacement(RustNames.type(f.owner()) + "::"));
             if (threadLocalStatic(f, context)) {
                 statics.append("\nthread_local! {\n    /// Translated from the static field `")

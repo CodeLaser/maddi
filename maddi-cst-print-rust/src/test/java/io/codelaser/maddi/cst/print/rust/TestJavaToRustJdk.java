@@ -918,4 +918,45 @@ public class TestJavaToRustJdk extends CommonJavaToRust {
         contains(rust, "a.is_nan() || b.is_nan() || a.is_infinite()");
         assertEquals(List.of(), rustcErrors(), rust);
     }
+
+    @DisplayName("a static map filled in a static block: built on first use by the block's statements")
+    @Test
+    public void staticMapFilledInStaticBlock() throws Exception {
+        List<TypeInfo> types = parse("""
+                package a.b;
+                import java.util.*;
+                public class Writer {
+                    public static final int ACC_PUBLIC = 1;
+                    public static final int ACC_STATIC = 8;
+                    // fernflower's ClassWriter.MODIFIERS
+                    private static final Map<Integer, String> MODIFIERS;
+                    static {
+                        MODIFIERS = new LinkedHashMap<>();
+                        MODIFIERS.put(ACC_PUBLIC, "public");
+                        MODIFIERS.put(ACC_STATIC, "static");
+                    }
+                    private static final Map<String, Integer> LENGTHS = new HashMap<>();
+                    static {
+                        final int extra = 2;
+                        LENGTHS.put("a", 1 + extra);
+                    }
+                    static String modifiers(int flags) {
+                        StringBuilder sb = new StringBuilder();
+                        for (int modifier : MODIFIERS.keySet()) {
+                            if ((flags & modifier) != 0) sb.append(MODIFIERS.get(modifier)).append(' ');
+                        }
+                        return sb.toString() + LENGTHS.get("a");
+                    }
+                }
+                """);
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        // was '// static MODIFIERS: not translated', and 'Self::MODIFIERS' read: E0599
+        contains(rust, "static WRITER_MODIFIERS: std::sync::LazyLock<HashMap<i32, String>> = std::sync::LazyLock::new(|| {");
+        contains(rust, "__v.insert(Writer::ACC_PUBLIC, \"public\".to_string());");
+        contains(rust, "let extra = 2;");
+        assertTrue(!rust.contains("not translated"), rust);
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
 }
