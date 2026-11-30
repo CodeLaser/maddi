@@ -892,4 +892,30 @@ public class TestJavaToRustJdk extends CommonJavaToRust {
         contains(rust, "std::sync::LazyLock::new(|| engine_preferences_defaults());");
         assertEquals(List.of(), rustcErrors(), rust);
     }
+
+    @DisplayName("the boxed types' statics fernflower uses: compare, parseDouble, parseFloat, isNaN")
+    @Test
+    public void numberStatics() throws Exception {
+        List<TypeInfo> types = parse("""
+                package a.b;
+                public class Numbers {
+                    static int order(int a, int b, long c, long d) { return Integer.compare(a, b) + Long.compare(c, d); }
+                    static int orderFloats(double a, double b, float c) { return Double.compare(a, b) + Float.compare(c, 1.5f); }
+                    static double parsed(String s, String t) { return Double.parseDouble(s) + Float.parseFloat(t); }
+                    static boolean odd(double a, float b) { return Double.isNaN(a) || Float.isNaN(b) || Double.isInfinite(a); }
+                }
+                """);
+        RustTranslator.Result result = translate(types);
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        assertTrue(result.messages().stream().noneMatch(m -> m.code() == RustPrintCode.UNMAPPED_JDK_CALL),
+                result.messages()::toString);
+        String rust = module("a.b");
+        // were 'i32::compare(a, b)', 'f64::parse_double(s)', 'f64::is_na_n(a)': E0599
+        contains(rust, "return (a.cmp(&b) as i32) + (c.cmp(&d) as i32);");
+        contains(rust, "(a.total_cmp(&b) as i32)");
+        contains(rust, "s.trim().parse::<f64>().unwrap()");
+        contains(rust, "t.trim().parse::<f32>().unwrap()");
+        contains(rust, "a.is_nan() || b.is_nan() || a.is_infinite()");
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
 }

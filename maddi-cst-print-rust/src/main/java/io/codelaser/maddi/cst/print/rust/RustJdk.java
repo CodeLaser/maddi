@@ -427,6 +427,19 @@ final class RustJdk {
             case "java.util.Objects.requireNonNull/1", "java.util.Objects.requireNonNull/2" ->
                     same(printer.text(args.getFirst()));
             case "java.lang.Integer.parseInt/1" -> value(printer.text(args.getFirst()) + ".parse::<i32>().unwrap()");
+            // Java's compare: -1, 0 or 1 as an Ordering is; a float's in Java's total order (NaN above +Infinity)
+            case "java.lang.Integer.compare/2", "java.lang.Long.compare/2", "java.lang.Short.compare/2",
+                 "java.lang.Byte.compare/2", "java.lang.Character.compare/2", "java.lang.Boolean.compare/2" ->
+                    value("(" + operand(printer, args.get(0)) + ".cmp(&" + printer.text(args.get(1)) + ") as i32)");
+            case "java.lang.Double.compare/2", "java.lang.Float.compare/2" ->
+                    value("(" + operand(printer, args.get(0)) + ".total_cmp(&" + printer.text(args.get(1)) + ") as i32)");
+            // parseDouble trims the string first, as Rust's parse does not
+            case "java.lang.Double.parseDouble/1", "java.lang.Float.parseFloat/1" ->
+                    value(operand(printer, args.getFirst()) + ".trim().parse::<"
+                          + ("java.lang.Float".equals(fqn) ? "f32" : "f64") + ">().unwrap()");
+            case "java.lang.Double.isNaN/1", "java.lang.Float.isNaN/1" -> value(operand(printer, args.getFirst()) + ".is_nan()");
+            case "java.lang.Double.isInfinite/1", "java.lang.Float.isInfinite/1" ->
+                    value(operand(printer, args.getFirst()) + ".is_infinite()");
             // Integer.valueOf(int) is the int; valueOf(String) parses
             case "java.lang.Integer.valueOf/1", "java.lang.Long.valueOf/1" ->
                     RustTypes.isString(args.getFirst().parameterizedType())
