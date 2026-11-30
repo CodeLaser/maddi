@@ -2418,10 +2418,16 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
         } // else: non-static record components are dealt with in the type visitor
     }
 
+    // The declarators of 'int a = 1, b[] = {};' share a begin position, a base type and the modifiers. Lombok gives
+    // every statement it generates its annotation's position, so the position alone would merge consecutive
+    // generated locals of different types into one declaration (CodeLaser/maddi#234).
     private boolean sameLvc(LocalVariableCreation lvc1, LocalVariableCreation lvc2) {
         Source s1 = lvc1.source();
         Source s2 = lvc2.source();
-        return s1.beginPos() == s2.beginPos() && s1.beginLine() == s2.beginLine();
+        return s1.beginPos() == s2.beginPos() && s1.beginLine() == s2.beginLine()
+               && lvc1.modifiers().equals(lvc2.modifiers())
+               && lvc1.localVariable().parameterizedType().copyWithoutArrays()
+                       .equals(lvc2.localVariable().parameterizedType().copyWithoutArrays());
     }
 
     // Computes and sets (committing the builder) the source of a method/constructor parameter. The given dsbParam

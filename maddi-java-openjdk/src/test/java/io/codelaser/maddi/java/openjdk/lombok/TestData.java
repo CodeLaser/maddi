@@ -17,16 +17,19 @@
 
 package io.codelaser.maddi.java.openjdk.lombok;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.NoSuchElementException;
+import java.util.stream.Collectors;
 
 import org.intellij.lang.annotations.Language;
 import org.junit.jupiter.api.Test;
 
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
+import io.codelaser.maddi.cst.api.statement.LocalVariableCreation;
 import io.codelaser.maddi.java.openjdk.CommonTest;
 
 public class TestData extends CommonTest {
@@ -58,4 +61,33 @@ public class TestData extends CommonTest {
         assertThrows(NoSuchElementException.class, () -> typeInfo.findUniqueMethod("setT", 1));
     }
 
+    @Language("java")
+    private static final String INPUT2 = """
+            package io.codelaser.maddi.test;
+
+            import lombok.Data;
+            import java.math.BigDecimal;
+
+            @Data
+            public class X {
+                private final BigDecimal charged;
+                private final BigDecimal adjusted;
+            }
+            """;
+
+    // Lombok gives all generated statements the annotation's position; consecutive locals of different types or
+    // modifiers stay separate declarations (CodeLaser/maddi#234)
+    @Test
+    public void test2() {
+        TypeInfo typeInfo = scan("io.codelaser.maddi.test.X", INPUT2);
+        MethodInfo hashCode = typeInfo.findUniqueMethod("hashCode", 0);
+        String lvcs = hashCode.methodBody().statements().stream()
+                .filter(s -> s instanceof LocalVariableCreation)
+                .map(s -> (LocalVariableCreation) s)
+                .map(lvc -> (lvc.modifiers().isEmpty() ? "" : "final ")
+                            + lvc.localVariable().parameterizedType().simpleString() + " "
+                            + lvc.localVariableStream().map(lv -> lv.simpleName()).collect(Collectors.joining(",")))
+                .collect(Collectors.joining("; "));
+        assertEquals("final int PRIME; int result; final Object $charged; final Object $adjusted", lvcs);
+    }
 }
