@@ -56,7 +56,7 @@ public class ThisImpl extends VariableImpl implements This {
         super(parameterizedType);
         this.writeSuper = writeSuper;
         this.explicitlyWriteType = explicitlyWriteType;
-        this.fullyQualifiedName = (parameterizedType.typeInfo().fullyQualifiedName() + ".this").intern();
+        this.fullyQualifiedName = VariableNames.intern(parameterizedType.typeInfo().fullyQualifiedName() + ".this");
     }
 
     @Override
