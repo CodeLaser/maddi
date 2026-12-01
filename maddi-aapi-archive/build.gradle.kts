@@ -45,6 +45,13 @@ dependencies {
     compileOnly("commons-io:commons-io:2.20.0") // libs/commonsio
     // the side-loaded commons-collections4 hints (libs/commonscollections4, CodeLaser/maddi-mod#56)
     compileOnly("org.apache.commons:commons-collections4:4.5.0")
+    // the side-loaded server-side hints (CodeLaser/maddi-mod#56): libs/servlet, libs/spring, libs/protobuf, libs/netty
+    compileOnly("jakarta.servlet:jakarta.servlet-api:6.0.0")
+    compileOnly("javax.servlet:javax.servlet-api:4.0.1")
+    compileOnly("org.springframework:spring-jdbc:6.2.5")
+    compileOnly("org.springframework.boot:spring-boot:3.4.4")
+    compileOnly("com.google.protobuf:protobuf-java:3.25.5")
+    compileOnly("io.netty:netty-transport:4.1.53.Final")
     compileOnly("com.fasterxml.jackson.core:jackson-databind:2.20.2") // libs/jackson
     // and for the kotlinx hints (libs/kotlinx, in libs.jar): the versions the Exposed corpus resolves (2026-11-15)
     compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0")
@@ -55,4 +62,10 @@ dependencies {
     compileOnly("org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1-0.6.x-compat")
     implementation("org.junit.jupiter:junit-jupiter-api")
     implementation("ch.qos.logback:logback-classic")
+}
+
+// libs/servlet's javax hints (CodeLaser/maddi-mod#56): javax.servlet-api 4.0.1 has neither a module-info nor an
+// Automatic-Module-Name, so Gradle leaves it on the class path, which a named module does not read by default
+tasks.named<JavaCompile>("compileJava") {
+    options.compilerArgs.addAll(listOf("--add-reads", "io.codelaser.maddi.aapi.archive=ALL-UNNAMED"))
 }
