@@ -43,6 +43,8 @@ dependencies {
     compileOnly("org.junit.jupiter:junit-jupiter-params:6.0.3") // libs/junitparams
     compileOnly("org.mockito:mockito-core:5.23.0") // libs/mockito
     compileOnly("commons-io:commons-io:2.20.0") // libs/commonsio
+    // the side-loaded commons-collections4 hints (libs/commonscollections4, CodeLaser/maddi-mod#56)
+    compileOnly("org.apache.commons:commons-collections4:4.5.0")
     compileOnly("com.fasterxml.jackson.core:jackson-databind:2.20.2") // libs/jackson
     // and for the kotlinx hints (libs/kotlinx, in libs.jar): the versions the Exposed corpus resolves (2026-11-15)
     compileOnly("org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0")

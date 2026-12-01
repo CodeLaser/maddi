@@ -26,6 +26,7 @@ module io.codelaser.maddi.aapi.archive {
     requires static org.junit.jupiter.params;
     requires static org.mockito; // libs/mockito
     requires static org.apache.commons.io; // libs/commonsio
+    requires static org.apache.commons.collections4; // libs/commonscollections4, side-loaded
     requires static com.fasterxml.jackson.databind; // libs/jackson
     requires static com.fasterxml.jackson.core;
     requires static com.fasterxml.jackson.annotation;
