@@ -3577,6 +3577,20 @@ public class IoVavrCollection {
     @FinalFields
     @Independent(hc = true)
     class Iterator$<T> {
+        // inherited from Traversable, Foldable and Value, @NotModified there; on an iterator each consumes the
+        // receiver (CodeLaser/maddi#212 point 3). A hint for an inherited method can only be a plain @Modified
+        // (CodeLaser/maddi-mod#178)
+        @Modified boolean containsAll(Iterable<? extends T> elements) { return false; }
+        @Modified int count(Predicate<? super T> predicate) { return 0; }
+        @Modified boolean existsUnique(Predicate<? super T> predicate) { return false; }
+        @Modified void forEachWithIndex(ObjIntConsumer<? super T> action) { }
+        @Modified Option<T> reduceLeftOption(BiFunction<? super T, ? super T, ? extends T> op) { return null; }
+        @Modified Option<T> reduceRightOption(BiFunction<? super T, ? super T, ? extends T> op) { return null; }
+        @Modified Option<T> reduceOption(BiFunction<? super T, ? super T, ? extends T> op) { return null; }
+        @Modified Option<T> singleOption() { return null; }
+        @Modified void out(java.io.PrintStream out) { }
+        @Modified void out(java.io.PrintWriter writer) { }
+
         //override from io.vavr.collection.Traversable
         @Independent @Modified
 
