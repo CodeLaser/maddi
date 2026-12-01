@@ -4,6 +4,7 @@ module io.codelaser.maddi.aapi.archive {
     requires java.desktop;
     requires java.logging;
     requires java.net.http;
+    requires static java.sql; // jdk/JavaSql: ResultSet's getters (CodeLaser/maddi-mod#56); parsed, never run
     requires java.xml;
     requires io.codelaser.maddi.support;
     requires org.junit.jupiter.api;
