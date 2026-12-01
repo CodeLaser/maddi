@@ -58,10 +58,6 @@ public final class AnalysisAccessRecorder {
         ENABLED = true;
     }
 
-    public static boolean isArmed() {
-        return ENABLED;
-    }
-
     /** marks the absence of a value in a recorded slot */
     private static final Object ABSENT = new Object() {
         @Override
@@ -156,10 +152,6 @@ public final class AnalysisAccessRecorder {
         /** null when the recording can be reused; otherwise why not */
         public String unusable() {
             return unusable;
-        }
-
-        public int size() {
-            return slots == null ? 0 : slots.length;
         }
 
         /**

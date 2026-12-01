@@ -96,10 +96,6 @@ public class InequalitySolver {
         }
     }
 
-    public Map<OneVariable, List<Expression>> getPerComponent() {
-        return perComponent;
-    }
-
     /*
     evaluate expressions in single or multiple variables (j>i)
 

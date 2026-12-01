@@ -92,14 +92,6 @@ public abstract class GraphImpl<T> implements G<T> {
                 .map(e -> e.toString(edgeValuePrinter)).sorted().collect(Collectors.joining(delimiter));
     }
 
-    protected G<T> withFewerEdges(Map<V<T>, Set<V<T>>> edgesToRemove, Factory<T> factory) {
-        return internalWithFewerEdges(edgesToRemove::get, factory);
-    }
-
-    protected G<T> withFewerEdgesMap(Map<V<T>, Map<V<T>, Long>> edgesToRemove, Factory<T> factory) {
-        return internalWithFewerEdges(v -> edgesToRemove.getOrDefault(v, Map.of()).keySet(), factory);
-    }
-
     protected G<T> internalWithFewerEdges(Function<V<T>, Set<V<T>>> edgesToRemove, Factory<T> factory) {
         Map<V<T>, Map<V<T>, Long>> newEdges = new LinkedHashMap<>();
         for (Map.Entry<V<T>, Map<V<T>, Long>> entry : edges.entrySet()) {
