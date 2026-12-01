@@ -21,6 +21,10 @@ package io.codelaser.maddi.analysis.api;
  * The analyzer's configuration. A null field keeps the analyzer's own default, so each caller states exactly
  * what it stated before the split and nothing more.
  *
+ * @param maxIterations    the number of passes; null keeps the analyzer's default, which is ONE pass: provisional
+ *                         verdicts, no fixpoint (maddi-mod's {@code IteratingAnalyzerImpl.ConfigurationBuilder},
+ *                         CodeLaser/maddi-mod#179). The CLI's {@code RunAnalyzer} passes 10.
+ *
  * @param environmentGates honour the experimental environment gates of the CLI: {@code SHADOWDIFF},
  *                         {@code MODREACH}, {@code CHECKPOINT}, {@code CHECKPOINT_RESTORE}, {@code INCREMENTAL},
  *                         {@code INCREMENTAL_FILL}. When true they decide {@code trackObjectCreations} and
