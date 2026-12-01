@@ -495,7 +495,7 @@ public class Main {
     public static void setBooleanProperty(Map<String, String> properties, String key, Consumer<Boolean> consumer) {
         String value = properties.get(key);
         if (value != null) {
-            consumer.accept("true".equalsIgnoreCase(value.trim()));
+            consumer.accept(Boolean.parseBoolean(value.trim()));
         }
     }
 

@@ -72,9 +72,7 @@ public class VariableContextImpl implements VariableContext {
     @Override
     public void add(FieldReference variable) {
         String name = variable.simpleName();
-        if (!fields.containsKey(name)) {
-            fields.put(name, variable);
-        }
+        fields.putIfAbsent(name, variable);
     }
 
     @Override

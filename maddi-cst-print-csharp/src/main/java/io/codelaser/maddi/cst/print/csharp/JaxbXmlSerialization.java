@@ -42,6 +42,7 @@ import io.codelaser.maddi.cst.api.type.NullableState;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.api.variable.FieldReference;
 import io.codelaser.maddi.cst.print.translate.CstQueries;
+import java.util.Objects;
 
 /**
  * JAXB as System.Xml.Serialization's XmlSerializer. JAXB binds a type's fields, private ones too; XmlSerializer binds
@@ -540,7 +541,7 @@ final class JaxbXmlSerialization implements LibraryMapping {
         Expression name = CSharpAttributes.element(ae, "name");
         Expression ns = CSharpAttributes.element(ae, "namespace");
         String n = given(name) ? print.apply(name) : f == null ? null : CSharpExpressionPrinter.stringLiteral(f.name());
-        String args = n == null ? "" : n;
+        String args = Objects.requireNonNullElse(n, "");
         if (rest.startsWith("typeof(")) {
             // the type is positional, after the name
             int comma = rest.indexOf(", ");

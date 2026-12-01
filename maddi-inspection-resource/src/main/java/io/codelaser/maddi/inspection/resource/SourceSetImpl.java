@@ -84,7 +84,7 @@ public class SourceSetImpl implements SourceSet {
         this.addModules = addModules == null ? List.of() : List.copyOf(addModules);
         this.addExports = addExports == null ? List.of() : List.copyOf(addExports);
         this.warningFlags = warningFlags == null ? List.of() : List.copyOf(warningFlags);
-        this.languageFacts = languageFacts == null ? LanguageFacts.NONE : languageFacts;
+        this.languageFacts = Objects.requireNonNullElse(languageFacts, LanguageFacts.NONE);
 
         assert !runtimeOnly || externalLibrary : "Runtime-only can only be true for external libraries: " + name;
         assert !partOfJdk || externalLibrary : "Parts of the JDK are also external libraries: " + name;
@@ -585,7 +585,7 @@ public class SourceSetImpl implements SourceSet {
 
         /** The set's own {@code kotlinc -P plugin:…} options, in order; empty for none. */
         public Builder setKotlinPluginOptions(List<String> kotlinPluginOptions) {
-            this.kotlinPluginOptions = kotlinPluginOptions == null ? List.of() : kotlinPluginOptions;
+            this.kotlinPluginOptions = Objects.requireNonNullElse(kotlinPluginOptions, List.of());
             return this;
         }
 

@@ -64,8 +64,7 @@ public class Lazy<T> {
      * @throws NullPointerException when the argument is <code>null</code>
      */
     public Lazy(Supplier<T> supplierParam) {
-        if (supplierParam == null) throw new NullPointerException("Null not allowed");
-        this.supplier = supplierParam;
+        this.supplier = Objects.requireNonNull(supplierParam, "Null not allowed");
     }
 
     /**

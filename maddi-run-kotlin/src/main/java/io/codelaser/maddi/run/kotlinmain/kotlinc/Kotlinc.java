@@ -14,6 +14,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.codelaser.maddi.run.config.compile.CompileInvocation;
+import java.util.Objects;
 
 /**
  * One parsed {@code kotlinc} command line — the Kotlin analogue of {@code Javac}. A {@link CompileInvocation}
@@ -54,7 +55,7 @@ public record Kotlinc(int jvmTarget,
 
     @Override
     public List<String> kotlinPluginOptions() {
-        return pluginOptions == null ? List.of() : pluginOptions;
+        return Objects.requireNonNullElse(pluginOptions, List.of());
     }
 
     /**

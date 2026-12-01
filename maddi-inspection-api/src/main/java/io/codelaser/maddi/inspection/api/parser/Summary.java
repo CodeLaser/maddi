@@ -173,7 +173,7 @@ public interface Summary {
         }
 
         private static String makeMessage(URI uri, Source source, Object where, String msg, Throwable throwable) {
-            String at = uri == null ? "?" : uri.toString();
+            String at = Objects.toString(uri, "?");
             if (source != null) at += ":" + source.compact();
             return (throwable == null ? "" : "Exception: " + throwable.getClass().getCanonicalName() + "\n")
                    + "In: " + at + (uri == where || where == null ? "" : "\nIn: " + where)

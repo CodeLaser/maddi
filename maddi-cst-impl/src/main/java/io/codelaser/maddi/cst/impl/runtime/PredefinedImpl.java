@@ -394,7 +394,7 @@ public class PredefinedImpl implements Predefined {
 
     @Override
     public int primitiveTypeOrder(ParameterizedType pt) {
-        if (pt == null) throw new NullPointerException();
+        Objects.requireNonNull(pt);
         if (pt.isType()) {
             TypeInfo typeInfo = pt.typeInfo();
             if (typeInfo == booleanTypeInfo) return 1;

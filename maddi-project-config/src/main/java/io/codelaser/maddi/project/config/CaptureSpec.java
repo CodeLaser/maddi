@@ -24,6 +24,7 @@ import java.util.List;
 
 import io.codelaser.maddi.inspection.api.resource.BuildFiles;
 import io.codelaser.maddi.run.config.javac.ParseJavacList;
+import java.util.Objects;
 
 /**
  * A build to capture the javac invocations of: a log, a pattern, javac lines, then the configuration. Gradle, Maven
@@ -113,8 +114,8 @@ public record CaptureSpec(ConfiguredBy kind, Path root, List<String> command, Pa
      */
     public static CaptureSpec compileLog(Path root, List<String> command, Path existingLog, String pattern,
                                          List<String> globs) {
-        return new CaptureSpec(ConfiguredBy.COMPILE_LOG, root, command == null ? List.of() : command, existingLog,
-                pattern, globs == null ? List.of() : globs);
+        return new CaptureSpec(ConfiguredBy.COMPILE_LOG, root, Objects.requireNonNullElse(command, List.of()), existingLog,
+                pattern, Objects.requireNonNullElse(globs, List.of()));
     }
 
     public String patternOrDefault() {

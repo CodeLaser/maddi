@@ -126,7 +126,7 @@ public final class AnalysisAccessRecorder {
 
         Object peek() {
             Object now = key == EMPTINESS ? owner.peekEmptiness() : owner.peek(key);
-            return now == null ? ABSENT : now;
+            return Objects.requireNonNullElse(now, ABSENT);
         }
     }
 

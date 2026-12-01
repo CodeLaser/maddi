@@ -170,7 +170,7 @@ public class InfoByFqn {
 
     private static boolean sameSourceSet(TypeInfo typeInfo, SourceSet sourceSet) {
         SourceSet ss = typeInfo.compilationUnit().sourceSet();
-        return ss == null ? sourceSet == null : ss.equals(sourceSet);
+        return Objects.equals(ss, sourceSet);
     }
 
     /**

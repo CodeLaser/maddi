@@ -49,7 +49,7 @@ public class SetOnce<T> {
     @Mark("t")
     @Modified
     public void set(@NotNull @Independent(hc = true) T t) {
-        if (t == null) throw new NullPointerException("Null not allowed");
+        Objects.requireNonNull(t, "Null not allowed");
         synchronized (this) {
             if (this.t != null) {
                 throw new IllegalStateException("Already set: have " + this.t + ", try to set " + t);

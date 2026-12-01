@@ -625,9 +625,7 @@ public class MethodResolutionImpl implements MethodResolution {
                 valueToAdd = v;
             }
             // Example: Ecoll -> String, in case the formal parameter was Collection<E>, and the concrete Set<String>
-            if (!mapExpansion.containsKey(k)) {
-                mapExpansion.put(k, valueToAdd);
-            }
+            mapExpansion.putIfAbsent(k, valueToAdd);
         });
     }
 
