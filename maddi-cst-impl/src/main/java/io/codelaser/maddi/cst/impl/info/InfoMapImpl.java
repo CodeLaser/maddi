@@ -384,6 +384,11 @@ public class InfoMapImpl implements InfoMap {
      * registered and the lookup failed with "Should have been present". It surfaces only when something
      * rewrites the enclosing method — an ordinary parse never asks — which is why it outlived the anonymous
      * case. Measured on a decompiler corpus: 21 methods across 3 types, each losing a whole primary type.
+     * <p>
+     * The analysis makes types of its own as well: the link engine's containers ({@code §TR}, the hidden content
+     * of a type with type parameters T and R: VirtualFieldComputer), nested in the type they describe but none of its
+     * {@code subTypes()}. A carried link names their virtual fields, so they are registered the same way; their
+     * copy, too, stays out of the rewired enclosing type's {@code subTypes()} (maddi#238).
      *
      * @return true if it registered something, so the caller should retry its lookup.
      */
@@ -394,10 +399,16 @@ public class InfoMapImpl implements InfoMap {
         TypeInfo outermostAbsent = null;
         for (TypeInfo t = owner; t != null;
              t = t.compilationUnitOrEnclosingType().isRight() ? t.compilationUnitOrEnclosingType().getRight() : null) {
-            if (t.enclosingMethod() != null && map.get(t) == null) outermostAbsent = t;
+            if ((t.enclosingMethod() != null || analysisMade(t)) && map.get(t) == null) outermostAbsent = t;
         }
         if (outermostAbsent == null) return false;
         typeInfoRecurseAllPhases(outermostAbsent);
         return true;
+    }
+
+    // a synthetic type the parser did not make: nested in a type, but none of its subtypes
+    private static boolean analysisMade(TypeInfo t) {
+        if (!t.isSynthetic() || t.compilationUnitOrEnclosingType().isLeft()) return false;
+        return t.compilationUnitOrEnclosingType().getRight().subTypes().stream().noneMatch(s -> s == t);
     }
 }

@@ -366,15 +366,18 @@ public class FieldInfoImpl extends InfoImpl implements FieldInfo {
     @Override
     public void rewirePhase3(InfoMap infoMap) {
         FieldInfo rewiredField = infoMap.fieldInfo(this);
-        rewiredField.builder()
+        FieldInfo.Builder builder = rewiredField.builder()
                 .addAnnotations(annotations().stream()
                         .map(a -> (AnnotationExpression) a.rewire(infoMap)).toList())
                 .addComments(comments().stream().map(c -> c.rewire(infoMap)).toList())
                 .setJavaDoc(javaDoc() == null ? null : (JavaDoc) javaDoc().rewire(infoMap))
-                .setSource(rewireSource(infoMap))
-                .setInitializer(initializer().rewire(infoMap)).commit();
+                .setSource(rewireSource(infoMap));
         // carry the opted-in analysis (see Property.carryOnRewire); inert until a property opts in
         rewiredField.analysis().setAll(analysis().rewire(infoMap));
+        // a field of an analysis-made type (a container of the link engine, VirtualFieldTranslationMapImpl) need not
+        // have been committed: the copy stays as the original is, uncommitted, without an initializer (maddi#238)
+        if (!hasBeenInspected()) return;
+        builder.setInitializer(initializer().rewire(infoMap)).commit();
         // and the initializer's, where prep keeps the initializer expression's VARIABLE_DATA
         rewiredField.analysisOfInitializer().setAll(analysisOfInitializer().rewire(infoMap));
     }
