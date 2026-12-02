@@ -182,9 +182,13 @@ public record KotlinTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 visibility.ifPresent(v -> out.add(v).add(SpaceEnum.ONE));
             }
             Set<TypeModifier> mods = typeInfo.typeModifiers();
-            if (typeInfo.typeNature().isClass()) {
+            // sealed first: Java's 'sealed abstract class' is Kotlin's 'sealed class', abstract by itself. A sealed
+            // interface stays sealed, or a 'when' over its permitted types is not exhaustive without an 'else'
+            if (typeInfo.isSealed() && (typeInfo.typeNature().isClass() || typeInfo.typeNature().isInterface()
+                                        && !typeInfo.typeNature().isAnnotation())) {
+                out.add(KeywordImpl.SEALED).add(SpaceEnum.ONE);
+            } else if (typeInfo.typeNature().isClass()) {
                 if (mods.contains(TypeModifierEnum.ABSTRACT)) out.add(KeywordImpl.ABSTRACT).add(SpaceEnum.ONE);
-                else if (mods.contains(TypeModifierEnum.SEALED)) out.add(KeywordImpl.SEALED).add(SpaceEnum.ONE);
                 else if (!mods.contains(TypeModifierEnum.FINAL) && openInWorld(typeInfo, typeInfo)) {
                     out.add(KotlinKeyword.OPEN).add(SpaceEnum.ONE);
                 }
@@ -204,6 +208,7 @@ public record KotlinTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 // cannot be one's, nor is it a lambda's target in Java
                 // nor one whose method is a property, String name() (nacos's RpcClientConfig)
                 if (companion && typeInfo.isFunctionalInterface() && !typeInfo.typeNature().isAnnotation()
+                    && !typeInfo.isSealed() // 'sealed fun interface' is no Kotlin
                     && (typeInfo.singleAbstractMethod() == null
                         || typeInfo.singleAbstractMethod().typeParameters().isEmpty()
                            && !KotlinMappedMembers.enumProperty(typeInfo.singleAbstractMethod()))) {

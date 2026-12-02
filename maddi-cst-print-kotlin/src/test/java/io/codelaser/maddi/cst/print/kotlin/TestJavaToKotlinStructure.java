@@ -3978,4 +3978,40 @@ public class TestJavaToKotlinStructure extends CommonJavaToKotlin {
         contains(kotlin, "is A -> n");
         compiles(kotlin);
     }
+
+    /**
+     * A sealed interface and a sealed abstract class: Kotlin's {@code sealed interface} and {@code sealed class}. The
+     * interface came out a plain {@code interface}, and a {@code when} over its permitted types was not exhaustive.
+     */
+    @Test
+    public void sealedHierarchies() {
+        String kotlin = kotlin("""
+                package a;
+                class Shapes {
+                    sealed interface S permits A, D {
+                        int size();
+                    }
+                    record A(int x) implements S { public int size() { return x; } }
+                    record D(int y) implements S { public int size() { return y; } }
+                    sealed static abstract class T permits B, C {}
+                    static final class B extends T {}
+                    static final class C extends T {}
+                    static int s(S s) {
+                        return switch (s) {
+                            case A a -> a.x();
+                            case D d -> d.y();
+                        };
+                    }
+                    static int t(T t) {
+                        return switch (t) {
+                            case B _ -> 1;
+                            case C _ -> 2;
+                        };
+                    }
+                }
+                """);
+        contains(kotlin, "sealed interface S");
+        contains(kotlin, "sealed class T");
+        compiles(kotlin);
+    }
 }

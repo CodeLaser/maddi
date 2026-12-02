@@ -1,0 +1,9 @@
+<!-- The tests' logging: INFO. Without this file logback's default is DEBUG for everything, to the console, and the
+     test output goes into the Gradle daemon's log: one log reached 10 GB in a day, most of it ClassSymbolScanner's
+     DEBUG line per loaded class. A test that needs a DEBUG logger sets its level itself. -->
+<configuration>
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder><pattern>%d{HH:mm:ss.SSS} %-5level %logger{36} - %msg%n</pattern></encoder>
+    </appender>
+    <root level="INFO"><appender-ref ref="STDOUT"/></root>
+</configuration>
