@@ -343,8 +343,10 @@ final class CSharpContext {
         Deque<Scope> scopes = STATE.get().scopes;
         if (scopes.isEmpty()) enterScope(Set.of());
         Scope current = scopes.peek();
-        String candidate = javaName;
-        for (int i = 2; taken(candidate, current, scopes); i++) candidate = javaName + i;
+        // Java's unnamed variable, ":" in the CST (LocalVariableImpl.UNNAMED): C#'s '_' (maddi#237)
+        String base = ":".equals(javaName) || javaName.isEmpty() ? "_" : javaName;
+        String candidate = base;
+        for (int i = 2; taken(candidate, current, scopes); i++) candidate = base + i;
         current.names.put(javaName, candidate);
         return CSharpNames.name(candidate);
     }

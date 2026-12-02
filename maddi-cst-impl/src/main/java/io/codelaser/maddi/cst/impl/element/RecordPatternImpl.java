@@ -221,9 +221,11 @@ public class RecordPatternImpl extends ElementImpl implements RecordPattern {
             // Found on trino 2026-08-13 through extract.extractCompanion, which re-prints whatever it moves:
             // io.trino.util.variant.VariantWriter's switch came out as 'case VariantType ->', which javac
             // rejects with "type pattern expected". ANY verb that relocates such code hits this.
+            // The parser's unnamed variable is named LocalVariableImpl.UNNAMED (":"), neither null nor blank: without
+            // isUnnamed() it printed as 'case Square : ->' (maddi#237).
             String simpleName = localVariable.simpleName();
-            if (simpleName == null || simpleName.isBlank()) {
-                ob.add(SymbolEnum.UNDERSCORE);
+            if (localVariable.isUnnamed() || simpleName == null || simpleName.isBlank()) {
+                ob.add(new TextImpl("_")); // as text: the symbol adds a space of its own, after the one above
             } else {
                 ob.add(new TextImpl(simpleName));
             }

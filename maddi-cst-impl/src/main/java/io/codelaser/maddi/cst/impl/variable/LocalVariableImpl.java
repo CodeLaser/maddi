@@ -128,9 +128,18 @@ public class LocalVariableImpl extends VariableImpl implements LocalVariable {
         visitor.afterVariable(this);
     }
 
+    /**
+     * The name as the source writes it: an unnamed variable's internal name is {@link #UNNAMED} (":"), which no
+     * printer may write; Java writes '_' ({@code case Square _}, {@code catch (IOException _)}, maddi#237).
+     */
+    public static String sourceName(LocalVariable localVariable) {
+        return localVariable.isUnnamed() ? "_" : localVariable.simpleName();
+    }
+
     @Override
     public OutputBuilder print(Qualification qualification) {
-        String name = qualification.isFullyQualifiedNames() ? fullyQualifiedName() : simpleName();
+        String name = isUnnamed() ? "_"
+                : qualification.isFullyQualifiedNames() ? fullyQualifiedName() : simpleName();
         return new OutputBuilderImpl().add(new QualifiedNameImpl(name, null, QualifiedNameImpl.Required.NEVER));
     }
 

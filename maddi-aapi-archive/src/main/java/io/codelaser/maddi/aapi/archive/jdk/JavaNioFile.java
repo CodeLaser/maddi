@@ -32,6 +32,7 @@ import java.nio.file.*;
 import java.nio.file.attribute.*;
 import java.util.*;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 public class JavaNioFile {
@@ -335,9 +336,11 @@ public class JavaNioFile {
     //public interface DirectoryStream<T> extends Closeable, Iterable<T>
     class DirectoryStream$<T> {
         // one shot, unlike Iterable's: a second iteration throws IllegalStateException (maddi#215)
-        // forEach cannot be hinted here: it is declared on Iterable only, and a hint for a method the type does not
-        // declare is dropped, so 'stream.forEach(..)' still reads Iterable's @NotModified
         @Modified @NotNull Iterator<T> iterator() { return null; }
+
+        // inherited from Iterable, where it is @NotModified; on this one-shot stream it consumes the receiver. A hint
+        // for an inherited method can only be a plain @Modified (CodeLaser/maddi-mod#178)
+        @Modified void forEach(Consumer<? super T> action) { }
 
         // "Decides if the given directory entry should be accepted or filtered": a query. Said here because shadowing
         // DirectoryStream brought the nested interface under the compiler's defaults, which assume it modifies

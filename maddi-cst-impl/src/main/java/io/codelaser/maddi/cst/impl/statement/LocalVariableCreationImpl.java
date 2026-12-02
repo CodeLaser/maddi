@@ -39,6 +39,7 @@ import io.codelaser.maddi.cst.api.variable.LocalVariable;
 import io.codelaser.maddi.cst.api.variable.Variable;
 import io.codelaser.maddi.cst.impl.output.*;
 import io.codelaser.maddi.cst.impl.type.DiamondEnum;
+import io.codelaser.maddi.cst.impl.variable.LocalVariableImpl;
 
 public class LocalVariableCreationImpl extends StatementImpl implements LocalVariableCreation {
 
@@ -204,13 +205,13 @@ public class LocalVariableCreationImpl extends StatementImpl implements LocalVar
 
         // declarations
         outputBuilder.add(SpaceEnum.ONE);
-        OutputBuilder first = new OutputBuilderImpl().add(new TextImpl(localVariable.simpleName()));
+        OutputBuilder first = new OutputBuilderImpl().add(new TextImpl(LocalVariableImpl.sourceName(localVariable)));
         if (!localVariable.assignmentExpression().isEmpty()) {
             first.add(SymbolEnum.assignment("=")).add(localVariable.assignmentExpression().print(qualification));
         }
         ParameterizedType base = localVariable().parameterizedType();
         Stream<OutputBuilder> rest = otherLocalVariables.stream().map(d -> {
-            OutputBuilder ob = new OutputBuilderImpl().add(new TextImpl(d.simpleName()));
+            OutputBuilder ob = new OutputBuilderImpl().add(new TextImpl(LocalVariableImpl.sourceName(d)));
             // old-style array declarations, see TestParseArray,3C
             if (d.parameterizedType().arrays() != base.arrays()) {
                 for (int i = 0; i < d.parameterizedType().arrays(); i++) {

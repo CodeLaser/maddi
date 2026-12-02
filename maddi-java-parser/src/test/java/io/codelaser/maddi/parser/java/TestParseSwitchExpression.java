@@ -194,4 +194,36 @@ public class TestParseSwitchExpression extends CommonTestParse {
             assertEquals(List.of("A", "B", "D"), visited);
         } else fail();
     }
+
+    @Language("java")
+    private static final String INPUT5 = """
+            package a.b;
+            class C {
+              sealed interface S permits A, D {}
+              record A(int x) implements S {}
+              record D(int y) implements S {}
+              public static int method(S s, String[] list) {
+                int n = 0;
+                for (String _ : list) n++;
+                var _ = list.length;
+                try { n += list[0].length(); } catch (RuntimeException _) { n--; }
+                return switch(s) {
+                  case A _ -> n;
+                  case D d -> d.y();
+                };
+              }
+            }
+            """;
+
+    // maddi#237: the parser names an unnamed variable LocalVariableImpl.UNNAMED, ":", which printed as 'case A : ->'
+    @Test
+    public void test5() {
+        TypeInfo typeInfo = parse(INPUT5);
+        MethodInfo main = typeInfo.findUniqueMethod("method", 2);
+        String printed = main.methodBody().print(runtime.qualificationQualifyFromPrimaryType()).toString();
+        assertEquals("""
+                {int n=0;for(String _:list){n++;}var _=list.length;try{n+=list[0].length();}\
+                catch(RuntimeException _){n--;}return switch(s){case C.A _->n;case C.D d->d.y();};}\
+                """, printed);
+    }
 }

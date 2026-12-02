@@ -648,15 +648,17 @@ public class ParseStatement extends CommonParse {
                                                                List<AnnotationExpression> annotations) {
         LocalVariableCreation.Builder builder = runtime.newLocalVariableCreationBuilder();
         VariableDeclarator vd = (VariableDeclarator) varDeclaration.get(i);
-        Identifier identifier = (Identifier) vd.get(0);
+        Node name = vd.get(0);
         ForwardType forwardType = context.emptyForwardType();
         Expression expression = parsers.parseExpression().parse(context, index, forwardType, vd.get(2));
-        String variableName = identifier.getSource();
         ParameterizedType type = expression.parameterizedType();
-        LocalVariable lv = runtime.newLocalVariable(variableName, type, expression);
+        // 'var _ = ...' (Java 22): the name is the keyword '_', not an identifier (maddi#237)
+        LocalVariable lv = name instanceof KeyWord kw && Token.TokenType.UNDERSCORE.equals(kw.getType())
+                ? runtime.newUnnamedLocalVariable(type, expression)
+                : runtime.newLocalVariable(((Identifier) name).getSource(), type, expression);
         if (detailedSourcesBuilder != null) {
             // single declarator: only the '=' to nest (no surrounding commas)
-            detailedSourcesBuilder.put(lv, nameSourceWithDetails(context, source(identifier), null, null, vd.get(1)));
+            detailedSourcesBuilder.put(lv, nameSourceWithDetails(context, source(name), null, null, vd.get(1)));
         }
         context.variableContext().add(lv);
         lvcModifiers.forEach(builder::addModifier);

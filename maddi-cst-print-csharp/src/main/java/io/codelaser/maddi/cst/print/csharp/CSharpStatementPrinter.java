@@ -115,6 +115,10 @@ public final class CSharpStatementPrinter {
                     .add(CSharpExpressionPrinter.print(ys.expression(), q)).add(SymbolEnum.SEMICOLON);
             case ExpressionAsStatement es -> new OutputBuilderImpl()
                     .add(CSharpExpressionPrinter.printStatement(es.expression(), q)).add(SymbolEnum.SEMICOLON);
+            case LocalVariableCreation lvc when discard(lvc) -> new OutputBuilderImpl().add(text("_"))
+                    .add(SymbolEnum.assignment("=")).add(CSharpExpressionPrinter.initializer(
+                            lvc.localVariable().assignmentExpression(), lvc.localVariable().parameterizedType(), q))
+                    .add(SymbolEnum.SEMICOLON);
             case LocalVariableCreation lvc -> new OutputBuilderImpl().add(declaration(lvc, q)).add(SymbolEnum.SEMICOLON);
             case IfElseStatement ife -> ifElse(ife, q);
             case ThrowStatement ts -> new OutputBuilderImpl().add(KeywordImpl.THROW).add(SpaceEnum.ONE)
@@ -234,6 +238,15 @@ public final class CSharpStatementPrinter {
     // ---------------------------------------------------------------- locals and loops
 
     /** {@code int a = 1, b}, {@code var list = new List<int>()}: a declaration without its semicolon. */
+    /**
+     * Java's {@code var _ = expr;}: C#'s discard, {@code _ = expr;}. Declared, {@code var _} would be a local named
+     * {@code _} for the whole block, which every other {@code _} in it then clashes with (CS0136, maddi#237).
+     */
+    private static boolean discard(LocalVariableCreation lvc) {
+        Expression init = lvc.localVariable().assignmentExpression();
+        return lvc.otherLocalVariables().isEmpty() && lvc.localVariable().isUnnamed() && init != null && !init.isEmpty();
+    }
+
     static OutputBuilder declaration(LocalVariableCreation lvc, Qualification q) {
         LocalVariable lv = lvc.localVariable();
         OutputBuilder b = new OutputBuilderImpl();

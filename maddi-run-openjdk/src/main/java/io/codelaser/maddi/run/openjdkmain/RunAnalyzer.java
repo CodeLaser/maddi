@@ -382,8 +382,11 @@ public class RunAnalyzer implements Runnable {
             // do actual modification analysis: in maddi-mod since split stage 3, with the CLI's options and its
             // experimental environment gates (SHADOWDIFF, MODREACH, CHECKPOINT[_RESTORE], INCREMENTAL[_FILL])
             ModificationOptions modificationOptions = new ModificationOptions(
-                    30, // safety net only: the loop exits on convergence/certification/plateau
-                    // (timefold PARALLEL=8 certified exactly at 20 — late worklist iterations cost ~3s, so headroom is free)
+                    45, // safety net only: the loop exits on convergence/certification/plateau
+                    // (timefold PARALLEL=8 certified exactly at 20 — late worklist iterations cost ~3s, so headroom is free).
+                    // It is also the budget of the first round before MODREACH, and every later round adds it again:
+                    // at 30 the first round of jenkins and timefold was cut before it certified (37 to 39 needed;
+                    // maddi-mod convergence-in-call-cycles.adoc, open question 3)
                     true, // plateau early-exit, see IteratingAnalyzerImpl
                     null, null, // decided by the environment gates
                     true, // isolate a crash on one element; report it, don't abort the whole run

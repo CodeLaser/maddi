@@ -3695,4 +3695,32 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         // a member type of a generic interface is hoisted beside it: its simple name, not IResult.Kind (CS0426)
         contains(cs, "public Kind? kind() => Kind.Pass;");
     }
+
+    /** maddi#237: an unnamed variable is named ":" in the CST; no printer may write that. */
+    @Test
+    public void unnamedVariables() {
+        String cs = translate("Unnamed", """
+                package a;
+                import java.util.List;
+                class Unnamed {
+                    sealed interface S permits A, D {}
+                    record A(int x) implements S {}
+                    record D(int y) implements S {}
+                    static int count(S s, List<String> list) {
+                        int n = 0;
+                        for (String _ : list) n++;
+                        var _ = list.size();
+                        try { n += list.getFirst().length(); } catch (RuntimeException _) { n--; }
+                        return switch (s) {
+                            case A _ -> n;
+                            case D d -> d.y();
+                        };
+                    }
+                }
+                """);
+        contains(cs, "foreach (string _ in list)");
+        contains(cs, "_ = list.Count;");
+        contains(cs, "catch (Exception _)");
+        contains(cs, "A _ => n");
+    }
 }
