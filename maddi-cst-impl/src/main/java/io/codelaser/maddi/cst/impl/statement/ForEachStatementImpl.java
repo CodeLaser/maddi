@@ -41,6 +41,7 @@ import io.codelaser.maddi.cst.api.variable.LocalVariable;
 import io.codelaser.maddi.cst.api.variable.Variable;
 import io.codelaser.maddi.cst.impl.output.*;
 import io.codelaser.maddi.cst.impl.type.DiamondEnum;
+import io.codelaser.maddi.cst.impl.variable.LocalVariableImpl;
 
 public class ForEachStatementImpl extends StatementImpl implements ForEachStatement {
     private final LocalVariableCreation initializer;
@@ -152,7 +153,7 @@ public class ForEachStatementImpl extends StatementImpl implements ForEachStatem
                 .add(initializer.isVar() ? new OutputBuilderImpl().add(KeywordImpl.VAR)
                         : lv.parameterizedType().print(qualification, false, DiamondEnum.SHOW_ALL))
                 .add(SpaceEnum.ONE)
-                .add(new TextImpl(lv.simpleName()))
+                .add(new TextImpl(LocalVariableImpl.sourceName(lv)))
                 .add(SymbolEnum.COLON)
                 .add(expression.print(qualification))
                 .add(SymbolEnum.RIGHT_PARENTHESIS)
