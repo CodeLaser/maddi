@@ -69,9 +69,14 @@ public final class CSharpNames {
     private CSharpNames() {
     }
 
-    /** An identifier, escaped when it is a C# keyword. */
+    /**
+     * An identifier, escaped when it is a C# keyword. A Java identifier may contain {@code $} (generated code, a
+     * compiler's or a tool's synthetic names: {@code $jacocoData}, {@code this$0}); a C# one may not, so each {@code $}
+     * is {@code _}.
+     */
     public static String name(String identifier) {
-        return KEYWORDS.contains(identifier) ? "@" + identifier : identifier;
+        String id = identifier.indexOf('$') < 0 ? identifier : identifier.replace('$', '_');
+        return KEYWORDS.contains(id) ? "@" + id : id;
     }
 
     /** The namespace of a translated package; a library package is left as it is. */

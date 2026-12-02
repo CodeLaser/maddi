@@ -54,6 +54,8 @@ all its uses agree without a renaming pass.
 - An enum constant or a record component is PascalCase: `NOT_FOUND` becomes `NotFound`, and component `x` becomes
   property `X`.
 - An identifier that is a C# keyword is escaped: `System.out` becomes `System.@out`.
+- A `$` in an identifier, which Java allows and C# does not (generated code, synthetic names), is `_`: `$result`
+  becomes `_result`.
 - Any other new name that would collide falls back to the Java name: a method's PascalCase name that a field or a
   nested type has, an enum constant's or a record component's that another field or a nested type has.
 

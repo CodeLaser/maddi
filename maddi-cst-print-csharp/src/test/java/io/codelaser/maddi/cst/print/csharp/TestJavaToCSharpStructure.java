@@ -3723,4 +3723,23 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         contains(cs, "catch (Exception _)");
         contains(cs, "A _ => n");
     }
+
+    @Test
+    public void dollarInIdentifiers() {
+        // a Java identifier may contain $ (generated code, synthetic names); a C# one may not
+        String cs = translate("Dollar", """
+                package a;
+                class Dollar {
+                    private int count$ = 0;
+                    static int sum(int $a, int b$c) {
+                        int $result = $a + b$c;
+                        return $result;
+                    }
+                }
+                """);
+        contains(cs, "count_ = 0");
+        contains(cs, "Sum(int _a, int b_c)");
+        contains(cs, "int _result = _a + b_c;");
+        assertFalse(cs.contains("$"), cs);
+    }
 }
