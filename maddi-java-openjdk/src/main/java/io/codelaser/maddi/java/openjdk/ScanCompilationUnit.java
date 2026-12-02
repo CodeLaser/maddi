@@ -2167,7 +2167,9 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
                 builder.addType(type);
                 unionType = type;
             }
-            LocalVariable lv = runtime.newLocalVariable(c.getParameter().getName().toString(), unionType);
+            // 'catch (E _)': javac's name is empty; the CST's unnamed variable is ":", as for a declaration (maddi#237)
+            String catchName = c.getParameter().getName().toString();
+            LocalVariable lv = runtime.newLocalVariable(catchName.isEmpty() ? ":" : catchName, unionType);
             boolean isFinal = c.getParameter().getModifiers().getFlags().contains(Modifier.FINAL);
             Block catchBlock = parseBlock(StringUtil.pad(i, n), c.getBlock(), lv);
 
@@ -2787,11 +2789,12 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
         if (p instanceof JCTree.JCBindingPattern bp) {
             ParameterizedType type = convertTypeWithAnnotations(bp.var.getType(), dsb, annotations::add);
             String name = bp.var.name.toString();
-            LocalVariable lv = runtime.newLocalVariable(name, type);
+            // 'case Square _': javac's name is empty; the CST's unnamed variable is ":" (maddi#237)
+            LocalVariable lv = runtime.newLocalVariable(name.isEmpty() ? ":" : name, type);
             // the variable's details go in BEFORE sourceForNode builds: a built DetailedSources owns a copy of
             // the builder's state (#51), so a put after build() no longer reaches this pattern's own source
             dsb.put(lv, sourceForNode(bp));
-            dsb.put(lv.simpleName(), sourceOfIdentifier(lv.simpleName(), bp.var.pos));
+            dsb.put(lv.simpleName(), sourceOfIdentifier(name.isEmpty() ? "_" : name, bp.var.pos));
             Source source = sourceForNode(bp, dsb);
             RecordPattern recordPattern = runtime.newRecordPatternBuilder()
                     .setSource(source)

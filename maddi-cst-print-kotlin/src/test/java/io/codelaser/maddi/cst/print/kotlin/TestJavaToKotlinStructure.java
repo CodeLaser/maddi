@@ -3951,4 +3951,31 @@ public class TestJavaToKotlinStructure extends CommonJavaToKotlin {
         contains(kotlin, "data class Late(");
         compiles(kotlin);
     }
+
+    /** maddi#237: an unnamed variable is named ":" in the CST; no printer may write that. */
+    @Test
+    public void unnamedVariables() {
+        String kotlin = kotlin("""
+                package a;
+                import java.util.List;
+                class Unnamed {
+                    record A(int x) {}
+                    static int count(Object s, List<String> list) {
+                        int n = 0;
+                        for (String _ : list) n++;
+                        var _ = list.size();
+                        try { n += list.getFirst().length(); } catch (RuntimeException _) { n--; }
+                        return switch (s) {
+                            case A _ -> n;
+                            default -> 0;
+                        };
+                    }
+                }
+                """);
+        contains(kotlin, "for (unused1 in list)");
+        contains(kotlin, "val unused2 = list.size");
+        contains(kotlin, "catch (unused3: RuntimeException)");
+        contains(kotlin, "is A -> n");
+        compiles(kotlin);
+    }
 }

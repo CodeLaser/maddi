@@ -1335,6 +1335,9 @@ public class KotlinStatementPrinter {
 
     /** The escaped name of a variable declared here, which from now on is not a pattern variable of that name. */
     static String declare(String name) {
+        // Java's unnamed variable, ":" in the CST (LocalVariableImpl.UNNAMED): Kotlin reserves '_' for lambda
+        // parameters and destructuring, so a catch or loop variable gets a fresh name instead (maddi#237)
+        if (":".equals(name) || name.isEmpty()) return KotlinContext.freshLabel("unused");
         KotlinContext.declared(name);
         return KotlinNames.name(name);
     }
