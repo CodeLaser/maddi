@@ -78,4 +78,32 @@ public class JavaSql {
         @NotModified int getHoldability() { return 0; }
         @NotModified boolean isClosed() { return false; }
     }
+
+    // CodeLaser/maddi-mod#56: a description of the result set's columns, read-only; without a hint each call counted as
+    // modifying the metadata, and through getMetaData() the result set it came from (TestShadowCloneBench,
+    // currentRowToString(ResultSet))
+    //public interface java.sql.ResultSetMetaData extends java.sql.Wrapper
+    class ResultSetMetaData$ {
+        @NotModified int getColumnCount() { return 0; }
+        @NotModified boolean isAutoIncrement(int column) { return false; }
+        @NotModified boolean isCaseSensitive(int column) { return false; }
+        @NotModified boolean isSearchable(int column) { return false; }
+        @NotModified boolean isCurrency(int column) { return false; }
+        @NotModified int isNullable(int column) { return 0; }
+        @NotModified boolean isSigned(int column) { return false; }
+        @NotModified int getColumnDisplaySize(int column) { return 0; }
+        @NotModified String getColumnLabel(int column) { return null; }
+        @NotModified String getColumnName(int column) { return null; }
+        @NotModified String getSchemaName(int column) { return null; }
+        @NotModified int getPrecision(int column) { return 0; }
+        @NotModified int getScale(int column) { return 0; }
+        @NotModified String getTableName(int column) { return null; }
+        @NotModified String getCatalogName(int column) { return null; }
+        @NotModified int getColumnType(int column) { return 0; }
+        @NotModified String getColumnTypeName(int column) { return null; }
+        @NotModified boolean isReadOnly(int column) { return false; }
+        @NotModified boolean isWritable(int column) { return false; }
+        @NotModified boolean isDefinitelyWritable(int column) { return false; }
+        @NotModified String getColumnClassName(int column) { return null; }
+    }
 }
