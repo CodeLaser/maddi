@@ -412,11 +412,20 @@ immutability verdicts are derived.
   the condition of a method's last statement kept the field's links undecided until cycle breaking wrote them EMPTY,
   an optimistic @Independent (since 2026-09).
 - **Chapter "Other annotations" is mostly aspirational — do not assume those annotations work.**
-  Only `@Identity`/`@Fluent` are computed there (`TypeModIndyAnalyzerImpl`; `@Fluent` also via `@GetSet`).
-  `@UtilityClass` is read as a *contract* by `AnnotationToProperty` (and shown by `DecoratorImpl`) but never
-  inferred; it forces IMMUTABLE + INDEPENDENT on the type. (`@Finalizer` is in chapter 055, not here: a contract, and
-  computed by the ownership pass, see §Ownership.) `@Singleton`
-  and `@ExtensionClass` exist in `maddi-annotation` but have no property and are read by nothing. Not in the
+  Computed there: `@Identity`/`@Fluent` (`TypeModIndyAnalyzerImpl`; `@Fluent` also via `@GetSet`), and
+  `@UtilityClass`/`@Singleton`/`@ExtensionClass(of=E.class)` (properties `UTILITY_CLASS`, `SINGLETON`,
+  `EXTENSION_CLASS`, a one-element type set), by `UtilityClassPass` after the main analysis and the nullability pass
+  (CodeLaser/maddi-mod#78). Candidates: a class whose constructors are all private and which nothing extends, a Kotlin
+  `object`, a Kotlin file facade. One instance, created by the type itself: `@Singleton` when it has state (a field
+  not static final) or the instance is used as a value (passed, stored, returned, or the type has a supertype),
+  else `@UtilityClass`. No instance: `@ExtensionClass` in the extension shape (first parameters of one erased
+  non-primitive `E`, not nullable; a subtype of `E` does not count), else `@UtilityClass`. Both need `@Immutable`. An
+  authored annotation is a contract and wins (the guard reports one the computation does not uphold); a computed
+  `@ExtensionClass` upholds an authored `@UtilityClass`. As contracts `@UtilityClass`/`@ExtensionClass` force
+  IMMUTABLE + INDEPENDENT on the type. The decorator shows only the most specific: `@ExtensionClass` >
+  `@UtilityClass` > `@Immutable`/`@Independent`. The §120 Javadoc mechanisms for `@Singleton` (a precondition on a
+  static boolean) are not detected. (`@Finalizer` is in chapter 055, not here: a contract, and
+  computed by the ownership pass, see §Ownership.) Not in the
   book at all, but live (read by `AnnotationToProperty`): `@Commutable`, `@GetSet`, `@Docstring(s)`. `@NotNull`/`@Nullable` left the chapter on 2026-10-23: they ARE computed, by the nullability
   pass (chapter 085 below).
 - **The reachability pass (MODREACH) follows no element link for a parameter**: its E1/E2 projections walk

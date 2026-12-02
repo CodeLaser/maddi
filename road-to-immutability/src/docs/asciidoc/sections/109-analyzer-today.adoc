@@ -78,14 +78,11 @@ An earlier generation of the analyzer did compute them from preconditions.
 |computed
 |
 
-|{utilityClass}
-|contract
-|Implies {immutable} and {independent} on the type. Never inferred; the three implications of its definition are
-not checked.
-
-|{extensionClass}, {singleton}
-|not read
-|Defined in `maddi-annotation` only.
+|{utilityClass}, {extensionClass}, {singleton}
+|computed
+|By a pass after the analysis (<<utility-classes>>); a hand-written one is a contract, which the guard checks.
+As contracts, {utilityClass} and {extensionClass} imply {immutable} and {independent} on the type. The precondition
+mechanism of a singleton is not detected.
 |===
 
 [#analyzer-today-switches]

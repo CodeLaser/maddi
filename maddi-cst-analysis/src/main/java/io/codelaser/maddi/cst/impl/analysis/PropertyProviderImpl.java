@@ -106,7 +106,9 @@ public class PropertyProviderImpl {
                 UNMODIFIABLE_VIEW_METHOD,
                 UNMODIFIED_FIELD,
                 UNMODIFIED_PARAMETER,
-                UTILITY_CLASS
+                UTILITY_CLASS,
+                SINGLETON,
+                EXTENSION_CLASS
         );
         // ⛔ Added 2026-09-22. A property the ENCODER can write but this provider does not know makes the
         // decoder assert ("Have no property object for key ..."), so the whole results file is unreadable.

@@ -54,6 +54,7 @@ class Builder {
 }
 ----
 
+[#utility-classes]
 == Utility classes
 
 We use the simple and common definition:
@@ -107,6 +108,25 @@ Immutable classes can also play the role of extension facilitators, with the add
 immutable data to be used as a context.
 
 Note that extension classes will often not be {container}, since the first parameter will be {modified} in many cases.
+
+=== Computing utility, extension and singleton classes
+
+The analyzer computes all three annotations in one pass after the main analysis, since they share the detection:
+a class nobody but itself instantiates. The candidates are the classes whose constructors are all private and which
+no other type extends; in Kotlin, an `object` and a file facade (the class holding a file's top-level and extension
+functions). Then
+
+* when the class creates exactly one instance of itself, it is a {singleton} if it has state (a field which is not
+both static and final), or if the instance is used as a value: passed, stored, returned, or the class has a supertype
+other than `Object`. Otherwise its instance only serves to call methods: it is a utility class;
+* when nobody creates an instance, it is an extension class when its methods have the shape described above, and a
+utility class otherwise.
+
+A utility class and an extension class must be immutable. The criteria leave a few choices open, which the analyzer
+makes as follows: a primitive or an array type is not extended, the first parameters' types are compared after
+erasure, and a subtype of `E` does not count as `E`. A hand-written annotation is a contract: it wins, and the
+analyzer reports it when its own computation does not uphold it. An extension class upholds a hand-written
+`@UtilityClass`.
 
 [#singleton-classes]
 == Singleton classes

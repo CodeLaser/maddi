@@ -42,7 +42,27 @@ public class PropertyImpl implements Property {
     public static final Property IMMUTABLE_TYPE_INDEPENDENT_OF_TYPE_PARAMETERS
             = new PropertyImpl("immutableTypeDeterminedByParameters");
     public static final Property FINAL_TYPE = new PropertyImpl("finalType");
+    /**
+     * The type is a utility class: nobody instantiates it, it is immutable, and it only offers static methods
+     * (road to immutability §120). A contract ({@code @UtilityClass}), or computed after the main analysis
+     * (CodeLaser/maddi-mod#78). Implies @Immutable and @Independent, which the decorator then leaves out.
+     */
     public static final Property UTILITY_CLASS = new PropertyImpl("utilityClass");
+    /**
+     * The type is a singleton: exactly one instance exists, created by the type itself, and the instance carries
+     * state or is used as a value. A contract ({@code @Singleton}), or computed after the main analysis
+     * (CodeLaser/maddi-mod#78). Says nothing about immutability.
+     */
+    public static final Property SINGLETON = new PropertyImpl("singleton");
+    /**
+     * The type is an extension class of a type {@code E}, the single element of the set: a {@link #UTILITY_CLASS}
+     * whose non-private static methods take a {@code @NotNull E} as their first parameter, or return one when they
+     * have no parameters (road to immutability §120, the {@code @ExtensionClass} Javadoc). A contract
+     * ({@code @ExtensionClass(of=E.class)}), or computed after the main analysis (CodeLaser/maddi-mod#78). Empty
+     * when the type is not one. Implies {@link #UTILITY_CLASS}.
+     */
+    public static final Property EXTENSION_CLASS = new PropertyImpl("extensionClass",
+            ValueImpl.SetOfTypeInfoImpl.EMPTY);
     /**
      * Eventual immutability (road to immutability §060): the {@code after="…"} of {@code @Immutable},
      * {@code @ImmutableContainer}, {@code @FinalFields}. Deliberately kept out of {@link #IMMUTABLE_TYPE}, which
