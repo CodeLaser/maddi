@@ -476,7 +476,8 @@ public class RunAnalyzer implements Runnable {
         boolean rust = Main.TRANSLATE_RUST.equals(translate);
         // Rust, like Kotlin, has no platform type: what the analysis does not call nullable is not an Option
         NullabilityFacts facts = order == null ? null
-                : engine().nullabilityFacts(order, kotlin || rust ? NullabilityTarget.KOTLIN : NullabilityTarget.CSHARP);
+                : engine().nullabilityFacts(order, kotlin ? NullabilityTarget.KOTLIN
+                : rust ? NullabilityTarget.RUST : NullabilityTarget.CSHARP);
         LOGGER.info("Translating {} types to {} in {}, {}", Main.TRANSLATE_RUST.equals(translate) ? all.size()
                 : main.size(), translate, out,
                 facts == null ? "without nullability facts" : "with the nullability pass's facts");

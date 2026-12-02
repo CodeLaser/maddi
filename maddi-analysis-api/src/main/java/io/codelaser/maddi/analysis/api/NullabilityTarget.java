@@ -26,4 +26,10 @@ public enum NullabilityTarget {
     KOTLIN,
     /** C# with nullable reference types: the facts as for Kotlin; the C# printer adds the stored verdicts. */
     CSHARP,
+    /**
+     * Rust: no platform type either, but Kotlin's own declarations of the collection interfaces do not bind it
+     * ({@code Iterator<E>.next(): E}): an iterator that returns null past the end gets {@code Option<&E>}
+     * (CodeLaser/maddi-mod#106).
+     */
+    RUST,
 }

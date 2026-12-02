@@ -1007,4 +1007,46 @@ public class TestJavaToRustJdk extends CommonJavaToRust {
         contains(rust, "self.set_name(pair.clone(), ");
         assertEquals(List.of(), rustcErrors(), rust);
     }
+
+    @Language("java")
+    private static final String NULL_PAST_END = """
+            package a.b;
+            import java.util.Iterator;
+            import java.util.List;
+            public class Cursor<E> implements Iterator<E> {
+                private final List<E> values;
+                private int pointer = -1;
+                public Cursor(List<E> values) { this.values = values; }
+                @Override public boolean hasNext() { return pointer + 1 < values.size(); }
+                @Override public E next() {
+                    pointer++;
+                    return pointer < values.size() ? values.get(pointer) : null;
+                }
+                static int firstLength(Cursor<String> cursor) {
+                    String s = cursor.next();
+                    return s == null ? -1 : s.length();
+                }
+            }
+            """;
+
+    /*
+     CodeLaser/maddi-mod#106: fernflower's FastFixedSetIterator.next() returns null past the end. The class gets inherent
+     methods, no Iterator impl, so the nullable result (the Rust nullability policy) is an Option.
+     */
+    @DisplayName("an Iterator's next() that returns null past the end is an Option: compiles")
+    @Test
+    public void nullPastEnd() throws Exception {
+        List<TypeInfo> types = parse(NULL_PAST_END);
+        TypeInfo cursor = types.getFirst();
+        modifying(cursor, "next");
+        nonModifying(cursor, "hasNext");
+        dependentResult(cursor, "next");
+        kept(cursor.constructors().getFirst().parameters().getFirst(), ValueImpl.IndependentImpl.DEPENDENT);
+        exclusive(method(cursor, "firstLength").parameters().getFirst());
+        RustTranslator.Result result = translate(types, nullable(Set.of("next()", "s")));
+        assertTrue(result.crashes().isEmpty(), () -> String.join("\n", result.crashes()));
+        String rust = module("a.b");
+        contains(rust, "pub fn next(&mut self) -> Option<&E>");
+        assertEquals(List.of(), rustcErrors(), rust);
+    }
 }
