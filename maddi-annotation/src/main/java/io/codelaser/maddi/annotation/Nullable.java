@@ -68,6 +68,16 @@ public @interface Nullable {
     int[] nullableArguments() default {};
 
     /**
+     * On a method: the return is null only when one of these arguments is null, by parameter position.
+     * <code>@Nullable(onlyIfNull = 0)</code> on <code>String join(Collection&lt;?&gt; c, String sep)</code>, which starts
+     * with <code>if (c == null) return null;</code>, says that a call passing a non-null collection has a non-null
+     * result. Empty: the return may be null whatever the arguments.
+     *
+     * @return the positions of the parameters whose null alone the return passes on
+     */
+    int[] onlyIfNull() default {};
+
+    /**
      * Any explanation for the presence of this annotion in this particular place.
      */
     String comment() default "";

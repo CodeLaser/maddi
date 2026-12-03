@@ -192,6 +192,13 @@ public class PropertyImpl implements Property {
      */
     public static final Property NULLABILITY_METHOD = new PropertyImpl("nullabilityMethod",
             ValueImpl.NullabilityImpl.UNSPECIFIED);
+    /**
+     * A nullable return that is null only when one of these arguments is, by parameter position as strings
+     * ({@code "0"}): maddi's {@code @Nullable(onlyIfNull = 0)} in the hints, or the nullability pass for a method whose
+     * return gets null only from its parameters (maddi-mod#48 A1). Empty (the default): no such condition.
+     */
+    public static final Property NULLABLE_ONLY_IF_NULL = new PropertyImpl("nullableOnlyIfNull",
+            ValueImpl.SetOfStringsImpl.EMPTY_SET);
     public static final Property IGNORE_MODIFICATION_METHOD = new PropertyImpl("ignoreModMethod");
     public static final Property POST_CONDITIONS_METHOD = new PropertyImpl("postConditionsMethod",
             ValueImpl.PostConditionsImpl.EMPTY);
