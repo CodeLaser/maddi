@@ -71,6 +71,7 @@ public class FieldInfoImpl extends InfoImpl implements FieldInfo {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof FieldInfoImpl fieldInfo)) return false;
+        if (identity != null || fieldInfo.identity != null) return identity != null && identity.equals(fieldInfo.identity);
         return fullyQualifiedName.equals(fieldInfo.fullyQualifiedName)
                // note: the primitive types have no source set
                && Objects.equals(owner.compilationUnit().sourceSet(), fieldInfo.owner.compilationUnit().sourceSet());
@@ -83,7 +84,26 @@ public class FieldInfoImpl extends InfoImpl implements FieldInfo {
 
     @Override
     public int hashCode() {
-        return Objects.hashCode(fullyQualifiedName);
+        Object id = identity;
+        return id != null ? id.hashCode() : Objects.hashCode(fullyQualifiedName);
+    }
+
+    // a client's identity (FieldInfo#identity): when either side carries one, equality and hash follow it. Plain, not
+    // volatile (equals and hashCode are hot): it is set before the element is published, as a key or otherwise
+    private Object identity;
+
+    @Override
+    public Object identity() {
+        return identity;
+    }
+
+    @Override
+    public void setIdentity(Object identity) {
+        Object current = this.identity;
+        if (current != null && !current.equals(identity)) {
+            throw new IllegalStateException("identity of " + this + " already set");
+        }
+        this.identity = identity;
     }
 
     public boolean hasBeenCommitted() {

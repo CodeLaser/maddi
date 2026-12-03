@@ -42,6 +42,20 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
 public interface FieldInfo extends Info {
 
     /**
+     * An identity a client gives this element. When it has one, it is equal exactly to the elements that carry an equal
+     * identity, and its hash is the identity's; without one (the default), equality is by name, as always. Set once,
+     * before the element is used as a key anywhere: its hash changes with it.
+     */
+    default Object identity() {
+        return null;
+    }
+
+    /** @see #identity() */
+    default void setIdentity(Object identity) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
      * Returns the analysis property map computed for the field's initialiser expression,
      * or an empty map if no initialiser is present.
      */
