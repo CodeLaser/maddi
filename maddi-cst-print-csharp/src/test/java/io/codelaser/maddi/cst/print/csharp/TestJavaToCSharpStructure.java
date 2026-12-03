@@ -3742,4 +3742,28 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         contains(cs, "int _result = _a + b_c;");
         assertFalse(cs.contains("$"), cs);
     }
+
+    @Test
+    public void dollarInLabels() {
+        // a labelled break or continue is a goto to a label C# writes from Java's, loop$1_break: no $ in it
+        String cs = translate("DollarLabel", """
+                package a;
+                class DollarLabel {
+                    static int first(int[][] rows) {
+                        int found = -1;
+                        loop$1:
+                        for (int[] row : rows) {
+                            for (int v : row) {
+                                if (v < 0) continue loop$1;
+                                if (v > 0) { found = v; break loop$1; }
+                            }
+                        }
+                        return found;
+                    }
+                }
+                """);
+        contains(cs, "goto loop_1_break;");
+        contains(cs, "goto loop_1_continue;");
+        assertFalse(cs.contains("$"), cs);
+    }
 }
