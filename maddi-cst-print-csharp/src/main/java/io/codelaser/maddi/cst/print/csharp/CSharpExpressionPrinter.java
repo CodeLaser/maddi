@@ -1940,6 +1940,16 @@ public final class CSharpExpressionPrinter {
         // ref x, out x: the variable itself, unconverted (maddi#239); an in argument needs no keyword
         ParameterInfo.Passing passing = method != null && i < method.parameters().size()
                 ? method.parameters().get(i).passing() : ParameterInfo.Passing.VALUE;
+        // a location a call returns (maddi#239), passed on by reference: ref Unsafe.AsRef(in s.GetPinnableReference())
+        if (passing != ParameterInfo.Passing.VALUE && value instanceof MethodCall call
+            && call.methodInfo().returnPassing() != ParameterInfo.Passing.VALUE) {
+            String keyword = switch (passing) {
+                case OUT -> "out";
+                case IN -> "in";
+                default -> "ref";
+            };
+            return new OutputBuilderImpl().add(text(keyword)).add(SpaceEnum.ONE).add(print(value, q));
+        }
         // a value that is no variable, an interpolated string to Debug.Assert's ref handler: no keyword, as written
         if (passing.assignsArgument() && value instanceof VariableExpression) {
             return new OutputBuilderImpl().add(text(passing == ParameterInfo.Passing.OUT ? "out" : "ref"))
@@ -2271,6 +2281,10 @@ public final class CSharpExpressionPrinter {
     /** The value of a {@code return} in the current method or lambda. */
     static OutputBuilder returned(Expression value, Qualification q) {
         MethodInfo method = CSharpContext.currentMethod();
+        // return ref x, => ref x: the location itself, unconverted (maddi#239)
+        if (method != null && method.returnPassing() != ParameterInfo.Passing.VALUE) {
+            return new OutputBuilderImpl().add(text("ref")).add(SpaceEnum.ONE).add(print(value, q));
+        }
         // a lambda's result is its delegate's type argument, an override of T Get()'s the class's: the value type.
         // An override's boxed value too, int GetKey() => (int) key! of an Integer key (CS0266 without the cast)
         if (method != null && (unboxedValue(value) && method.typeInfo().isAnonymous()

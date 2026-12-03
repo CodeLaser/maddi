@@ -1004,6 +1004,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
                 .setOverloadedOperator(methodInfo.overloadedOperator())
                 .setIterator(methodInfo.isIterator())
                 .setAsync(methodInfo.isAsync())
+                .setReturnPassing(methodInfo.returnPassing())
                 .setMissingData(methodInfo.missingData());
         methodInfo.exceptionTypes().forEach(pt -> builder.addExceptionType(pt.rewire(infoMap)));
     }

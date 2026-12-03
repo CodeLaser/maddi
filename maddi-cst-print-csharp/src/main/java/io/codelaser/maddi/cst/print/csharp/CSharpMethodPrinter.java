@@ -186,8 +186,17 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         return CSharpTypeName.of(owner != null ? owner : implemented.typeInfo().asSimpleParameterizedType(), q);
     }
 
-    /** The return type, {@code T?} when the method may return null. */
+    /** The return type, {@code T?} when the method may return null; {@code ref T}, {@code ref readonly T} (maddi#239). */
     private String returnType(Qualification q) {
+        String byReference = switch (methodInfo.returnPassing()) {
+            case REF -> "ref ";
+            case IN -> "ref readonly ";
+            default -> "";
+        };
+        return byReference + valueReturnType(q);
+    }
+
+    private String valueReturnType(Qualification q) {
         if (CSharpContext.program().erasedGeneric(methodInfo) && methodInfo.returnType().isTypeParameter()) {
             return CSharpTypeName.rawArgument(methodInfo.returnType().typeParameter(), q);
         }

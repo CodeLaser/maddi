@@ -51,6 +51,10 @@ public interface MethodInspection extends Inspection {
 
     boolean isAsync();
 
+    default ParameterInfo.Passing returnPassing() {
+        return ParameterInfo.Passing.VALUE;
+    }
+
     MethodInfo explicitlyImplements();
 
     Block methodBody();

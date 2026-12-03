@@ -138,6 +138,16 @@ public interface MethodInfo extends Info {
     boolean isIterator();
 
     /**
+     * How the method returns its result (CodeLaser/maddi#239): by value, the default; {@link ParameterInfo.Passing#REF},
+     * a location the caller reads and writes through, C#'s {@code ref T M()}; {@link ParameterInfo.Passing#IN}, one it
+     * only reads, {@code ref readonly T M()}. Never {@code OUT}. A call of a method that returns by reference is an
+     * alias of that location, as a ref parameter is of its argument.
+     */
+    default ParameterInfo.Passing returnPassing() {
+        return ParameterInfo.Passing.VALUE;
+    }
+
+    /**
      * An asynchronous method (CodeLaser/maddi#239): C#'s {@code async}, Kotlin's {@code suspend}, JavaScript's
      * {@code async}. Its body may contain {@code AwaitExpression}s; its returns give the result of the task it returns.
      */
@@ -524,6 +534,10 @@ public interface MethodInfo extends Info {
         /** An iterator ({@link MethodInfo#isIterator()}); false, the default, otherwise. */
         @Fluent
         Builder setIterator(boolean iterator);
+
+        /** How the method returns ({@link MethodInfo#returnPassing()}); VALUE, the default, otherwise. */
+        @Fluent
+        Builder setReturnPassing(ParameterInfo.Passing returnPassing);
 
         /** An asynchronous method ({@link MethodInfo#isAsync()}); false, the default, otherwise. */
         @Fluent
