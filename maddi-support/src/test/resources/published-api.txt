@@ -305,3 +305,4 @@ io.codelaser.maddi.support.VariableFirstThen public io.codelaser.maddi.support.V
 io.codelaser.maddi.support.VariableFirstThen public java.lang.String io.codelaser.maddi.support.VariableFirstThen.toString()
 io.codelaser.maddi.support.VariableFirstThen public void io.codelaser.maddi.support.VariableFirstThen.set(T)
 io.codelaser.maddi.support.VariableFirstThen public void io.codelaser.maddi.support.VariableFirstThen.setFirst(S)
+io.codelaser.maddi.annotation.Nullable public abstract int[] io.codelaser.maddi.annotation.Nullable.onlyIfNull() default []
