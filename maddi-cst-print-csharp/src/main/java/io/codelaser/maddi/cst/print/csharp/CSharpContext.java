@@ -75,6 +75,24 @@ final class CSharpContext {
         final Map<MethodCall, ParameterizedType> callTargets = new IdentityHashMap<>();
         final Map<TypeInfo, CSharpAnonymous.Hoisted> hoisted = new HashMap<>();
         final Deque<Scope> scopes = new ArrayDeque<>();
+        /** The receiver a null-conditional access being printed tests, a?.b: its dereference prints a?. */
+        Expression nullConditional;
+    }
+
+    /** Print the next dereference of {@code receiver} as C#'s null-conditional one, {@code a?.b}; null: none. */
+    static Expression nullConditional(Expression receiver) {
+        State state = STATE.get();
+        Expression previous = state.nullConditional;
+        state.nullConditional = receiver;
+        return previous;
+    }
+
+    /** True once, for the receiver {@link #nullConditional} named: the dereference that prints {@code a?.}. */
+    static boolean takeNullConditional(Expression e) {
+        State state = STATE.get();
+        if (state.nullConditional == null || !state.nullConditional.equals(e)) return false;
+        state.nullConditional = null;
+        return true;
     }
 
     /**

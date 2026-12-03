@@ -31,7 +31,9 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import io.codelaser.maddi.cst.api.element.DetailedSources;
 import io.codelaser.maddi.cst.api.element.RecordPattern;
+import io.codelaser.maddi.cst.api.element.Source;
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
@@ -53,6 +55,7 @@ import io.codelaser.maddi.cst.api.variable.FieldReference;
 import io.codelaser.maddi.cst.api.variable.LocalVariable;
 import io.codelaser.maddi.cst.api.variable.This;
 import io.codelaser.maddi.cst.api.variable.Variable;
+import io.codelaser.maddi.cst.impl.expression.util.PrecedenceEnum;
 import io.codelaser.maddi.cst.impl.output.*;
 import io.codelaser.maddi.cst.print.translate.CstQueries;
 import io.codelaser.maddi.cst.print.translate.CstSupertypes;
@@ -142,6 +145,10 @@ public final class CSharpExpressionPrinter {
                     .add(operand(ae.precedence(), ae.expression(), q));
             case Cast cast -> cast(cast, q);
             case InstanceOf io -> instanceOf(io, false, q);
+            case InlineConditional ic when nullSafe(ic) != null -> nullSafe(ic, q);
+            case InlineConditional ic when coalescing(ic) -> new OutputBuilderImpl()
+                    .add(operand(PrecedenceEnum.LOGICAL_OR, ic.ifFalse(), q)).add(SymbolEnum.binaryOperator("??"))
+                    .add(operand(PrecedenceEnum.LOGICAL_OR, ic.ifTrue(), q));
             case InlineConditional ic -> new OutputBuilderImpl().add(booleanOperand(ic.precedence(), ic.condition(), q))
                     .add(SymbolEnum.QUESTION_MARK).add(conditionalBranch(ic, ic.ifTrue(), q))
                     .add(SymbolEnum.COLON).add(conditionalBranch(ic, ic.ifFalse(), q));
@@ -1152,6 +1159,36 @@ public final class CSharpExpressionPrinter {
         return Stream.concat(Stream.of(first), IntStream.range(0, args.size()).mapToObj(i -> argument(args.get(i), method, i, q)))
                 .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
                         SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator()));
+    }
+
+    /**
+     * The receiver of {@code a?.b}, which a front end lowered to {@code a == null ? null : a.b} and marked
+     * ({@link DetailedSources#NULL_SAFE}, maddi#239): {@code a}; null for any other conditional. C# types {@code a?.b}
+     * of a struct member {@code b} as its {@code Nullable}, which the lowering cannot say.
+     */
+    private static Expression nullSafe(InlineConditional ic) {
+        if (!marked(ic, DetailedSources.NULL_SAFE) || !(ic.ifTrue() instanceof NullConstant)) return null;
+        return ic.condition() instanceof BinaryOperator bo && bo.rhs() instanceof NullConstant ? bo.lhs() : null;
+    }
+
+    private static OutputBuilder nullSafe(InlineConditional ic, Qualification q) {
+        Expression previous = CSharpContext.nullConditional(nullSafe(ic));
+        try {
+            return print(ic.ifFalse(), q);
+        } finally {
+            CSharpContext.nullConditional(previous);
+        }
+    }
+
+    /** {@code x ?? y}, which a front end lowered to {@code x == null ? y : x} and marked (NULL_COALESCING). */
+    private static boolean coalescing(InlineConditional ic) {
+        return marked(ic, DetailedSources.NULL_COALESCING) && ic.condition() instanceof BinaryOperator bo
+               && bo.rhs() instanceof NullConstant && bo.lhs().equals(ic.ifFalse());
+    }
+
+    private static boolean marked(Expression e, Object marker) {
+        Source source = e.source();
+        return source != null && source.detailedSources() != null && source.detailedSources().detail(marker) != null;
     }
 
     /** A call of a struct's copy constructor ({@code MethodInfo.isCopyConstructor()}), which C# leaves implicit. */
