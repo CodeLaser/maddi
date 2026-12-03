@@ -53,6 +53,20 @@ import io.codelaser.maddi.support.Either;
 public interface TypeInfo extends NamedType, Info {
 
     /**
+     * An identity a client gives this element. When it has one, it is equal exactly to the elements that carry an equal
+     * identity, and its hash is the identity's; without one (the default), equality is by name, as always. Set once,
+     * before the element is used as a key anywhere: its hash changes with it.
+     */
+    default Object identity() {
+        return null;
+    }
+
+    /** @see #identity() */
+    default void setIdentity(Object identity) {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
      * Returns {@code true} when the type does not need its package to be imported,
      * e.g. because it lives in {@code java.lang}.
      */

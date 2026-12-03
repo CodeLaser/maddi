@@ -122,6 +122,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof TypeInfoImpl typeInfo)) return false;
+        if (identity != null || typeInfo.identity != null) return identity != null && identity.equals(typeInfo.identity);
         return fullyQualifiedName.equals(typeInfo.fullyQualifiedName) &&
                // note: the primitives have no source set
                Objects.equals(compilationUnit().sourceSet(), typeInfo.compilationUnit().sourceSet());
@@ -129,7 +130,26 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
 
     @Override
     public int hashCode() {
-        return fullyQualifiedName.hashCode();
+        Object id = identity;
+        return id != null ? id.hashCode() : fullyQualifiedName.hashCode();
+    }
+
+    // a client's identity (TypeInfo#identity): when either side carries one, equality and hash follow it. Plain, not
+    // volatile (equals and hashCode are hot): it is set before the element is published, as a key or otherwise
+    private Object identity;
+
+    @Override
+    public Object identity() {
+        return identity;
+    }
+
+    @Override
+    public void setIdentity(Object identity) {
+        Object current = this.identity;
+        if (current != null && !current.equals(identity)) {
+            throw new IllegalStateException("identity of " + this + " already set");
+        }
+        this.identity = identity;
     }
 
     @Override

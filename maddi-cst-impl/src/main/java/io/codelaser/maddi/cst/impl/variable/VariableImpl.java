@@ -73,10 +73,34 @@ public abstract class VariableImpl implements Variable {
         return fqn;
     }
 
+    /**
+     * Whether this variable's chain holds an element a client gave an identity ({@code FieldInfo.identity()}). Such a
+     * variable is equal only to one that holds one too, compared by {@link #identityEquals} and hashed by
+     * {@link #identityHash}, and not by name: two elements of one name may be two things. Without identities anywhere,
+     * equality is by name, as always.
+     */
+    boolean hasIdentity() {
+        return false;
+    }
+
+    /** only called when both sides {@link #hasIdentity()} */
+    boolean identityEquals(VariableImpl other) {
+        return false;
+    }
+
+    int identityHash() {
+        return 0;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof VariableImpl variable)) return false;
+        boolean identity = hasIdentity();
+        if (identity || variable.hasIdentity()) {
+            return identity && variable.hasIdentity() && hashCode() == variable.hashCode()
+                   && identityEquals(variable);
+        }
         // cached-hash fast reject before the O(length) string compare: FQNs are long (deep faces carry a
         // full method signature), and the engine does many direct equals calls outside hash structures
         if (hashCode() != variable.hashCode()) return false;
@@ -87,7 +111,7 @@ public abstract class VariableImpl implements Variable {
     public int hashCode() {
         int h = cachedHash;
         if (h == 0) {
-            h = fqnForEquality().hashCode();
+            h = hasIdentity() ? identityHash() : fqnForEquality().hashCode();
             if (h == 0) h = 1;
             cachedHash = h;
         }

@@ -45,6 +45,7 @@ public class RuntimeImpl extends FactoryImpl implements Runtime {
     private final MaddiAnnotationsImpl maddiAnnotations = new MaddiAnnotationsImpl();
     private final LanguageConfiguration lc = new LanguageConfigurationImpl(true);
     private final ComputeMethodOverrides computeMethodOverrides = new ComputeMethodOverridesImpl(this);
+    private final java.util.Map<Object, Object> modelLocals = new java.util.concurrent.ConcurrentHashMap<>();
 
     public RuntimeImpl() {
         this(EvalOptions.DEFAULT);
@@ -398,4 +399,14 @@ public class RuntimeImpl extends FactoryImpl implements Runtime {
         return declared.applyTranslation(this, map);
     }
 
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T> T modelLocal(Object key, java.util.function.Supplier<T> make) {
+        Object known = modelLocals.get(key);
+        if (known != null) return (T) known;
+        // made outside the map's lock: making may ask for another model-local object
+        Object made = make.get();
+        Object raced = modelLocals.putIfAbsent(key, made);
+        return (T) (raced != null ? raced : made);
+    }
 }

@@ -54,6 +54,25 @@ public class DependentVariableImpl extends VariableImpl implements DependentVari
 
     private final String simpleName;
     private final String fullyQualifiedName;
+    // as the name is made: the array and the index, each a variable or the expression's id (VariableImpl#hasIdentity)
+    private final Object arrayKey;
+    private final Object indexKey;
+    private final boolean hasIdentity;
+
+    @Override
+    boolean hasIdentity() {
+        return hasIdentity;
+    }
+
+    @Override
+    boolean identityEquals(VariableImpl other) {
+        return other instanceof DependentVariableImpl o && arrayKey.equals(o.arrayKey) && indexKey.equals(o.indexKey);
+    }
+
+    @Override
+    int identityHash() {
+        return 31 * arrayKey.hashCode() + indexKey.hashCode();
+    }
 
     public static DependentVariable create(Expression arrayExpression,
                                            Expression indexExpression,
@@ -101,6 +120,10 @@ public class DependentVariableImpl extends VariableImpl implements DependentVari
         String arrayFqn = arrayVariable == null ? expressionId(arrayExpression) : arrayVariable.fullyQualifiedName();
         String indexFqn = indexVariable == null ? expressionId(indexExpression) : indexVariable.fullyQualifiedName();
         fullyQualifiedName = VariableNames.intern(arrayFqn + "[" + indexFqn + "]"); // see VariableNames
+        this.arrayKey = arrayVariable != null ? arrayVariable : arrayFqn;
+        this.indexKey = indexVariable != null ? indexVariable : indexFqn;
+        this.hasIdentity = arrayKey instanceof VariableImpl a && a.hasIdentity()
+                           || indexKey instanceof VariableImpl i && i.hasIdentity();
         String arraySimple = arrayVariable == null
                 ? arrayExpression.print(QualificationImpl.FULLY_QUALIFIED_NAMES).toString()
                 : arrayVariable.simpleName();

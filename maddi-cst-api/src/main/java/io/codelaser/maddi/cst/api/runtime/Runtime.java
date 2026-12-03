@@ -32,4 +32,13 @@ public interface Runtime extends Predefined, Factory, Eval, Types {
     /* return the field rather than the getter*/
     Variable setterVariable(MethodCall methodCall);
 
+    /**
+     * An object that lives as long as this runtime, and so as long as the model it is the runtime of: one per key,
+     * made on the first request. For a cache that must be neither shared between two models nor kept beyond its own.
+     * This default keeps nothing: every request makes a new object.
+     */
+    default <T> T modelLocal(Object key, java.util.function.Supplier<T> make) {
+        return make.get();
+    }
+
 }
