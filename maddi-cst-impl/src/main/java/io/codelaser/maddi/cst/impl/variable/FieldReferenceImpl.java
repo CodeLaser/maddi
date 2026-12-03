@@ -21,7 +21,6 @@ import static io.codelaser.maddi.cst.api.element.Element.TypeReferenceNature.IMP
 
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -57,13 +56,6 @@ import io.codelaser.maddi.cst.impl.output.*;
 import io.codelaser.maddi.cst.impl.type.DiamondEnum;
 
 public class FieldReferenceImpl extends VariableImpl implements FieldReference {
-    /**
-     * A diagnostic seam: when set, sees every field reference made. Used by a census of distinct fields that share a
-     * fully qualified name, the cases where two references are equal by name although their fields differ. Null (the
-     * default) costs one static read per construction.
-     */
-    public static Consumer<FieldReference> onCreate;
-
     @NotNull
     private final FieldInfo fieldInfo;
 
@@ -118,8 +110,6 @@ public class FieldReferenceImpl extends VariableImpl implements FieldReference {
                 : fullyQualifiedName.substring(fieldInfo.fullyQualifiedName().length() + 1);
         this.hasIdentity = fieldInfo.identity() != null
                            || !plain && scopeVariable instanceof VariableImpl vi && vi.hasIdentity();
-        Consumer<FieldReference> census = onCreate;
-        if (census != null) census.accept(this);
         assert !(scopeIsRecursivelyThis() && fieldInfo.isStatic());
         // know that: assert this.scope != null;
         // assert this.scope.source() != null;
