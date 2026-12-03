@@ -47,6 +47,9 @@ public class TestResultGetOrNull {
                 class K {
                     fun len(k: String): Int? = runCatching { k.length }.getOrNull()
                     fun of(r: Result<String>): String? = r.getOrNull()
+                    fun orDefault(r: Result<String>): String = r.getOrDefault("none")
+                    fun orElse(r: Result<String>): String = r.getOrElse { e -> e.toString() }
+                    fun lenOr(k: String): Int = runCatching { k.length }.getOrDefault(0)
                 }
                 """);
         SourceSet kotlinSet = new SourceSetImpl.Builder().setName("kotlin/main")
@@ -60,6 +63,13 @@ public class TestResultGetOrNull {
         assertEquals("{Result<Integer> $nullSafe0=ResultKt.runCatching(this,$receiver->k.length());"
                      + "return Result.isFailure-impl($nullSafe0)?null:(Integer)$nullSafe0;}", body(k, "len"));
         assertEquals("{return Result.isFailure-impl(r)?null:(String)r;}", body(k, "of"));
+        // getOrDefault and getOrElse, as kotlinc inlines them (maddi-mod#15)
+        assertEquals("{return Result.isFailure-impl(r)?\"none\":(String)r;}", body(k, "orDefault"));
+        assertEquals("{return Result.exceptionOrNull-impl(r)==null?(String)r:(e->e.toString()).invoke(Result.exceptionOrNull-impl(r));}",
+                body(k, "orElse"));
+        // a runCatching receiver is hoisted into a temporary, as for getOrNull
+        assertEquals("{Result<Integer> $nullSafe1=ResultKt.runCatching(this,$receiver->k.length());"
+                     + "return Result.isFailure-impl($nullSafe1)?0:(int)$nullSafe1;}", body(k, "lenOr"));
     }
 
     private static String body(TypeInfo type, String name) {
