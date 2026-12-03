@@ -320,6 +320,11 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
     }
 
     @Override
+    public MethodInfo explicitlyImplements() {
+        return inspection.get().explicitlyImplements();
+    }
+
+    @Override
     public String name() {
         return name;
     }
@@ -603,6 +608,8 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
         MethodInfo rewiredMethod = infoMap.methodInfo(this);
         rewiredMethod.builder()
                 .addOverrides(overrides().stream().map(infoMap::methodInfo).toList())
+                .setExplicitlyImplements(explicitlyImplements() == null ? null
+                        : infoMap.methodInfo(explicitlyImplements()))
                 .setMethodBody(rewired).commit();
         // carry the opted-in analysis (see Property.carryOnRewire) onto the rewired method and its parameters,
         // re-pointing every Info/Variable reference through the infoMap. A no-op for properties that opt out
@@ -728,6 +735,8 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
         // method's implementations once its body is rewritten (withMethodBody), as rewirePhase3 already knows
         builder.addOverrides(translationMap == null ? overrides()
                 : overrides().stream().map(translationMap::translateMethodInfo).toList());
+        builder.setExplicitlyImplements(translationMap == null || explicitlyImplements() == null
+                ? explicitlyImplements() : translationMap.translateMethodInfo(explicitlyImplements()));
         return methodInfo;
     }
 

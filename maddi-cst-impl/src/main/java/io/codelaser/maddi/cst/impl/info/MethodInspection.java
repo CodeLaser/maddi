@@ -51,6 +51,8 @@ public interface MethodInspection extends Inspection {
 
     boolean isAsync();
 
+    MethodInfo explicitlyImplements();
+
     Block methodBody();
 
     String fullyQualifiedName();

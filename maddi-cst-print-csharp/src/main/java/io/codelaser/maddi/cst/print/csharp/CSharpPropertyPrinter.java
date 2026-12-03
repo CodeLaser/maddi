@@ -58,12 +58,20 @@ final class CSharpPropertyPrinter {
             String a = CSharpModifiers.access(m, owner);
             access = access == null ? a : a == null ? access : CSharpFieldPrinter.widest(access, a);
         }
+        // an explicit implementation (maddi#239): no modifiers, the interface's name before the member's,
+        // object IEnumerator.Current
+        MethodInfo explicit = primary.explicitlyImplements();
         StringBuilder modifiers = new StringBuilder();
-        if (access != null) modifiers.append(access).append(' ');
-        if (property.isStatic()) modifiers.append("static ");
-        String inheritance = CSharpModifiers.inheritance(primary, owner);
-        if (inheritance != null) modifiers.append(inheritance).append(' ');
+        if (explicit == null) {
+            if (access != null) modifiers.append(access).append(' ');
+            if (property.isStatic()) modifiers.append("static ");
+            String inheritance = CSharpModifiers.inheritance(primary, owner);
+            if (inheritance != null) modifiers.append(inheritance).append(' ');
+        } else {
+            access = null; // an accessor prints no access of its own either
+        }
         if (property.kind() == PropertyInfo.Kind.EVENT) modifiers.append("event ");
+        String qualifier = explicit == null ? "" : CSharpMethodPrinter.explicitOwner(owner, explicit, q) + ".";
 
         OutputBuilder b = new OutputBuilderImpl();
         CSharpContext.pushMethod(primary);
@@ -72,11 +80,11 @@ final class CSharpPropertyPrinter {
             b.add(new TextImpl(modifiers + CSharpTypeName.of(property.type(), q))).add(SpaceEnum.ONE);
             if (property.kind() == PropertyInfo.Kind.INDEXER) {
                 MethodInfo getter = property.getter();
-                b.add(new TextImpl("this")).add(getter != null
+                b.add(new TextImpl(qualifier + "this")).add(getter != null
                         ? CSharpMethodPrinter.indexerParameters(getter, getter.parameters().size(), q)
                         : CSharpMethodPrinter.indexerParameters(primary, primary.parameters().size() - 1, q));
             } else {
-                b.add(new TextImpl(CSharpNames.name(property.name())));
+                b.add(new TextImpl(qualifier + CSharpNames.name(property.name())));
             }
         } finally {
             CSharpContext.exitScope();
@@ -99,7 +107,7 @@ final class CSharpPropertyPrinter {
         b.add(SpaceEnum.ONE).add(SymbolEnum.LEFT_BRACE);
         for (Map.Entry<PropertyInfo.Role, MethodInfo> e : accessors.entrySet()) {
             b.add(SpaceEnum.ONE);
-            String own = CSharpModifiers.access(e.getValue(), owner);
+            String own = explicit != null ? null : CSharpModifiers.access(e.getValue(), owner);
             if (own != null && !own.equals(access)) b.add(new TextImpl(own)).add(SpaceEnum.ONE);
             b.add(new TextImpl(keyword(e.getKey())));
             if (backing != null) b.add(SymbolEnum.SEMICOLON);

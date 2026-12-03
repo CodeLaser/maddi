@@ -143,6 +143,15 @@ public interface MethodInfo extends Info {
      */
     boolean isAsync();
 
+    /**
+     * The one interface member this method implements explicitly (CodeLaser/maddi#239): C#'s
+     * {@code object IEnumerator.Current => ...}, {@code void IDisposable.Dispose()}. Reachable only through the
+     * interface, so it may share a name and signature with another member of its type, and its name is the
+     * implemented member's. Null for any other method, which implements what it overrides ({@link #overrides()}).
+     * The implemented member is among {@link #overrides()} too.
+     */
+    MethodInfo explicitlyImplements();
+
     /** Returns {@code true} if this method is declared {@code abstract}. */
     boolean isAbstract();
 
@@ -519,6 +528,10 @@ public interface MethodInfo extends Info {
         /** An asynchronous method ({@link MethodInfo#isAsync()}); false, the default, otherwise. */
         @Fluent
         Builder setAsync(boolean async);
+
+        /** The interface member it implements explicitly ({@link MethodInfo#explicitlyImplements()}); null for none. */
+        @Fluent
+        Builder setExplicitlyImplements(MethodInfo implemented);
 
         /** Returns the parameters accumulated in the builder so far. */
         List<ParameterInfo> parameters();
