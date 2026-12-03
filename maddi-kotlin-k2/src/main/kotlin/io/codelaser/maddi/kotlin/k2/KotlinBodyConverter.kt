@@ -240,6 +240,9 @@ private val UNSIGNED_CONVERSIONS = mapOf("toByte" to (8 to false), "toShort" to 
 private val NUMBER_CONVERSIONS = mapOf("toInt" to "intValue", "toLong" to "longValue", "toDouble" to "doubleValue",
     "toFloat" to "floatValue", "toShort" to "shortValue", "toByte" to "byteValue")
 
+/** Calls on a kotlin.Result whose inlined body reads the receiver twice (see readsItsReceiverTwice). */
+private val RESULT_READS_RECEIVER_TWICE = setOf("kotlin.Result.getOrNull", "kotlin.getOrDefault", "kotlin.getOrElse")
+
 internal class KotlinBodyConverter(
     private val runtime: Runtime,
     private val infoByFqn: InfoByFqn,
@@ -1060,10 +1063,11 @@ internal class KotlinBodyConverter(
     /** The index the hoisted statement itself takes, after [n] declarations. */
     private fun hoistedStatementIndex(index: String, n: Int): String = "$index.${pad(n, n + 1)}"
 
-    /** A call whose inlined body reads its receiver twice: `Result.getOrNull()` (see inlineOnlyCall). */
+    /** A call whose inlined body reads its receiver twice: `Result.getOrNull()`, `getOrDefault`, `getOrElse` (see
+     *  inlineOnlyCall). In package `kotlin` only Result has the latter two; the collections' are `kotlin.collections`. */
     private fun KaSession.readsItsReceiverTwice(expression: KtDotQualifiedExpression): Boolean =
         (expression.selectorExpression as? KtCallExpression)?.resolveToCall()?.singleFunctionCallOrNull()?.symbol
-            ?.callableId?.asSingleFqName()?.asString() == "kotlin.Result.getOrNull"
+            ?.callableId?.asSingleFqName()?.asString() in RESULT_READS_RECEIVER_TWICE
 
     /** Depth-first along the spine, so an inner receiver is bound before the outer one that reads it. */
     private fun KaSession.hoistSpineOf(expression: KtExpression, method: MethodInfo,
@@ -2704,6 +2708,51 @@ internal class KotlinBodyConverter(
                 runtime.newInlineConditionalBuilder().setCondition(failed)
                     .setIfTrue(runtime.nullConstant()).setIfFalse(runtime.newCast(receiver, type))
                     .setSource(runtime.noSource()).build(runtime)
+            }
+            // `r.getOrDefault(d)` on a kotlin.Result: kotlinc inlines `isFailure ? d : value`, as getOrNull above (#15)
+            id == "kotlin.getOrDefault" && on == "kotlin.Result" && receiver != null && n == 1 && rereadable(receiver) -> {
+                val failed = staticCallOn("kotlin.Result", "isFailure-impl", listOf(receiver)) ?: return null
+                val type = call?.expressionType?.let { mapType(it, method.typeInfo(), method) } ?: return null
+                runtime.newInlineConditionalBuilder().setCondition(failed)
+                    .setIfTrue(arguments[0]).setIfFalse(runtime.newCast(receiver, type))
+                    .setSource(runtime.noSource()).build(runtime)
+            }
+            // `r.getOrElse { e -> … }` on a kotlin.Result: kotlinc inlines
+            // `when (val e = exceptionOrNull()) { null -> value; else -> onFailure(e) }` (#15)
+            id == "kotlin.getOrElse" && on == "kotlin.Result" && receiver != null && n == 1 && rereadable(receiver) -> {
+                val exception = { staticCallOn("kotlin.Result", "exceptionOrNull-impl", listOf(receiver)) }
+                val type = call?.expressionType?.let { mapType(it, method.typeInfo(), method) } ?: return null
+                val onFailure = instanceCall(arguments[0], "invoke", listOf(exception() ?: return null)) ?: return null
+                runtime.newInlineConditionalBuilder()
+                    .setCondition(runtime.newEquals(exception() ?: return null, runtime.nullConstant()))
+                    .setIfTrue(runtime.newCast(receiver, type)).setIfFalse(onFailure)
+                    .setSource(runtime.noSource()).build(runtime)
+            }
+            // `list.getOrElse(i) { … }`: kotlinc inlines `i >= 0 && i <= lastIndex ? get(i) : defaultValue(i)` (#15)
+            id == "kotlin.collections.getOrElse" && on == "kotlin.collections.List" && receiver != null && n == 2
+                && rereadable(receiver) && rereadable(arguments[0]) -> {
+                val index = arguments[0]
+                val size = instanceCall(receiver, "size", listOf()) ?: return null
+                val inRange = runtime.newBinaryOperatorBuilder()
+                    .setLhs(runtime.newBinaryOperatorBuilder().setLhs(index).setRhs(runtime.newInt(0))
+                        .setOperator(runtime.greaterEqualsOperatorInt()).setPrecedence(runtime.precedenceRelational())
+                        .setParameterizedType(runtime.booleanParameterizedType()).setSource(runtime.noSource()).build())
+                    .setRhs(runtime.newBinaryOperatorBuilder().setLhs(index).setRhs(size)
+                        .setOperator(runtime.lessOperatorInt()).setPrecedence(runtime.precedenceRelational())
+                        .setParameterizedType(runtime.booleanParameterizedType()).setSource(runtime.noSource()).build())
+                    .setOperator(runtime.andOperatorBool()).setPrecedence(runtime.precedenceLogicalAnd())
+                    .setParameterizedType(runtime.booleanParameterizedType()).setSource(runtime.noSource()).build()
+                val element = instanceCall(receiver, "get", listOf(index)) ?: return null
+                val fallback = instanceCall(arguments[1], "invoke", listOf(index)) ?: return null
+                runtime.newInlineConditionalBuilder().setCondition(inRange)
+                    .setIfTrue(element).setIfFalse(fallback).setSource(runtime.noSource()).build(runtime)
+            }
+            // `map.getOrElse(k) { … }`: kotlinc inlines `get(k) ?: defaultValue()`; the get is read twice, so the map and
+            // the key must be free to read twice (#15)
+            id == "kotlin.collections.getOrElse" && on == "kotlin.collections.Map" && receiver != null && n == 2
+                && rereadable(receiver) && rereadable(arguments[0]) -> {
+                val value = instanceCall(receiver, "get", listOf(arguments[0])) ?: return null
+                orElse(value, instanceCall(arguments[1], "invoke", listOf()) ?: return null)
             }
             // an ARRAY's isEmpty/isNotEmpty is `a.length == 0`: before the collection branch, which would ask an array
             // for an isEmpty() method and give up (#15)
