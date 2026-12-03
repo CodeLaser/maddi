@@ -532,11 +532,18 @@ public final class CSharpTypeName {
      * ({@code Duration}'s {@code TimeSpan}). Not {@code Map.Entry}'s {@code KeyValuePair}: an entry is its map's,
      * and {@code KeyValuePair<K, V>?} would cast every {@code e.Key} of a for-each over the map. A type argument
      * and an array's element are the value type itself: {@code List<E>}, {@code Enum.GetValues<E>()}'s {@code E[]}.
+     * A front end's enum or struct, which has a zero instance, is a value type and {@code X?} only where its use is
+     * {@code NULLABLE}.
      */
     static boolean valueReference(ParameterizedType pt) {
         if (pt == null || pt.arrays() != 0 || pt.isTypeParameter() || pt.typeInfo() == null) return false;
         if (pt.isBoxedExcludingVoid()) return true;
         TypeInfo typeInfo = pt.typeInfo();
+        // a C# enum or struct (a zero instance, maddi#239) is X? only where its use says NULLABLE, its Nullable<X>
+        if (typeInfo.hasZeroInstance() && CSharpNames.translated(typeInfo)) {
+            return pt.nullable() == NullableState.NULLABLE
+                   && (!typeInfo.typeNature().isEnum() || CSharpNames.simpleEnum(typeInfo));
+        }
         if (typeInfo.typeNature().isEnum()) return CSharpNames.translated(typeInfo) && CSharpNames.simpleEnum(typeInfo);
         if (CSharpNames.translated(typeInfo)) return false;
         LibraryMapping.TypeMapping bcl = CSharpContext.libraries().type(typeInfo);

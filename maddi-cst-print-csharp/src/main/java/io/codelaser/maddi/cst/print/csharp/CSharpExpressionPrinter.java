@@ -799,7 +799,7 @@ public final class CSharpExpressionPrinter {
         Expression object = mc.object();
         Supplier<OutputBuilder> receiver = () -> object == null ? text("this")
                 : object instanceof VariableExpression ve && ve.variable() instanceof This t ? text(thisOrBase(t))
-                : object instanceof TypeExpression te ? text(CSharpTypeName.nameInExpression(te.parameterizedType().typeInfo(), q))
+                : object instanceof TypeExpression te ? text(typeScope(te, q))
                 : mc.methodInfo().isStatic() ? receiver(object, q) : CSharpNullability.dereferenced(object, q);
         List<Expression> parameterExpressions = mc.parameterExpressions();
         List<Supplier<OutputBuilder>> args = IntStream.range(0, parameterExpressions.size())
@@ -842,6 +842,16 @@ public final class CSharpExpressionPrinter {
     }
 
     /**
+     * The type before a static member: its name, or with the type arguments a front end gave it, a static member of a
+     * generic type, {@code ArrayPool<char>.Shared} (maddi#239).
+     */
+    private static String typeScope(TypeExpression te, Qualification q) {
+        ParameterizedType pt = te.parameterizedType();
+        return pt.parameters().isEmpty() || pt.arrays() > 0 ? CSharpTypeName.nameInExpression(pt.typeInfo(), q)
+                : CSharpTypeName.inExpression(pt, q);
+    }
+
+    /**
      * What comes before the member a call names, with its dot: the enclosing instance ({@code outer.}), the receiver,
      * {@code base.}, the type of a static member out of scope; nothing for an implicit {@code this}.
      */
@@ -860,7 +870,7 @@ public final class CSharpExpressionPrinter {
             if (t.writeSuper() || !mc.objectIsImplicit()) b.add(text(thisOrBase(t))).add(SymbolEnum.DOT);
         } else if (object instanceof TypeExpression te) {
             if (!mc.objectIsImplicit() || method.isStatic() && !inScope(method.typeInfo(), CSharpNames.inCompanion(method))) {
-                b.add(text(CSharpTypeName.nameInExpression(te.parameterizedType().typeInfo(), q))).add(SymbolEnum.DOT);
+                b.add(text(typeScope(te, q))).add(SymbolEnum.DOT);
             }
         } else if (object != null && !mc.objectIsImplicit()) {
             b.add(method.isStatic() ? receiver(object, q) : CSharpNullability.dereferenced(object, q)).add(SymbolEnum.DOT);
@@ -2460,9 +2470,11 @@ public final class CSharpExpressionPrinter {
         boolean typed = !lambda.outputVariants().isEmpty()
                         && lambda.outputVariants().stream().allMatch(Lambda.OutputVariant::isTyped);
         TypeInfo functional = lambda.abstractFunctionalTypeInfo();
-        return lambda(lambda.methodInfo(), () -> params.size() == 1 && !typed
+        // (p0, ref p1) => …: a delegate's ref parameter is one in its lambda too (maddi#239)
+        boolean byReference = params.stream().anyMatch(p -> p.passing() != ParameterInfo.Passing.VALUE);
+        return lambda(lambda.methodInfo(), () -> params.size() == 1 && !typed && !byReference
                 ? CSharpContext.declare(params.getFirst().name())
-                : params.stream().map(p -> (typed ? asDelegateHasIt(functional, p.index(), p.parameterizedType(),
+                : params.stream().map(p -> CSharpMethodPrinter.passing(p) + (typed ? asDelegateHasIt(functional, p.index(), p.parameterizedType(),
                                                     CSharpTypeName.of(p.parameterizedType(), q)) + " " : "")
                                            + CSharpContext.declare(p.name()))
                         .collect(Collectors.joining(", ", "(", ")")), true, q);
