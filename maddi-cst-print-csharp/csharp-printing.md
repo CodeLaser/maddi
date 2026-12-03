@@ -356,6 +356,11 @@ implements the interface.
   is no atom is enclosed, and so is the call where it is an operand: `(double) ((a + b) * (-c))`. A call of `++`,
   `--`, `true` or `false` stays a call, as C# cannot write one. Kotlin's `invoke`, `contains`, `rangeTo` and
   `compareTo`, and an instance method's operator, are methods.
+- **Value types.** A value type with a zero instance (`TypeNature.isValue()`, `TypeInfo.hasZeroInstance()`,
+  maddi#239), a C# front end's struct, is a `struct` (a value record a `record struct`), whatever the struct
+  detection says; `readonly` only when its instance fields are all final. Its copy constructor
+  (`MethodInfo.isCopyConstructor()`) is no member, and a copy, `new Point(p)` in the CST, is `p`: C# copies a struct
+  itself. A value type without a zero instance, Java's value class, goes through the detection as any class.
 - **Member names** are under Naming above.
 
 ### Kinds of types

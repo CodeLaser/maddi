@@ -155,8 +155,9 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             String access = typeAccess();
             if (access != null) modifiers.append(access).append(' ');
             boolean struct = CSharpContext.program().struct(typeInfo);
-            if (struct) modifiers.append("readonly ");
-            else if (staticClass) modifiers.append("static ");
+            if (struct) {
+                if (CSharpContext.program().readOnlyStruct(typeInfo)) modifiers.append("readonly ");
+            } else if (staticClass) modifiers.append("static ");
             else if (typeInfo.isAbstract() && !typeInfo.isInterface()) modifiers.append("abstract ");
             else if (record || enumClass || typeInfo.typeNature().isClass()
                                             && (typeInfo.isFinal() || !CSharpContext.program().open(typeInfo))
@@ -233,6 +234,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             members.add(b.add(new TextImpl(added.declaration())));
         }
         typeInfo.constructors().stream()
+                // a struct's copy constructor: C# copies a struct itself (maddi#239)
+                .filter(c -> !(c.isCopyConstructor() && CSharpContext.program().struct(typeInfo)))
                 .filter(c -> !c.isSynthetic() && (inConstructor || !isImplicitDefaultConstructor(c))
                              && !(staticClass && c.parameters().isEmpty())
                              && !CSharpNames.inCompanion(c))

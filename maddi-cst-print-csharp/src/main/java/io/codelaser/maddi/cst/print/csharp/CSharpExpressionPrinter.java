@@ -623,6 +623,7 @@ public final class CSharpExpressionPrinter {
             case ClassExpression ce -> true;
             case TypeExpression te -> true;
             case StringConstant sc -> true;
+            case ConstructorCall cc when structCopy(cc) -> atomic(cc.parameterExpressions().getFirst());
             case ConstructorCall cc -> cc.parameterizedType().arrays() == 0 && cc.anonymousClass() == null;
             case null, default -> false;
         };
@@ -1150,6 +1151,13 @@ public final class CSharpExpressionPrinter {
                         SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator()));
     }
 
+    /** A call of a struct's copy constructor ({@code MethodInfo.isCopyConstructor()}), which C# leaves implicit. */
+    static boolean structCopy(ConstructorCall cc) {
+        MethodInfo constructor = cc.constructor();
+        return constructor != null && constructor.isCopyConstructor()
+               && CSharpContext.program().struct(constructor.typeInfo());
+    }
+
     private static OutputBuilder constructorCall(ConstructorCall cc, Qualification q) {
         return constructorCall(cc, cc.parameterizedType(), q);
     }
@@ -1159,6 +1167,8 @@ public final class CSharpExpressionPrinter {
     }
 
     private static OutputBuilder constructorCallInCall(ConstructorCall cc, ParameterizedType type, Qualification q) {
+        // a struct's copy, new T(x): x, which C# copies itself (maddi#239)
+        if (structCopy(cc)) return print(cc.parameterExpressions().getFirst(), q);
         if (cc.anonymousClass() != null) return anonymousCreation(cc, type, q);
         if (type.arrays() > 0) return arrayCreation(cc, type, q);
         // new AndThen<>(delegate, f) of a Collector<A, ?, I>: delegate.Open_(new …Opener_<A, I, X>(f))

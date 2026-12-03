@@ -140,7 +140,7 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
     static boolean isFinal(FieldInfo fieldInfo) {
         // a readonly struct's fields are readonly: the struct's are assigned in its constructors only (CSharpStructs)
         return fieldInfo.isFinal() || fieldInfo.owner().isInterface()
-               || !fieldInfo.isStatic() && CSharpContext.program().struct(fieldInfo.owner());
+               || !fieldInfo.isStatic() && CSharpContext.program().readOnlyStruct(fieldInfo.owner());
     }
 
     /** A static final primitive or String with a constant initializer. */

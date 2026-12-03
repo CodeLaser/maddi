@@ -796,6 +796,16 @@ public final class CSharpProgram {
         return typeInfo != null && structs.contains(typeInfo);
     }
 
+    /**
+     * A struct whose instance fields are all readonly: every detected one (it does not change after construction),
+     * a declared value type when all its instance fields are final; a C# struct with a mutable field is no
+     * {@code readonly struct}.
+     */
+    boolean readOnlyStruct(TypeInfo typeInfo) {
+        return struct(typeInfo) && (!typeInfo.typeNature().isValue()
+                                    || typeInfo.fields().stream().filter(f -> !f.isStatic()).allMatch(FieldInfo::isFinal));
+    }
+
     /** A class that may have subclasses: one of the program extends it, or the policy keeps it open. */
     /**
      * The class bounds a type parameter somewhere in the program ({@code R extends Defaults<R>}): C# allows no

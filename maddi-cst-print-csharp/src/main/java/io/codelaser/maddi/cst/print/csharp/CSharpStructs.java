@@ -85,6 +85,10 @@ final class CSharpStructs {
             if (members.contains(t) && !optional.contains(t) && struct(t, valueTypes.verdict(t))) structs.add(t);
         }
         removeCycles(structs);
+        // a declared value type with a zero instance, C#'s struct, is one, whatever the detection says (maddi#239)
+        for (TypeInfo t : all) {
+            if (members.contains(t) && t.typeNature().isValue() && t.hasZeroInstance()) structs.add(t);
+        }
         return Set.copyOf(structs);
     }
 
