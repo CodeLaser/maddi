@@ -322,6 +322,13 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
                && (method.isStatic() || method.isConstructor());
     }
 
+    /** An indexer's parameters, the first {@code count} of its accessor's: {@code [int index]}. */
+    static OutputBuilder indexerParameters(MethodInfo accessor, int count, Qualification q) {
+        return accessor.parameters().subList(0, count).stream().map(p -> parameter(p, null, q))
+                .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_BRACKET,
+                        SymbolEnum.RIGHT_BRACKET, GuideImpl.generatorForParameterDeclaration()));
+    }
+
     private static OutputBuilder parameter(ParameterInfo p, List<String> wildcardNames, Qualification q) {
         if (!CSharpTypeName.enumerableOverload(p.methodInfo(), p.index())) return parameter0(p, wildcardNames, q);
         CSharpTypeName.COLLECTION_AS_ICOLLECTION.set(true);

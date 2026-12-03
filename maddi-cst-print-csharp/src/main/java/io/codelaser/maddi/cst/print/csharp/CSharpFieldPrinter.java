@@ -73,7 +73,7 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
 
     private static final List<String> WIDENING = List.of("private", "internal", "protected internal", "public");
 
-    private static String widest(String a, String b) {
+    static String widest(String a, String b) {
         return WIDENING.indexOf(a) >= WIDENING.indexOf(b) ? a : b;
     }
 

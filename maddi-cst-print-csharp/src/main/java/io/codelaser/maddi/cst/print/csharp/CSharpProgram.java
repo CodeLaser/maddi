@@ -37,6 +37,7 @@ import io.codelaser.maddi.cst.api.expression.VariableExpression;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
+import io.codelaser.maddi.cst.api.info.PropertyInfo;
 import io.codelaser.maddi.cst.api.variable.FieldReference;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeModifier;
@@ -97,9 +98,14 @@ public final class CSharpProgram {
         OPEN,
     }
 
-    /** Getters and setters: C#'s properties where they can be (see {@link CSharpProperties}), or Java's methods. */
+    /**
+     * Getters and setters. The CST's declared properties ({@link PropertyInfo}, a C# front end's) print as properties
+     * under PROPERTIES and DECLARED; PROPERTIES also makes Java's getters and setters C#'s properties where they can be
+     * (see {@link CSharpProperties}); METHODS keeps every accessor a method.
+     */
     public enum Accessors {
         PROPERTIES,
+        DECLARED,
         @SuppressWarnings("unused") // kept: the alternative to PROPERTIES; --translate does not expose it yet
         METHODS,
     }
@@ -150,6 +156,7 @@ public final class CSharpProgram {
     private final Map<FieldInfo, CSharpProperties.Property> properties;
     private final Map<MethodInfo, String> computedProperties;
     private final Map<MethodInfo, CSharpProperties.Property> accessors;
+    private final boolean declaredProperties;
     private final CSharpFacts facts;
     private final CSharpReadOnly.Analysis readOnly;
     private final Map<TypeInfo, List<MethodInfo>> referencedAs;
@@ -176,6 +183,7 @@ public final class CSharpProgram {
         Map<MethodInfo, Integer> typeTokens = Map.of();
         CSharpLibraries libraries = CSharpLibraries.DEFAULT;
         CSharpProperties.Analysis properties = CSharpProperties.Analysis.NONE;
+        boolean declaredProperties = true;
         CSharpFacts facts = CSharpFacts.NONE;
         CSharpReadOnly.Analysis readOnly = CSharpReadOnly.Analysis.NONE;
         Map<TypeInfo, List<MethodInfo>> referencedAs = Map.of();
@@ -212,6 +220,7 @@ public final class CSharpProgram {
             if (p.setter() != null) accessors.put(p.setter(), p);
         });
         this.accessors = Map.copyOf(accessors);
+        declaredProperties = b.declaredProperties;
         facts = b.facts;
         readOnly = b.readOnly;
         referencedAs = b.referencedAs;
@@ -238,6 +247,7 @@ public final class CSharpProgram {
             builder.inheritance = policy.inheritance();
             builder.libraries = policy.libraries();
             builder.facts = policy.facts();
+            builder.declaredProperties = policy.accessors() != Accessors.METHODS;
             return analyzeTranslated(primaryTypes.stream().filter(t -> !policy.libraries().excludes(t)).toList(), policy,
                     builder);
         } finally {
@@ -295,7 +305,17 @@ public final class CSharpProgram {
             // a superclass's method that implements a subclass's interface is a method there too
             Set<MethodInfo> implementing = new HashSet<>(overridden);
             all.forEach(t -> implementing.addAll(CSharpHierarchy.inheritedImplementations(t)));
-            b.properties = CSharpProperties.analyze(index, implementing, delegates);
+            CSharpProperties.Analysis analysis = CSharpProperties.analyze(index, implementing, delegates);
+            // a declared property's accessors are its own (maddi#239): no getter or setter of another property
+            Map<FieldInfo, CSharpProperties.Property> fields = new HashMap<>();
+            analysis.fields().forEach((f, p) -> {
+                if (!declaredAccessor(p.getter()) && !declaredAccessor(p.setter())) fields.put(f, p);
+            });
+            Map<MethodInfo, String> computed = new HashMap<>();
+            analysis.computed().forEach((m, n) -> {
+                if (!declaredAccessor(m)) computed.put(m, n);
+            });
+            b.properties = new CSharpProperties.Analysis(Map.copyOf(fields), Map.copyOf(computed));
         }
         b.readOnly = CSharpReadOnly.analyze(index, policy.facts(), delegates);
         b.referencedAs = index.referencedAs();
@@ -316,6 +336,10 @@ public final class CSharpProgram {
         CSharpContext.program(b.build());
         b.structs = CSharpStructs.analyze(primaryTypes, all);
         return b.build();
+    }
+
+    private static boolean declaredAccessor(MethodInfo m) {
+        return m != null && m.typeInfo().hasBeenInspected() && m.typeInfo().propertyOf(m) != null;
     }
 
     /**
@@ -506,6 +530,30 @@ public final class CSharpProgram {
     /** The property whose getter or setter {@code method} is; null when it is a method. */
     CSharpProperties.Property accessorOf(MethodInfo method) {
         return accessors.get(method);
+    }
+
+    /**
+     * The declared property ({@link PropertyInfo}) {@code method} is an accessor of; null when it is none, or the
+     * policy prints accessors as methods.
+     */
+    PropertyInfo declaredProperty(MethodInfo method) {
+        if (!declaredProperties) return null;
+        TypeInfo owner = method.typeInfo();
+        return owner.hasBeenInspected() ? owner.propertyOf(method) : null;
+    }
+
+    /** The properties {@code type} declares, which print as properties; none when the policy prints methods. */
+    List<PropertyInfo> declaredProperties(TypeInfo type) {
+        return declaredProperties && type.hasBeenInspected() ? type.properties() : List.of();
+    }
+
+    /** The declared property {@code field} is the backing field of: an auto-property, a field-like event; or null. */
+    PropertyInfo declaredBacking(FieldInfo field) {
+        if (!declaredProperties) return null;
+        TypeInfo owner = field.owner();
+        if (!owner.hasBeenInspected()) return null;
+        for (PropertyInfo p : owner.properties()) if (p.backingField() == field) return p;
+        return null;
     }
 
     /** The library mappings of the translation. */

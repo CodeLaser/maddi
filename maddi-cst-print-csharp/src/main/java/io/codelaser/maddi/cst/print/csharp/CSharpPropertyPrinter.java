@@ -1,0 +1,170 @@
+/*
+ * maddi: a modification analyzer for duplication detection and immutability.
+ * Copyright 2020-2026, CodeLaser BV, https://github.com/CodeLaser/maddi
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package io.codelaser.maddi.cst.print.csharp;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import io.codelaser.maddi.cst.api.expression.Expression;
+import io.codelaser.maddi.cst.api.info.FieldInfo;
+import io.codelaser.maddi.cst.api.info.MethodInfo;
+import io.codelaser.maddi.cst.api.info.PropertyInfo;
+import io.codelaser.maddi.cst.api.info.TypeInfo;
+import io.codelaser.maddi.cst.api.output.OutputBuilder;
+import io.codelaser.maddi.cst.api.output.Qualification;
+import io.codelaser.maddi.cst.api.statement.Block;
+import io.codelaser.maddi.cst.api.statement.Statement;
+import io.codelaser.maddi.cst.impl.output.OutputBuilderImpl;
+import io.codelaser.maddi.cst.impl.output.SpaceEnum;
+import io.codelaser.maddi.cst.impl.output.SymbolEnum;
+import io.codelaser.maddi.cst.impl.output.TextImpl;
+import io.codelaser.maddi.cst.print.translate.CstQueries;
+
+/**
+ * A property the CST declares ({@link PropertyInfo}, maddi#239), as C# has it: a property, an indexer, an event.
+ * Its accessor methods print inside it, not as members of their own. With a backing field it is an auto-property,
+ * {@code public string Name { get; private set; }}, or a field-like event, {@code public event Action Changed;}; the
+ * field prints as the declaration's initializer only. Without one each accessor prints with its body:
+ * {@code get => count;}, {@code set { … }}, {@code add { … } remove { … }}. The declaration is as visible as its
+ * widest accessor; an accessor that is narrower says so.
+ */
+final class CSharpPropertyPrinter {
+
+    private CSharpPropertyPrinter() {
+    }
+
+    static OutputBuilder print(PropertyInfo property, Qualification q) {
+        TypeInfo owner = property.owner();
+        Map<PropertyInfo.Role, MethodInfo> accessors = property.accessors();
+        MethodInfo primary = accessors.values().iterator().next();
+        String access = null;
+        for (MethodInfo m : accessors.values()) {
+            String a = CSharpModifiers.access(m, owner);
+            access = access == null ? a : a == null ? access : CSharpFieldPrinter.widest(access, a);
+        }
+        StringBuilder modifiers = new StringBuilder();
+        if (access != null) modifiers.append(access).append(' ');
+        if (property.isStatic()) modifiers.append("static ");
+        String inheritance = CSharpModifiers.inheritance(primary, owner);
+        if (inheritance != null) modifiers.append(inheritance).append(' ');
+        if (property.kind() == PropertyInfo.Kind.EVENT) modifiers.append("event ");
+
+        OutputBuilder b = new OutputBuilderImpl();
+        CSharpContext.pushMethod(primary);
+        CSharpContext.enterScope(Set.of());
+        try {
+            b.add(new TextImpl(modifiers + CSharpTypeName.of(property.type(), q))).add(SpaceEnum.ONE);
+            if (property.kind() == PropertyInfo.Kind.INDEXER) {
+                MethodInfo getter = property.getter();
+                b.add(new TextImpl("this")).add(getter != null
+                        ? CSharpMethodPrinter.indexerParameters(getter, getter.parameters().size(), q)
+                        : CSharpMethodPrinter.indexerParameters(primary, primary.parameters().size() - 1, q));
+            } else {
+                b.add(new TextImpl(CSharpNames.name(property.name())));
+            }
+        } finally {
+            CSharpContext.exitScope();
+            CSharpContext.popMethod();
+        }
+        FieldInfo backing = property.backingField();
+        if (backing != null && property.kind() == PropertyInfo.Kind.EVENT) {
+            return initializer(b, backing, q).add(SymbolEnum.SEMICOLON);
+        }
+        if (backing == null && accessors.size() == 1 && property.getter() != null) {
+            // get-only with an expression: T Name => expr;
+            OutputBuilder expressionBodied = expressionBodied(primary, q);
+            if (expressionBodied != null) return b.add(expressionBodied);
+        }
+        b.add(SpaceEnum.ONE).add(SymbolEnum.LEFT_BRACE);
+        for (Map.Entry<PropertyInfo.Role, MethodInfo> e : accessors.entrySet()) {
+            b.add(SpaceEnum.ONE);
+            String own = CSharpModifiers.access(e.getValue(), owner);
+            if (own != null && !own.equals(access)) b.add(new TextImpl(own)).add(SpaceEnum.ONE);
+            b.add(new TextImpl(keyword(e.getKey())));
+            if (backing != null) b.add(SymbolEnum.SEMICOLON);
+            else b.add(accessor(e.getValue(), q));
+        }
+        b.add(SpaceEnum.ONE).add(SymbolEnum.RIGHT_BRACE);
+        if (backing != null && initializer(backing)) {
+            initializer(b, backing, q).add(SymbolEnum.SEMICOLON);
+        }
+        return b;
+    }
+
+    private static String keyword(PropertyInfo.Role role) {
+        return switch (role) {
+            case GET -> "get";
+            case SET -> "set";
+            case INIT -> "init";
+            case ADD -> "add";
+            case REMOVE -> "remove";
+        };
+    }
+
+    private static boolean initializer(FieldInfo backing) {
+        return backing.initializer() != null && !backing.initializer().isEmpty();
+    }
+
+    private static OutputBuilder initializer(OutputBuilder b, FieldInfo backing, Qualification q) {
+        if (!initializer(backing)) return b;
+        return b.add(SymbolEnum.assignment("=")).add(CSharpExpressionPrinter.initializer(backing.initializer(),
+                backing.type(), q));
+    }
+
+    /** {@code => expr;} for a getter that returns an expression; null for any other. */
+    private static OutputBuilder expressionBodied(MethodInfo getter, Qualification q) {
+        Block body = getter.methodBody();
+        if (getter.isAbstract() || body == null) return null;
+        CSharpContext.pushMethod(getter);
+        CSharpContext.enterScope(Set.of());
+        try {
+            getter.parameters().forEach(p -> CSharpContext.declare(p.name()));
+            Expression returnedValue = CstQueries.returnedValue(CstQueries.own(body.statements()));
+            if (returnedValue == null) return null;
+            return new OutputBuilderImpl().add(SymbolEnum.binaryOperator("=>"))
+                    .add(CSharpExpressionPrinter.returned(returnedValue, q)).add(SymbolEnum.SEMICOLON);
+        } finally {
+            CSharpContext.exitScope();
+            CSharpContext.popMethod();
+        }
+    }
+
+    /** An accessor's body, in its method's context: {@code ;} when abstract, {@code => expr;}, or a block. */
+    private static OutputBuilder accessor(MethodInfo method, Qualification q) {
+        CSharpContext.pushMethod(method);
+        CSharpContext.enterScope(Set.of());
+        try {
+            // the parameters: an indexer's, and the implicit value of set, init, add and remove
+            method.parameters().forEach(p -> CSharpContext.declare(p.name()));
+            OutputBuilder b = new OutputBuilderImpl();
+            Block body = method.methodBody();
+            if (method.isAbstract() || body == null) return b.add(SymbolEnum.SEMICOLON);
+            List<Statement> statements = CstQueries.own(body.statements());
+            Expression returnedValue = CstQueries.returnedValue(statements);
+            if (returnedValue != null) {
+                return b.add(SymbolEnum.binaryOperator("=>")).add(CSharpExpressionPrinter.returned(returnedValue, q))
+                        .add(SymbolEnum.SEMICOLON);
+            }
+            return b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements, q));
+        } finally {
+            CSharpContext.exitScope();
+            CSharpContext.popMethod();
+        }
+    }
+}

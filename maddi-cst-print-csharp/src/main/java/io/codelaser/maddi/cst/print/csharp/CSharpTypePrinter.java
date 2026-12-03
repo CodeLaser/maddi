@@ -215,12 +215,15 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         }
         typeInfo.fields().stream()
                 .filter(f -> !f.isSynthetic() && !CSharpNames.isEnumConstant(f) && !components.contains(f)
-                             && !CSharpNames.inCompanion(f))
+                             && !CSharpNames.inCompanion(f) && CSharpContext.program().declaredBacking(f) == null)
                 .forEach(f -> {
                     CSharpProperties.Property property = CSharpContext.program().property(f);
                     members.add(property != null ? CSharpFieldPrinter.property(property, q)
                             : fieldPrinterFactory.create(f, formatter2).print(q, false));
                 });
+        // the CST's declared properties, indexers and events, with their accessors (maddi#239)
+        CSharpContext.program().declaredProperties(typeInfo)
+                .forEach(p -> members.add(CSharpPropertyPrinter.print(p, q)));
         for (LibraryMapping.AddedMember added : additions.members()) {
             OutputBuilder b = new OutputBuilderImpl();
             for (String attribute : added.attributes()) {
@@ -253,7 +256,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         }
         typeInfo.methods().stream()
                 .filter(m -> !m.isSynthetic() && !(record && CstQueries.isRecordAccessor(m)) && !CSharpNames.inCompanion(m)
-                             && CSharpContext.program().accessorOf(m) == null)
+                             && CSharpContext.program().accessorOf(m) == null
+                             && CSharpContext.program().declaredProperty(m) == null)
                 .forEach(m -> members.add(methodPrinterFactory.create(typeInfo, m, formatter2).print(q)));
         typeInfo.subTypes().stream().filter(st -> !st.isSynthetic() && !CSharpNames.hoisted(st))
                 .forEach(st -> members.add(enclosedTypePrinterFactory.create(st, formatter2).print(importData, true)));

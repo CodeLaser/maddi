@@ -36,6 +36,7 @@ import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
+import io.codelaser.maddi.cst.api.info.PropertyInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.output.OutputBuilder;
@@ -670,7 +671,46 @@ public final class CSharpExpressionPrinter {
         if (rule != null) return mappedCall(mc, rule, q, statement);
         OutputBuilder special = specialCall(mc, q);
         if (special != null) return special;
+        PropertyInfo declared = CSharpContext.program().declaredProperty(mc.methodInfo());
+        if (declared != null) return declaredAccess(mc, declared, q);
         return member(mc, qualifier(mc, q), q);
+    }
+
+    /**
+     * A call of a declared property's accessor (maddi#239), as C# writes it: {@code x.Name}, {@code x[i]},
+     * {@code x.Name = v}, {@code x[i] = v}; an event's add and remove {@code x.Changed += h}, {@code -= h}.
+     */
+    private static OutputBuilder declaredAccess(MethodCall mc, PropertyInfo property, Qualification q) {
+        MethodInfo method = mc.methodInfo();
+        PropertyInfo.Role role = property.roleOf(method);
+        List<Expression> args = mc.parameterExpressions();
+        boolean read = role == PropertyInfo.Role.GET;
+        OutputBuilder b;
+        if (property.kind() == PropertyInfo.Kind.INDEXER) {
+            Expression object = mc.object();
+            b = new OutputBuilderImpl().add(object == null || mc.objectIsImplicit() ? text("this")
+                    : object instanceof VariableExpression ve && ve.variable() instanceof This t ? text(thisOrBase(t))
+                    : CSharpNullability.dereferenced(object, q));
+            int indices = read ? args.size() : args.size() - 1;
+            b.add(SymbolEnum.LEFT_BRACKET).add(IntStream.range(0, indices).mapToObj(i -> argument(mc, i, q))
+                    .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA))).add(SymbolEnum.RIGHT_BRACKET);
+        } else {
+            b = qualifier(mc, q).add(text(CSharpNames.name(property.name())));
+        }
+        if (read) return b;
+        String operator = switch (role) {
+            case ADD -> "+=";
+            case REMOVE -> "-=";
+            default -> "=";
+        };
+        return b.add(SymbolEnum.assignment(operator)).add(argument(mc, args.size() - 1, q));
+    }
+
+    private static OutputBuilder argument(MethodCall mc, int i, Qualification q) {
+        Expression value = mc.parameterExpressions().get(i);
+        MethodInfo method = mc.methodInfo();
+        return CSharpNullability.intoParameter(value, method, i,
+                converted(value, method.parameters().get(i).parameterizedType(), q));
     }
 
     /**
@@ -2497,6 +2537,11 @@ public final class CSharpExpressionPrinter {
 
     /** The property C# has for a method, as {@link #member} prints a call of it: a record's component, a getter's. */
     static String propertyOf(MethodInfo method) {
+        PropertyInfo declared = CSharpContext.program().declaredProperty(method);
+        if (declared != null) {
+            return declared.kind() == PropertyInfo.Kind.PROPERTY && declared.getter() == method
+                    ? CSharpNames.name(declared.name()) : null;
+        }
         String computed = CSharpContext.program().computedProperty(method);
         if (computed != null) return computed;
         CSharpProperties.Property property = CSharpContext.program().accessorOf(method);
