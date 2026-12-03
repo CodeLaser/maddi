@@ -340,6 +340,16 @@ implements the interface.
     - any other body becomes a computed property: `T Name => expr;`, or `T Name { get { … } }`.
   - A functional interface's lambda adapter implements its property: `public double Area => f();`.
   - Records keep their positional properties, and enums their methods.
+- **Declared properties.** The CST's own properties (`PropertyInfo`, maddi#239), which a front end for a language
+  with properties builds, print as they are declared, before the getter heuristic above and out of its reach
+  (`CSharpPropertyPrinter`). `Policy.accessors` `DECLARED` prints only these as properties; `METHODS` prints neither.
+  - A property with a backing field is an auto-property, `{ get; private set; } = init;`; without one, each accessor
+    prints its body, and a get-only property with a returned expression is `T Name => expr;`.
+  - An indexer is `T this[int i] { … }`, an event `event T Name { add … remove … }`, or `event T Name;` field-like.
+  - The accessors, and the backing field, are no members of their own; a reference to the backing field is the
+    property or event.
+  - A call of an accessor is `x.Name`, `x[i]`, `x.Name = v`, `x[i] = v`, or `x.Changed += h` and `-= h`.
+  - The declaration is as visible as its widest accessor; a narrower accessor says so.
 - **Member names** are under Naming above.
 
 ### Kinds of types
