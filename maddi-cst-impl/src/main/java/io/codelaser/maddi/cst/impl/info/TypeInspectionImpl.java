@@ -31,8 +31,10 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
     private final List<MethodInfo> methods;
     private final List<MethodInfo> constructors;
     private final List<FieldInfo> fields;
+    private final List<PropertyInfo> properties;
     private final ParameterizedType parentClass;
     private final TypeNature typeNature;
+    private final boolean zeroInstance;
     private final MethodInfo singleAbstractMethod;
     private final List<ParameterizedType> interfacesImplemented;
     private final List<TypeParameter> typeParameters;
@@ -52,8 +54,10 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
                               List<MethodInfo> methods,
                               List<MethodInfo> constructors,
                               List<FieldInfo> fields,
+                              List<PropertyInfo> properties,
                               ParameterizedType parentClass,
                               TypeNature typeNature,
+                              boolean zeroInstance,
                               MethodInfo singleAbstractMethod,
                               List<ParameterizedType> interfacesImplemented,
                               List<TypeParameter> typeParameters,
@@ -71,12 +75,14 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
         this.constructors = constructors;
         this.parentClass = parentClass;
         this.typeNature = typeNature;
+        this.zeroInstance = zeroInstance;
         this.singleAbstractMethod = singleAbstractMethod;
         this.interfacesImplemented = interfacesImplemented;
         assert interfacesImplemented.size() == interfacesImplemented.stream().distinct().count()
                 : "Extending multiple identical interfaces";
         this.subTypes = subTypes;
         this.fields = fields;
+        this.properties = properties;
         this.typeParameters = typeParameters;
         this.enclosingMethod = enclosingMethod;
         this.permittedWhenSealed = permittedWhenSealed;
@@ -142,6 +148,11 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
     }
 
     @Override
+    public boolean hasZeroInstance() {
+        return zeroInstance;
+    }
+
+    @Override
     public ParameterizedType parentClass() {
         return parentClass;
     }
@@ -172,6 +183,11 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
     }
 
     @Override
+    public List<PropertyInfo> properties() {
+        return properties;
+    }
+
+    @Override
     public boolean isAbstract() {
         return isAbstract(typeNature, typeModifiers);
     }
@@ -181,6 +197,7 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
         private final List<MethodInfo> methods = new ArrayList<>();
         private final List<MethodInfo> constructors = new ArrayList<>();
         private final List<FieldInfo> fields = new ArrayList<>();
+        private final List<PropertyInfo> properties = new ArrayList<>();
         private final List<ParameterizedType> interfacesImplemented = new ArrayList<>();
         private final List<TypeInfo> subTypes = new ArrayList<>();
         private final List<TypeParameter> typeParameters = new ArrayList<>();
@@ -190,6 +207,7 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
 
         private ParameterizedType parentClass;
         private TypeNature typeNature;
+        private boolean zeroInstance;
         private MethodInfo singleAbstractMethod;
         private final TypeInfoImpl typeInfo;
         private MethodInfo enclosingMethod;
@@ -278,6 +296,20 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
         }
 
         @Override
+        public TypeInfo.Builder addProperty(PropertyInfo property) {
+            if (property.owner() != typeInfo) {
+                throw new IllegalArgumentException("Property " + property + " belongs to another type than " + typeInfo);
+            }
+            properties.add(property);
+            return this;
+        }
+
+        @Override
+        public List<PropertyInfo> properties() {
+            return properties;
+        }
+
+        @Override
         public MethodMap methodMap() {
             return methodMap;
         }
@@ -297,6 +329,17 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
         public TypeInfo.Builder setTypeNature(TypeNature typeNature) {
             this.typeNature = typeNature;
             return this;
+        }
+
+        @Override
+        public TypeInfo.Builder setZeroInstance(boolean zeroInstance) {
+            this.zeroInstance = zeroInstance;
+            return this;
+        }
+
+        @Override
+        public boolean hasZeroInstance() {
+            return zeroInstance;
         }
 
         @Override
@@ -341,7 +384,7 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
         public void commit() {
             List<TypeInfo> sortedSubTypes = subTypes.stream().sorted(Comparator.comparing(TypeInfo::simpleName)).toList();
             TypeInspection ti = new TypeInspectionImpl(this, Set.copyOf(typeModifiers), List.copyOf(methods),
-                    List.copyOf(constructors), List.copyOf(fields), parentClass, typeNature, singleAbstractMethod,
+                    List.copyOf(constructors), List.copyOf(fields), List.copyOf(properties), parentClass, typeNature, zeroInstance, singleAbstractMethod,
                     List.copyOf(interfacesImplemented), List.copyOf(typeParameters), sortedSubTypes,
                     enclosingMethod, List.copyOf(permittedWhenSealed),
                     // unmodifiable: the product's getter hands the set out, and a caller could otherwise change a

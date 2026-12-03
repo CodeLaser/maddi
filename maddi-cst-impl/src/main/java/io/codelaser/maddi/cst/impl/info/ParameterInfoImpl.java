@@ -163,6 +163,11 @@ public class ParameterInfoImpl implements ParameterInfo {
     }
 
     @Override
+    public Passing passing() {
+        return inspection.get().passing();
+    }
+
+    @Override
     public boolean isFinal() {
         return inspection.get().isFinal();
     }

@@ -146,6 +146,11 @@ public class MyMethodVisitor extends MethodVisitor {
         public ParameterInfo.Builder setIsFinal(boolean isFinal) {
             return this;
         }
+
+        @Override
+        public ParameterInfo.Builder setPassing(ParameterInfo.Passing passing) {
+            return this; // a class file's parameter: by value
+        }
     }
 
     private final Runtime runtime;

@@ -27,6 +27,7 @@ import java.util.stream.Stream;
 import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.MethodPrinter;
+import io.codelaser.maddi.cst.api.info.OverloadedOperator;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
@@ -92,6 +93,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         boolean recordEquals = recordEquals(methodInfo);
         String inheritance = recordEquals ? null : CSharpModifiers.inheritance(methodInfo, typeInfo);
         if (inheritance != null) modifiers.append(inheritance).append(' ');
+        if (methodInfo.isAsync()) modifiers.append("async "); // maddi#239
 
         if (methodInfo.isConstructor()) {
             boolean outer = CSharpInner.withOuter(typeInfo);
@@ -117,10 +119,21 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
                     .add(new TextImpl(CSharpTypeName.of(owner, q) + "." + (CSharpNames.translated(overridden.typeInfo())
                             ? CSharpNames.method(overridden) : CSharpNames.method(methodInfo)) + typeParameters));
         } else {
-            String property = CSharpContext.program().computedProperty(methodInfo);
-            if (property != null) return property(b, modifiers.toString(), property, q);
-            b.add(new TextImpl(modifiers + returnType(q))).add(SpaceEnum.ONE)
-                    .add(new TextImpl(CSharpNames.method(methodInfo) + typeParameters));
+            OverloadedOperator op = CSharpExpressionPrinter.csharpOperator(methodInfo);
+            String property = op != null ? null : CSharpContext.program().computedProperty(methodInfo);
+            if (op != null && op.isConversion()) {
+                // public static implicit operator Celsius(double d)
+                b.add(new TextImpl(modifiers + op.symbol() + " operator " + returnType(q)));
+            } else if (op != null) {
+                // public static Money operator +(Money a, Money b)
+                b.add(new TextImpl(modifiers + returnType(q))).add(SpaceEnum.ONE)
+                        .add(new TextImpl("operator " + op.symbol()));
+            } else if (property != null) {
+                return property(b, modifiers.toString(), property, q);
+            } else {
+                b.add(new TextImpl(modifiers + returnType(q))).add(SpaceEnum.ONE)
+                        .add(new TextImpl(CSharpNames.method(methodInfo) + typeParameters));
+            }
         }
         b.add(recordEquals ? recordEqualsParameter(methodInfo, q) : parameters(methodInfo, captured, q));
         // an override and an explicit implementation inherit the constraints, and may not repeat them (CS0460)
@@ -322,6 +335,13 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
                && (method.isStatic() || method.isConstructor());
     }
 
+    /** An indexer's parameters, the first {@code count} of its accessor's: {@code [int index]}. */
+    static OutputBuilder indexerParameters(MethodInfo accessor, int count, Qualification q) {
+        return accessor.parameters().subList(0, count).stream().map(p -> parameter(p, null, q))
+                .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_BRACKET,
+                        SymbolEnum.RIGHT_BRACKET, GuideImpl.generatorForParameterDeclaration()));
+    }
+
     private static OutputBuilder parameter(ParameterInfo p, List<String> wildcardNames, Qualification q) {
         if (!CSharpTypeName.enumerableOverload(p.methodInfo(), p.index())) return parameter0(p, wildcardNames, q);
         CSharpTypeName.COLLECTION_AS_ICOLLECTION.set(true);
@@ -349,7 +369,14 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             }
             if (nullableTypeParameter(p, program.facts().nullable(p))) type += "?";
         }
-        return new OutputBuilderImpl().add(CSharpAttributes.uses(p.annotations(), LibraryMapping.Target.PARAMETER, q, false)).add(new TextImpl((p.isVarArgs() ? "params " : "") + type + " "
+        // ref int x, out int x, in int x (maddi#239)
+        String passing = switch (p.passing()) {
+            case VALUE -> "";
+            case REF -> "ref ";
+            case OUT -> "out ";
+            case IN -> "in ";
+        };
+        return new OutputBuilderImpl().add(CSharpAttributes.uses(p.annotations(), LibraryMapping.Target.PARAMETER, q, false)).add(new TextImpl((p.isVarArgs() ? "params " : "") + passing + type + " "
                                                         + CSharpContext.declare(p.name())));
     }
 }

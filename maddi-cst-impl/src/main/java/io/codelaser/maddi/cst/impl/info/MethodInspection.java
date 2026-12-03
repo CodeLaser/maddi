@@ -22,6 +22,7 @@ import java.util.Set;
 
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.MethodModifier;
+import io.codelaser.maddi.cst.api.info.OverloadedOperator;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.statement.Block;
@@ -43,6 +44,12 @@ public interface MethodInspection extends Inspection {
     ParameterizedType returnType();
 
     OperatorType operatorType();
+
+    OverloadedOperator overloadedOperator();
+
+    boolean isIterator();
+
+    boolean isAsync();
 
     Block methodBody();
 

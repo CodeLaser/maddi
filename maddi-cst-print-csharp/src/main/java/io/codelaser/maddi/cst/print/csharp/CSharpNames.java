@@ -31,6 +31,7 @@ import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
+import io.codelaser.maddi.cst.api.info.PropertyInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.statement.LocalTypeDeclaration;
@@ -69,9 +70,14 @@ public final class CSharpNames {
     private CSharpNames() {
     }
 
-    /** An identifier, escaped when it is a C# keyword. */
+    /**
+     * An identifier, escaped when it is a C# keyword. A Java identifier may contain {@code $} (generated code, a
+     * compiler's or a tool's synthetic names: {@code $jacocoData}, {@code this$0}); a C# one may not, so each {@code $}
+     * is {@code _}.
+     */
     public static String name(String identifier) {
-        return KEYWORDS.contains(identifier) ? "@" + identifier : identifier;
+        String id = identifier.indexOf('$') < 0 ? identifier : identifier.replace('$', '_');
+        return KEYWORDS.contains(id) ? "@" + id : id;
     }
 
     /** The namespace of a translated package; a library package is left as it is. */
@@ -216,6 +222,9 @@ public final class CSharpNames {
     public static String field(FieldInfo fieldInfo) {
         CSharpProperties.Property property = CSharpContext.program().property(fieldInfo);
         if (property != null) return property.name();
+        // an auto-property's backing field is the property, a field-like event's the event
+        PropertyInfo declared = CSharpContext.program().declaredBacking(fieldInfo);
+        if (declared != null) return name(declared.name());
         TypeInfo owner = fieldInfo.owner();
         if (!translated(owner)) return name(fieldInfo.name());
         String renamed = null;

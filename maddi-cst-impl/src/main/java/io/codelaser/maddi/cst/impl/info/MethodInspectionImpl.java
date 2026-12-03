@@ -52,6 +52,9 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
 
     private final ParameterizedType returnType;
     private final OperatorType operatorType;
+    private final OverloadedOperator overloadedOperator;
+    private final boolean iterator;
+    private final boolean async;
     private final Block methodBody;
     private final String fullyQualifiedName;
     private final Set<MethodInfo> overrides;
@@ -71,12 +74,15 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
                                 Set<MethodModifier> methodModifiers,
                                 List<ParameterizedType> exceptionTypes,
                                 OperatorType operatorType,
+                                OverloadedOperator overloadedOperator,
+                                boolean iterator,
+                                boolean async,
                                 Block methodBody,
                                 String fullyQualifiedName,
                                 Set<MethodInfo> overrides,
                                 MethodInfo.MissingData missingData) {
         this(inspection, inspection.isSynthetic(), returnType, typeParameters, parameters, methodModifiers,
-                exceptionTypes, operatorType, methodBody, fullyQualifiedName, overrides, missingData);
+                exceptionTypes, operatorType, overloadedOperator, iterator, async, methodBody, fullyQualifiedName, overrides, missingData);
     }
 
     private MethodInspectionImpl(Inspection inspection,
@@ -87,6 +93,9 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
                                 Set<MethodModifier> methodModifiers,
                                 List<ParameterizedType> exceptionTypes,
                                 OperatorType operatorType,
+                                OverloadedOperator overloadedOperator,
+                                boolean iterator,
+                                boolean async,
                                 Block methodBody,
                                 String fullyQualifiedName,
                                 Set<MethodInfo> overrides,
@@ -95,6 +104,9 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
                 inspection.javaDoc());
         this.returnType = returnType;
         this.operatorType = operatorType;
+        this.overloadedOperator = overloadedOperator;
+        this.iterator = iterator;
+        this.async = async;
         this.parameters = parameters;
         this.methodBody = methodBody;
         this.fullyQualifiedName = fullyQualifiedName;
@@ -113,7 +125,8 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
      */
     public MethodInspection withSynthetic(boolean synthetic) {
         return new MethodInspectionImpl(this, synthetic, returnType, typeParameters, parameters,
-                methodModifiers, exceptionTypes, operatorType, methodBody, fullyQualifiedName, overrides, missingData);
+                methodModifiers, exceptionTypes, operatorType, overloadedOperator, iterator, async, methodBody, fullyQualifiedName, overrides,
+                missingData);
     }
 
     @Override
@@ -159,6 +172,21 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
     }
 
     @Override
+    public OverloadedOperator overloadedOperator() {
+        return overloadedOperator;
+    }
+
+    @Override
+    public boolean isIterator() {
+        return iterator;
+    }
+
+    @Override
+    public boolean isAsync() {
+        return async;
+    }
+
+    @Override
     public Block methodBody() {
         return methodBody;
     }
@@ -181,6 +209,9 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
     public static class Builder extends InspectionImpl.Builder<MethodInfo.Builder> implements MethodInspection, MethodInfo.Builder {
         private ParameterizedType returnType;
         private OperatorType operatorType;
+        private OverloadedOperator overloadedOperator;
+        private boolean iterator;
+        private boolean async;
         private Block methodBody;
         private MethodInfo.MissingData missingData = new MissingDataImpl(EnumSet.noneOf(MissingDataEnum.class));
         private final SetOnce<String> fullyQualifiedName = new SetOnce<>();
@@ -379,7 +410,8 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
             if (!fullyQualifiedName.isSet()) commitParameters();
             MethodInspection mi = new MethodInspectionImpl(this, returnType, List.copyOf(typeParameters),
                     List.copyOf(parameters), Set.copyOf(methodModifiers), List.copyOf(exceptionTypes),
-                    operatorType, methodBody, fullyQualifiedName.get(), inNameOrder(overrides), missingData);
+                    operatorType, overloadedOperator, iterator, async, methodBody, fullyQualifiedName.get(), inNameOrder(overrides),
+                    missingData);
             methodInfo.commit(mi);
         }
 
@@ -441,6 +473,42 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
         @Override
         public Builder setMissingData(MethodInfo.MissingData missingData) {
             this.missingData = missingData;
+            return this;
+        }
+
+        @Override
+        public OverloadedOperator overloadedOperator() {
+            return overloadedOperator;
+        }
+
+        @Override
+        @Fluent
+        public Builder setOverloadedOperator(OverloadedOperator overloadedOperator) {
+            this.overloadedOperator = overloadedOperator;
+            return this;
+        }
+
+        @Override
+        public boolean isIterator() {
+            return iterator;
+        }
+
+        @Override
+        @Fluent
+        public Builder setIterator(boolean iterator) {
+            this.iterator = iterator;
+            return this;
+        }
+
+        @Override
+        public boolean isAsync() {
+            return async;
+        }
+
+        @Override
+        @Fluent
+        public Builder setAsync(boolean async) {
+            this.async = async;
             return this;
         }
     }

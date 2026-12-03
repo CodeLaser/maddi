@@ -17,9 +17,13 @@
 
 package io.codelaser.maddi.cst.impl.info;
 
+import io.codelaser.maddi.cst.api.info.ParameterInfo;
+
 public interface ParameterInspection extends Inspection {
     boolean isFinal();
 
     boolean isVarArgs();
+
+    ParameterInfo.Passing passing();
 
 }

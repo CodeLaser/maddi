@@ -49,6 +49,18 @@ public interface TypeNature {
     }
 
     /**
+     * Returns {@code true} for a value type (CodeLaser/maddi#239): Java's {@code value class} and {@code value record}
+     * (JEP 401), Kotlin's {@code value class}, C#'s {@code struct} and {@code record struct}. Its instances have no
+     * identity. A value class is a class ({@link #isClass()}), a value record a record ({@link #isRecord()}); an
+     * abstract value class is a value class with the {@code abstract} modifier. Whether a copy of an instance is
+     * observable is not the nature's: where a language copies, the CST has a call of the copy constructor
+     * ({@code MethodInfo.isCopyConstructor()}).
+     */
+    default boolean isValue() {
+        return false;
+    }
+
+    /**
      * Returns {@code true} if types of this nature are implicitly static (i.e. not inner classes).
      * True for all natures except non-static nested {@code class}.
      */

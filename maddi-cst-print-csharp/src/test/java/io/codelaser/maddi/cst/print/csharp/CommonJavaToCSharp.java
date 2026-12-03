@@ -114,7 +114,20 @@ public abstract class CommonJavaToCSharp {
      * accepts it (an override that overrides nothing reads fine). Its messages kept.
      */
     protected String translate(String name, String java) {
-        Translation translation = translation(java);
+        return written(name, translation(java));
+    }
+
+    /**
+     * As {@link #translate(String, String)}, of a CST built by hand: what Java cannot say, a C# front end's
+     * properties (maddi#239). The types are the whole program; the first is printed.
+     */
+    protected String translate(String name, List<TypeInfo> primaryTypes) {
+        CSharpCompilationUnitPrinter.Result result = print(new CSharpCompilationUnitPrinter(
+                primaryTypes.getFirst().compilationUnit(), true, CSharpProgram.analyze(primaryTypes, policy)));
+        return written(name, new Translation(format(result), result.messages()));
+    }
+
+    private String written(String name, Translation translation) {
         messages = translation.messages();
         String csharp = translation.csharp();
         String fileName = test + "-" + name + ".cs";

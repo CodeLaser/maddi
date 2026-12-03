@@ -25,15 +25,23 @@ public class ParameterInspectionImpl extends InspectionImpl implements Parameter
 
     private final boolean varArgs;
     private final boolean isFinal;
+    private final ParameterInfo.Passing passing;
 
     // private: the Builder is the only construction route, so every caller of this constructor is inside
     // this primary type. That is what lets the analyzer verify, rather than believe, that the collections it
     // stores are immutable. See docs/design/dynamic-immutability-feasibility.md.
-    private ParameterInspectionImpl(Inspection inspection, boolean isFinal, boolean varArgs) {
+    private ParameterInspectionImpl(Inspection inspection, boolean isFinal, boolean varArgs,
+                                    ParameterInfo.Passing passing) {
         super(inspection.access(), inspection.comments(), inspection.source(), inspection.isSynthetic(),
                 inspection.annotations(), null);
         this.varArgs = varArgs;
         this.isFinal = isFinal;
+        this.passing = passing;
+    }
+
+    @Override
+    public ParameterInfo.Passing passing() {
+        return passing;
     }
 
     @Override
@@ -50,6 +58,7 @@ public class ParameterInspectionImpl extends InspectionImpl implements Parameter
             implements ParameterInspection, ParameterInfo.Builder {
         private boolean varArgs;
         private boolean isFinal;
+        private ParameterInfo.Passing passing = ParameterInfo.Passing.VALUE;
         private final ParameterInfoImpl parameterInfo;
 
         public Builder(ParameterInfoImpl parameterInfo) {
@@ -78,7 +87,7 @@ public class ParameterInspectionImpl extends InspectionImpl implements Parameter
 
         @Override
         public void commit() {
-            ParameterInspection pi = new ParameterInspectionImpl(this, isFinal, varArgs);
+            ParameterInspection pi = new ParameterInspectionImpl(this, isFinal, varArgs, passing);
             parameterInfo.commit(pi);
         }
 
@@ -93,6 +102,18 @@ public class ParameterInspectionImpl extends InspectionImpl implements Parameter
         @Fluent
         public Builder setVarArgs(boolean varArgs) {
             this.varArgs = varArgs;
+            return this;
+        }
+
+        @Override
+        public ParameterInfo.Passing passing() {
+            return passing;
+        }
+
+        @Override
+        @Fluent
+        public Builder setPassing(ParameterInfo.Passing passing) {
+            this.passing = passing == null ? ParameterInfo.Passing.VALUE : passing;
             return this;
         }
     }

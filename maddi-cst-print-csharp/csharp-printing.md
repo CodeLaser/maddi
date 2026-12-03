@@ -54,6 +54,8 @@ all its uses agree without a renaming pass.
 - An enum constant or a record component is PascalCase: `NOT_FOUND` becomes `NotFound`, and component `x` becomes
   property `X`.
 - An identifier that is a C# keyword is escaped: `System.out` becomes `System.@out`.
+- A `$` in an identifier, which Java allows and C# does not (generated code, synthetic names), is `_`: `$result`
+  becomes `_result`.
 - Any other new name that would collide falls back to the Java name: a method's PascalCase name that a field or a
   nested type has, an enum constant's or a record component's that another field or a nested type has.
 
@@ -338,6 +340,33 @@ implements the interface.
     - any other body becomes a computed property: `T Name => expr;`, or `T Name { get { … } }`.
   - A functional interface's lambda adapter implements its property: `public double Area => f();`.
   - Records keep their positional properties, and enums their methods.
+- **Declared properties.** The CST's own properties (`PropertyInfo`, maddi#239), which a front end for a language
+  with properties builds, print as they are declared, before the getter heuristic above and out of its reach
+  (`CSharpPropertyPrinter`). `Policy.accessors` `DECLARED` prints only these as properties; `METHODS` prints neither.
+  - A property with a backing field is an auto-property, `{ get; private set; } = init;`; without one, each accessor
+    prints its body, and a get-only property with a returned expression is `T Name => expr;`.
+  - An indexer is `T this[int i] { … }`, an event `event T Name { add … remove … }`, or `event T Name;` field-like.
+  - The accessors, and the backing field, are no members of their own; a reference to the backing field is the
+    property or event.
+  - A call of an accessor is `x.Name`, `x[i]`, `x.Name = v`, `x[i] = v`, or `x.Changed += h` and `-= h`.
+  - The declaration is as visible as its widest accessor; a narrower accessor says so.
+- **Operators.** A static method that declares an operator (`MethodInfo.overloadedOperator()`, maddi#239) prints
+  as C#'s `public static Money operator +(Money a, Money b)`, a conversion as `public static implicit operator
+  double(Money m)`. A call of it is the operator, `a + b`, `-a`, a conversion the cast `(double) m`; an operand that
+  is no atom is enclosed, and so is the call where it is an operand: `(double) ((a + b) * (-c))`. A call of `++`,
+  `--`, `true` or `false` stays a call, as C# cannot write one. Kotlin's `invoke`, `contains`, `rangeTo` and
+  `compareTo`, and an instance method's operator, are methods.
+- **Value types.** A value type with a zero instance (`TypeNature.isValue()`, `TypeInfo.hasZeroInstance()`,
+  maddi#239), a C# front end's struct, is a `struct` (a value record a `record struct`), whatever the struct
+  detection says; `readonly` only when its instance fields are all final. Its copy constructor
+  (`MethodInfo.isCopyConstructor()`) is no member, and a copy, `new Point(p)` in the CST, is `p`: C# copies a struct
+  itself. A value type without a zero instance, Java's value class, goes through the detection as any class.
+- **Parameter passing.** A parameter passed by reference (`ParameterInfo.passing()`, maddi#239) is `ref int a`,
+  `out int a` or `in int a`; an argument at a `ref` or `out` position is `ref x`, `out x`, unconverted, an `in`
+  argument as it is.
+- **Iterators and async.** The CST's iterator (`MethodInfo.isIterator()`) prints its `YieldReturnStatement`s and
+  `YieldBreakStatement`s as `yield return e;` and `yield break;`; an asynchronous method (`isAsync()`) is `async`,
+  its `AwaitExpression`s `await e` (maddi#239).
 - **Member names** are under Naming above.
 
 ### Kinds of types

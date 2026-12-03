@@ -383,6 +383,20 @@ public interface TypeInfo extends NamedType, Info {
     /** Returns the fields declared directly on this type, in declaration order. */
     List<FieldInfo> fields();
 
+    /**
+     * The properties, indexers and events declared directly on this type ({@link PropertyInfo}), in declaration
+     * order; empty for Java, which has none.
+     */
+    List<PropertyInfo> properties();
+
+    /** The property {@code accessor} is an accessor of, among this type's; null when it is none's. */
+    default PropertyInfo propertyOf(MethodInfo accessor) {
+        for (PropertyInfo p : properties()) {
+            if (p.roleOf(accessor) != null) return p;
+        }
+        return null;
+    }
+
     /** Returns {@code true} if this type is declared {@code static} (applies to nested types). */
     boolean isStatic();
 
@@ -439,6 +453,13 @@ public interface TypeInfo extends NamedType, Info {
 
     /** Returns the nature of this type ({@code class}, {@code interface}, {@code enum}, …). */
     TypeNature typeNature();
+
+    /**
+     * A value type whose every variable holds a value from the start, its zero instance, all fields at their
+     * defaults (CodeLaser/maddi#239): C#'s struct, {@code default(T)}; Java's null-restricted value class, once its
+     * draft arrives. False for any other type, a Java value class among them: its variables start {@code null}.
+     */
+    boolean hasZeroInstance();
 
     /** Returns the number of anonymous class declarations inside this type's body. */
     int anonymousTypes();
@@ -499,6 +520,9 @@ public interface TypeInfo extends NamedType, Info {
         /** Returns the fields accumulated in the builder so far. */
         List<FieldInfo> fields();
 
+        /** Returns the properties accumulated in the builder so far. */
+        List<PropertyInfo> properties();
+
         List<TypeInfo> subTypes();
 
         /**
@@ -537,6 +561,10 @@ public interface TypeInfo extends NamedType, Info {
         @Fluent
         Builder addField(FieldInfo field);
 
+        /** Adds a property, an indexer or an event, whose accessors (and backing field) are this type's already. */
+        @Fluent
+        Builder addProperty(PropertyInfo property);
+
         /** Adds a constructor to this type. */
         @Fluent
         Builder addConstructor(MethodInfo constructor);
@@ -566,6 +594,10 @@ public interface TypeInfo extends NamedType, Info {
 
         /** Returns the type nature set so far in the builder. */
         TypeNature typeNature();
+
+        /** A value type with a zero instance ({@link TypeInfo#hasZeroInstance()}); false, the default, otherwise. */
+        @Fluent
+        Builder setZeroInstance(boolean zeroInstance);
 
         /**
          * Returns {@code true} if the supertype hierarchy has not yet been resolved

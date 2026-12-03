@@ -35,7 +35,9 @@ import io.codelaser.maddi.cst.api.element.RecordPattern;
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
+import io.codelaser.maddi.cst.api.info.OverloadedOperator;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
+import io.codelaser.maddi.cst.api.info.PropertyInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.output.OutputBuilder;
@@ -135,6 +137,9 @@ public final class CSharpExpressionPrinter {
     public static OutputBuilder print(Expression e, Qualification q) {
         return switch (e) {
             case ConstructorCall cc -> constructorCall(cc, q);
+            // await e, in an async method (maddi#239)
+            case AwaitExpression ae -> new OutputBuilderImpl().add(text("await")).add(SpaceEnum.ONE)
+                    .add(operand(ae.precedence(), ae.expression(), q));
             case Cast cast -> cast(cast, q);
             case InstanceOf io -> instanceOf(io, false, q);
             case InlineConditional ic -> new OutputBuilderImpl().add(booleanOperand(ic.precedence(), ic.condition(), q))
@@ -583,6 +588,7 @@ public final class CSharpExpressionPrinter {
     /** A call whose C# form is not an atom ({@code list.Count == 0}): in parentheses as an operand or a receiver. */
     private static boolean nonAtomicCall(Expression e) {
         if (!(e instanceof MethodCall mc)) return false;
+        if (operatorCall(mc.methodInfo())) return true; // a + b, (T) x
         if (rule(mc) instanceof LibraryMapping.Rule r) {
             // Arrays.stream(a) is a itself: as atomic as a, not Objects.requireNonNull(a)'s a ?? throw …
             Expression passed = passedThrough(mc, r);
@@ -620,6 +626,7 @@ public final class CSharpExpressionPrinter {
             case ClassExpression ce -> true;
             case TypeExpression te -> true;
             case StringConstant sc -> true;
+            case ConstructorCall cc when structCopy(cc) -> atomic(cc.parameterExpressions().getFirst());
             case ConstructorCall cc -> cc.parameterizedType().arrays() == 0 && cc.anonymousClass() == null;
             case null, default -> false;
         };
@@ -670,7 +677,93 @@ public final class CSharpExpressionPrinter {
         if (rule != null) return mappedCall(mc, rule, q, statement);
         OutputBuilder special = specialCall(mc, q);
         if (special != null) return special;
+        PropertyInfo declared = CSharpContext.program().declaredProperty(mc.methodInfo());
+        if (declared != null) return declaredAccess(mc, declared, q);
+        if (operatorCall(mc.methodInfo())) return operatorCall(mc, q);
         return member(mc, qualifier(mc, q), q);
+    }
+
+    /**
+     * The C# operator {@code method} declares (maddi#239): a static method's, one C# has; null for any other, which
+     * prints as a method. Kotlin's {@code invoke}, {@code contains}, {@code rangeTo} and {@code compareTo} are
+     * methods to C#, and so is an instance method's operator.
+     */
+    static OverloadedOperator csharpOperator(MethodInfo method) {
+        OverloadedOperator op = method.overloadedOperator();
+        if (op == null || !method.isStatic()) return null;
+        return switch (op) {
+            case INVOKE, CONTAINS, RANGE_TO, COMPARE_TO -> null;
+            default -> op.isBinary() && method.parameters().size() != 2
+                       || !op.isBinary() && method.parameters().size() != 1 ? null : op;
+        };
+    }
+
+    /**
+     * A call of {@code method} prints as its operator: a binary or unary operator, a conversion. Not {@code ++} and
+     * {@code --}, which C# applies to a variable and assigns, nor {@code true} and {@code false}, which only a
+     * condition applies: C# cannot call those by name (CS0571), and they stay calls.
+     */
+    private static boolean operatorCall(MethodInfo method) {
+        OverloadedOperator op = csharpOperator(method);
+        return op != null && op != OverloadedOperator.INCREMENT && op != OverloadedOperator.DECREMENT
+               && op != OverloadedOperator.TRUE && op != OverloadedOperator.FALSE;
+    }
+
+    /**
+     * {@code a + b}, {@code -a}, {@code (Celsius) f}: a call of an operator method as the operator. An operand that
+     * is no atom is enclosed, {@code (a + b) * c}; so is the operator call where it is an operand ({@link #atomic}).
+     */
+    private static OutputBuilder operatorCall(MethodCall mc, Qualification q) {
+        OverloadedOperator op = csharpOperator(mc.methodInfo());
+        List<Expression> args = mc.parameterExpressions();
+        if (op.isConversion()) {
+            // an implicit conversion too: the cast states what Java's call did, whatever C# would infer
+            return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS)
+                    .add(text(CSharpTypeName.of(mc.methodInfo().returnType(), q)))
+                    .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(receiver(args.getFirst(), q));
+        }
+        if (op.isUnary()) {
+            return new OutputBuilderImpl().add(SymbolEnum.plusPlusPrefix(op.symbol())).add(receiver(args.getFirst(), q));
+        }
+        return new OutputBuilderImpl().add(receiver(args.getFirst(), q)).add(SymbolEnum.binaryOperator(op.symbol()))
+                .add(receiver(args.get(1), q));
+    }
+
+    /**
+     * A call of a declared property's accessor (maddi#239), as C# writes it: {@code x.Name}, {@code x[i]},
+     * {@code x.Name = v}, {@code x[i] = v}; an event's add and remove {@code x.Changed += h}, {@code -= h}.
+     */
+    private static OutputBuilder declaredAccess(MethodCall mc, PropertyInfo property, Qualification q) {
+        MethodInfo method = mc.methodInfo();
+        PropertyInfo.Role role = property.roleOf(method);
+        List<Expression> args = mc.parameterExpressions();
+        boolean read = role == PropertyInfo.Role.GET;
+        OutputBuilder b;
+        if (property.kind() == PropertyInfo.Kind.INDEXER) {
+            Expression object = mc.object();
+            b = new OutputBuilderImpl().add(object == null || mc.objectIsImplicit() ? text("this")
+                    : object instanceof VariableExpression ve && ve.variable() instanceof This t ? text(thisOrBase(t))
+                    : CSharpNullability.dereferenced(object, q));
+            int indices = read ? args.size() : args.size() - 1;
+            b.add(SymbolEnum.LEFT_BRACKET).add(IntStream.range(0, indices).mapToObj(i -> argument(mc, i, q))
+                    .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA))).add(SymbolEnum.RIGHT_BRACKET);
+        } else {
+            b = qualifier(mc, q).add(text(CSharpNames.name(property.name())));
+        }
+        if (read) return b;
+        String operator = switch (role) {
+            case ADD -> "+=";
+            case REMOVE -> "-=";
+            default -> "=";
+        };
+        return b.add(SymbolEnum.assignment(operator)).add(argument(mc, args.size() - 1, q));
+    }
+
+    private static OutputBuilder argument(MethodCall mc, int i, Qualification q) {
+        Expression value = mc.parameterExpressions().get(i);
+        MethodInfo method = mc.methodInfo();
+        return CSharpNullability.intoParameter(value, method, i,
+                converted(value, method.parameters().get(i).parameterizedType(), q));
     }
 
     /**
@@ -1061,6 +1154,13 @@ public final class CSharpExpressionPrinter {
                         SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator()));
     }
 
+    /** A call of a struct's copy constructor ({@code MethodInfo.isCopyConstructor()}), which C# leaves implicit. */
+    static boolean structCopy(ConstructorCall cc) {
+        MethodInfo constructor = cc.constructor();
+        return constructor != null && constructor.isCopyConstructor()
+               && CSharpContext.program().struct(constructor.typeInfo());
+    }
+
     private static OutputBuilder constructorCall(ConstructorCall cc, Qualification q) {
         return constructorCall(cc, cc.parameterizedType(), q);
     }
@@ -1070,6 +1170,8 @@ public final class CSharpExpressionPrinter {
     }
 
     private static OutputBuilder constructorCallInCall(ConstructorCall cc, ParameterizedType type, Qualification q) {
+        // a struct's copy, new T(x): x, which C# copies itself (maddi#239)
+        if (structCopy(cc)) return print(cc.parameterExpressions().getFirst(), q);
         if (cc.anonymousClass() != null) return anonymousCreation(cc, type, q);
         if (type.arrays() > 0) return arrayCreation(cc, type, q);
         // new AndThen<>(delegate, f) of a Collector<A, ?, I>: delegate.Open_(new …Opener_<A, I, X>(f))
@@ -1781,6 +1883,13 @@ public final class CSharpExpressionPrinter {
 
     /** The {@code i}-th argument of a call of {@code method}: converted to its parameter's type, asserted when null may not go there. */
     private static OutputBuilder argument(Expression value, MethodInfo method, int i, Qualification q) {
+        // ref x, out x: the variable itself, unconverted (maddi#239); an in argument needs no keyword
+        ParameterInfo.Passing passing = method != null && i < method.parameters().size()
+                ? method.parameters().get(i).passing() : ParameterInfo.Passing.VALUE;
+        if (passing.assignsArgument()) {
+            return new OutputBuilderImpl().add(text(passing == ParameterInfo.Passing.OUT ? "out" : "ref"))
+                    .add(SpaceEnum.ONE).add(print(value, q));
+        }
         // Marshal(TimeSpan v) of an adapter's XmlAdapter<string, TimeSpan>: the value type
         if (method != null && unboxedValue(value) && CSharpMethodPrinter.plainParameter(method, i)) {
             return unboxCast(CSharpTypeName.argument(value.parameterizedType(), q), value, q);
@@ -2497,6 +2606,11 @@ public final class CSharpExpressionPrinter {
 
     /** The property C# has for a method, as {@link #member} prints a call of it: a record's component, a getter's. */
     static String propertyOf(MethodInfo method) {
+        PropertyInfo declared = CSharpContext.program().declaredProperty(method);
+        if (declared != null) {
+            return declared.kind() == PropertyInfo.Kind.PROPERTY && declared.getter() == method
+                    ? CSharpNames.name(declared.name()) : null;
+        }
         String computed = CSharpContext.program().computedProperty(method);
         if (computed != null) return computed;
         CSharpProperties.Property property = CSharpContext.program().accessorOf(method);
