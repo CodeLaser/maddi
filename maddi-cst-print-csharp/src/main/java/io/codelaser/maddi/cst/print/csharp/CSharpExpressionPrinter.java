@@ -520,8 +520,10 @@ public final class CSharpExpressionPrinter {
             }
             return text(name);
         }
-        if (fr.isStatic() && fr.scope() instanceof TypeExpression) {
-            return text(CSharpTypeName.nameInExpression(field.owner(), q) + "." + name);
+        if (fr.isStatic() && fr.scope() instanceof TypeExpression te) {
+            String owner = te.parameterizedType().typeInfo() == field.owner() ? typeScope(te, field, q)
+                    : CSharpTypeName.nameInExpression(field.owner(), q);
+            return text(owner + "." + name);
         }
         OutputBuilder scope = field.isStatic() ? receiver(fr.scope(), q) : CSharpNullability.dereferenced(fr.scope(), q);
         return new OutputBuilderImpl().add(scope).add(SymbolEnum.DOT).add(text(name));
@@ -799,7 +801,7 @@ public final class CSharpExpressionPrinter {
         Expression object = mc.object();
         Supplier<OutputBuilder> receiver = () -> object == null ? text("this")
                 : object instanceof VariableExpression ve && ve.variable() instanceof This t ? text(thisOrBase(t))
-                : object instanceof TypeExpression te ? text(typeScope(te, q))
+                : object instanceof TypeExpression te ? text(typeScope(te, mc.methodInfo(), q))
                 : mc.methodInfo().isStatic() ? receiver(object, q) : CSharpNullability.dereferenced(object, q);
         List<Expression> parameterExpressions = mc.parameterExpressions();
         List<Supplier<OutputBuilder>> args = IntStream.range(0, parameterExpressions.size())
@@ -845,10 +847,11 @@ public final class CSharpExpressionPrinter {
      * The type before a static member: its name, or with the type arguments a front end gave it, a static member of a
      * generic type, {@code ArrayPool<char>.Shared} (maddi#239).
      */
-    private static String typeScope(TypeExpression te, Qualification q) {
+    private static String typeScope(TypeExpression te, Object member, Qualification q) {
         ParameterizedType pt = te.parameterizedType();
-        return pt.parameters().isEmpty() || pt.arrays() > 0 ? CSharpTypeName.nameInExpression(pt.typeInfo(), q)
-                : CSharpTypeName.inExpression(pt, q);
+        // a member of the generic type's companion, which has no type parameters: its name
+        return pt.parameters().isEmpty() || pt.arrays() > 0 || CSharpNames.inCompanion(member)
+                ? CSharpTypeName.nameInExpression(pt.typeInfo(), q) : CSharpTypeName.inExpression(pt, q);
     }
 
     /**
@@ -870,7 +873,7 @@ public final class CSharpExpressionPrinter {
             if (t.writeSuper() || !mc.objectIsImplicit()) b.add(text(thisOrBase(t))).add(SymbolEnum.DOT);
         } else if (object instanceof TypeExpression te) {
             if (!mc.objectIsImplicit() || method.isStatic() && !inScope(method.typeInfo(), CSharpNames.inCompanion(method))) {
-                b.add(text(typeScope(te, q))).add(SymbolEnum.DOT);
+                b.add(text(typeScope(te, method, q))).add(SymbolEnum.DOT);
             }
         } else if (object != null && !mc.objectIsImplicit()) {
             b.add(method.isStatic() ? receiver(object, q) : CSharpNullability.dereferenced(object, q)).add(SymbolEnum.DOT);
@@ -1190,10 +1193,13 @@ public final class CSharpExpressionPrinter {
         }
     }
 
-    /** {@code x ?? y}, which a front end lowered to {@code x == null ? y : x} and marked (NULL_COALESCING). */
+    /**
+     * {@code x ?? y}, which a front end lowered to {@code x == null ? y : x} and marked (NULL_COALESCING). Its two
+     * x need not be equal elements: a front end may build each from the source, a {@code a?.b} twice.
+     */
     private static boolean coalescing(InlineConditional ic) {
         return marked(ic, DetailedSources.NULL_COALESCING) && ic.condition() instanceof BinaryOperator bo
-               && bo.rhs() instanceof NullConstant && bo.lhs().equals(ic.ifFalse());
+               && bo.rhs() instanceof NullConstant;
     }
 
     private static boolean marked(Expression e, Object marker) {
@@ -1545,8 +1551,9 @@ public final class CSharpExpressionPrinter {
         if (target == null) return print(value, q);
         Expression inner = unwrap(value);
         if (inner instanceof NullConstant && target.isTypeParameter() && target.arrays() == 0) return text("default");
-        if (inner instanceof InlineConditional ic && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target))) {
-            // the branches: C#'s conditional takes its type from them
+        if (inner instanceof InlineConditional ic && nullSafe(ic) == null && !coalescing(ic)
+            && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target))) {
+            // the branches: C#'s conditional takes its type from them; a?.b and a ?? b as written
             return new OutputBuilderImpl().add(booleanOperand(ic.precedence(), ic.condition(), q))
                     .add(SymbolEnum.QUESTION_MARK).add(converted(ic.ifTrue(), target, q, erase))
                     .add(SymbolEnum.COLON).add(converted(ic.ifFalse(), target, q, erase));

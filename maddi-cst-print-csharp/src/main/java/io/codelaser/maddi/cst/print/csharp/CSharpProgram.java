@@ -522,6 +522,12 @@ public final class CSharpProgram {
 
     /** The name of the property {@code method} reads, with or without a field; null when it is a method. */
     String propertyRead(MethodInfo method) {
+        // a declared property's get accessor (maddi#239): the property's name, as C# reads it
+        PropertyInfo declared = declaredProperty(method);
+        if (declared != null) {
+            return declared.kind() == PropertyInfo.Kind.PROPERTY && declared.roleOf(method) == PropertyInfo.Role.GET
+                    ? CSharpNames.name(declared.name()) : null;
+        }
         CSharpProperties.Property p = accessors.get(method);
         if (p != null) return method == p.getter() ? p.name() : null;
         return computedProperties.get(method);

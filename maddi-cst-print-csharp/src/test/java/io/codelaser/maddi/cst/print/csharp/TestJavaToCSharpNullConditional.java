@@ -72,12 +72,26 @@ public class TestJavaToCSharpNullConditional extends CommonJavaToCSharp {
         ParameterInfo b = or.builder().addParameter("b", nodeType);
         b.builder().commit();
         body(or, nodeType, marked(DetailedSources.NULL_COALESCING, isNull(read(a)), read(b), read(a)));
-        node.builder().addMethod(nextOf).addMethod(or).commit();
+        // static int Twice(int x) => x; static int Count(Integer c) => Twice(c ?? 3);
+        // an argument the conditional converts: as written all the same
+        MethodInfo twice = r.newMethod(node, "Twice", r.methodTypeStaticMethod());
+        ParameterInfo x = twice.builder().addParameter("x", r.intParameterizedType());
+        x.builder().commit();
+        body(twice, r.intParameterizedType(), read(x));
+        MethodInfo count = r.newMethod(node, "Count", r.methodTypeStaticMethod());
+        ParameterInfo c = count.builder().addParameter("c", r.integerTypeInfo().asSimpleParameterizedType());
+        c.builder().commit();
+        Expression coalesced = marked(DetailedSources.NULL_COALESCING, isNull(read(c)), r.newInt(3), read(c));
+        body(count, r.intParameterizedType(), r.newMethodCallBuilder()
+                .setObject(r.newTypeExpression(nodeType, r.diamondNo())).setObjectIsImplicit(true).setMethodInfo(twice)
+                .setParameterExpressions(List.of(coalesced)).setConcreteReturnType(r.intParameterizedType()).build());
+        node.builder().addMethod(nextOf).addMethod(or).addMethod(twice).addMethod(count).commit();
         cu.setTypes(List.of(node));
 
         String csharp = translate("node", List.of(node));
         contains(csharp, "public static Node Next(Node n) => n?.next;");
         contains(csharp, "public static Node Or(Node a, Node b) => a ?? b;");
+        contains(csharp, "public static int Count(int? c) => Twice(c ?? 3);");
     }
 
     private Expression read(ParameterInfo p) {

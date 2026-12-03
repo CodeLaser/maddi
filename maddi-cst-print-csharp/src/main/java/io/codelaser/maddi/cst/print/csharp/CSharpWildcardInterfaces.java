@@ -1123,8 +1123,10 @@ final class CSharpWildcardInterfaces {
                 }
                 // with the nullability the type's own member has, which the bridge passes on (CS8604), read-only as
                 // the member's own (CSharpReadOnly)
-                parameters.add(CSharpTypeName.declared(p.parameterizedType(), program.readOnly(p), nullable, q) + " " + pn);
-                arguments.add(pn);
+                // ref StringSlice slice, passed on as ref slice (maddi#239)
+                String passing = CSharpMethodPrinter.passing(p);
+                parameters.add(passing + CSharpTypeName.declared(p.parameterizedType(), program.readOnly(p), nullable, q) + " " + pn);
+                arguments.add(passing + pn);
             }
             String signature = name + typeParameters + "(" + String.join(", ", parameters) + ")";
             if (!signatures.add(name + "/" + parameters.stream().map(s -> s.substring(0, s.lastIndexOf(' ')))
@@ -1191,9 +1193,10 @@ final class CSharpWildcardInterfaces {
         List<String> arguments = new ArrayList<>();
         for (ParameterInfo p : m.parameters()) {
             String pn = CSharpNames.name(p.name());
-            parameters.add(CSharpTypeName.declared(CstSupertypes.substitute(p.parameterizedType(), seen),
+            String passing = CSharpMethodPrinter.passing(p);
+            parameters.add(passing + CSharpTypeName.declared(CstSupertypes.substitute(p.parameterizedType(), seen),
                     program.readOnly(p), program.facts().nullable(p), q) + " " + pn);
-            arguments.add(pn);
+            arguments.add(passing + pn);
         }
         String signature = name + "(" + String.join(", ", parameters) + ")";
         if (!signatures.add(name + "/" + parameters.stream().map(s -> s.substring(0, s.lastIndexOf(' ')))
