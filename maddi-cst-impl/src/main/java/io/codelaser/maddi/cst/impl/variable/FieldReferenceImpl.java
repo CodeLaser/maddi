@@ -77,6 +77,9 @@ public class FieldReferenceImpl extends VariableImpl implements FieldReference {
 
     @NotNull
     private final String fullyQualifiedName;
+    // the chain holds an identity (VariableImpl#hasIdentity); the scope part of the name, when the scope is not a variable
+    private final boolean hasIdentity;
+    private final String nonVariableScope;
 
     public FieldReferenceImpl(FieldInfo fieldInfo) {
         this(fieldInfo, null, null, fieldInfo.type());
@@ -110,6 +113,11 @@ public class FieldReferenceImpl extends VariableImpl implements FieldReference {
         }
         // shared: see VariableNames (CodeLaser/maddi-mod#16, #172)
         this.fullyQualifiedName = VariableNames.intern(computeFqn(scope));
+        boolean plain = isStatic() || scopeIsThis();
+        this.nonVariableScope = plain || scopeVariable != null ? null
+                : fullyQualifiedName.substring(fieldInfo.fullyQualifiedName().length() + 1);
+        this.hasIdentity = fieldInfo.identity() != null
+                           || !plain && scopeVariable instanceof VariableImpl vi && vi.hasIdentity();
         Consumer<FieldReference> census = onCreate;
         if (census != null) census.accept(this);
         assert !(scopeIsRecursivelyThis() && fieldInfo.isStatic());
@@ -129,6 +137,29 @@ public class FieldReferenceImpl extends VariableImpl implements FieldReference {
     @Override
     public String fullyQualifiedName() {
         return fullyQualifiedName;
+    }
+
+    @Override
+    boolean hasIdentity() {
+        return hasIdentity;
+    }
+
+    // as the name is made (computeFqn): the field, and the scope unless static or 'this'
+    @Override
+    boolean identityEquals(VariableImpl other) {
+        if (!(other instanceof FieldReferenceImpl o) || !fieldInfo.equals(o.fieldInfo)) return false;
+        boolean plain = isStatic() || scopeIsThis();
+        if (plain != (o.isStatic() || o.scopeIsThis())) return false;
+        if (plain) return true;
+        return scopeVariable != null ? scopeVariable.equals(o.scopeVariable)
+                : o.scopeVariable == null && nonVariableScope.equals(o.nonVariableScope);
+    }
+
+    @Override
+    int identityHash() {
+        boolean plain = isStatic() || scopeIsThis();
+        int scopeHash = plain ? 0 : scopeVariable != null ? scopeVariable.hashCode() : nonVariableScope.hashCode();
+        return 31 * fieldInfo.hashCode() + scopeHash;
     }
 
     @Override
