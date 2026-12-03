@@ -1880,6 +1880,13 @@ public final class CSharpExpressionPrinter {
 
     /** The {@code i}-th argument of a call of {@code method}: converted to its parameter's type, asserted when null may not go there. */
     private static OutputBuilder argument(Expression value, MethodInfo method, int i, Qualification q) {
+        // ref x, out x: the variable itself, unconverted (maddi#239); an in argument needs no keyword
+        ParameterInfo.Passing passing = method != null && i < method.parameters().size()
+                ? method.parameters().get(i).passing() : ParameterInfo.Passing.VALUE;
+        if (passing.assignsArgument()) {
+            return new OutputBuilderImpl().add(text(passing == ParameterInfo.Passing.OUT ? "out" : "ref"))
+                    .add(SpaceEnum.ONE).add(print(value, q));
+        }
         // Marshal(TimeSpan v) of an adapter's XmlAdapter<string, TimeSpan>: the value type
         if (method != null && unboxedValue(value) && CSharpMethodPrinter.plainParameter(method, i)) {
             return unboxCast(CSharpTypeName.argument(value.parameterizedType(), q), value, q);

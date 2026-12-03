@@ -50,7 +50,7 @@ public class TestOverloadedOperator {
                 .setAccess(runtime.accessPublic());
         MethodInfo plus = runtime.newMethod(money, "op_Addition", runtime.methodTypeStaticMethod());
         ParameterInfo a = plus.builder().addParameter("a", money.asSimpleParameterizedType());
-        a.builder().commit();
+        a.builder().setPassing(ParameterInfo.Passing.IN).commit(); // C#'s in: kept as the operator is
         plus.builder().addParameter("b", money.asSimpleParameterizedType()).builder().commit();
         plus.builder().setReturnType(money.asSimpleParameterizedType()).setAccess(runtime.accessPublic())
                 .setOverloadedOperator(OverloadedOperator.PLUS)
@@ -84,6 +84,8 @@ public class TestOverloadedOperator {
         MethodInfo plus = infoMap.typeInfo(money).findUniqueMethod("op_Addition", 2);
         assertNotSame(money.findUniqueMethod("op_Addition", 2), plus);
         assertEquals(OverloadedOperator.PLUS, plus.overloadedOperator());
+        assertEquals(ParameterInfo.Passing.IN, plus.parameters().getFirst().passing());
+        assertEquals(ParameterInfo.Passing.VALUE, plus.parameters().get(1).passing());
     }
 
     @DisplayName("a translated method keeps its operator")
@@ -96,5 +98,6 @@ public class TestOverloadedOperator {
                 .setExpression(runtime.newVariableExpression(plus.parameters().get(1))).build()).build());
         assertNotSame(plus, changed);
         assertEquals(OverloadedOperator.PLUS, changed.overloadedOperator());
+        assertEquals(ParameterInfo.Passing.IN, changed.parameters().getFirst().passing());
     }
 }

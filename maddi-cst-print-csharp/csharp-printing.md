@@ -361,6 +361,9 @@ implements the interface.
   detection says; `readonly` only when its instance fields are all final. Its copy constructor
   (`MethodInfo.isCopyConstructor()`) is no member, and a copy, `new Point(p)` in the CST, is `p`: C# copies a struct
   itself. A value type without a zero instance, Java's value class, goes through the detection as any class.
+- **Parameter passing.** A parameter passed by reference (`ParameterInfo.passing()`, maddi#239) is `ref int a`,
+  `out int a` or `in int a`; an argument at a `ref` or `out` position is `ref x`, `out x`, unconverted, an `in`
+  argument as it is.
 - **Member names** are under Naming above.
 
 ### Kinds of types

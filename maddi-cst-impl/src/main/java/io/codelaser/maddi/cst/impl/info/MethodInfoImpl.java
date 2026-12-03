@@ -655,6 +655,7 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
                         .setSource(dvc.source())
                         .addComments(dvc.comments())
                         .setVarArgs(dvc.isVarArgs())
+                        .setPassing(dvc.passing())
                         .setIsFinal(dvc.isFinal());
                 if (!translationMap.isClearAnalysis()) {
                     newPi.analysis().setAll(original.analysis());

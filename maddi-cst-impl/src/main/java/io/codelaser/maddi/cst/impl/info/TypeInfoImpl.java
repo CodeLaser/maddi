@@ -986,6 +986,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
                             .map(a -> (AnnotationExpression) a.rewire(infoMap)).toList())
                     .setIsFinal(pi.isFinal())
                     .setVarArgs(pi.isVarArgs())
+                    .setPassing(pi.passing())
                     .setSynthetic(pi.isSynthetic())
                     .commit();
             infoMap.put(pi, rewiredPi);

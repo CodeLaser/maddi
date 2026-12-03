@@ -52,6 +52,31 @@ public interface ParameterInfo extends Variable, Info {
     boolean isVarArgs();
 
     /**
+     * How an argument is passed to this parameter (CodeLaser/maddi#239). Java and Kotlin pass every argument by
+     * value; C# also by reference: {@code ref}, {@code out}, {@code in} (and {@code ref readonly}, the same to the
+     * CST). An argument at a by-reference position is a variable (a local, a parameter, a field, an array element);
+     * C#'s {@code out var x} declares that local in a statement before the call.
+     */
+    enum Passing {
+        /** A copy of the argument's value: Java's only mode. */
+        VALUE,
+        /** The caller's variable itself: an assignment to the parameter assigns it. */
+        REF,
+        /** As REF, and the method assigns the parameter before it returns; the caller's value is not read. */
+        OUT,
+        /** The caller's variable, read only: VALUE to the analysis, without the copy. */
+        IN;
+
+        /** The method may assign the caller's variable through the parameter: REF and OUT. */
+        public boolean assignsArgument() {
+            return this == REF || this == OUT;
+        }
+    }
+
+    /** How an argument is passed; {@link Passing#VALUE}, the default, for Java's every parameter. */
+    Passing passing();
+
+    /**
      * Returns {@code true} if this parameter is declared {@code final}.
      * Note: in some languages (e.g. Kotlin) all parameters are implicitly final.
      */
@@ -89,6 +114,10 @@ public interface ParameterInfo extends Variable, Info {
         /** Sets whether this parameter is a varargs parameter. */
         @Fluent
         Builder setVarArgs(boolean varArgs);
+
+        /** How an argument is passed; VALUE when not set. */
+        @Fluent
+        Builder setPassing(Passing passing);
     }
 
     /**

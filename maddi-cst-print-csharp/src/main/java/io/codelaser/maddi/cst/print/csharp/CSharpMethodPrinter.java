@@ -368,7 +368,14 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             }
             if (nullableTypeParameter(p, program.facts().nullable(p))) type += "?";
         }
-        return new OutputBuilderImpl().add(CSharpAttributes.uses(p.annotations(), LibraryMapping.Target.PARAMETER, q, false)).add(new TextImpl((p.isVarArgs() ? "params " : "") + type + " "
+        // ref int x, out int x, in int x (maddi#239)
+        String passing = switch (p.passing()) {
+            case VALUE -> "";
+            case REF -> "ref ";
+            case OUT -> "out ";
+            case IN -> "in ";
+        };
+        return new OutputBuilderImpl().add(CSharpAttributes.uses(p.annotations(), LibraryMapping.Target.PARAMETER, q, false)).add(new TextImpl((p.isVarArgs() ? "params " : "") + passing + type + " "
                                                         + CSharpContext.declare(p.name())));
     }
 }
