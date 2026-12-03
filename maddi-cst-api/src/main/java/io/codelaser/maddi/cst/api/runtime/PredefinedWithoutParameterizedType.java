@@ -85,6 +85,24 @@ public interface PredefinedWithoutParameterizedType {
 
     TypeInfo intTypeInfo();
 
+    /*
+     The unsigned integers (CodeLaser/maddi#239): C#'s byte, ushort, uint, ulong; Rust's u8 .. u64. Primitives, with
+     no box, and out of primitiveByName and primitives(): no Java or Kotlin source and no class file names one, so
+     only a front end of a language that has them asks for them here (see TestUnsignedOnlyByRequest).
+     */
+
+    /** The 8-bit unsigned integer, {@code ubyte}: C#'s {@code byte}. */
+    TypeInfo unsignedByteTypeInfo();
+
+    /** The 16-bit unsigned integer, {@code ushort}. */
+    TypeInfo unsignedShortTypeInfo();
+
+    /** The 32-bit unsigned integer, {@code uint}. */
+    TypeInfo unsignedIntTypeInfo();
+
+    /** The 64-bit unsigned integer, {@code ulong}. */
+    TypeInfo unsignedLongTypeInfo();
+
     TypeInfo integerTypeInfo();
 
     boolean isPreOrPostFixOperator(MethodInfo operator);

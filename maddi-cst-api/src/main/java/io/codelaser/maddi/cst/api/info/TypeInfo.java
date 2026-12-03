@@ -322,6 +322,23 @@ public interface TypeInfo extends NamedType, Info {
     /** Returns {@code true} if this type is a JVM primitive other than {@code void}. */
     boolean isPrimitiveExcludingVoid();
 
+    /**
+     * One of the unsigned integer primitives (CodeLaser/maddi#239), which only a front end of a language that has them
+     * creates: never Java's or Kotlin's. A primitive ({@link #isPrimitiveExcludingVoid()}); its box is
+     * {@link #isUnsignedBox()}.
+     */
+    default boolean isUnsigned() {
+        return false;
+    }
+
+    /**
+     * The box of an unsigned integer ({@link #isUnsigned()}): what a type argument or a nullable use of one is, as
+     * {@code Integer} is {@code int}'s. Boxed ({@link #isBoxedExcludingVoid()}), and as unreachable from Java.
+     */
+    default boolean isUnsignedBox() {
+        return false;
+    }
+
     /** Returns {@code true} if this type is {@code java.io.Serializable}. */
     boolean isJavaIoSerializable();
 

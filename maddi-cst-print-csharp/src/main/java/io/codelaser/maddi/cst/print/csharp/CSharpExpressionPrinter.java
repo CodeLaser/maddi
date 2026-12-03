@@ -207,6 +207,9 @@ public final class CSharpExpressionPrinter {
      * parameters: {@code (T) this} in a self-typed builder is {@code (T) (object) this}.
      */
     private static OutputBuilder cast(Cast cast, Qualification q) {
+        // an unsigned literal, the constant's bits as the unsigned type (maddi#239): 2147483648u, 30399299632234496ul
+        String unsignedLiteral = unsignedLiteral(cast);
+        if (unsignedLiteral != null) return text(unsignedLiteral);
         // (int) 3.9e10, (long) Double.NaN: Java's saturated value, where C#'s constant conversion is unspecified
         String literal = CSharpConstants.floatingToIntegral(cast);
         if (literal != null) {
@@ -1546,11 +1549,36 @@ public final class CSharpExpressionPrinter {
         return converted(value, target, q, true);
     }
 
+    /** {@code (uint) c}, {@code (ulong) c} of an int or long constant: the unsigned literal of its bits. */
+    private static String unsignedLiteral(Cast cast) {
+        TypeInfo t = cast.parameterizedType().arrays() == 0 ? cast.parameterizedType().typeInfo() : null;
+        if (t == null || !t.isUnsigned()) return null;
+        return switch (unwrap(cast.expression())) {
+            case IntConstant ic when "uint".equals(t.simpleName()) -> Integer.toUnsignedString(ic.constant()) + "u";
+            case IntConstant ic when ic.constant() >= 0 -> Integer.toString(ic.constant()); // byte, ushort: no suffix
+            case LongConstant lc when "ulong".equals(t.simpleName()) -> Long.toUnsignedString(lc.constant()) + "ul";
+            default -> null;
+        };
+    }
+
+    /** A negative int or long constant where an unsigned integer is expected: the unsigned value of its bits. */
+    private static String unsignedConstant(Expression e, ParameterizedType target) {
+        TypeInfo t = target.arrays() == 0 ? target.typeInfo() : null;
+        if (t == null || !t.isUnsigned() && !t.isUnsignedBox()) return null;
+        if (e instanceof IntConstant ic && ic.constant() < 0) return Integer.toUnsignedString(ic.constant());
+        if (e instanceof LongConstant lc && lc.constant() < 0) return Long.toUnsignedString(lc.constant());
+        return null;
+    }
+
     /** As above; {@code erase} false where the target's wildcard is a type parameter C# captures it into. */
     private static OutputBuilder converted(Expression value, ParameterizedType target, Qualification q, boolean erase) {
         if (target == null) return print(value, q);
         Expression inner = unwrap(value);
         if (inner instanceof NullConstant && target.isTypeParameter() && target.arrays() == 0) return text("default");
+        // 1u << 31 folded to an int's bits, where an unsigned integer is expected (maddi#239): its unsigned value,
+        // 2147483648, which C# types uint
+        String unsigned = unsignedConstant(inner, target);
+        if (unsigned != null) return text(unsigned);
         if (inner instanceof InlineConditional ic && nullSafe(ic) == null && !coalescing(ic)
             && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target))) {
             // the branches: C#'s conditional takes its type from them; a?.b and a ?? b as written

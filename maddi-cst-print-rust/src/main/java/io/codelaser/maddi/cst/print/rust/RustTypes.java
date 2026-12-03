@@ -209,6 +209,7 @@ final class RustTypes {
     /** {@code type} in {@code form}, as a declaration writes it. */
     static String type(ParameterizedType type, Form form, RustContext context, Element where) {
         if (type.isPrimitiveExcludingVoid() && type.arrays() == 0) return primitive(type.typeInfo());
+        if (type.arrays() == 0 && type.typeInfo() != null && type.typeInfo().isUnsignedBox()) return primitive(type.typeInfo());
         if (type.isVoid()) return "()";
         TypeInfo ti = type.typeInfo();
         if (form == Form.SHARED && isString(type)) return "&str";
@@ -249,6 +250,7 @@ final class RustTypes {
             return "Vec<" + owned(type.copyWithArrays(type.arrays() - 1), context, where) + ">";
         }
         if (type.isPrimitiveExcludingVoid()) return primitive(type.typeInfo());
+        if (type.typeInfo() != null && type.typeInfo().isUnsignedBox()) return primitive(type.typeInfo());
         if (type.isTypeParameter()) return RustNames.typeParameter(type.typeParameter());
         TypeInfo ti = type.typeInfo();
         if (ti == null) {
@@ -499,6 +501,15 @@ final class RustTypes {
     }
 
     static String primitive(TypeInfo ti) {
+        // the unsigned integers and their boxes (maddi#239)
+        if (ti.isUnsigned() || ti.isUnsignedBox()) {
+            return switch (ti.simpleName()) {
+                case "ubyte", "UByte" -> "u8";
+                case "ushort", "UShort" -> "u16";
+                case "uint", "UInt" -> "u32";
+                default -> "u64";
+            };
+        }
         if (ti.isInt()) return "i32";
         if (ti.isLong()) return "i64";
         if (ti.isShort()) return "i16";
