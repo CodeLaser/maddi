@@ -55,6 +55,8 @@ final class CSharpNullability {
 
     /** {@code !}, glued to its operand. */
     static final SymbolEnum NULL_FORGIVING = new SymbolEnum("!", SpaceEnum.NONE, SpaceEnum.NONE, null);
+    /** The ? of a?.b, before the member access's dot. */
+    static final SymbolEnum NULL_CONDITIONAL_MARK = new SymbolEnum("?", SpaceEnum.NONE, SpaceEnum.NONE, null);
 
     private CSharpNullability() {
     }
@@ -224,6 +226,10 @@ final class CSharpNullability {
 
     /** The receiver of {@code .member}, {@code [i]} or a {@code foreach}: with {@code !} when it may be null. */
     static OutputBuilder dereferenced(Expression e, Qualification q) {
+        // the receiver a?.b tests (a front end's NULL_SAFE, CSharpExpressionPrinter.nullSafe)
+        if (CSharpContext.takeNullConditional(e)) {
+            return CSharpExpressionPrinter.receiver(e, q).add(NULL_CONDITIONAL_MARK);
+        }
         // a member of TimeSpan, of an enum, of int is not one of its X?: of the value, cast as Java unboxes it
         if (CSharpExpressionPrinter.unboxed(CSharpExpressionPrinter.unwrap(e))) {
             return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS)

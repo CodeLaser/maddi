@@ -110,7 +110,14 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         allTypeParameters.addAll(captured.typeParameters());
         String typeParameters = allTypeParameters.isEmpty() ? "" : "<" + String.join(", ", allTypeParameters) + ">";
         MethodInfo overridden = CSharpHierarchy.interfaceMethodDefaulted(typeInfo, methodInfo);
-        if (overridden != null) {
+        MethodInfo explicit = methodInfo.explicitlyImplements();
+        if (explicit != null) {
+            // an explicit implementation (maddi#239): no modifiers, the interface as the class sees it, its member's
+            // name: IEnumerator<Block> IEnumerable<Block>.GetEnumerator()
+            b.add(new TextImpl((methodInfo.isAsync() ? "async " : "") + returnType(q))).add(SpaceEnum.ONE)
+                    .add(new TextImpl(explicitOwner(typeInfo, explicit, q) + "." + CSharpNames.method(explicit)
+                                      + typeParameters));
+        } else if (overridden != null) {
             // a default method for an inherited interface's method implements it explicitly
             ParameterizedType owner = CstSupertypes.asSeen(typeInfo, overridden.typeInfo());
             Map<TypeParameter, ParameterizedType> map = CstSupertypes.typeArguments(owner);
@@ -171,6 +178,12 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         }
         return b.add(SpaceEnum.ONE).add(SymbolEnum.LEFT_BRACE).add(new TextImpl("get")).add(SpaceEnum.ONE)
                 .add(CSharpStatementPrinter.block(statements, q)).add(SymbolEnum.RIGHT_BRACE);
+    }
+
+    /** The interface an explicit implementation names, as {@code type} implements it: {@code IEnumerable<Block>}. */
+    static String explicitOwner(TypeInfo type, MethodInfo implemented, Qualification q) {
+        ParameterizedType owner = CstSupertypes.asSeen(type, implemented.typeInfo());
+        return CSharpTypeName.of(owner != null ? owner : implemented.typeInfo().asSimpleParameterizedType(), q);
     }
 
     /** The return type, {@code T?} when the method may return null. */
