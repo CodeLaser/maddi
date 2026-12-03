@@ -29,6 +29,8 @@ public enum TypeNatureEnum implements TypeNature {
     INTERFACE(KeywordImpl.INTERFACE),
     PRIMITIVE(null),
     RECORD(KeywordImpl.RECORD),
+    VALUE_CLASS(KeywordImpl.CLASS),
+    VALUE_RECORD(KeywordImpl.RECORD),
     STUB(null),
     PACKAGE_INFO(null);
 
@@ -44,7 +46,7 @@ public enum TypeNatureEnum implements TypeNature {
 
     @Override
     public boolean isClass() {
-        return this == CLASS;
+        return this == CLASS || this == VALUE_CLASS;
     }
 
     @Override
@@ -54,7 +56,12 @@ public enum TypeNatureEnum implements TypeNature {
 
     @Override
     public boolean isRecord() {
-        return this == RECORD;
+        return this == RECORD || this == VALUE_RECORD;
+    }
+
+    @Override
+    public boolean isValue() {
+        return this == VALUE_CLASS || this == VALUE_RECORD;
     }
 
     @Override

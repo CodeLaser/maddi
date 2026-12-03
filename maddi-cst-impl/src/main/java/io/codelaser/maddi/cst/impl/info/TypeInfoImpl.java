@@ -601,6 +601,11 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
     }
 
     @Override
+    public boolean hasZeroInstance() {
+        return inspection.get().hasZeroInstance();
+    }
+
+    @Override
     public int anonymousTypes() {
         return inspection.get().anonymousTypes();
     }
@@ -865,7 +870,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
 
         TypeInfo.Builder builder = typeInfo.builder();
         // comments and annotations: in phase 3, rewired, once every member they may name exists
-        builder.setTypeNature(typeNature())
+        builder.setTypeNature(typeNature()).setZeroInstance(hasZeroInstance())
                 .setSource(rewireSource(infoMap))
                 .setSynthetic(isSynthetic())
                 .setParentClass(parentClass() == null ? null : parentClass().rewire(infoMap))
@@ -1166,6 +1171,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         TypeInfo.Builder b = typeInfo.builder();
         b.setAccess(access());
         b.setTypeNature(typeNature());
+        b.setZeroInstance(hasZeroInstance());
         b.setParentClass(parentClass());
         b.setSource(source());
         b.setSynthetic(isSynthetic());

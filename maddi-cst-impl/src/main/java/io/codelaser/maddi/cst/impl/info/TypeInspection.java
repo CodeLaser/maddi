@@ -56,6 +56,8 @@ public interface TypeInspection extends Inspection {
 
     TypeNature typeNature();
 
+    boolean hasZeroInstance();
+
     /**
      * only returns null for JLO, primitives.
      *

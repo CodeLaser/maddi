@@ -55,6 +55,8 @@ public record KeywordImpl(String keyword) implements Keyword {
     public static final Keyword PROTECTED = new KeywordImpl("protected");
     public static final Keyword PUBLIC = new KeywordImpl("public");
     public static final Keyword RECORD = new KeywordImpl("record");
+    /** Java's {@code value class}, {@code value record} (JEP 401): before the nature's keyword. */
+    public static final Keyword VALUE = new KeywordImpl("value");
     public static final Keyword RETURN = new KeywordImpl("return");
     public static final Keyword SEALED = new KeywordImpl("sealed");
     public static final Keyword STATIC = new KeywordImpl("static");

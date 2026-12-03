@@ -454,6 +454,13 @@ public interface TypeInfo extends NamedType, Info {
     /** Returns the nature of this type ({@code class}, {@code interface}, {@code enum}, …). */
     TypeNature typeNature();
 
+    /**
+     * A value type whose every variable holds a value from the start, its zero instance, all fields at their
+     * defaults (CodeLaser/maddi#239): C#'s struct, {@code default(T)}; Java's null-restricted value class, once its
+     * draft arrives. False for any other type, a Java value class among them: its variables start {@code null}.
+     */
+    boolean hasZeroInstance();
+
     /** Returns the number of anonymous class declarations inside this type's body. */
     int anonymousTypes();
 
@@ -587,6 +594,10 @@ public interface TypeInfo extends NamedType, Info {
 
         /** Returns the type nature set so far in the builder. */
         TypeNature typeNature();
+
+        /** A value type with a zero instance ({@link TypeInfo#hasZeroInstance()}); false, the default, otherwise. */
+        @Fluent
+        Builder setZeroInstance(boolean zeroInstance);
 
         /**
          * Returns {@code true} if the supertype hierarchy has not yet been resolved

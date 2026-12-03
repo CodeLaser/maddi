@@ -160,6 +160,15 @@ public interface Factory {
 
     MethodInfo.MethodType methodTypeSyntheticConstructor();
 
+    /**
+     * The copy constructor of a value type {@code owner} (maddi#239): {@code T(T other)}, its body assigning each
+     * instance field from {@code other}, {@code this.f = other.f;}, the same for every front end. Where a language
+     * copies a value (C#'s assignment of a struct, passing it, returning it), the CST has a call of it, so that the
+     * analysis sees a new object; a printer for that language leaves the call out. Call it once the owner's fields
+     * are added; add the result to the owner as a constructor. {@link MethodInfo#isCopyConstructor()} marks it.
+     */
+    MethodInfo newCopyConstructor(TypeInfo owner);
+
     And.Builder newAndBuilder();
 
     AnnotationExpression.Builder newAnnotationExpressionBuilder();
@@ -607,6 +616,12 @@ public interface Factory {
     TypeNature typeNaturePackageInfo();
 
     TypeNature typeNatureRecord();
+
+    /** A value class (maddi#239): Java's and Kotlin's {@code value class}, C#'s {@code struct}. */
+    TypeNature typeNatureValueClass();
+
+    /** A value record (maddi#239): Java's {@code value record}, C#'s {@code record struct}. */
+    TypeNature typeNatureValueRecord();
 
     TypeNature typeNatureStub();
 

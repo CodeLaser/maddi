@@ -121,7 +121,8 @@ public record TypePrinterImpl(TypeInfo typeInfo, boolean formatter2) implements 
             afterAnnotations.add(minimalModifiers);
             if (!minimalModifiers.isEmpty()) afterAnnotations.add(SpaceEnum.ONE);
 
-            // the class nature and name
+            // the class nature and name: value class, value record (JEP 401)
+            if (typeInfo.typeNature().isValue()) afterAnnotations.add(KeywordImpl.VALUE).add(SpaceEnum.ONE);
             afterAnnotations
                     .add(typeInfo.typeNature().keyword())
                     .add(SpaceEnum.ONE)

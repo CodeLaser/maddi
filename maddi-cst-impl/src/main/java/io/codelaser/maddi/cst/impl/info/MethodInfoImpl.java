@@ -47,7 +47,7 @@ import io.codelaser.maddi.support.EventuallyFinal;
 public class MethodInfoImpl extends InfoImpl implements MethodInfo {
 
     public enum MethodTypeEnum implements MethodType {
-        CONSTRUCTOR(true), COMPACT_CONSTRUCTOR(true), SYNTHETIC_CONSTRUCTOR(true),
+        CONSTRUCTOR(true), COMPACT_CONSTRUCTOR(true), SYNTHETIC_CONSTRUCTOR(true), COPY_CONSTRUCTOR(true),
         SYNTHETIC_ARRAY_CONSTRUCTOR(true),
         STATIC_INITIALIZER(false), INSTANCE_INITIALIZER(false),
         DEFAULT_METHOD(false), STATIC_METHOD(false),
@@ -91,6 +91,11 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
         @Override
         public boolean isSyntheticConstructor() {
             return this == SYNTHETIC_CONSTRUCTOR;
+        }
+
+        @Override
+        public boolean isCopyConstructor() {
+            return this == COPY_CONSTRUCTOR;
         }
     }
 

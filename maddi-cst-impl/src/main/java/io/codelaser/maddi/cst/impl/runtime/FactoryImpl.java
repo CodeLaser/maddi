@@ -1452,6 +1452,37 @@ public class FactoryImpl extends PredefinedImpl implements Factory {
     }
 
     @Override
+    public TypeNature typeNatureValueClass() {
+        return TypeNatureEnum.VALUE_CLASS;
+    }
+
+    @Override
+    public TypeNature typeNatureValueRecord() {
+        return TypeNatureEnum.VALUE_RECORD;
+    }
+
+    @Override
+    public MethodInfo newCopyConstructor(TypeInfo owner) {
+        MethodInfo copy = new MethodInfoImpl(owner, MethodInfoImpl.MethodTypeEnum.COPY_CONSTRUCTOR);
+        MethodInfo.Builder b = copy.builder();
+        ParameterizedType type = owner.asParameterizedType();
+        ParameterInfo other = b.addParameter("other", type);
+        other.builder().commit();
+        Block.Builder body = newBlockBuilder();
+        Expression self = newVariableExpression(newThis(type));
+        Expression source = newVariableExpression(other);
+        for (FieldInfo f : owner.builder().fields()) {
+            if (f.isStatic()) continue;
+            body.addStatement(newExpressionAsStatementBuilder().setExpression(newAssignmentBuilder()
+                    .setTarget(newVariableExpression(newFieldReference(f, self, f.type())))
+                    .setValue(newVariableExpression(newFieldReference(f, source, f.type()))).build()).build());
+        }
+        b.setReturnType(parameterizedTypeReturnTypeOfConstructor()).setAccess(accessPublic())
+                .addMethodModifier(methodModifierPublic()).setMethodBody(body.build()).commitParameters().commit();
+        return copy;
+    }
+
+    @Override
     public TypeNature typeNatureStub() {
         return TypeNatureEnum.STUB;
     }
