@@ -44,6 +44,8 @@ public interface TypeInspection extends Inspection {
 
     List<FieldInfo> fields();
 
+    List<PropertyInfo> properties();
+
     List<TypeParameter> typeParameters();
 
     boolean isAbstract();
@@ -53,6 +55,8 @@ public interface TypeInspection extends Inspection {
     List<MethodInfo> constructors();
 
     TypeNature typeNature();
+
+    boolean hasZeroInstance();
 
     /**
      * only returns null for JLO, primitives.

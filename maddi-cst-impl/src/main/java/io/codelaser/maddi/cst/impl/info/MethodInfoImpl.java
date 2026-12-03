@@ -47,7 +47,7 @@ import io.codelaser.maddi.support.EventuallyFinal;
 public class MethodInfoImpl extends InfoImpl implements MethodInfo {
 
     public enum MethodTypeEnum implements MethodType {
-        CONSTRUCTOR(true), COMPACT_CONSTRUCTOR(true), SYNTHETIC_CONSTRUCTOR(true),
+        CONSTRUCTOR(true), COMPACT_CONSTRUCTOR(true), SYNTHETIC_CONSTRUCTOR(true), COPY_CONSTRUCTOR(true),
         SYNTHETIC_ARRAY_CONSTRUCTOR(true),
         STATIC_INITIALIZER(false), INSTANCE_INITIALIZER(false),
         DEFAULT_METHOD(false), STATIC_METHOD(false),
@@ -91,6 +91,11 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
         @Override
         public boolean isSyntheticConstructor() {
             return this == SYNTHETIC_CONSTRUCTOR;
+        }
+
+        @Override
+        public boolean isCopyConstructor() {
+            return this == COPY_CONSTRUCTOR;
         }
     }
 
@@ -297,6 +302,21 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
     @Override
     public boolean isInfix() {
         return inspection.get().operatorType() == MethodInspection.OperatorType.INFIX;
+    }
+
+    @Override
+    public OverloadedOperator overloadedOperator() {
+        return inspection.get().overloadedOperator();
+    }
+
+    @Override
+    public boolean isIterator() {
+        return inspection.get().isIterator();
+    }
+
+    @Override
+    public boolean isAsync() {
+        return inspection.get().isAsync();
     }
 
     @Override
@@ -645,6 +665,7 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
                         .setSource(dvc.source())
                         .addComments(dvc.comments())
                         .setVarArgs(dvc.isVarArgs())
+                        .setPassing(dvc.passing())
                         .setIsFinal(dvc.isFinal());
                 if (!translationMap.isClearAnalysis()) {
                     newPi.analysis().setAll(original.analysis());
@@ -686,7 +707,8 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
                 : translationMap.translateType(typeInfo.asSimpleParameterizedType()).typeInfo();
         MethodInfo methodInfo = new MethodInfoImpl(methodType, name, translatedTypeInfo);
         MethodInfo.Builder builder = methodInfo.builder();
-        builder.setAccess(access()).setSource(source()).setSynthetic(isSynthetic());
+        builder.setAccess(access()).setSource(source()).setSynthetic(isSynthetic())
+                .setOverloadedOperator(overloadedOperator()).setIterator(isIterator()).setAsync(isAsync());
         typeParameters()
                 .stream()
                 .map(tp0 -> {

@@ -330,6 +330,11 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
     }
 
     @Override
+    public List<PropertyInfo> properties() {
+        return inspection.get().properties();
+    }
+
+    @Override
     public boolean doesNotRequirePackage() {
         return "java.lang".equals(packageName());
     }
@@ -622,6 +627,11 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
     }
 
     @Override
+    public boolean hasZeroInstance() {
+        return inspection.get().hasZeroInstance();
+    }
+
+    @Override
     public int anonymousTypes() {
         return inspection.get().anonymousTypes();
     }
@@ -886,7 +896,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
 
         TypeInfo.Builder builder = typeInfo.builder();
         // comments and annotations: in phase 3, rewired, once every member they may name exists
-        builder.setTypeNature(typeNature())
+        builder.setTypeNature(typeNature()).setZeroInstance(hasZeroInstance())
                 .setSource(rewireSource(infoMap))
                 .setSynthetic(isSynthetic())
                 .setParentClass(parentClass() == null ? null : parentClass().rewire(infoMap))
@@ -947,6 +957,11 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
             infoMap.put(rewiredField);
             builder.addField(rewiredField);
         }
+        // after the methods and fields: a property groups the rewired accessors and backing field
+        for (PropertyInfo property : properties()) {
+            builder.addProperty(property.withMembers(rewiredType, infoMap::methodInfo, infoMap::fieldInfo,
+                    pt -> pt.rewire(infoMap)));
+        }
         // do not commit!
     }
 
@@ -981,6 +996,9 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
                 .setReturnType(methodInfo.returnType().rewire(infoMap))
                 .setAccess(methodInfo.access())
                 .setSynthetic(methodInfo.isSynthetic())
+                .setOverloadedOperator(methodInfo.overloadedOperator())
+                .setIterator(methodInfo.isIterator())
+                .setAsync(methodInfo.isAsync())
                 .setMissingData(methodInfo.missingData());
         methodInfo.exceptionTypes().forEach(pt -> builder.addExceptionType(pt.rewire(infoMap)));
     }
@@ -996,6 +1014,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
                             .map(a -> (AnnotationExpression) a.rewire(infoMap)).toList())
                     .setIsFinal(pi.isFinal())
                     .setVarArgs(pi.isVarArgs())
+                    .setPassing(pi.passing())
                     .setSynthetic(pi.isSynthetic())
                     .commit();
             infoMap.put(pi, rewiredPi);
@@ -1065,10 +1084,12 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         List<FieldInfo> newFields = new ArrayList<>(2 * fields().size());
 
         tmb.put(simpleParameterizedType, typeInfo.asSimpleParameterizedType());
+        Map<FieldInfo, FieldInfo> translatedFields = new HashMap<>();
         for (FieldInfo fieldInfo : fields()) {
             FieldInfo newField = fieldInfo.withOwnerVariableBuilder(typeInfo);
             newFields.add(newField);
             tmb.put(fieldInfo, newField);
+            translatedFields.put(fieldInfo, newField);
         }
         TranslationMap translationMap = tmb.build();
 
@@ -1096,9 +1117,11 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         }
         List<MethodInfo> newMethods = new ArrayList<>(2 * methods().size());
         MethodInfo translatedSam = null;
+        Map<MethodInfo, MethodInfo> translatedMethods = new HashMap<>();
         for (MethodInfo methodInfo : methods()) {
             List<MethodInfo> tMethod = methodInfo.translate(translationMap);
             newMethods.addAll(tMethod);
+            if (tMethod.size() == 1) translatedMethods.put(methodInfo, tMethod.getFirst());
             change |= tMethod.size() != 1 || tMethod.getFirst() != methodInfo;
             if (methodInfo == singleAbstractMethod()) {
                 translatedSam = tMethod.size() == 1 ? tMethod.getFirst() : singleAbstractMethod();
@@ -1131,6 +1154,10 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
             newMethods.forEach(builder::addMethod);
             newSubTypes.forEach(builder::addSubType);
             newFields.forEach(builder::addField);
+            for (PropertyInfo property : properties()) {
+                builder.addProperty(property.withMembers(typeInfo, m -> translatedMethods.getOrDefault(m, m),
+                        f -> translatedFields.getOrDefault(f, f), translationMap::translateType));
+            }
             builder.addAnnotations(newAnnotations)
                     .setEnclosingMethod(this.enclosingMethod())
                     .setSingleAbstractMethod(translatedSam)
@@ -1173,6 +1200,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         TypeInfo.Builder b = typeInfo.builder();
         b.setAccess(access());
         b.setTypeNature(typeNature());
+        b.setZeroInstance(hasZeroInstance());
         b.setParentClass(parentClass());
         b.setSource(source());
         b.setSynthetic(isSynthetic());

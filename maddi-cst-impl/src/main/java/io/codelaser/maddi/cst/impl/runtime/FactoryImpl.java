@@ -17,6 +17,8 @@
 
 package io.codelaser.maddi.cst.impl.runtime;
 
+import io.codelaser.maddi.util.StringUtil;
+
 import java.util.*;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -675,6 +677,14 @@ public class FactoryImpl extends PredefinedImpl implements Factory {
     }
 
     @Override
+    public PropertyInfo newPropertyInfo(String name, TypeInfo owner, ParameterizedType type, PropertyInfo.Kind kind,
+                                        java.util.Map<PropertyInfo.Role, MethodInfo> accessors,
+                                        FieldInfo backingField, Source source) {
+        return new io.codelaser.maddi.cst.impl.info.PropertyInfoImpl(name, owner, type, kind, accessors,
+                backingField, source);
+    }
+
+    @Override
     public FieldPrinter newFieldPrinter(FieldInfo fieldInfo, boolean formatter2) {
         return new FieldPrinterImpl(fieldInfo, formatter2);
     }
@@ -1117,6 +1127,21 @@ public class FactoryImpl extends PredefinedImpl implements Factory {
     }
 
     @Override
+    public YieldReturnStatement.Builder newYieldReturnBuilder() {
+        return new YieldReturnStatementImpl.Builder();
+    }
+
+    @Override
+    public YieldBreakStatement.Builder newYieldBreakBuilder() {
+        return new YieldBreakStatementImpl.Builder();
+    }
+
+    @Override
+    public AwaitExpression.Builder newAwaitBuilder() {
+        return new AwaitExpressionImpl.Builder();
+    }
+
+    @Override
     public Source noSource() {
         return SourceImpl.NO_SOURCE;
     }
@@ -1441,6 +1466,41 @@ public class FactoryImpl extends PredefinedImpl implements Factory {
     @Override
     public TypeNature typeNatureRecord() {
         return TypeNatureEnum.RECORD;
+    }
+
+    @Override
+    public TypeNature typeNatureValueClass() {
+        return TypeNatureEnum.VALUE_CLASS;
+    }
+
+    @Override
+    public TypeNature typeNatureValueRecord() {
+        return TypeNatureEnum.VALUE_RECORD;
+    }
+
+    @Override
+    public MethodInfo newCopyConstructor(TypeInfo owner) {
+        MethodInfo copy = new MethodInfoImpl(owner, MethodInfoImpl.MethodTypeEnum.COPY_CONSTRUCTOR);
+        MethodInfo.Builder b = copy.builder();
+        ParameterizedType type = owner.asParameterizedType();
+        ParameterInfo other = b.addParameter("other", type);
+        other.builder().commit();
+        Block.Builder body = newBlockBuilder();
+        Expression self = newVariableExpression(newThis(type));
+        Expression source = newVariableExpression(other);
+        List<FieldInfo> instanceFields = owner.builder().fields().stream().filter(f -> !f.isStatic()).toList();
+        int i = 0;
+        for (FieldInfo f : instanceFields) {
+            // each statement its index, as a parser gives it: the analysis keys its data by statement
+            Source src = newParserSource(StringUtil.pad(i++, instanceFields.size()), 0, 0, 0, 0);
+            body.addStatement(newExpressionAsStatementBuilder().setSource(src).setExpression(newAssignmentBuilder()
+                    .setTarget(newVariableExpression(newFieldReference(f, self, f.type())))
+                    .setValue(newVariableExpression(newFieldReference(f, source, f.type()))).setSource(src).build())
+                    .build());
+        }
+        b.setReturnType(parameterizedTypeReturnTypeOfConstructor()).setAccess(accessPublic())
+                .addMethodModifier(methodModifierPublic()).setMethodBody(body.build()).commitParameters().commit();
+        return copy;
     }
 
     @Override

@@ -90,6 +90,7 @@ public class PropertyProviderImpl {
                 OWNERSHIP_CULPRIT,
                 NULLABILITY_FIELD,
                 NULLABILITY_METHOD,
+                NULLABLE_ONLY_IF_NULL,
                 NULLABILITY_PARAMETER,
                 OWNED_FIELD,
                 OWNED_ELEMENTS_FIELD,
