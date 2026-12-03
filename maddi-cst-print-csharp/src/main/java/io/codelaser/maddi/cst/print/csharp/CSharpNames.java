@@ -330,10 +330,22 @@ public final class CSharpNames {
     static boolean inCompanion(Object member) {
         return switch (member) {
             case MethodInfo m -> (m.isStatic() || m.isStaticInitializer()) && (!m.isConstructor() || m.isStaticInitializer())
-                                 && !m.isSynthetic() && hasCompanion(m.typeInfo());
-            case FieldInfo f -> f.isStatic() && !f.isSynthetic() && hasCompanion(f.owner());
+                                 && !m.isSynthetic() && hasCompanion(m.typeInfo()) && !perParameterization(m);
+            case FieldInfo f -> f.isStatic() && !f.isSynthetic() && hasCompanion(f.owner())
+                                && !CstQueries.mentionsAny(f.type(), f.owner().typeParameters());
             default -> false;
         };
+    }
+
+    /*
+     A static member whose signature names its class's type parameter, static Node<TValue>[] _emptyTree: C# has one per
+     closed type, Java none at all, so it comes from C# source (maddi#239), and stays in its generic class.
+     */
+    private static boolean perParameterization(MethodInfo m) {
+        List<TypeParameter> own = m.typeInfo().typeParameters();
+        if (own.isEmpty()) return false;
+        return CstQueries.mentionsAny(m.returnType(), own)
+               || m.parameters().stream().anyMatch(p -> CstQueries.mentionsAny(p.parameterizedType(), own));
     }
 
     /** Type parameters C# would give a type nested in this one: its own, and those of its non-hoisted enclosing types. */
