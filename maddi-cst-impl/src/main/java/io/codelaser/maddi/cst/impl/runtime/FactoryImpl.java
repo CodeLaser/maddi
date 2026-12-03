@@ -17,6 +17,8 @@
 
 package io.codelaser.maddi.cst.impl.runtime;
 
+import io.codelaser.maddi.util.StringUtil;
+
 import java.util.*;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -1471,11 +1473,15 @@ public class FactoryImpl extends PredefinedImpl implements Factory {
         Block.Builder body = newBlockBuilder();
         Expression self = newVariableExpression(newThis(type));
         Expression source = newVariableExpression(other);
-        for (FieldInfo f : owner.builder().fields()) {
-            if (f.isStatic()) continue;
-            body.addStatement(newExpressionAsStatementBuilder().setExpression(newAssignmentBuilder()
+        List<FieldInfo> instanceFields = owner.builder().fields().stream().filter(f -> !f.isStatic()).toList();
+        int i = 0;
+        for (FieldInfo f : instanceFields) {
+            // each statement its index, as a parser gives it: the analysis keys its data by statement
+            Source src = newParserSource(StringUtil.pad(i++, instanceFields.size()), 0, 0, 0, 0);
+            body.addStatement(newExpressionAsStatementBuilder().setSource(src).setExpression(newAssignmentBuilder()
                     .setTarget(newVariableExpression(newFieldReference(f, self, f.type())))
-                    .setValue(newVariableExpression(newFieldReference(f, source, f.type()))).build()).build());
+                    .setValue(newVariableExpression(newFieldReference(f, source, f.type()))).setSource(src).build())
+                    .build());
         }
         b.setReturnType(parameterizedTypeReturnTypeOfConstructor()).setAccess(accessPublic())
                 .addMethodModifier(methodModifierPublic()).setMethodBody(body.build()).commitParameters().commit();
