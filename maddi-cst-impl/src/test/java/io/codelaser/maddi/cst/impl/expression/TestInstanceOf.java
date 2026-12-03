@@ -19,9 +19,12 @@ package io.codelaser.maddi.cst.impl.expression;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 import io.codelaser.maddi.cst.api.expression.Expression;
+import io.codelaser.maddi.cst.api.info.TypeParameter;
 
 public class TestInstanceOf extends CommonTest {
 
@@ -104,5 +107,13 @@ public class TestInstanceOf extends CommonTest {
         Expression and = r.and(e2, e1);
         assertEquals("false", and.toString());
     }
-}
 
+    // x is T, a type parameter: a C# front end keeps it (maddi#239); nothing is concluded, no type to look at
+    @Test
+    public void typeParameter() {
+        TypeParameter t = r.newTypeParameter(0, "T", r.stringTypeInfo());
+        t.builder().setTypeBounds(List.of()).commit();
+        Expression e = newInstanceOf(s, t.asSimpleParameterizedType());
+        assertEquals("s instanceof T", r.sortAndSimplify(false, e).toString());
+    }
+}

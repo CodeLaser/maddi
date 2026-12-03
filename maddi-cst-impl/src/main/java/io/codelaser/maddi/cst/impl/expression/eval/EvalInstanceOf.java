@@ -63,6 +63,10 @@ public class EvalInstanceOf {
             if (runtime.isAssignableFrom(testType, type)) {
                 return runtime.constantTrue();
             }
+            // x is T, a type parameter (a front end that keeps it, maddi#239): nothing to conclude
+            if (testType.typeInfo() == null) {
+                return instanceOf;
+            }
             // see TestOperators for examples
             if (!testType.typeInfo().isInterface() && !runtime.isAssignableFrom(type, testType)) {
                 return runtime.constantFalse();
