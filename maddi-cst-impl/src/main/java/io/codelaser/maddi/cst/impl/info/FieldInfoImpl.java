@@ -40,6 +40,7 @@ import io.codelaser.maddi.cst.api.variable.Variable;
 import io.codelaser.maddi.cst.impl.analysis.PropertyImpl;
 import io.codelaser.maddi.cst.impl.analysis.ValueImpl;
 import io.codelaser.maddi.support.EventuallyFinal;
+import io.codelaser.maddi.support.SetOnce;
 
 public class FieldInfoImpl extends InfoImpl implements FieldInfo {
 
@@ -71,7 +72,9 @@ public class FieldInfoImpl extends InfoImpl implements FieldInfo {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof FieldInfoImpl fieldInfo)) return false;
-        if (identity != null || fieldInfo.identity != null) return identity != null && identity.equals(fieldInfo.identity);
+        Object id = identity.getOrDefaultNull();
+        Object otherId = fieldInfo.identity.getOrDefaultNull();
+        if (id != null || otherId != null) return id != null && id.equals(otherId);
         return fullyQualifiedName.equals(fieldInfo.fullyQualifiedName)
                // note: the primitive types have no source set
                && Objects.equals(owner.compilationUnit().sourceSet(), fieldInfo.owner.compilationUnit().sourceSet());
@@ -84,26 +87,29 @@ public class FieldInfoImpl extends InfoImpl implements FieldInfo {
 
     @Override
     public int hashCode() {
-        Object id = identity;
+        Object id = identity.getOrDefaultNull();
         return id != null ? id.hashCode() : Objects.hashCode(fullyQualifiedName);
     }
 
-    // a client's identity (FieldInfo#identity): when either side carries one, equality and hash follow it. Plain, not
-    // volatile (equals and hashCode are hot): it is set before the element is published, as a key or otherwise
-    private Object identity;
+    // a client's identity (FieldInfo#identity): when either side carries one, equality and hash follow it. Set once,
+    // before the element is published as a key or otherwise. A SetOnce, not a plain field: the eventual analysis
+    // reads it as a commit-once slot (TestEventualConformance rule 2), where a plain field written by a public
+    // setter makes the type mutable
+    private final SetOnce<Object> identity = new SetOnce<>();
 
     @Override
     public Object identity() {
-        return identity;
+        return identity.getOrDefaultNull();
     }
 
     @Override
     public void setIdentity(Object identity) {
-        Object current = this.identity;
-        if (current != null && !current.equals(identity)) {
-            throw new IllegalStateException("identity of " + this + " already set");
+        Object current = this.identity.getOrDefaultNull();
+        if (current != null) {
+            if (!current.equals(identity)) throw new IllegalStateException("identity of " + this + " already set");
+            return; // setting the same identity again is allowed
         }
-        this.identity = identity;
+        if (identity != null) this.identity.set(identity); // null on an unset element: nothing to set, as before
     }
 
     public boolean hasBeenCommitted() {

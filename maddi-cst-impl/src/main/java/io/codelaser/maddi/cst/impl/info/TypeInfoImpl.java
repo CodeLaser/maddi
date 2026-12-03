@@ -47,6 +47,7 @@ import io.codelaser.maddi.cst.impl.translate.TranslationMapImpl;
 import io.codelaser.maddi.cst.impl.type.ParameterizedTypeImpl;
 import io.codelaser.maddi.cst.impl.type.TypeParameterImpl;
 import io.codelaser.maddi.support.Either;
+import io.codelaser.maddi.support.SetOnce;
 import io.codelaser.maddi.support.EventuallyFinalOnDemand;
 
 public class TypeInfoImpl extends InfoImpl implements TypeInfo {
@@ -122,7 +123,9 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof TypeInfoImpl typeInfo)) return false;
-        if (identity != null || typeInfo.identity != null) return identity != null && identity.equals(typeInfo.identity);
+        Object id = identity.getOrDefaultNull();
+        Object otherId = typeInfo.identity.getOrDefaultNull();
+        if (id != null || otherId != null) return id != null && id.equals(otherId);
         return fullyQualifiedName.equals(typeInfo.fullyQualifiedName) &&
                // note: the primitives have no source set
                Objects.equals(compilationUnit().sourceSet(), typeInfo.compilationUnit().sourceSet());
@@ -130,26 +133,29 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
 
     @Override
     public int hashCode() {
-        Object id = identity;
+        Object id = identity.getOrDefaultNull();
         return id != null ? id.hashCode() : fullyQualifiedName.hashCode();
     }
 
-    // a client's identity (TypeInfo#identity): when either side carries one, equality and hash follow it. Plain, not
-    // volatile (equals and hashCode are hot): it is set before the element is published, as a key or otherwise
-    private Object identity;
+    // a client's identity (TypeInfo#identity): when either side carries one, equality and hash follow it. Set once,
+    // before the element is published as a key or otherwise. A SetOnce, not a plain field: the eventual analysis
+    // reads it as a commit-once slot (TestEventualConformance rule 2), where a plain field written by a public
+    // setter makes the type mutable
+    private final SetOnce<Object> identity = new SetOnce<>();
 
     @Override
     public Object identity() {
-        return identity;
+        return identity.getOrDefaultNull();
     }
 
     @Override
     public void setIdentity(Object identity) {
-        Object current = this.identity;
-        if (current != null && !current.equals(identity)) {
-            throw new IllegalStateException("identity of " + this + " already set");
+        Object current = this.identity.getOrDefaultNull();
+        if (current != null) {
+            if (!current.equals(identity)) throw new IllegalStateException("identity of " + this + " already set");
+            return; // setting the same identity again is allowed
         }
-        this.identity = identity;
+        if (identity != null) this.identity.set(identity); // null on an unset element: nothing to set, as before
     }
 
     @Override
