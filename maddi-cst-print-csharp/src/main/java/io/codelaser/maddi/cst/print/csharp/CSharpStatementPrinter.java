@@ -593,12 +593,13 @@ public final class CSharpStatementPrinter {
 
     // ---------------------------------------------------------------- labels
 
+    // a C# identifier: a front end's generated label, loop$1, has a $ (CSharpNames.name)
     private static String breakLabel(String label) {
-        return label + "_break";
+        return CSharpNames.name(label + "_break");
     }
 
     private static String continueLabel(String label) {
-        return label + "_continue";
+        return CSharpNames.name(label + "_continue");
     }
 
     private static OutputBuilder jump(String target) {

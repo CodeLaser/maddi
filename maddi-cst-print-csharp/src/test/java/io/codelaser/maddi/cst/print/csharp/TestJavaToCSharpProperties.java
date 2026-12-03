@@ -117,6 +117,35 @@ public class TestJavaToCSharpProperties extends CommonJavaToCSharp {
                     || csharp.contains("k__BackingField"), csharp);
     }
 
+    @Test
+    public void abstractEvent() {
+        // interface INotify { event Action Changed; }: abstract add and remove, which C# writes as event T Name;
+        r = javaInspector.runtime();
+        CompilationUnit cu = r.newCompilationUnitBuilder().setPackageName("com.example")
+                .setSourceSet(new SourceSetImpl.Builder().setName("properties").setUri(URI.create("file:/")).build())
+                .setURI(URI.create("file:/com/example/INotify.cs")).build();
+        bag = r.newTypeInfo(cu, "INotify");
+        bag.builder().setTypeNature(r.typeNatureInterface()).setParentClass(r.objectParameterizedType())
+                .setAccess(r.accessPublic()).addTypeModifier(r.typeModifierPublic());
+        ParameterizedType runnable = r.getFullyQualified("java.lang.Runnable", true).asSimpleParameterizedType();
+        Map<PropertyInfo.Role, MethodInfo> accessors = new LinkedHashMap<>();
+        for (PropertyInfo.Role role : List.of(PropertyInfo.Role.ADD, PropertyInfo.Role.REMOVE)) {
+            MethodInfo m = r.newMethod(bag, role.name().toLowerCase() + "_Changed", r.methodTypeAbstractMethod());
+            m.builder().addParameter("value", runnable).builder().commit();
+            m.builder().setReturnType(r.voidParameterizedType()).setAccess(r.accessPublic())
+                    .addMethodModifier(r.methodModifierAbstract()).setMethodBody(r.emptyBlock()).commitParameters().commit();
+            bag.builder().addMethod(m);
+            accessors.put(role, m);
+        }
+        bag.builder().addProperty(r.newPropertyInfo("Changed", bag, runnable, PropertyInfo.Kind.EVENT, accessors,
+                null, null));
+        bag.builder().commit();
+        cu.setTypes(List.of(bag));
+        String csharp = translate("inotify", List.of(bag));
+        contains(csharp, "event Action Changed;");
+        assertFalse(csharp.contains("add;"), csharp);
+    }
+
     private FieldInfo field(String name, ParameterizedType type, Expression initializer) {
         FieldInfo f = r.newFieldInfo(name, false, type, bag);
         f.builder().addFieldModifier(r.fieldModifierPrivate()).setAccess(r.accessPrivate()).setInitializer(initializer)

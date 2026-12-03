@@ -86,6 +86,11 @@ final class CSharpPropertyPrinter {
         if (backing != null && property.kind() == PropertyInfo.Kind.EVENT) {
             return initializer(b, backing, q).add(SymbolEnum.SEMICOLON);
         }
+        // an abstract event, an interface's: event T Name; (C# has no add; remove;, CS0073)
+        if (property.kind() == PropertyInfo.Kind.EVENT
+            && accessors.values().stream().allMatch(m -> m.isAbstract() || m.methodBody() == null)) {
+            return b.add(SymbolEnum.SEMICOLON);
+        }
         if (backing == null && accessors.size() == 1 && property.getter() != null) {
             // get-only with an expression: T Name => expr;
             OutputBuilder expressionBodied = expressionBodied(primary, q);
