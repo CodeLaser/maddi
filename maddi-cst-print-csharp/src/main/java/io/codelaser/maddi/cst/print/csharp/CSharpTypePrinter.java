@@ -157,6 +157,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             boolean struct = CSharpContext.program().struct(typeInfo);
             if (struct) {
                 if (CSharpContext.program().readOnlyStruct(typeInfo)) modifiers.append("readonly ");
+                // a stack-only value type (maddi#239): readonly ref struct, in C#'s order
+                if (typeInfo.isStackOnly()) modifiers.append("ref ");
             } else if (staticClass) modifiers.append("static ");
             else if (typeInfo.isAbstract() && !typeInfo.isInterface()) modifiers.append("abstract ");
             else if (record || enumClass || typeInfo.typeNature().isClass()

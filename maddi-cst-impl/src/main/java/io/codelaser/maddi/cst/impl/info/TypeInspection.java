@@ -58,6 +58,10 @@ public interface TypeInspection extends Inspection {
 
     boolean hasZeroInstance();
 
+    default boolean isStackOnly() {
+        return false;
+    }
+
     /**
      * only returns null for JLO, primitives.
      *

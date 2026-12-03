@@ -475,6 +475,15 @@ public interface TypeInfo extends NamedType, Info {
      */
     boolean hasZeroInstance();
 
+    /**
+     * A value type whose instances live only on the stack (CodeLaser/maddi#239): C#'s {@code ref struct}. None
+     * escapes its method: no field of a heap object holds one, nor does a lambda capture one, nor is one boxed, so it
+     * may hold a reference into the stack ({@code Span<T>}). False for any other type.
+     */
+    default boolean isStackOnly() {
+        return false;
+    }
+
     /** Returns the number of anonymous class declarations inside this type's body. */
     int anonymousTypes();
 
@@ -612,6 +621,10 @@ public interface TypeInfo extends NamedType, Info {
         /** A value type with a zero instance ({@link TypeInfo#hasZeroInstance()}); false, the default, otherwise. */
         @Fluent
         Builder setZeroInstance(boolean zeroInstance);
+
+        /** A value type that lives only on the stack ({@link TypeInfo#isStackOnly()}); false, the default, otherwise. */
+        @Fluent
+        Builder setStackOnly(boolean stackOnly);
 
         /**
          * Returns {@code true} if the supertype hierarchy has not yet been resolved
