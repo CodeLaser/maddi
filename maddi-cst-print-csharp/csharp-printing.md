@@ -350,6 +350,12 @@ implements the interface.
     property or event.
   - A call of an accessor is `x.Name`, `x[i]`, `x.Name = v`, `x[i] = v`, or `x.Changed += h` and `-= h`.
   - The declaration is as visible as its widest accessor; a narrower accessor says so.
+- **Operators.** A static method that declares an operator (`MethodInfo.overloadedOperator()`, maddi#239) prints
+  as C#'s `public static Money operator +(Money a, Money b)`, a conversion as `public static implicit operator
+  double(Money m)`. A call of it is the operator, `a + b`, `-a`, a conversion the cast `(double) m`; an operand that
+  is no atom is enclosed, and so is the call where it is an operand: `(double) ((a + b) * (-c))`. A call of `++`,
+  `--`, `true` or `false` stays a call, as C# cannot write one. Kotlin's `invoke`, `contains`, `rangeTo` and
+  `compareTo`, and an instance method's operator, are methods.
 - **Member names** are under Naming above.
 
 ### Kinds of types

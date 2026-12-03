@@ -124,6 +124,12 @@ public interface MethodInfo extends Info {
     /** Returns {@code true} if this method is declared as an infix operator. */
     boolean isInfix();
 
+    /**
+     * The operator this method declares, C#'s {@code operator +} or Kotlin's {@code operator fun plus}; null for an
+     * ordinary method (CodeLaser/maddi#239). A use of the operator is a call of the method.
+     */
+    OverloadedOperator overloadedOperator();
+
     /** Returns {@code true} if this method is declared {@code abstract}. */
     boolean isAbstract();
 
@@ -475,6 +481,10 @@ public interface MethodInfo extends Info {
         /** Records which parts of this method's data are still missing / unresolved. */
         @Fluent
         Builder setMissingData(MissingData missingData);
+
+        /** The operator the method declares; null, the default, for none. */
+        @Fluent
+        Builder setOverloadedOperator(OverloadedOperator overloadedOperator);
 
         /** Returns the parameters accumulated in the builder so far. */
         List<ParameterInfo> parameters();

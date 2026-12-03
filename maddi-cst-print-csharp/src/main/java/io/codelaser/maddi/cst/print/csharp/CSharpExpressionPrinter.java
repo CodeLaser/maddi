@@ -35,6 +35,7 @@ import io.codelaser.maddi.cst.api.element.RecordPattern;
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
+import io.codelaser.maddi.cst.api.info.OverloadedOperator;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.info.PropertyInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
@@ -584,6 +585,7 @@ public final class CSharpExpressionPrinter {
     /** A call whose C# form is not an atom ({@code list.Count == 0}): in parentheses as an operand or a receiver. */
     private static boolean nonAtomicCall(Expression e) {
         if (!(e instanceof MethodCall mc)) return false;
+        if (operatorCall(mc.methodInfo())) return true; // a + b, (T) x
         if (rule(mc) instanceof LibraryMapping.Rule r) {
             // Arrays.stream(a) is a itself: as atomic as a, not Objects.requireNonNull(a)'s a ?? throw …
             Expression passed = passedThrough(mc, r);
@@ -673,7 +675,54 @@ public final class CSharpExpressionPrinter {
         if (special != null) return special;
         PropertyInfo declared = CSharpContext.program().declaredProperty(mc.methodInfo());
         if (declared != null) return declaredAccess(mc, declared, q);
+        if (operatorCall(mc.methodInfo())) return operatorCall(mc, q);
         return member(mc, qualifier(mc, q), q);
+    }
+
+    /**
+     * The C# operator {@code method} declares (maddi#239): a static method's, one C# has; null for any other, which
+     * prints as a method. Kotlin's {@code invoke}, {@code contains}, {@code rangeTo} and {@code compareTo} are
+     * methods to C#, and so is an instance method's operator.
+     */
+    static OverloadedOperator csharpOperator(MethodInfo method) {
+        OverloadedOperator op = method.overloadedOperator();
+        if (op == null || !method.isStatic()) return null;
+        return switch (op) {
+            case INVOKE, CONTAINS, RANGE_TO, COMPARE_TO -> null;
+            default -> op.isBinary() && method.parameters().size() != 2
+                       || !op.isBinary() && method.parameters().size() != 1 ? null : op;
+        };
+    }
+
+    /**
+     * A call of {@code method} prints as its operator: a binary or unary operator, a conversion. Not {@code ++} and
+     * {@code --}, which C# applies to a variable and assigns, nor {@code true} and {@code false}, which only a
+     * condition applies: C# cannot call those by name (CS0571), and they stay calls.
+     */
+    private static boolean operatorCall(MethodInfo method) {
+        OverloadedOperator op = csharpOperator(method);
+        return op != null && op != OverloadedOperator.INCREMENT && op != OverloadedOperator.DECREMENT
+               && op != OverloadedOperator.TRUE && op != OverloadedOperator.FALSE;
+    }
+
+    /**
+     * {@code a + b}, {@code -a}, {@code (Celsius) f}: a call of an operator method as the operator. An operand that
+     * is no atom is enclosed, {@code (a + b) * c}; so is the operator call where it is an operand ({@link #atomic}).
+     */
+    private static OutputBuilder operatorCall(MethodCall mc, Qualification q) {
+        OverloadedOperator op = csharpOperator(mc.methodInfo());
+        List<Expression> args = mc.parameterExpressions();
+        if (op.isConversion()) {
+            // an implicit conversion too: the cast states what Java's call did, whatever C# would infer
+            return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS)
+                    .add(text(CSharpTypeName.of(mc.methodInfo().returnType(), q)))
+                    .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(receiver(args.getFirst(), q));
+        }
+        if (op.isUnary()) {
+            return new OutputBuilderImpl().add(SymbolEnum.plusPlusPrefix(op.symbol())).add(receiver(args.getFirst(), q));
+        }
+        return new OutputBuilderImpl().add(receiver(args.getFirst(), q)).add(SymbolEnum.binaryOperator(op.symbol()))
+                .add(receiver(args.get(1), q));
     }
 
     /**

@@ -300,6 +300,11 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
     }
 
     @Override
+    public OverloadedOperator overloadedOperator() {
+        return inspection.get().overloadedOperator();
+    }
+
+    @Override
     public String name() {
         return name;
     }
@@ -686,7 +691,8 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
                 : translationMap.translateType(typeInfo.asSimpleParameterizedType()).typeInfo();
         MethodInfo methodInfo = new MethodInfoImpl(methodType, name, translatedTypeInfo);
         MethodInfo.Builder builder = methodInfo.builder();
-        builder.setAccess(access()).setSource(source()).setSynthetic(isSynthetic());
+        builder.setAccess(access()).setSource(source()).setSynthetic(isSynthetic())
+                .setOverloadedOperator(overloadedOperator());
         typeParameters()
                 .stream()
                 .map(tp0 -> {

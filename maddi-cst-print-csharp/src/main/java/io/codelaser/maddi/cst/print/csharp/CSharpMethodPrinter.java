@@ -27,6 +27,7 @@ import java.util.stream.Stream;
 import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.MethodPrinter;
+import io.codelaser.maddi.cst.api.info.OverloadedOperator;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
@@ -117,10 +118,21 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
                     .add(new TextImpl(CSharpTypeName.of(owner, q) + "." + (CSharpNames.translated(overridden.typeInfo())
                             ? CSharpNames.method(overridden) : CSharpNames.method(methodInfo)) + typeParameters));
         } else {
-            String property = CSharpContext.program().computedProperty(methodInfo);
-            if (property != null) return property(b, modifiers.toString(), property, q);
-            b.add(new TextImpl(modifiers + returnType(q))).add(SpaceEnum.ONE)
-                    .add(new TextImpl(CSharpNames.method(methodInfo) + typeParameters));
+            OverloadedOperator op = CSharpExpressionPrinter.csharpOperator(methodInfo);
+            String property = op != null ? null : CSharpContext.program().computedProperty(methodInfo);
+            if (op != null && op.isConversion()) {
+                // public static implicit operator Celsius(double d)
+                b.add(new TextImpl(modifiers + op.symbol() + " operator " + returnType(q)));
+            } else if (op != null) {
+                // public static Money operator +(Money a, Money b)
+                b.add(new TextImpl(modifiers + returnType(q))).add(SpaceEnum.ONE)
+                        .add(new TextImpl("operator " + op.symbol()));
+            } else if (property != null) {
+                return property(b, modifiers.toString(), property, q);
+            } else {
+                b.add(new TextImpl(modifiers + returnType(q))).add(SpaceEnum.ONE)
+                        .add(new TextImpl(CSharpNames.method(methodInfo) + typeParameters));
+            }
         }
         b.add(recordEquals ? recordEqualsParameter(methodInfo, q) : parameters(methodInfo, captured, q));
         // an override and an explicit implementation inherit the constraints, and may not repeat them (CS0460)
