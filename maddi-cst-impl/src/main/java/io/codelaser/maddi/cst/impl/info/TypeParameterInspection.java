@@ -18,9 +18,11 @@
 package io.codelaser.maddi.cst.impl.info;
 
 import java.util.List;
+import java.util.Set;
 
 import io.codelaser.maddi.cst.api.element.JavaDoc;
 import io.codelaser.maddi.cst.api.info.Access;
+import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.info.Variance;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 
@@ -31,6 +33,10 @@ public interface TypeParameterInspection extends Inspection {
 
     default Variance variance() {
         return Variance.INVARIANT;
+    }
+
+    default Set<TypeParameter.Constraint> constraints() {
+        return Set.of();
     }
 
     @Override

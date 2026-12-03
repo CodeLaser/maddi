@@ -382,14 +382,18 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             }
             if (nullableTypeParameter(p, program.facts().nullable(p))) type += "?";
         }
-        // ref int x, out int x, in int x (maddi#239)
-        String passing = switch (p.passing()) {
+        String passing = passing(p);
+        return new OutputBuilderImpl().add(CSharpAttributes.uses(p.annotations(), LibraryMapping.Target.PARAMETER, q, false)).add(new TextImpl((p.isVarArgs() ? "params " : "") + passing + type + " "
+                                                        + CSharpContext.declare(p.name())));
+    }
+
+    /** {@code ref }, {@code out }, {@code in } before a parameter's type, or nothing (maddi#239). */
+    static String passing(ParameterInfo p) {
+        return switch (p.passing()) {
             case VALUE -> "";
             case REF -> "ref ";
             case OUT -> "out ";
             case IN -> "in ";
         };
-        return new OutputBuilderImpl().add(CSharpAttributes.uses(p.annotations(), LibraryMapping.Target.PARAMETER, q, false)).add(new TextImpl((p.isVarArgs() ? "params " : "") + passing + type + " "
-                                                        + CSharpContext.declare(p.name())));
     }
 }

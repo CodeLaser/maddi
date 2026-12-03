@@ -1923,7 +1923,8 @@ public final class CSharpExpressionPrinter {
         // ref x, out x: the variable itself, unconverted (maddi#239); an in argument needs no keyword
         ParameterInfo.Passing passing = method != null && i < method.parameters().size()
                 ? method.parameters().get(i).passing() : ParameterInfo.Passing.VALUE;
-        if (passing.assignsArgument()) {
+        // a value that is no variable, an interpolated string to Debug.Assert's ref handler: no keyword, as written
+        if (passing.assignsArgument() && value instanceof VariableExpression) {
             return new OutputBuilderImpl().add(text(passing == ParameterInfo.Passing.OUT ? "out" : "ref"))
                     .add(SpaceEnum.ONE).add(print(value, q));
         }

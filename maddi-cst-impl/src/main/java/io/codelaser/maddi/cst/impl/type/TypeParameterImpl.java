@@ -139,7 +139,10 @@ public class TypeParameterImpl extends InfoImpl implements TypeParameter {
         infoMap.registerRewired(this, rewired); // before the bounds, which may name this parameter again
         List<ParameterizedType> rewiredTypeBounds = typeBounds().stream()
                 .map(pt -> pt.rewire(infoMap, done)).toList();
-        rewired.builder().setSource(rewireSource(infoMap)).addAnnotations(rewiredAnnotations).setTypeBounds(rewiredTypeBounds).commit();
+        TypeParameter.Builder b = rewired.builder().setSource(rewireSource(infoMap)).addAnnotations(rewiredAnnotations)
+                .setTypeBounds(rewiredTypeBounds).setVariance(variance());
+        constraints().forEach(b::addConstraint);
+        b.commit();
         return rewired;
     }
 
@@ -178,7 +181,9 @@ public class TypeParameterImpl extends InfoImpl implements TypeParameter {
         TypeParameterImpl tpi = new TypeParameterImpl(getIndex(), simpleName(), owner);
         List<ParameterizedType> newBounds = typeBounds().stream()
                 .map(pt -> pt.replaceTypeParameter(this, tpi)).toList();
-        tpi.builder().setTypeBounds(newBounds).setSource(source()).addAnnotations(annotations());
+        TypeParameter.Builder b = tpi.builder().setTypeBounds(newBounds).setSource(source())
+                .addAnnotations(annotations()).setVariance(variance());
+        constraints().forEach(b::addConstraint);
         return tpi;
     }
 
@@ -214,6 +219,11 @@ public class TypeParameterImpl extends InfoImpl implements TypeParameter {
     @Override
     public Variance variance() {
         return inspection.get().variance();
+    }
+
+    @Override
+    public Set<Constraint> constraints() {
+        return inspection.get().constraints();
     }
 
     @Override

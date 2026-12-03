@@ -28,6 +28,7 @@ import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
+import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.statement.Statement;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
@@ -86,6 +87,46 @@ public class TestJavaToCSharpPassing extends CommonJavaToCSharp {
         contains(csharp, "Inc(ref count);");
         contains(csharp, "Set(out count);");
         contains(csharp, "Read(count);");
+    }
+
+    /**
+     * A delegate's ref parameter, {@code delegate void Step(ref int a)}; a type parameter's {@code class} and
+     * {@code new()} constraints ({@link TypeParameter.Constraint}).
+     */
+    @Test
+    public void delegateAndConstraints() {
+        r = javaInspector.runtime();
+        CompilationUnit cu = r.newCompilationUnitBuilder().setPackageName("com.example")
+                .setSourceSet(new SourceSetImpl.Builder().setName("passing2").setUri(URI.create("file:/")).build())
+                .setURI(URI.create("file:/com/example/Counter.cs")).build();
+        TypeInfo step = r.newTypeInfo(cu, "Step");
+        step.builder().setTypeNature(r.typeNatureInterface()).setParentClass(r.objectParameterizedType())
+                .setAccess(r.accessPublic()).addTypeModifier(r.typeModifierPublic());
+        MethodInfo run = r.newMethod(step, "Run", r.methodTypeAbstractMethod());
+        run.builder().addParameter("a", r.intParameterizedType()).builder().setPassing(ParameterInfo.Passing.REF).commit();
+        run.builder().setReturnType(r.voidParameterizedType()).setAccess(r.accessPublic())
+                .addMethodModifier(r.methodModifierPublic()).addMethodModifier(r.methodModifierAbstract())
+                .setMethodBody(r.emptyBlock()).commitParameters().commit();
+        step.builder().addMethod(run).commit();
+
+        counter = r.newTypeInfo(cu, "Counter");
+        counter.builder().setTypeNature(r.typeNatureClass()).setParentClass(r.objectParameterizedType())
+                .setAccess(r.accessPublic()).addTypeModifier(r.typeModifierPublic());
+        // static T Make<T>() where T : class, new() => null;
+        MethodInfo make = r.newMethod(counter, "Make", r.methodTypeStaticMethod());
+        TypeParameter t = r.newTypeParameter(0, "T", make);
+        t.builder().setTypeBounds(List.of()).addConstraint(TypeParameter.Constraint.REFERENCE_TYPE)
+                .addConstraint(TypeParameter.Constraint.CONSTRUCTOR).commit();
+        make.builder().addTypeParameter(t).setReturnType(t.asSimpleParameterizedType()).setAccess(r.accessPublic())
+                .addMethodModifier(r.methodModifierPublic()).addMethodModifier(r.methodModifierStatic())
+                .setMethodBody(r.newBlockBuilder().addStatement(r.newReturnBuilder().setExpression(r.nullConstant()).build())
+                        .build()).commitParameters().commit();
+        counter.builder().addMethod(make).commit();
+        cu.setTypes(List.of(step, counter));
+
+        String csharp = translate("delegateAndConstraints", List.of(step, counter));
+        contains(csharp, "public delegate void Step(ref int a);");
+        contains(csharp, "where T : class, new()");
     }
 
     private MethodInfo method(String name, boolean isStatic, ParameterInfo.Passing passing, ParameterizedType returnType,

@@ -645,7 +645,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         String typeParameters = CSharpNames.declaredTypeParameters(typeInfo.typeParameters());
         // with the analysis's verdict, as a method's parameter: a caller may pass null (Lookup's entity)
         String parameters = sam.parameters().stream()
-                .map(p -> CSharpTypeName.declared(p.parameterizedType(), false, delegateParameter(typeInfo, sam, p), q)
+                .map(p -> CSharpMethodPrinter.passing(p)
+                          + CSharpTypeName.declared(p.parameterizedType(), false, delegateParameter(typeInfo, sam, p), q)
                           + " " + CSharpNames.name(p.name()))
                 .collect(Collectors.joining(", "));
         StringBuilder sb = new StringBuilder(access == null ? "" : access + " ").append("delegate ")

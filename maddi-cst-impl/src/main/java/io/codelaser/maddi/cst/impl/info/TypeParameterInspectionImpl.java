@@ -18,7 +18,9 @@
 package io.codelaser.maddi.cst.impl.info;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.info.Variance;
@@ -30,15 +32,23 @@ public class TypeParameterInspectionImpl extends InspectionImpl implements TypeP
 
     private final List<ParameterizedType> typeBounds;
     private final Variance variance;
+    private final Set<TypeParameter.Constraint> constraints;
 
     // private: the Builder is the only construction route, so every caller of this constructor is inside
     // this primary type. That is what lets the analyzer verify, rather than believe, that the collections it
     // stores are immutable. See docs/design/dynamic-immutability-feasibility.md.
-    private TypeParameterInspectionImpl(Inspection inspection, List<ParameterizedType> typeBounds, Variance variance) {
+    private TypeParameterInspectionImpl(Inspection inspection, List<ParameterizedType> typeBounds, Variance variance,
+                                       Set<TypeParameter.Constraint> constraints) {
         super(null, inspection.comments(), inspection.source(), inspection.isSynthetic(),
                 inspection.annotations(), null);
         this.typeBounds = typeBounds;
         this.variance = variance;
+        this.constraints = constraints;
+    }
+
+    @Override
+    public Set<TypeParameter.Constraint> constraints() {
+        return constraints;
     }
 
     @Override
@@ -61,6 +71,7 @@ public class TypeParameterInspectionImpl extends InspectionImpl implements TypeP
         private final TypeParameterImpl typeParameter;
         private boolean typeBoundsAreSet;
         private Variance variance = Variance.INVARIANT;
+        private final Set<TypeParameter.Constraint> constraints = EnumSet.noneOf(TypeParameter.Constraint.class);
 
         public Builder(TypeParameterImpl typeParameter) {
             this.typeParameter = typeParameter;
@@ -83,7 +94,8 @@ public class TypeParameterInspectionImpl extends InspectionImpl implements TypeP
 
         @Override
         public void commit() {
-            TypeParameterInspection tpi = new TypeParameterInspectionImpl(this, List.copyOf(typeBounds), variance);
+            TypeParameterInspection tpi = new TypeParameterInspectionImpl(this, List.copyOf(typeBounds), variance,
+                    Set.copyOf(constraints));
             typeParameter.commit(tpi);
         }
 
@@ -108,6 +120,17 @@ public class TypeParameterInspectionImpl extends InspectionImpl implements TypeP
         @Override
         public Variance variance() {
             return variance;
+        }
+
+        @Override
+        public Builder addConstraint(TypeParameter.Constraint constraint) {
+            constraints.add(constraint);
+            return this;
+        }
+
+        @Override
+        public Set<TypeParameter.Constraint> constraints() {
+            return constraints;
         }
     }
 }

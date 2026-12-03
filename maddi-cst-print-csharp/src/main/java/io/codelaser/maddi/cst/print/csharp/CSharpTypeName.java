@@ -731,10 +731,19 @@ public final class CSharpTypeName {
             boolean notNull = CSharpContext.program().notNullKey(tp)
                               && bounds.stream().noneMatch(b -> b.typeInfo() != null && !b.isTypeParameter()
                                                                 && !b.typeInfo().isInterface());
-            if (bounds.isEmpty() && !notNull) continue;
+            // where T : class, struct, notnull, unmanaged first, new() last (maddi#239)
+            Set<TypeParameter.Constraint> declared = tp.constraints();
+            if (bounds.isEmpty() && !notNull && declared.isEmpty()) continue;
             List<String> parts = new ArrayList<>();
-            if (notNull) parts.add("notnull");
+            if (declared.contains(TypeParameter.Constraint.UNMANAGED)) parts.add("unmanaged");
+            else if (declared.contains(TypeParameter.Constraint.VALUE_TYPE)) parts.add("struct");
+            else if (declared.contains(TypeParameter.Constraint.REFERENCE_TYPE)) parts.add("class");
+            else if (notNull || declared.contains(TypeParameter.Constraint.NOT_NULL)) parts.add("notnull");
             bounds.forEach(b -> parts.add(of(b, q)));
+            if (declared.contains(TypeParameter.Constraint.CONSTRUCTOR) && !declared.contains(TypeParameter.Constraint.VALUE_TYPE)
+                && !declared.contains(TypeParameter.Constraint.UNMANAGED)) {
+                parts.add("new()");
+            }
             constraints.add("where " + CSharpNames.typeParameter(tp) + " : " + String.join(", ", parts));
         }
         return constraints;

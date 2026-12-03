@@ -84,6 +84,28 @@ public interface TypeParameter extends NamedType, Info {
     }
 
     /**
+     * A constraint on the type argument that no bound expresses (maddi#239): C#'s {@code where T : class},
+     * {@code struct}, {@code new()}, {@code notnull}, {@code unmanaged}. Java has none.
+     */
+    enum Constraint {
+        /** {@code class}: the argument is a reference type. */
+        REFERENCE_TYPE,
+        /** {@code struct}: the argument is a non-nullable value type. */
+        VALUE_TYPE,
+        /** {@code new()}: the argument has an accessible constructor without parameters, so {@code new T()}. */
+        CONSTRUCTOR,
+        /** {@code notnull}: the argument is a non-nullable type. */
+        NOT_NULL,
+        /** {@code unmanaged}: the argument is a value type without references. */
+        UNMANAGED
+    }
+
+    /** The constraints of this type parameter beyond its bounds; empty for Java. */
+    default Set<Constraint> constraints() {
+        return Set.of();
+    }
+
+    /**
      * Returns a left {@link TypeInfo} when this parameter is declared on a type,
      * or a right {@link MethodInfo} when it is declared on a method.
      */
@@ -182,5 +204,9 @@ public interface TypeParameter extends NamedType, Info {
         /** Sets the declaration-site variance; defaults to {@link Variance#INVARIANT} if never called. */
         @Fluent
         Builder setVariance(Variance variance);
+
+        /** Adds a constraint beyond the bounds, see {@link TypeParameter#constraints()}. */
+        @Fluent
+        Builder addConstraint(Constraint constraint);
     }
 }
