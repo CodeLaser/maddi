@@ -60,4 +60,36 @@ public class TestVariableIdentity {
         assertEquals(e1, e1b);
         assertEquals(e1.hashCode(), e1b.hashCode());
     }
+
+    private record Named(int id, String name) implements FieldInfo.NamedIdentity {
+    }
+
+    @DisplayName("an identity that names its position names the variables through it, whatever the field's own name")
+    @Test
+    public void named() {
+        TypeInfo t = r.newTypeInfo(r.stringTypeInfo(), "X");
+        ParameterizedType ints = r.intParameterizedType().copyWithArrays(1);
+        Expression x = r.newVariableExpression(r.newLocalVariable("x", t.asParameterizedType()));
+        FieldInfo es = r.newFieldInfo("§es", false, ints, t);
+        FieldInfo ts = r.newFieldInfo("§ts", false, ints, t);
+        es.setIdentity(new Named(1, "§$s"));
+        ts.setIdentity(new Named(1, "§$s"));
+        assertEquals("§es", es.name(), "the field keeps its own name");
+        assertEquals("§$s", es.variableName());
+
+        Variable xes = r.newFieldReference(es, x, ints);
+        Variable xts = r.newFieldReference(ts, x, ints);
+        assertEquals(xes, xts);
+        assertEquals(xes.hashCode(), xts.hashCode());
+        assertEquals(xes.fullyQualifiedName(), xts.fullyQualifiedName());
+        assertEquals(0, xes.compareTo(xts));
+        assertEquals("java.lang.String.X.§$s#x", xes.fullyQualifiedName());
+        assertEquals("x.§$s", xes.toString());
+
+        // through 'this'
+        assertEquals(r.newFieldReference(es).toString(), r.newFieldReference(ts).toString());
+        // no identity: its own name
+        FieldInfo plain = r.newFieldInfo("§es", false, ints, t);
+        assertEquals("§es", plain.variableName());
+    }
 }

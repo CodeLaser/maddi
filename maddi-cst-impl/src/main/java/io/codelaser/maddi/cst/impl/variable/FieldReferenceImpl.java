@@ -107,7 +107,7 @@ public class FieldReferenceImpl extends VariableImpl implements FieldReference {
         this.fullyQualifiedName = VariableNames.intern(computeFqn(scope));
         boolean plain = isStatic() || scopeIsThis();
         this.nonVariableScope = plain || scopeVariable != null ? null
-                : fullyQualifiedName.substring(fieldInfo.fullyQualifiedName().length() + 1);
+                : fullyQualifiedName.substring(fieldFqn().length() + 1);
         this.hasIdentity = fieldInfo.identity() != null
                            || !plain && scopeVariable instanceof VariableImpl vi && vi.hasIdentity();
         assert !(scopeIsRecursivelyThis() && fieldInfo.isStatic());
@@ -162,9 +162,16 @@ public class FieldReferenceImpl extends VariableImpl implements FieldReference {
         return fieldInfo.isStatic();
     }
 
+    // the field's part of the name: by the name its identity gives, when it gives one (FieldInfo#variableName)
+    private String fieldFqn() {
+        String name = fieldInfo.variableName();
+        return name.equals(fieldInfo.name()) ? fieldInfo.fullyQualifiedName()
+                : fieldInfo.owner().fullyQualifiedName() + "." + name;
+    }
+
     private String computeFqn(Expression scope) {
         if (isStatic() || scopeIsThis()) {
-            return fieldInfo.fullyQualifiedName();
+            return fieldFqn();
         }
         String scopeFqn;
         if (scopeVariable != null) {
@@ -172,7 +179,7 @@ public class FieldReferenceImpl extends VariableImpl implements FieldReference {
         } else {
             scopeFqn = "scope" + position(scope) + content(scope) + owner(scope);
         }
-        return fieldInfo.fullyQualifiedName() + "#" + scopeFqn;
+        return fieldFqn() + "#" + scopeFqn;
     }
 
     private static String position(Expression scope) {
@@ -259,16 +266,16 @@ public class FieldReferenceImpl extends VariableImpl implements FieldReference {
             ThisNameImpl thisName = new ThisNameImpl(thisVar.writeSuper(),
                     typeName,
                     thisVar.explicitlyWriteType() != null && qualification.qualifierRequired(thisVar));
-            return new OutputBuilderImpl().add(new QualifiedNameImpl(fieldInfo.name(), thisName, required));
+            return new OutputBuilderImpl().add(new QualifiedNameImpl(fieldInfo.variableName(), thisName, required));
         }
         if (qualification.isSimpleOnly()) {
-            return new OutputBuilderImpl().add(new QualifiedNameImpl(simpleName(), null, QualifiedNameImpl.Required.NEVER));
+            return new OutputBuilderImpl().add(new QualifiedNameImpl(fieldInfo.variableName(), null, QualifiedNameImpl.Required.NEVER));
         }
         if (isStatic()) {
             TypeInfo scopeType = isDefaultScope ? fieldInfo.typeInfo() : scope.parameterizedType().typeInfo();
             TypeName typeName = TypeNameImpl.typeName(scopeType, qualification.qualifierRequired(scopeType),
                     false);
-            return new OutputBuilderImpl().add(new QualifiedNameImpl(fieldInfo.name(), typeName, required));
+            return new OutputBuilderImpl().add(new QualifiedNameImpl(fieldInfo.variableName(), typeName, required));
         }
         // real variable
         OutputBuilder outputInParenthesis;
@@ -282,7 +289,7 @@ public class FieldReferenceImpl extends VariableImpl implements FieldReference {
             outputInParenthesis = printedScope;
         }
         return new OutputBuilderImpl().add(outputInParenthesis).add(SymbolEnum.DOT)
-                .add(new QualifiedNameImpl(simpleName(), null, QualifiedNameImpl.Required.NEVER));
+                .add(new QualifiedNameImpl(fieldInfo.variableName(), null, QualifiedNameImpl.Required.NEVER));
     }
 
     @Override

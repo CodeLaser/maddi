@@ -56,6 +56,20 @@ public interface FieldInfo extends Info {
     }
 
     /**
+     * An identity that names what it stands for. A variable through a field with such an identity is named, printed
+     * and ordered by this name ({@link #variableName()}); the field keeps its own name. Two fields of one identity
+     * then give variables of one name, whichever of them a structure keeps.
+     */
+    interface NamedIdentity {
+        String name();
+    }
+
+    /** the name of a variable through this field: its identity's when that names one, else the field's own */
+    default String variableName() {
+        return identity() instanceof NamedIdentity named ? named.name() : name();
+    }
+
+    /**
      * Returns the analysis property map computed for the field's initialiser expression,
      * or an empty map if no initialiser is present.
      */
