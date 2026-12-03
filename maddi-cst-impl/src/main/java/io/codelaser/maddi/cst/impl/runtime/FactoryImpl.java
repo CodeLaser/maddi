@@ -675,6 +675,14 @@ public class FactoryImpl extends PredefinedImpl implements Factory {
     }
 
     @Override
+    public PropertyInfo newPropertyInfo(String name, TypeInfo owner, ParameterizedType type, PropertyInfo.Kind kind,
+                                        java.util.Map<PropertyInfo.Role, MethodInfo> accessors,
+                                        FieldInfo backingField, Source source) {
+        return new io.codelaser.maddi.cst.impl.info.PropertyInfoImpl(name, owner, type, kind, accessors,
+                backingField, source);
+    }
+
+    @Override
     public FieldPrinter newFieldPrinter(FieldInfo fieldInfo, boolean formatter2) {
         return new FieldPrinterImpl(fieldInfo, formatter2);
     }

@@ -383,6 +383,20 @@ public interface TypeInfo extends NamedType, Info {
     /** Returns the fields declared directly on this type, in declaration order. */
     List<FieldInfo> fields();
 
+    /**
+     * The properties, indexers and events declared directly on this type ({@link PropertyInfo}), in declaration
+     * order; empty for Java, which has none.
+     */
+    List<PropertyInfo> properties();
+
+    /** The property {@code accessor} is an accessor of, among this type's; null when it is none's. */
+    default PropertyInfo propertyOf(MethodInfo accessor) {
+        for (PropertyInfo p : properties()) {
+            if (p.roleOf(accessor) != null) return p;
+        }
+        return null;
+    }
+
     /** Returns {@code true} if this type is declared {@code static} (applies to nested types). */
     boolean isStatic();
 
@@ -499,6 +513,9 @@ public interface TypeInfo extends NamedType, Info {
         /** Returns the fields accumulated in the builder so far. */
         List<FieldInfo> fields();
 
+        /** Returns the properties accumulated in the builder so far. */
+        List<PropertyInfo> properties();
+
         List<TypeInfo> subTypes();
 
         /**
@@ -536,6 +553,10 @@ public interface TypeInfo extends NamedType, Info {
         /** Adds a field to this type. */
         @Fluent
         Builder addField(FieldInfo field);
+
+        /** Adds a property, an indexer or an event, whose accessors (and backing field) are this type's already. */
+        @Fluent
+        Builder addProperty(PropertyInfo property);
 
         /** Adds a constructor to this type. */
         @Fluent

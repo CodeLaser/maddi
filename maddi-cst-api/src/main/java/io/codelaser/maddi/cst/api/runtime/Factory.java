@@ -271,6 +271,17 @@ public interface Factory {
 
     FieldInfo newFieldInfo(String name, boolean isStatic, ParameterizedType parameterizedType, TypeInfo owner);
 
+    /**
+     * A property, an indexer or an event of {@code owner}, grouping accessors that are methods of {@code owner}
+     * already ({@link PropertyInfo}); add it with {@code owner.builder().addProperty(...)}.
+     *
+     * @param backingField the field holding the value (an auto-property's), or null
+     * @param source       the position of the property's name, or null
+     */
+    PropertyInfo newPropertyInfo(String name, TypeInfo owner, ParameterizedType type, PropertyInfo.Kind kind,
+                                 java.util.Map<PropertyInfo.Role, MethodInfo> accessors, FieldInfo backingField,
+                                 Source source);
+
     FieldPrinter newFieldPrinter(FieldInfo fieldInfo, boolean formatter2);
 
     FieldReference newFieldReference(FieldInfo fieldInfo);

@@ -392,6 +392,14 @@ public interface MethodInfo extends Info {
      */
     boolean isPropertyNotNull();
 
+    /**
+     * The property, indexer or event this method is an accessor of ({@link PropertyInfo}, a declaration, not the
+     * analysis' "property" above); null for a method that is none's, as every Java method.
+     */
+    default PropertyInfo property() {
+        return typeInfo().propertyOf(this);
+    }
+
     /** Returns the compilation unit of the owning type. */
     default CompilationUnit compilationUnit() {
         return typeInfo().compilationUnit();
