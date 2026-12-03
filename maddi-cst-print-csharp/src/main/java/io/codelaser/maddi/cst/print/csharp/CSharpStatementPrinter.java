@@ -110,6 +110,12 @@ public final class CSharpStatementPrinter {
                     ? new OutputBuilderImpl().add(KeywordImpl.RETURN).add(SymbolEnum.SEMICOLON)
                     : new OutputBuilderImpl().add(KeywordImpl.RETURN).add(SpaceEnum.ONE)
                             .add(CSharpExpressionPrinter.returned(rs.expression(), q)).add(SymbolEnum.SEMICOLON);
+            // an iterator's (maddi#239)
+            case YieldReturnStatement yr -> new OutputBuilderImpl().add(text("yield")).add(SpaceEnum.ONE)
+                    .add(KeywordImpl.RETURN).add(SpaceEnum.ONE).add(CSharpExpressionPrinter.print(yr.expression(), q))
+                    .add(SymbolEnum.SEMICOLON);
+            case YieldBreakStatement yb -> new OutputBuilderImpl().add(text("yield")).add(SpaceEnum.ONE)
+                    .add(KeywordImpl.BREAK).add(SymbolEnum.SEMICOLON);
             // only in a switch expression's block arm, which is a lambda: its value is the lambda's
             case YieldStatement ys -> new OutputBuilderImpl().add(KeywordImpl.RETURN).add(SpaceEnum.ONE)
                     .add(CSharpExpressionPrinter.print(ys.expression(), q)).add(SymbolEnum.SEMICOLON);

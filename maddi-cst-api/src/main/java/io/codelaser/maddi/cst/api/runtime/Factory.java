@@ -270,6 +270,9 @@ public interface Factory {
 
     EnclosedExpression.Builder newEnclosedExpressionBuilder();
 
+    /** {@code await e} (maddi#239). */
+    AwaitExpression.Builder newAwaitBuilder();
+
     Equals newEquals(Expression lhs, Expression rhs);
 
     ExplicitConstructorInvocation.Builder newExplicitConstructorInvocationBuilder();
@@ -503,6 +506,12 @@ public interface Factory {
     WhileStatement.Builder newWhileBuilder();
 
     YieldStatement.Builder newYieldBuilder();
+
+    /** An iterator's {@code yield return e;} (maddi#239). */
+    YieldReturnStatement.Builder newYieldReturnBuilder();
+
+    /** An iterator's {@code yield break;} (maddi#239). */
+    YieldBreakStatement.Builder newYieldBreakBuilder();
 
     Source noSource();
 

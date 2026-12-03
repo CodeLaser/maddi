@@ -47,6 +47,10 @@ public interface MethodInspection extends Inspection {
 
     OverloadedOperator overloadedOperator();
 
+    boolean isIterator();
+
+    boolean isAsync();
+
     Block methodBody();
 
     String fullyQualifiedName();

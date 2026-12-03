@@ -1127,6 +1127,21 @@ public class FactoryImpl extends PredefinedImpl implements Factory {
     }
 
     @Override
+    public YieldReturnStatement.Builder newYieldReturnBuilder() {
+        return new YieldReturnStatementImpl.Builder();
+    }
+
+    @Override
+    public YieldBreakStatement.Builder newYieldBreakBuilder() {
+        return new YieldBreakStatementImpl.Builder();
+    }
+
+    @Override
+    public AwaitExpression.Builder newAwaitBuilder() {
+        return new AwaitExpressionImpl.Builder();
+    }
+
+    @Override
     public Source noSource() {
         return SourceImpl.NO_SOURCE;
     }

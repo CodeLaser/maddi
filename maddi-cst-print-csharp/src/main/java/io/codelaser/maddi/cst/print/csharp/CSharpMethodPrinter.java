@@ -93,6 +93,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         boolean recordEquals = recordEquals(methodInfo);
         String inheritance = recordEquals ? null : CSharpModifiers.inheritance(methodInfo, typeInfo);
         if (inheritance != null) modifiers.append(inheritance).append(' ');
+        if (methodInfo.isAsync()) modifiers.append("async "); // maddi#239
 
         if (methodInfo.isConstructor()) {
             boolean outer = CSharpInner.withOuter(typeInfo);

@@ -971,6 +971,8 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
                 .setAccess(methodInfo.access())
                 .setSynthetic(methodInfo.isSynthetic())
                 .setOverloadedOperator(methodInfo.overloadedOperator())
+                .setIterator(methodInfo.isIterator())
+                .setAsync(methodInfo.isAsync())
                 .setMissingData(methodInfo.missingData());
         methodInfo.exceptionTypes().forEach(pt -> builder.addExceptionType(pt.rewire(infoMap)));
     }

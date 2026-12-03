@@ -364,6 +364,9 @@ implements the interface.
 - **Parameter passing.** A parameter passed by reference (`ParameterInfo.passing()`, maddi#239) is `ref int a`,
   `out int a` or `in int a`; an argument at a `ref` or `out` position is `ref x`, `out x`, unconverted, an `in`
   argument as it is.
+- **Iterators and async.** The CST's iterator (`MethodInfo.isIterator()`) prints its `YieldReturnStatement`s and
+  `YieldBreakStatement`s as `yield return e;` and `yield break;`; an asynchronous method (`isAsync()`) is `async`,
+  its `AwaitExpression`s `await e` (maddi#239).
 - **Member names** are under Naming above.
 
 ### Kinds of types

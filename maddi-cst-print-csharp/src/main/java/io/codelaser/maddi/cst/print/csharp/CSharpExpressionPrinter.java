@@ -137,6 +137,9 @@ public final class CSharpExpressionPrinter {
     public static OutputBuilder print(Expression e, Qualification q) {
         return switch (e) {
             case ConstructorCall cc -> constructorCall(cc, q);
+            // await e, in an async method (maddi#239)
+            case AwaitExpression ae -> new OutputBuilderImpl().add(text("await")).add(SpaceEnum.ONE)
+                    .add(operand(ae.precedence(), ae.expression(), q));
             case Cast cast -> cast(cast, q);
             case InstanceOf io -> instanceOf(io, false, q);
             case InlineConditional ic -> new OutputBuilderImpl().add(booleanOperand(ic.precedence(), ic.condition(), q))

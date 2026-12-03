@@ -130,6 +130,19 @@ public interface MethodInfo extends Info {
      */
     OverloadedOperator overloadedOperator();
 
+    /**
+     * An iterator (CodeLaser/maddi#239): its body produces the elements of the sequence it returns with
+     * {@code YieldReturnStatement}s, and ends it with {@code YieldBreakStatement} or its end. C#'s method with
+     * {@code yield return}; Kotlin's and Python's generators.
+     */
+    boolean isIterator();
+
+    /**
+     * An asynchronous method (CodeLaser/maddi#239): C#'s {@code async}, Kotlin's {@code suspend}, JavaScript's
+     * {@code async}. Its body may contain {@code AwaitExpression}s; its returns give the result of the task it returns.
+     */
+    boolean isAsync();
+
     /** Returns {@code true} if this method is declared {@code abstract}. */
     boolean isAbstract();
 
@@ -498,6 +511,14 @@ public interface MethodInfo extends Info {
         /** The operator the method declares; null, the default, for none. */
         @Fluent
         Builder setOverloadedOperator(OverloadedOperator overloadedOperator);
+
+        /** An iterator ({@link MethodInfo#isIterator()}); false, the default, otherwise. */
+        @Fluent
+        Builder setIterator(boolean iterator);
+
+        /** An asynchronous method ({@link MethodInfo#isAsync()}); false, the default, otherwise. */
+        @Fluent
+        Builder setAsync(boolean async);
 
         /** Returns the parameters accumulated in the builder so far. */
         List<ParameterInfo> parameters();

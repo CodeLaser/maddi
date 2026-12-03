@@ -310,6 +310,16 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
     }
 
     @Override
+    public boolean isIterator() {
+        return inspection.get().isIterator();
+    }
+
+    @Override
+    public boolean isAsync() {
+        return inspection.get().isAsync();
+    }
+
+    @Override
     public String name() {
         return name;
     }
@@ -698,7 +708,7 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
         MethodInfo methodInfo = new MethodInfoImpl(methodType, name, translatedTypeInfo);
         MethodInfo.Builder builder = methodInfo.builder();
         builder.setAccess(access()).setSource(source()).setSynthetic(isSynthetic())
-                .setOverloadedOperator(overloadedOperator());
+                .setOverloadedOperator(overloadedOperator()).setIterator(isIterator()).setAsync(isAsync());
         typeParameters()
                 .stream()
                 .map(tp0 -> {
