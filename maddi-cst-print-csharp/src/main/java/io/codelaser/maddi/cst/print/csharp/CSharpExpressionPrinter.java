@@ -1231,6 +1231,11 @@ public final class CSharpExpressionPrinter {
         if (structCopy(cc)) return print(cc.parameterExpressions().getFirst(), q);
         if (cc.anonymousClass() != null) return anonymousCreation(cc, type, q);
         if (type.arrays() > 0) return arrayCreation(cc, type, q);
+        // new T(a) { X = x }: a front end's object initializer, a call of a synthetic constructor (maddi#239)
+        if (cc.constructor() != null && CSharpInitializers.is(cc.constructor())) {
+            OutputBuilder initialized = CSharpInitializers.print(cc, type, q);
+            if (initialized != null) return initialized;
+        }
         // new AndThen<>(delegate, f) of a Collector<A, ?, I>: delegate.Open_(new …Opener_<A, I, X>(f))
         CSharpOpeners.Site site = CSharpOpeners.site(cc);
         if (site != null) return CSharpOpeners.call(site, q, (i, a) -> argument(a, cc.constructor(), i, q));
