@@ -18,6 +18,7 @@
 package io.codelaser.maddi.cst.api.variable;
 
 import io.codelaser.maddi.cst.api.expression.Expression;
+import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.translate.TranslationMap;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 
@@ -60,6 +61,23 @@ public interface LocalVariable extends Variable {
      */
     default Object declarationId() {
         return this;
+    }
+
+    /**
+     * How the local holds its value (maddi#239): {@link ParameterInfo.Passing#VALUE}, its own copy, as every Java
+     * local; {@link ParameterInfo.Passing#REF}, C#'s {@code ref T x = ref e}, an alias of the location {@code e}, which
+     * a write {@code x = v} or {@code x.f = v} changes and {@code x = ref e2} rebinds
+     * ({@link io.codelaser.maddi.cst.api.expression.Assignment#isRefReassignment}); {@link ParameterInfo.Passing#IN},
+     * {@code ref readonly T x = ref e}, an alias that is only read.
+     */
+    default ParameterInfo.Passing passing() {
+        return ParameterInfo.Passing.VALUE;
+    }
+
+    /** A copy of this local variable that holds its value as {@code passing} says; see {@link #passing()}. */
+    default LocalVariable withPassing(ParameterInfo.Passing passing) {
+        if (passing == ParameterInfo.Passing.VALUE) return this;
+        throw new UnsupportedOperationException(getClass().getSimpleName() + " has no ref locals");
     }
 
     /** Returns a translated copy of this local variable as described by {@code translationMap}. */

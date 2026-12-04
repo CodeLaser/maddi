@@ -2844,6 +2844,11 @@ public final class CSharpExpressionPrinter {
 
     private static OutputBuilder assignment(Assignment a, Qualification q) {
         OutputBuilder target = variable(a.variableTarget(), q);
+        // x = ref e: the ref local rebound (maddi#239)
+        if (a.isRefReassignment()) {
+            return new OutputBuilderImpl().add(target).add(SymbolEnum.assignment("=")).add(text("ref"))
+                    .add(SpaceEnum.ONE).add(print(a.value(), q));
+        }
         OutputBuilder increment = Emission.increment(a, target);
         if (increment != null) return increment;
         String operator = a.assignmentOperator() == null ? "=" : a.assignmentOperator().name();

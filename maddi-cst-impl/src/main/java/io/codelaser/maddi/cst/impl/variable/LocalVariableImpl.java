@@ -25,6 +25,7 @@ import io.codelaser.maddi.cst.api.element.DetailedSources;
 import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.element.Visitor;
 import io.codelaser.maddi.cst.api.expression.Expression;
+import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.info.InfoMapView;
 import io.codelaser.maddi.cst.api.output.OutputBuilder;
 import io.codelaser.maddi.cst.api.output.Qualification;
@@ -43,21 +44,35 @@ public class LocalVariableImpl extends VariableImpl implements LocalVariable {
     private final String name;
     // one per declaration, carried by every copy: see LocalVariable.declarationId (CodeLaser/maddi#127)
     private final Object declarationId;
+    // C#'s ref and ref readonly locals: an alias of a location (maddi#239); VALUE for every other
+    private final ParameterInfo.Passing passing;
 
     public LocalVariableImpl(ParameterizedType parameterizedType, Expression assignmentExpression) {
-        this(UNNAMED, parameterizedType, assignmentExpression, new Object());
+        this(UNNAMED, parameterizedType, assignmentExpression, new Object(), ParameterInfo.Passing.VALUE);
     }
 
     public LocalVariableImpl(String name, ParameterizedType parameterizedType, Expression assignmentExpression) {
-        this(name, parameterizedType, assignmentExpression, new Object());
+        this(name, parameterizedType, assignmentExpression, new Object(), ParameterInfo.Passing.VALUE);
     }
 
     private LocalVariableImpl(String name, ParameterizedType parameterizedType, Expression assignmentExpression,
-                              Object declarationId) {
+                              Object declarationId, ParameterInfo.Passing passing) {
         super(parameterizedType);
+        this.passing = Objects.requireNonNull(passing);
         this.name = Objects.requireNonNull(name);
         this.assignmentExpression = assignmentExpression;
         this.declarationId = declarationId;
+    }
+
+    @Override
+    public ParameterInfo.Passing passing() {
+        return passing;
+    }
+
+    @Override
+    public LocalVariable withPassing(ParameterInfo.Passing passing) {
+        if (passing == this.passing) return this;
+        return new LocalVariableImpl(name, parameterizedType(), assignmentExpression, declarationId, passing);
     }
 
     @Override
@@ -87,17 +102,17 @@ public class LocalVariableImpl extends VariableImpl implements LocalVariable {
 
     @Override
     public LocalVariable withAssignmentExpression(Expression expression) {
-        return new LocalVariableImpl(name, parameterizedType(), expression, declarationId);
+        return new LocalVariableImpl(name, parameterizedType(), expression, declarationId, passing);
     }
 
     @Override
     public LocalVariable withName(String name) {
-        return new LocalVariableImpl(name, parameterizedType(), assignmentExpression, declarationId);
+        return new LocalVariableImpl(name, parameterizedType(), assignmentExpression, declarationId, passing);
     }
 
     @Override
     public LocalVariable withType(ParameterizedType type) {
-        return new LocalVariableImpl(name, type, assignmentExpression, declarationId);
+        return new LocalVariableImpl(name, type, assignmentExpression, declarationId, passing);
     }
 
     @Override
@@ -163,7 +178,7 @@ public class LocalVariableImpl extends VariableImpl implements LocalVariable {
         Expression tex = assignmentExpression == null ? null : assignmentExpression.translate(translationMap);
         ParameterizedType type = translationMap.translateType(parameterizedType());
         if (tex != assignmentExpression || type != parameterizedType()) {
-            LocalVariable translated = new LocalVariableImpl(name, type, tex, declarationId);
+            LocalVariable translated = new LocalVariableImpl(name, type, tex, declarationId, passing);
             translationMap.rememberTranslatedLocalVariable(this, translated);
             return translated;
         }
@@ -174,6 +189,6 @@ public class LocalVariableImpl extends VariableImpl implements LocalVariable {
     public Variable rewire(InfoMapView infoMap) {
         // once per instance and rewire: DetailedSources and a method's body find the same copy (InfoMapView#rewired)
         return infoMap.rewired(this, () -> new LocalVariableImpl(name, parameterizedType().rewire(infoMap), assignmentExpression == null ? null
-                : assignmentExpression.rewire(infoMap), declarationId));
+                : assignmentExpression.rewire(infoMap), declarationId, passing));
     }
 }

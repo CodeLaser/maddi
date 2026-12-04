@@ -260,11 +260,21 @@ public final class CSharpStatementPrinter {
         if (stored == null && lvc.otherLocalVariables().isEmpty()) stored = rawFromInitializer(lv);
         if (stored == null) stored = conditionalType(lvc);
         ParameterizedType type = stored != null ? stored : lv.parameterizedType();
-        b.add(text(implicitlyTyped(lvc) ? "var" : local(type, q))).add(SpaceEnum.ONE);
+        // ref T x = ref e, ref readonly T x = ref e: an alias of a location (maddi#239)
+        String ref = switch (lv.passing()) {
+            case REF, OUT -> "ref ";
+            case IN -> "ref readonly ";
+            default -> "";
+        };
+        b.add(text(ref + (implicitlyTyped(lvc) ? "var" : local(type, q)))).add(SpaceEnum.ONE);
         return b.add(lvc.localVariableStream().map(v -> {
             OutputBuilder d = new OutputBuilderImpl().add(text(CSharpContext.declare(v.simpleName())));
             CSharpNullability.declared(lvc, v);
             Expression init = v.assignmentExpression();
+            if (init != null && !init.isEmpty() && !ref.isEmpty()) {
+                return d.add(SymbolEnum.assignment("=")).add(text("ref")).add(SpaceEnum.ONE)
+                        .add(CSharpExpressionPrinter.print(init, q));
+            }
             if (init != null && !init.isEmpty()) {
                 d.add(SymbolEnum.assignment("=")).add(CSharpNullability.initializer(lvc, v, init,
                         CSharpExpressionPrinter.initializer(init, v == lv ? type : v.parameterizedType(), q)));
