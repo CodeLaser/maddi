@@ -1134,8 +1134,9 @@ internal class KotlinBodyConverter(
      *
      * <p>Only where it cannot move an evaluation: on a statement's unconditionally-evaluated spine
      * ([hoistNullSafeSpine]), or the statement itself. Not inlined, and so still a call: a lambda that is not a
-     * literal written in place (`x.let(::f)`, a variable, a labelled literal), a destructured parameter, and a
-     * `return@label` to the literal itself where [structuredScopeBody] cannot move the rest of the body.
+     * literal written in place (`x.let(::f)`, a variable, a labelled literal), a destructured parameter whose entry
+     * would shadow a local, and a `return@label` to the literal itself where [structuredScopeBody] cannot move the
+     * rest of the body.
      */
     private enum class ScopeKind(val receiverLambda: Boolean, val valueIsReceiver: Boolean) {
         APPLY(true, true), ALSO(false, true), LET(false, false), RUN(true, false), WITH(true, false),
@@ -1195,7 +1196,14 @@ internal class KotlinBodyConverter(
                 && call.resolveToCall()?.singleFunctionCallOrNull()?.partiallyAppliedSymbol?.extensionReceiver == null) return null
             return ScopeCall(kind, name, call, withValue ?: receiver, safe, null, argument)
         }
-        if (lambda.valueParameters.any { it.destructuringDeclaration != null }) return null
+        // a DESTRUCTURED parameter, `let { (k, v) -> … }` (#98): the body opens by reading each entry from the bound
+        // receiver, as kotlinc compiles it; not where a nested declaration of the body would shadow an entry
+        if (lambda.valueParameters.size > 1 && lambda.valueParameters.any { it.destructuringDeclaration != null }) return null
+        lambda.valueParameters.singleOrNull()?.destructuringDeclaration?.let { d ->
+            if (kind.receiverLambda) return null
+            if (d.entries.any { e -> e.name.let { it != null && it != "_" && (declaresInside(lambda.bodyExpression, it)
+                    || declaresInside(receiver, it)) } }) return null
+        }
         // `return@let v` returns from the literal itself: inlined, only where the rest of the body can be moved
         // into the other branch ([structuredScopeBody]); a jump out of a block the analysis cannot merge
         val literal = lambda.functionLiteral
@@ -1250,6 +1258,9 @@ internal class KotlinBodyConverter(
     private fun KaSession.lowerScopeCall(sc: ScopeCall, method: MethodInfo, locals: MutableMap<String, Variable>,
                                          index: String, valueUsed: Boolean, out: MutableList<Statement>): Variable? {
         val functionType = (sc.lambda ?: sc.function)?.expressionType as? KaFunctionType ?: return null
+        val destructuring = sc.lambda?.valueParameters?.singleOrNull()?.destructuringDeclaration
+        // an entry would take the name of a local already in scope: Java forbids the shadowing, the call stays
+        if (destructuring != null && destructuring.entries.any { it.name != "_" && it.name in locals }) return null
         val resultUnit = functionType.returnType.isUnitType
         if (valueUsed && !sc.kind.valueIsReceiver && resultUnit) return null
         val enclosingType = method.typeInfo()
@@ -1261,7 +1272,8 @@ internal class KotlinBodyConverter(
             else -> implicitReceiverValue(sc.call.resolveToCall()?.singleFunctionCallOrNull()
                 ?.partiallyAppliedSymbol?.extensionReceiver, method, locals) ?: return null
         }
-        val parameterName = sc.lambda?.valueParameters?.singleOrNull()?.name ?: "it"
+        // a destructured parameter has no name: the receiver's local is `$dstr`, as kotlinc's `$dstr$k$v`
+        val parameterName = if (destructuring != null) "\$dstr" else sc.lambda?.valueParameters?.singleOrNull()?.name ?: "it"
         // `use`: the receiver is the try's resource, declared there unless a null test must read it first
         var resource: Statement? = null
         val bound: Variable? = receiverValue?.let { value ->
@@ -1318,7 +1330,18 @@ internal class KotlinBodyConverter(
                      else runtime.newExpressionAsStatement(direct)
             runtime.newBlockBuilder().addStatement(indexed(st, "$blockIndex.0"))
                 .setSource(runtime.noSource().withIndex(blockIndex)).build()
-        } else lowerScopeLiteral(sc.lambda!!, result, method, scope, blockIndex))
+        } else lowerScopeLiteral(sc.lambda!!, result, method, scope, blockIndex) { opening ->
+            // `(k, v) ->`: one creation of the entries, each reading its component from the bound receiver
+            destructuring?.let { d ->
+                val receiverLocal = bound ?: return@let null
+                destructure(d.entries, { variableExpression(receiverLocal) }, d, method, opening).takeIf { it.isNotEmpty() }
+                    ?.let { vs ->
+                        val builder = runtime.newLocalVariableCreationBuilder().setLocalVariable(vs.first())
+                        vs.drop(1).forEach { builder.addOtherLocalVariable(it) }
+                        listOf(builder.setSource(runtime.noSource()).build())
+                    }
+            }.orEmpty()
+        })
         .let { inner ->
             if (resource == null) inner
             else {
@@ -1340,19 +1363,24 @@ internal class KotlinBodyConverter(
         return if (sc.kind.valueIsReceiver) bound else result
     }
 
-    /** The body of an inlined scope LITERAL: its statements, the value to [result] when one is wanted. */
+    /**
+     * The body of an inlined scope LITERAL: its statements, the value to [result] when one is wanted. [prologue] builds
+     * the statements that open it (a destructured parameter's entries), in the body's scope.
+     */
     private fun KaSession.lowerScopeLiteral(lambda: KtLambdaExpression, result: Variable?, method: MethodInfo,
-                                            scope: MutableMap<String, Variable>, blockIndex: String): Block {
+                                            scope: MutableMap<String, Variable>, blockIndex: String,
+                                            prologue: (MutableMap<String, Variable>) -> List<Statement>): Block {
         val literal = lambda.functionLiteral
         inlinedLiterals.add(literal)
         inlinedResults[literal] = result
         return try {
             val statements = branchStatements(literal.bodyExpression)
             when {
-                statements.any { returnsTo(it, literal) } ->
-                    structuredScopeBody(statements, result, literal, method, scope.toMutableMap(), blockIndex)
-                result != null -> convertAssigningBlock(result, lambda.bodyExpression, method, scope, blockIndex)
-                else -> convertBlock(lambda.bodyExpression, method, scope, blockIndex)
+                statements.any { returnsTo(it, literal) } -> scope.toMutableMap().let { inner ->
+                    structuredScopeBody(statements, result, literal, method, inner, blockIndex, prologue(inner))
+                }
+                result != null -> convertAssigningBlock(result, lambda.bodyExpression, method, scope, blockIndex, prologue)
+                else -> convertBlock(lambda.bodyExpression, method, scope, blockIndex, prologue)
             }
         } finally {
             inlinedLiterals.remove(literal)
@@ -3513,11 +3541,13 @@ internal class KotlinBodyConverter(
      * As [convertReturningBlock], but the block's value goes to [target] instead of out of the method:
      * `{ …; e }` becomes `{ …; target = e }`. This is what lets a `try` or a multi-statement `if` be used as
      * a VALUE — the CST has neither as an expression, so the declaration is split from the assignment and
-     * each branch assigns.
+     * each branch assigns. [prologue] builds statements that open the block, in its scope, as for [convertBlock].
      */
     private fun KaSession.convertAssigningBlock(target: Variable, body: KtExpression?, method: MethodInfo,
-                                                locals: Map<String, Variable>, blockIndex: String): Block {
+                                                locals: Map<String, Variable>, blockIndex: String,
+                                                prologue: (MutableMap<String, Variable>) -> List<Statement> = { listOf() }): Block {
         val childLocals = locals.toMutableMap()
+        val opening = prologue(childLocals)
         val statements = when (body) {
             null -> emptyList()
             is KtBlockExpression -> body.statements
@@ -3525,8 +3555,11 @@ internal class KotlinBodyConverter(
         }
         val block = runtime.newBlockBuilder()
         if (blockIndex.isNotEmpty()) block.setSource(runtime.noSource().withIndex(blockIndex))
+        val total = opening.size + statements.size
+        fun childIndexOf(k: Int) = if (blockIndex.isEmpty()) pad(k, total) else "$blockIndex.${pad(k, total)}"
+        opening.forEachIndexed { k, st -> block.addStatement(indexed(st, childIndexOf(k))) }
         statements.forEachIndexed { j, s ->
-            val childIndex = if (blockIndex.isEmpty()) pad(j, statements.size) else "$blockIndex.${pad(j, statements.size)}"
+            val childIndex = childIndexOf(opening.size + j)
             val lowered = if (j == statements.lastIndex) null else loweredStatements(s, method, childLocals, childIndex)
             if (lowered != null) return@forEachIndexed lowered.forEach { block.addStatement(it) }
             if (j != statements.lastIndex) {
