@@ -2578,6 +2578,8 @@ public final class CSharpExpressionPrinter {
         CSharpContext.pushMethod(method);
         CSharpContext.enterScope(Set.of()); // the parameters'
         try {
+            // async x => …: a front end's async lambda (maddi#239)
+            if (method.isAsync()) b.add(text("async")).add(SpaceEnum.ONE);
             b.add(text(parameters.get())).add(SymbolEnum.binaryOperator("=>"));
             List<Statement> statements = CstQueries.own(method.methodBody().statements());
             Expression returnedValue = CstQueries.returnedValue(statements);
