@@ -2071,9 +2071,18 @@ internal class KotlinBodyConverter(
             val type = left.expressionType?.let { mapType(it, method.typeInfo()) }
                 ?: runtime.objectParameterizedType()
             val name = "\$elvis${elvisTemporaries++}"
+            // a left operand that needs statements of its own, `a ?: run { … } ?: error(…)` (Exposed's `dialect by
+            // lazy`, #98): they come first, as for any value evaluated unconditionally ([hoistBefore]); the
+            // temporary takes the index after them
+            val probe = Linearization(method, locals, "$index.0", ArrayList(), left, rootDiscarded = false, anyRootElvis = true)
+            val (hoisted, temporaryIndex) = if (needsStatements(left, probe)) {
+                hoistBefore(left, method, locals, "$index.0", anyRootElvis = true)
+            } else listOf<Statement>() to "$index.0"
+            statements.addAll(hoisted)
             val temporary = runtime.newLocalVariable(name, type, convertExpression(left, method, locals))
+            hoistedReads.clear()
             locals[name] = temporary
-            statements.add(indexed(runtime.newLocalVariableCreation(temporary), "$index.0"))
+            statements.add(indexed(runtime.newLocalVariableCreation(temporary), temporaryIndex))
             val read = { runtime.newVariableExpressionBuilder().setVariable(temporary)
                 .setSource(runtime.noSource()).build() as Expression }
             read
