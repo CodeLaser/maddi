@@ -1404,6 +1404,8 @@ internal class KotlinBodyConverter(
                 .setConcreteReturnType(if (returnType.isVoid) callee.returnType() else returnType)
                 .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
         }
+        (function as? KtCallableReferenceExpression)?.let { referenceCall(it, arguments, returnType, method, locals) }
+            ?.let { return it }
         return when (val value = convertExpression(function, method, locals)) {
             is MethodReference -> {
                 val callee = value.methodInfo()
@@ -1422,6 +1424,50 @@ internal class KotlinBodyConverter(
                 ?.let { invoke -> call(value, invoke, arguments) }
             else -> null
         }
+    }
+
+    /**
+     * A bound callable REFERENCE whose call the method-reference shapes of [directCall] miss (#98): one to a top-level
+     * EXTENSION, `fileSystem::createFile` -- a lambda binding the facade static's first argument, as no Java method
+     * reference can ([boundExtensionReference]) -- and one OMITTING a defaulted parameter, `fileSystem::delete` with
+     * `delete(path, mustExist = false)`. kotlinc's adapter makes the call a call written `r.f(x)` makes: the receiver
+     * first for an extension, an omitted argument filled as [callArguments] fills it (its zero value and the mask,
+     * binding the declaration's `$default` where this project has one). Only for a receiver written in place and
+     * stable, since kotlinc evaluates it at the reference and here it is read at the call; null otherwise.
+     */
+    private fun KaSession.referenceCall(function: KtCallableReferenceExpression, arguments: List<Expression>,
+                                        returnType: ParameterizedType, method: MethodInfo,
+                                        locals: Map<String, Variable>): Expression? {
+        val fn = function.callableReference.mainReference.resolveToSymbol() as? KaNamedFunctionSymbol ?: return null
+        val extension = fn.receiverParameter != null
+        if (!extension && fn.valueParameters.size <= arguments.size) return null // a plain method reference
+        if (fn.isSuspend || fn.valueParameters.any { it.isVararg } || (fn.psi as? KtNamedFunction)?.isLocal == true) return null
+        if (extension && fn.containingDeclaration is KaClassSymbol) return null // a member extension
+        val written = function.receiverExpression ?: return null
+        if (!isStableReference(written)) return null
+        if (explicitReceiverScope(written, method, locals)?.first is TypeExpression) return null // unbound, `T::m`
+        if (arguments.size > fn.valueParameters.size) return null
+        // the omitted parameters: each must have a default
+        val declaring = declaringDefaults(fn)
+        val masks = IntArray((fn.valueParameters.size + 31) / 32)
+        val zeros = fn.valueParameters.withIndex().drop(arguments.size).map { (i, p) ->
+            if (!p.hasDefaultValue && (declaring?.valueParameters?.get(i)?.psi as? KtParameter)?.defaultValue == null) return null
+            masks[i / 32] = masks[i / 32] or (1 shl (i % 32))
+            runtime.nullValue(mapType(p.returnType, method.typeInfo(), method))
+        }
+        val defaults = if (zeros.isEmpty()) null else defaultsOf(declaring?.psi)
+        val tail = arguments + zeros + (if (defaults != null) masks.map { runtime.newInt(it) } else listOf())
+        val receiver = convertExpression(written, method, locals)
+        val name = fn.name.asString()
+        val owner = if (extension) extensionFacade(fn) ?: with(typeMapper) { loadLibraryFacadeFor(fn) } ?: return null
+                    else receiver.parameterizedType().typeInfo()?.let { members(it) } ?: return null
+        val callArguments = if (extension) listOf(receiver) + tail else tail
+        val callee = defaults ?: resolveCallee(owner, name, callArguments) ?: return null
+        if (callee.parameters().size != callArguments.size) return null
+        return runtime.newMethodCallBuilder().setObject(if (callee.isStatic) staticQualifier(callee.typeInfo()) else receiver)
+            .setObjectIsImplicit(false).setMethodInfo(callee).setParameterExpressions(callArguments)
+            .setConcreteReturnType(if (returnType.isVoid) callee.returnType() else returnType)
+            .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
     }
 
     /**
