@@ -175,6 +175,9 @@ public final class CSharpExpressionPrinter {
                     .add(operand(uo.precedence(), uo.expression(), q));
             case EnclosedExpression ee -> new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS)
                     .add(print(ee.inner(), q)).add(SymbolEnum.RIGHT_PARENTHESIS);
+            // the backing field in its property's accessor: C# 14's field (maddi#239)
+            case VariableExpression ve when ve.variable() instanceof FieldReference fr
+                                            && CSharpContext.isFieldKeyword(fr.fieldInfo()) -> text("field");
             // a field access is where the facts about its scope are asked for, as at a call
             case VariableExpression ve when ve.variable() instanceof FieldReference fr && fr.scope() != null ->
                     inCall(ve, () -> variable(ve.variable(), q));
@@ -494,6 +497,7 @@ public final class CSharpExpressionPrinter {
 
     private static OutputBuilder fieldReference(FieldReference fr, Qualification q) {
         FieldInfo field = fr.fieldInfo();
+        if (CSharpContext.isFieldKeyword(field)) return text("field");
         if (!CSharpNames.translated(field.owner())) {
             LibraryMapping.CodeMapping mapped = CSharpContext.libraries().field(field);
             if (mapped != null) {

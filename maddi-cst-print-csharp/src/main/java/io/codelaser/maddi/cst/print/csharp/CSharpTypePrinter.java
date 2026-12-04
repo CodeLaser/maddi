@@ -483,8 +483,16 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         OutputBuilder out = new OutputBuilderImpl().add(new TextImpl((access == null ? "" : access + " ") + "enum"))
                 .add(SpaceEnum.ONE).add(new TextImpl(CSharpNames.type(typeInfo))).add(SpaceEnum.ONE);
         List<OutputBuilder> constants = typeInfo.fields().stream().filter(CSharpNames::isEnumConstant)
-                .map(f -> new OutputBuilderImpl().add(CSharpFieldPrinter.libraryAttributes(f, SpaceEnum.ONE))
-                        .add(new TextImpl(CSharpNames.field(f)))).map(o -> (OutputBuilder) o)
+                .map(f -> {
+                    OutputBuilder c = new OutputBuilderImpl().add(CSharpFieldPrinter.libraryAttributes(f, SpaceEnum.ONE))
+                            .add(new TextImpl(CSharpNames.field(f)));
+                    // a C# front end's member keeps its value, CarriageReturn = 5 (maddi#239)
+                    if (f.initializer() instanceof io.codelaser.maddi.cst.api.expression.ConstantExpression<?> value
+                        && value.constant() instanceof Number) {
+                        c.add(SymbolEnum.assignment("=")).add(new TextImpl(String.valueOf(value.constant())));
+                    }
+                    return c;
+                })
                 .toList();
         if (constants.isEmpty()) return out.add(SymbolEnum.LEFT_BRACE).add(SymbolEnum.RIGHT_BRACE);
         return out.add(constants.stream().collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_BRACE,

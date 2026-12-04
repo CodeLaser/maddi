@@ -17,6 +17,13 @@
 
 package io.codelaser.maddi.cst.print.csharp;
 
+import io.codelaser.maddi.cst.api.variable.FieldReference;
+import io.codelaser.maddi.cst.api.info.ParameterInfo;
+import io.codelaser.maddi.cst.api.expression.VariableExpression;
+import io.codelaser.maddi.cst.api.expression.ConstructorCall;
+import io.codelaser.maddi.cst.api.expression.Assignment;
+import io.codelaser.maddi.cst.api.statement.ExpressionAsStatement;
+import io.codelaser.maddi.cst.api.statement.ReturnStatement;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -117,14 +124,47 @@ final class CSharpPropertyPrinter {
             String own = explicit != null ? null : CSharpModifiers.access(e.getValue(), owner);
             if (own != null && !own.equals(access)) b.add(new TextImpl(own)).add(SpaceEnum.ONE);
             b.add(new TextImpl(keyword(e.getKey())));
-            if (backing != null) b.add(SymbolEnum.SEMICOLON);
-            else b.add(accessor(e.getValue(), q));
+            if (backing != null && automatic(e.getValue(), backing)) {
+                b.add(SymbolEnum.SEMICOLON);
+            } else if (backing != null) {
+                // C# 14: an accessor of its own beside the backing field, get => field ?? Create(), which it calls field
+                FieldInfo previous = CSharpContext.fieldKeyword(backing);
+                try {
+                    b.add(accessor(e.getValue(), q));
+                } finally {
+                    CSharpContext.fieldKeyword(previous);
+                }
+            } else {
+                b.add(accessor(e.getValue(), q));
+            }
         }
         b.add(SpaceEnum.ONE).add(SymbolEnum.RIGHT_BRACE);
         if (backing != null && initializer(backing)) {
             initializer(b, backing, q).add(SymbolEnum.SEMICOLON);
         }
         return b;
+    }
+
+    /**
+     * The accessor an auto-property has: {@code return backing;}, {@code backing = value;}, or no body. A property
+     * whose accessor does more, C# 14's {@code get => field ?? Create()}, prints that accessor with its body.
+     */
+    static boolean automatic(MethodInfo accessor, FieldInfo backing) {
+        if (accessor.isAbstract() || accessor.methodBody() == null) return true;
+        List<Statement> statements = CstQueries.own(accessor.methodBody().statements());
+        if (statements.size() != 1) return statements.isEmpty();
+        Expression e = statements.getFirst() instanceof ReturnStatement rs ? rs.expression()
+                : statements.getFirst() instanceof ExpressionAsStatement eas && eas.expression() instanceof Assignment a
+                  && CSharpExpressionPrinter.unwrap(a.value()) instanceof VariableExpression v && v.variable() instanceof ParameterInfo
+                ? a.target() : null;
+        Expression read = e == null ? null : CSharpExpressionPrinter.unwrap(e);
+        // a struct's value is copied out: new T(backing)
+        if (read instanceof ConstructorCall cc && cc.constructor() != null && cc.constructor().isCopyConstructor()
+            && cc.parameterExpressions().size() == 1) {
+            read = CSharpExpressionPrinter.unwrap(cc.parameterExpressions().getFirst());
+        }
+        return read instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr
+               && backing.equals(fr.fieldInfo());
     }
 
     private static String keyword(PropertyInfo.Role role) {

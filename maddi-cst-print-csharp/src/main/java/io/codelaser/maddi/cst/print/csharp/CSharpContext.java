@@ -33,6 +33,7 @@ import io.codelaser.maddi.cst.api.expression.ConstructorCall;
 import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.expression.VariableExpression;
 import io.codelaser.maddi.cst.api.expression.MethodCall;
+import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
@@ -77,6 +78,20 @@ final class CSharpContext {
         final Deque<Scope> scopes = new ArrayDeque<>();
         /** The receiver a null-conditional access being printed tests, a?.b: its dereference prints a?. */
         Expression nullConditional;
+        /** In an accessor of a property with a backing field: that field, which C# 14 calls {@code field}. */
+        FieldInfo fieldKeyword;
+    }
+
+    /** Print {@code backing} as C#'s {@code field} (in its property's accessors); null: none. Returns the previous. */
+    static FieldInfo fieldKeyword(FieldInfo backing) {
+        State state = STATE.get();
+        FieldInfo previous = state.fieldKeyword;
+        state.fieldKeyword = backing;
+        return previous;
+    }
+
+    static boolean isFieldKeyword(FieldInfo field) {
+        return field != null && field.equals(STATE.get().fieldKeyword);
     }
 
     /** Print the next dereference of {@code receiver} as C#'s null-conditional one, {@code a?.b}; null: none. */
