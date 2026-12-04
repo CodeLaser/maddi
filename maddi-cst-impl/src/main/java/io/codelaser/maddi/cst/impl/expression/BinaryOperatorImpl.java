@@ -235,7 +235,12 @@ public class BinaryOperatorImpl extends ExpressionImpl implements BinaryOperator
     public OutputBuilder print(Qualification qualification) {
         return new OutputBuilderImpl().add(outputInParenthesis(qualification, precedence(), lhs))
                 .add(SymbolEnum.binaryOperator(operator.name()))
-                .add(outputInParenthesis(qualification, precedence(), rhs));
+                .add(rhs instanceof BinaryOperator && !rhs.precedence().greaterThan(precedence())
+                        // a - (b + c): the operators group to the left, so a right operand of the same precedence
+                        // keeps its parentheses, which a front end without parentheses nodes leaves implicit
+                        ? new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(rhs.print(qualification))
+                                .add(SymbolEnum.RIGHT_PARENTHESIS)
+                        : outputInParenthesis(qualification, precedence(), rhs));
     }
 
     @Override

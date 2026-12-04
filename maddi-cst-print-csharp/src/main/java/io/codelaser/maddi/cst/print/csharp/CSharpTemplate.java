@@ -95,6 +95,16 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
                     if (c == '$' && index > 0 && call != null && index <= call.parameterExpressions().size()
                         && j + 1 < template.length() && template.charAt(j) == '.'
                         && Character.isLetter(template.charAt(j + 1))
+                        && CSharpContext.takeNullConditional(call.parameterExpressions().get(index - 1))) {
+                        // a holder's member, $1.Substring($2), of a?.b's a (maddi#239): a?.Substring(1)
+                        b.add(CSharpExpressionPrinter.receiver(call.parameterExpressions().get(index - 1), q))
+                                .add(CSharpNullability.NULL_CONDITIONAL_MARK);
+                        i = j;
+                        continue;
+                    }
+                    if (c == '$' && index > 0 && call != null && index <= call.parameterExpressions().size()
+                        && j + 1 < template.length() && template.charAt(j) == '.'
+                        && Character.isLetter(template.charAt(j + 1))
                         && !CSharpExpressionPrinter.templateReceiverAtom(call.parameterExpressions().get(index - 1))) {
                         // $1.ToString(): the argument as a receiver, (weight + 1).ToString(), as $0 is
                         b.add(SymbolEnum.LEFT_PARENTHESIS).add(arguments.get(index - 1).get())

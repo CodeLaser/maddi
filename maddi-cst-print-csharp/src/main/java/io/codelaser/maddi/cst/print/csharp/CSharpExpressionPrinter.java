@@ -2939,17 +2939,26 @@ public final class CSharpExpressionPrinter {
             && bo.parameterizedType().arrays() == 0) {
             // Java's string conversion of each operand, String.valueOf, where C#'s ToString differs
             return new OutputBuilderImpl().add(stringOperand(bo.precedence(), bo.lhs(), q))
-                    .add(SymbolEnum.binaryOperator(op)).add(stringOperand(bo.precedence(), bo.rhs(), q));
+                    .add(SymbolEnum.binaryOperator(op)).add(rightOperand(bo, stringOperand(bo.precedence(), bo.rhs(), q)));
         }
         if (!"==".equals(op) && !"!=".equals(op) && bo.parameterizedType() != null
             && bo.parameterizedType().isPrimitiveExcludingVoid()) {
             // Java unboxes an Integer operand; C# lifts the operation to int?
             return new OutputBuilderImpl().add(unboxedOperand(bo.precedence(), bo.lhs(), q))
-                    .add(SymbolEnum.binaryOperator(op)).add(unboxedOperand(bo.precedence(), bo.rhs(), q));
+                    .add(SymbolEnum.binaryOperator(op)).add(rightOperand(bo, unboxedOperand(bo.precedence(), bo.rhs(), q)));
         }
         return new OutputBuilderImpl().add(operand(bo.precedence(), bo.lhs(), q))
                 .add(SymbolEnum.binaryOperator(op))
-                .add(operand(bo.precedence(), bo.rhs(), q));
+                .add(rightOperand(bo, operand(bo.precedence(), bo.rhs(), q)));
+    }
+
+    /*
+     a - (b + c): the operators group to the left, so a right operand of the same precedence keeps its parentheses,
+     which a front end without parentheses nodes (C#'s, lowering a -= b + c) leaves implicit
+     */
+    private static OutputBuilder rightOperand(BinaryOperator bo, OutputBuilder printed) {
+        if (!(bo.rhs() instanceof BinaryOperator rhs) || rhs.precedence().greaterThan(bo.precedence())) return printed;
+        return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(printed).add(SymbolEnum.RIGHT_PARENTHESIS);
     }
 
     /**

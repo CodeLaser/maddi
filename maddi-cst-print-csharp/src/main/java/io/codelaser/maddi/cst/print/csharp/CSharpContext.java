@@ -105,9 +105,33 @@ final class CSharpContext {
     /** True once, for the receiver {@link #nullConditional} named: the dereference that prints {@code a?.}. */
     static boolean takeNullConditional(Expression e) {
         State state = STATE.get();
-        if (state.nullConditional == null || !state.nullConditional.equals(e)) return false;
+        if (state.nullConditional == null || !state.nullConditional.equals(e) && !sameWritten(state.nullConditional, e)) {
+            return false;
+        }
         state.nullConditional = null;
         return true;
+    }
+
+    /*
+     The two copies of a?.b's a, which a front end lowered to a == null ? null : a.b: a call with a lambda argument is
+     not equal to its copy (each has its own lambda), but both are the same source text.
+     */
+    private static Expression withoutCasts(Expression e) {
+        Expression x = CSharpExpressionPrinter.unwrap(e);
+        while (x instanceof io.codelaser.maddi.cst.api.expression.Cast c) x = CSharpExpressionPrinter.unwrap(c.expression());
+        return x;
+    }
+
+    private static boolean sameWritten(Expression a0, Expression b0) {
+        // one copy may carry a conversion the other has not (a generic call's T, cast to string)
+        Expression a = withoutCasts(a0);
+        Expression b = withoutCasts(b0);
+        if (a.equals(b)) return true;
+        if (a.getClass() != b.getClass() || a.source() == null || b.source() == null) return false;
+        var sa = a.source();
+        var sb = b.source();
+        return !sa.isNoSource() && !sb.isNoSource() && sa.beginLine() > 0 && sa.beginLine() == sb.beginLine()
+               && sa.beginPos() == sb.beginPos() && sa.endLine() == sb.endLine() && sa.endPos() == sb.endPos();
     }
 
     /**
