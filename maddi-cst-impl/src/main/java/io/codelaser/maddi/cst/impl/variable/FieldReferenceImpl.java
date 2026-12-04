@@ -165,6 +165,8 @@ public class FieldReferenceImpl extends VariableImpl implements FieldReference {
     // the field's part of the name: by the name its identity gives, when it gives one (FieldInfo#variableName)
     private String fieldFqn() {
         String name = fieldInfo.variableName();
+        String ownerName = fieldInfo.identity() instanceof FieldInfo.NamedIdentity named ? named.ownerName() : null;
+        if (ownerName != null) return ownerName + "." + name;
         return name.equals(fieldInfo.name()) ? fieldInfo.fullyQualifiedName()
                 : fieldInfo.owner().fullyQualifiedName() + "." + name;
     }
