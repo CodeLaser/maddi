@@ -487,7 +487,10 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                     OutputBuilder c = new OutputBuilderImpl().add(CSharpFieldPrinter.libraryAttributes(f, SpaceEnum.ONE))
                             .add(new TextImpl(CSharpNames.field(f)));
                     // a C# front end's member keeps its value, CarriageReturn = 5 (maddi#239)
-                    if (f.initializer() instanceof io.codelaser.maddi.cst.api.expression.ConstantExpression<?> value
+                    // A = 5: the constant's call of the enum's synthetic value constructor, as Java writes A(5)
+                    if (f.initializer() instanceof ConstructorCall cc && cc.constructor() != null
+                        && cc.constructor().isSynthetic() && cc.parameterExpressions().size() == 1
+                        && cc.parameterExpressions().getFirst() instanceof io.codelaser.maddi.cst.api.expression.ConstantExpression<?> value
                         && value.constant() instanceof Number) {
                         c.add(SymbolEnum.assignment("=")).add(new TextImpl(String.valueOf(value.constant())));
                     }
