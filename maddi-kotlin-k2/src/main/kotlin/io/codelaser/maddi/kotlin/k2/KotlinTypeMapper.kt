@@ -931,7 +931,7 @@ internal class KotlinTypeMapper(
     }
 
     /** `kotlin.Unit` as a class type; null when the stdlib is not on the class path. */
-    private fun KaSession.unitType(): ParameterizedType? =
+    internal fun KaSession.unitType(): ParameterizedType? =
         (findClass(org.jetbrains.kotlin.name.ClassId.fromString("kotlin/Unit")) as? KaNamedClassSymbol)
             ?.let { loadLibraryClass(it) }?.asSimpleParameterizedType()
 

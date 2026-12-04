@@ -727,9 +727,13 @@ internal class KotlinBodyConverter(
         else -> branch
     }
 
-    /** An inlined scope function in a value position needs a value: `apply`/`also`'s receiver, or a body's non-Unit result. */
+    /**
+     * An inlined scope function in a value position needs a value: `apply`/`also`'s receiver, or a body's result --
+     * a Unit result is the `kotlin.Unit` singleton ([lowerScopeCall]), when the stdlib is on the class path.
+     */
     private fun KaSession.yieldsAValue(sc: ScopeCall): Boolean = sc.kind.valueIsReceiver
-        || ((sc.lambda ?: sc.function)?.expressionType as? KaFunctionType)?.returnType?.isUnitType == false
+        || ((sc.lambda ?: sc.function)?.expressionType as? KaFunctionType)?.returnType
+            ?.let { !it.isUnitType || with(typeMapper) { unitType() } != null } == true
 
     private fun KaSession.isArrayInit(call: KtCallExpression): Boolean {
         if (call.valueArguments.size != 2 || call.valueArguments[1].getArgumentExpression() !is KtLambdaExpression) return false
@@ -1261,8 +1265,15 @@ internal class KotlinBodyConverter(
         val destructuring = sc.lambda?.valueParameters?.singleOrNull()?.destructuringDeclaration
         // an entry would take the name of a local already in scope: Java forbids the shadowing, the call stays
         if (destructuring != null && destructuring.entries.any { it.name != "_" && it.name in locals }) return null
-        val resultUnit = functionType.returnType.isUnitType
-        if (valueUsed && !sc.kind.valueIsReceiver && resultUnit) return null
+        // a used Unit value (`analyze(e) { …?.let(callback) }`, the lambda's `R` inferred as `Unit?`): Unit is `void`
+        // where it is a return type, but a value is the `kotlin.Unit` singleton, as kotlinc compiles it -- the body runs
+        // as statements and the result local is assigned `Unit.INSTANCE`; a skipped safe call leaves it null
+        val unitType = if (valueUsed && !sc.kind.valueIsReceiver && functionType.returnType.isUnitType)
+            with(typeMapper) { unitType() } ?: return null else null
+        val unitInstance = unitType?.let { t -> t.typeInfo()?.let { singleton(it) } ?: return null }
+        fun unitAssignment(result: Variable, index: String): Statement = indexed(runtime.newExpressionAsStatement(
+            runtime.newAssignment(runtime.newVariableExpressionBuilder().setVariable(result).setSource(runtime.noSource()).build(),
+                staticFieldRef(unitInstance!!, unitType!!.typeInfo()))), index)
         val enclosingType = method.typeInfo()
         val emitted = ArrayList<Statement>()
         // the receiver, evaluated once
@@ -1307,7 +1318,7 @@ internal class KotlinBodyConverter(
             } else if ((sc.lambda?.valueParameters?.size ?: 0) <= 1) scope[parameterName] = bound
         }
         val result = if (!sc.kind.valueIsReceiver && valueUsed) {
-            val type = (sc.call.parent as? KtQualifiedExpression)?.takeIf { it.selectorExpression === sc.call }
+            val type = unitType ?: (sc.call.parent as? KtQualifiedExpression)?.takeIf { it.selectorExpression === sc.call }
                 ?.expressionType?.let { mapType(it, enclosingType) }
                 ?: sc.call.expressionType?.let { mapType(it, enclosingType) } ?: runtime.objectParameterizedType()
             val local = runtime.newLocalVariable("\$${sc.name}${scopeTemporaries++}", type,
@@ -1325,12 +1336,13 @@ internal class KotlinBodyConverter(
         val body = (if (sc.function != null) {
             val direct = directCall(sc.function, listOfNotNull(bound?.let { variableExpression(it) }), functionType, method, locals)
                 ?: return null
-            val st = if (result != null) runtime.newExpressionAsStatement(runtime.newAssignment(
+            val st = if (result != null && unitType == null) runtime.newExpressionAsStatement(runtime.newAssignment(
                          runtime.newVariableExpressionBuilder().setVariable(result).setSource(runtime.noSource()).build(), direct))
                      else runtime.newExpressionAsStatement(direct)
             runtime.newBlockBuilder().addStatement(indexed(st, "$blockIndex.0"))
+                .apply { if (unitType != null) addStatement(unitAssignment(result!!, "$blockIndex.1")) }
                 .setSource(runtime.noSource().withIndex(blockIndex)).build()
-        } else lowerScopeLiteral(sc.lambda!!, result, method, scope, blockIndex) { opening ->
+        } else lowerScopeLiteral(sc.lambda!!, result.takeIf { unitType == null }, method, scope, blockIndex) { opening ->
             // `(k, v) ->`: one creation of the entries, each reading its component from the bound receiver
             destructuring?.let { d ->
                 val receiverLocal = bound ?: return@let null
@@ -1341,6 +1353,12 @@ internal class KotlinBodyConverter(
                         listOf(builder.setSource(runtime.noSource()).build())
                     }
             }.orEmpty()
+        }.let { block ->
+            // the Unit value after the body's statements; normalizeIndices renumbers the appended statement
+            if (unitType == null) block
+            else runtime.newBlockBuilder().addStatements(block.statements())
+                .addStatement(unitAssignment(result!!, "$blockIndex.${block.statements().size}"))
+                .setSource(block.source()).build()
         })
         .let { inner ->
             if (resource == null) inner

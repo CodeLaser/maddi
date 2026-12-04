@@ -26,8 +26,10 @@ import org.junit.jupiter.api.Test
  * #98: a scope function given a bound callable REFERENCE that is not a plain method reference is inlined as the call a
  * written `r.f(x)` makes: an extension's (`also(fs::createFile)`, coil's DiskLruCache) is the facade static with the
  * receiver first, and one omitting a defaulted parameter (`let(fs::delete)`) binds `$default` with the mask, exactly
- * as `written` does. A Unit value that is used (`scoped { b?.let(cb) }`, the lambda's value) stays a call: Unit has
- * no value in this model, and `null` would say the receiver was null.
+ * as `written` does. A Unit value that is used (`scoped { b?.let(cb) }`, the lambda's value; detekt's
+ * `analyze(e) { …?.let(updateCallback) }`) is the `kotlin.Unit` singleton, as kotlinc compiles it: the body runs as
+ * statements and the result is `Unit.INSTANCE`, null when the safe call skips -- so an elvis after it still tests the
+ * receiver (`elvisValue`).
  */
 class ScopeFunctionValueShapesTest : KotlinScanTestBase() {
 
@@ -48,6 +50,8 @@ class ScopeFunctionValueShapesTest : KotlinScanTestBase() {
                 fun libraryDefault(b: StringBuilder, xs: MutableList<StringBuilder>): StringBuilder = b.also(xs::add)
                 fun boundMember(b: StringBuilder): StringBuilder = b.also(fs::touch)
                 fun lambdaTail(b: StringBuilder?, cb: (StringBuilder) -> Unit) { scoped { b?.let(cb) } }
+                fun literalTail(b: StringBuilder?) { scoped { b?.let { fs.touch(it) } } }
+                fun elvisValue(b: StringBuilder?, cb: (StringBuilder) -> Unit, o: StringBuilder): Any = b?.let(cb) ?: o
                 fun written(b: StringBuilder) { fs.delete(b); fs.createFile(b) }
                 fun statementLet(b: StringBuilder?, cb: (StringBuilder) -> Unit) { b?.let(cb) }
             }
@@ -61,7 +65,7 @@ class ScopeFunctionValueShapesTest : KotlinScanTestBase() {
     @Test
     fun theShapes() {
         val census = PlaceholderCensus.of(types)
-        val names = listOf("boundExtensionDefault", "boundExtension", "memberDefault", "libraryDefault", "boundMember", "lambdaTail", "written",
+        val names = listOf("boundExtensionDefault", "boundExtension", "memberDefault", "libraryDefault", "boundMember", "lambdaTail", "literalTail", "elvisValue", "written",
             "statementLet")
         val actual = names.joinToString("\n") { "$it: ${body(it)}" }
         assertEquals(0, census.total, census.dumpLines().joinToString("\n"))
@@ -71,7 +75,9 @@ class ScopeFunctionValueShapesTest : KotlinScanTestBase() {
             memberDefault: if(!(b==null)){this.fs.delete${'$'}default(b,false,2);}
             libraryDefault: {xs.add(b);} return b;
             boundMember: {this.fs.touch(b);} return b;
-            lambdaTail: SfvKt.scoped(()->b==null?null:StandardKt.let(b,cb));
+            lambdaTail: SfvKt.scoped(()->{Unit ${'$'}let0=null;if(!(b==null)){cb.invoke(b);${'$'}let0=Unit.INSTANCE;}return ${'$'}let0;});
+            literalTail: SfvKt.scoped(()->{Unit ${'$'}let1=null;if(!(b==null)){this.fs.touch(b);${'$'}let1=Unit.INSTANCE;}return ${'$'}let1;});
+            elvisValue: Unit ${'$'}let2=null; if(!(b==null)){cb.invoke(b);${'$'}let2=Unit.INSTANCE;} return ${'$'}let2==null?o:${'$'}let2;
             written: this.fs.delete${'$'}default(b,false,2); SfvKt.createFile${'$'}default(this.fs,b,false,2);
             statementLet: if(!(b==null)){cb.invoke(b);}
             """.trimIndent(), actual)
