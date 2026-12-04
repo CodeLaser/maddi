@@ -46,18 +46,22 @@ public class LocalVariableImpl extends VariableImpl implements LocalVariable {
     private final Object declarationId;
     // C#'s ref and ref readonly locals: an alias of a location (maddi#239); VALUE for every other
     private final ParameterInfo.Passing passing;
+    // a local hiding a visible local of an enclosing method: see LocalVariable.shadowIndex; 0 for every other
+    private final int shadowIndex;
 
     public LocalVariableImpl(ParameterizedType parameterizedType, Expression assignmentExpression) {
-        this(UNNAMED, parameterizedType, assignmentExpression, new Object(), ParameterInfo.Passing.VALUE);
+        this(UNNAMED, parameterizedType, assignmentExpression, new Object(), ParameterInfo.Passing.VALUE, 0);
     }
 
     public LocalVariableImpl(String name, ParameterizedType parameterizedType, Expression assignmentExpression) {
-        this(name, parameterizedType, assignmentExpression, new Object(), ParameterInfo.Passing.VALUE);
+        this(name, parameterizedType, assignmentExpression, new Object(), ParameterInfo.Passing.VALUE, 0);
     }
 
     private LocalVariableImpl(String name, ParameterizedType parameterizedType, Expression assignmentExpression,
-                              Object declarationId, ParameterInfo.Passing passing) {
+                              Object declarationId, ParameterInfo.Passing passing, int shadowIndex) {
         super(parameterizedType);
+        assert shadowIndex >= 0;
+        this.shadowIndex = shadowIndex;
         this.passing = Objects.requireNonNull(passing);
         this.name = Objects.requireNonNull(name);
         this.assignmentExpression = assignmentExpression;
@@ -72,7 +76,18 @@ public class LocalVariableImpl extends VariableImpl implements LocalVariable {
     @Override
     public LocalVariable withPassing(ParameterInfo.Passing passing) {
         if (passing == this.passing) return this;
-        return new LocalVariableImpl(name, parameterizedType(), assignmentExpression, declarationId, passing);
+        return new LocalVariableImpl(name, parameterizedType(), assignmentExpression, declarationId, passing, shadowIndex);
+    }
+
+    @Override
+    public int shadowIndex() {
+        return shadowIndex;
+    }
+
+    @Override
+    public LocalVariable withShadowIndex(int shadowIndex) {
+        if (shadowIndex == this.shadowIndex) return this;
+        return new LocalVariableImpl(name, parameterizedType(), assignmentExpression, declarationId, passing, shadowIndex);
     }
 
     @Override
@@ -89,10 +104,13 @@ public class LocalVariableImpl extends VariableImpl implements LocalVariable {
      Do not key a CROSS-method structure by Variable without qualifying locals first. The name-based hashCode is
      deterministic across JVM runs (String hash), which analysis determinism relies on.
      A caller that needs the declaration rather than the name keys on declarationId() (#127).
+     Invariant (1) has one exception the language allows: a local of a local or anonymous class's method hiding a
+     visible local of an enclosing method, which the method can capture. The front end gives such a local a shadow
+     index (LocalVariable.shadowIndex), which makes it 'env'1' here: two different variables in one analysis.
      */
     @Override
     public String fullyQualifiedName() {
-        return name;
+        return shadowIndex == 0 ? name : name + "'" + shadowIndex;
     }
 
     @Override
@@ -102,17 +120,17 @@ public class LocalVariableImpl extends VariableImpl implements LocalVariable {
 
     @Override
     public LocalVariable withAssignmentExpression(Expression expression) {
-        return new LocalVariableImpl(name, parameterizedType(), expression, declarationId, passing);
+        return new LocalVariableImpl(name, parameterizedType(), expression, declarationId, passing, shadowIndex);
     }
 
     @Override
     public LocalVariable withName(String name) {
-        return new LocalVariableImpl(name, parameterizedType(), assignmentExpression, declarationId, passing);
+        return new LocalVariableImpl(name, parameterizedType(), assignmentExpression, declarationId, passing, shadowIndex);
     }
 
     @Override
     public LocalVariable withType(ParameterizedType type) {
-        return new LocalVariableImpl(name, type, assignmentExpression, declarationId, passing);
+        return new LocalVariableImpl(name, type, assignmentExpression, declarationId, passing, shadowIndex);
     }
 
     @Override
@@ -178,7 +196,7 @@ public class LocalVariableImpl extends VariableImpl implements LocalVariable {
         Expression tex = assignmentExpression == null ? null : assignmentExpression.translate(translationMap);
         ParameterizedType type = translationMap.translateType(parameterizedType());
         if (tex != assignmentExpression || type != parameterizedType()) {
-            LocalVariable translated = new LocalVariableImpl(name, type, tex, declarationId, passing);
+            LocalVariable translated = new LocalVariableImpl(name, type, tex, declarationId, passing, shadowIndex);
             translationMap.rememberTranslatedLocalVariable(this, translated);
             return translated;
         }
@@ -189,6 +207,6 @@ public class LocalVariableImpl extends VariableImpl implements LocalVariable {
     public Variable rewire(InfoMapView infoMap) {
         // once per instance and rewire: DetailedSources and a method's body find the same copy (InfoMapView#rewired)
         return infoMap.rewired(this, () -> new LocalVariableImpl(name, parameterizedType().rewire(infoMap), assignmentExpression == null ? null
-                : assignmentExpression.rewire(infoMap), declarationId, passing));
+                : assignmentExpression.rewire(infoMap), declarationId, passing, shadowIndex));
     }
 }

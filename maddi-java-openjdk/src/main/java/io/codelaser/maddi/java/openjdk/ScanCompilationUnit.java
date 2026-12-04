@@ -59,6 +59,8 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
     private final List<ModuleInfo> collectedModules = new ArrayList<>();
     private final Trees trees;
     private MethodInfo currentMethod;
+    // the method that declares each local, by LocalVariable.declarationId(): see declareLocal
+    private final Map<Object, MethodInfo> localOwners = new IdentityHashMap<>();
     private final Deque<BlockData> blockBuilders = new ArrayDeque<>();
     private Expression currentExpression;
     private final Map<StatementTree, String> statementLabels = new IdentityHashMap<>();
@@ -2169,7 +2171,7 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
             }
             // 'catch (E _)': javac's name is empty; the CST's unnamed variable is ":", as for a declaration (maddi#237)
             String catchName = c.getParameter().getName().toString();
-            LocalVariable lv = runtime.newLocalVariable(catchName.isEmpty() ? ":" : catchName, unionType);
+            LocalVariable lv = declareLocal(runtime.newLocalVariable(catchName.isEmpty() ? ":" : catchName, unionType));
             boolean isFinal = c.getParameter().getModifiers().getFlags().contains(Modifier.FINAL);
             Block catchBlock = parseBlock(StringUtil.pad(i, n), c.getBlock(), lv);
 
@@ -2485,13 +2487,39 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
         parameterInfo.builder().setSource(source).commit();
     }
 
+    /*
+     A local of a local or anonymous class's method may take the name of a local of an enclosing method that it sees,
+     and can capture: 'final EnvVars env = ..; return new Launcher() { .. for (String env : starter.envs) .. }'
+     (jenkins Launcher.decorateByEnv). Locals are equal by name, so the two would be one variable in the inner method's
+     analysis: links of one were links of the other. Such a local gets a shadow index (LocalVariable.shadowIndex), one
+     more than the local it hides, which makes it another variable. Only a local of another method counts: within one
+     method, Java allows no hiding, and same-named locals of sibling scopes keep their one name.
+     */
+    private LocalVariable declareLocal(LocalVariable localVariable) {
+        if (currentMethod == null || localVariable.isUnnamed()) return localVariable;
+        int shadowIndex = 0;
+        for (Element element : elementStack.findAll(localVariable.simpleName())) {
+            if (element instanceof LocalVariable outer) {
+                MethodInfo owner = localOwners.get(outer.declarationId());
+                if (owner != null && owner != currentMethod) {
+                    shadowIndex = outer.shadowIndex() + 1;
+                    break;
+                }
+            }
+        }
+        LocalVariable declared = localVariable.withShadowIndex(shadowIndex);
+        localOwners.put(declared.declarationId(), currentMethod);
+        return declared;
+    }
+
     private @NotNull LocalVariableCreation continueLocalVariableCreation(JCTree.JCVariableDecl variableDecl,
                                                                          String name,
                                                                          ParameterizedType type,
                                                                          DetailedSources.Builder dsb,
                                                                          List<AnnotationExpression> annotations) {
         boolean isUnnamed = name.isEmpty();
-        LocalVariable localVariable = runtime.newLocalVariable(isUnnamed ? ":" : name, type, currentExpression);
+        LocalVariable localVariable = declareLocal(runtime.newLocalVariable(isUnnamed ? ":" : name, type,
+                currentExpression));
         LocalVariableCreation.Builder lvcb = runtime.newLocalVariableCreationBuilder()
                 .setSource(sourceForNode(variableDecl))
                 .setLocalVariable(localVariable);
@@ -2790,7 +2818,7 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
             ParameterizedType type = convertTypeWithAnnotations(bp.var.getType(), dsb, annotations::add);
             String name = bp.var.name.toString();
             // 'case Square _': javac's name is empty; the CST's unnamed variable is ":" (maddi#237)
-            LocalVariable lv = runtime.newLocalVariable(name.isEmpty() ? ":" : name, type);
+            LocalVariable lv = declareLocal(runtime.newLocalVariable(name.isEmpty() ? ":" : name, type));
             // the variable's details go in BEFORE sourceForNode builds: a built DetailedSources owns a copy of
             // the builder's state (#51), so a put after build() no longer reaches this pattern's own source
             dsb.put(lv, sourceForNode(bp));

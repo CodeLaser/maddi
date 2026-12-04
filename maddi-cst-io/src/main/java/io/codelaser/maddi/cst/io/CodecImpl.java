@@ -773,7 +773,9 @@ public class CodecImpl implements Codec {
             case "L" -> {
                 String name = decodeString(context, list.get(1));
                 ParameterizedType type = decodeType(context, list.get(2));
-                yield runtime.newLocalVariable(name, type);
+                LocalVariable lv = runtime.newLocalVariable(name, type);
+                // a local hiding one of an enclosing method (LocalVariable.shadowIndex)
+                yield list.size() > 3 ? lv.withShadowIndex(decodeInt(context, list.get(3))) : lv;
             }
             case "D" -> {
                 Expression a = decodeExpression(context, list.get(1));
@@ -1136,9 +1138,11 @@ public class CodecImpl implements Codec {
                 }
                 yield encodeList(context, list);
             }
-            case LocalVariable lv ->
-                    encodeList(context, List.of(encodeString(context, "L"), encodeString(context, lv.simpleName()),
-                            encodeType(context, lv.parameterizedType())));
+            case LocalVariable lv -> encodeList(context, lv.shadowIndex() == 0
+                    ? List.of(encodeString(context, "L"), encodeString(context, lv.simpleName()),
+                    encodeType(context, lv.parameterizedType()))
+                    : List.of(encodeString(context, "L"), encodeString(context, lv.simpleName()),
+                    encodeType(context, lv.parameterizedType()), encodeInt(context, lv.shadowIndex())));
             case DependentVariable dv -> encodeList(context, List.of(encodeString(context, "D"),
                     encodeExpression(context, dv.arrayExpression()), encodeExpression(context, dv.indexExpression())));
             default -> throw new UnsupportedOperationException("No codec for the variable "
