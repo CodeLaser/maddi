@@ -345,12 +345,30 @@ public interface Value extends Comparable<Value> {
         List<Step> steps();
 
         /**
-         * @param uri    the source file, as its compilation unit's URI
-         * @param line   1-based
-         * @param column 1-based
-         * @param text   what the statement does, e.g. "assigns Registry.COUNT", "calls Registry.register(..)"
+         * @param uri      the source file, as its compilation unit's URI
+         * @param line     1-based
+         * @param column   1-based
+         * @param text     what the statement does, e.g. "assigns Registry.COUNT", "calls Registry.register(..)"
+         * @param kind     for a step that opens a reason, which rule it is, as a stable code that the analysis
+         *                 documents (maddi-mod's {@code CulpritKind}); {@code null} for a step that follows the
+         *                 reason into a callee or a member, whose text is the only thing it says. Read the kind, not the
+         *                 text: the text is for a person and its wording may change (CodeLaser/maddi-mod#202)
+         * @param elements the members the reason names, in the order the kind documents: the field, the method
+         *                 that assigns it, the parameter it assigns from, the supertype, ... Never null
          */
-        record Step(String uri, int line, int column, String text) {
+        record Step(String uri, int line, int column, String text, String kind, List<Info> elements) {
+            public Step {
+                elements = elements == null ? List.of() : List.copyOf(elements);
+            }
+
+            public Step(String uri, int line, int column, String text) {
+                this(uri, line, column, text, null, List.of());
+            }
+
+            /** this step at the same place, with another text, keeping its kind and elements */
+            public Step withText(String newText) {
+                return new Step(uri, line, column, newText, kind, elements);
+            }
         }
     }
 

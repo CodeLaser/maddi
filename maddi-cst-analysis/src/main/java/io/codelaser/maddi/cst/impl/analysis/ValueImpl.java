@@ -1476,7 +1476,7 @@ public abstract class ValueImpl implements Value {
 
         @Override
         public Value rewire(InfoMapView infoMap) {
-            return this; // strings and ints
+            return this; // never carried: the culprit properties do not opt into carryOnRewire
         }
 
         @Override
