@@ -2495,6 +2495,8 @@ public final class CSharpExpressionPrinter {
             CSharpContext.message(CSharpPrintCode.UNMAPPED_JDK, null, type.typeInfo().fullyQualifiedName() + ".class");
             return "object";
         }
+        // C#'s typeof(List<string>), as written: the constructed type (maddi#239)
+        if (CSharpContext.csharpSource() && !type.parameters().isEmpty()) return CSharpTypeName.of(type, q);
         if (type.arrays() == 0 && type.typeInfo() != null && !type.typeInfo().typeParameters().isEmpty()) {
             return CSharpTypeName.name(type.typeInfo(), q) + "<" + ",".repeat(type.typeInfo().typeParameters().size() - 1) + ">";
         }
