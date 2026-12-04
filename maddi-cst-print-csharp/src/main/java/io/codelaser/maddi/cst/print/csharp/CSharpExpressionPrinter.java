@@ -2957,7 +2957,7 @@ public final class CSharpExpressionPrinter {
      which a front end without parentheses nodes (C#'s, lowering a -= b + c) leaves implicit
      */
     private static OutputBuilder rightOperand(BinaryOperator bo, OutputBuilder printed) {
-        if (!(bo.rhs() instanceof BinaryOperator rhs) || rhs.precedence().greaterThan(bo.precedence())) return printed;
+        if (!io.codelaser.maddi.cst.impl.expression.BinaryOperatorImpl.rightNeedsParentheses(bo)) return printed;
         return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(printed).add(SymbolEnum.RIGHT_PARENTHESIS);
     }
 

@@ -118,6 +118,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         }
     }
 
+    private boolean csharpRecord() {
+        var source = typeInfo.source();
+        return source != null && source.detailedSources() != null
+               && source.detailedSources().detail(io.codelaser.maddi.cst.api.element.DetailedSources.RECORD) != null;
+    }
+
     private OutputBuilder printType(CompilationUnitPrinter.ImportData importData, boolean doTypeDeclaration,
                                     MethodPrinterFactory methodPrinterFactory, FieldPrinterFactory fieldPrinterFactory,
                                     EnclosedTypePrinterFactory enclosedTypePrinterFactory) {
@@ -166,8 +172,10 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                                             && !CSharpContext.program().boundsTypeParameter(typeInfo)) {
                 modifiers.append("sealed ");
             }
-            String keyword = typeInfo.isInterface() ? "interface" : struct ? (record ? "record struct" : "struct")
-                    : record ? "record" : "class";
+            // a C# record as written (DetailedSources.RECORD, maddi#239): its value equality is the compiler's
+            boolean written = csharpRecord();
+            String keyword = typeInfo.isInterface() ? "interface" : struct ? (record || written ? "record struct" : "struct")
+                    : record || written ? "record" : "class";
             List<TypeParameter> declaredTypeParameters = self != null ? self.typeParameters() : typeInfo.typeParameters();
             String typeParameters = typeInfo.isInterface() && self == null
                     ? CSharpNames.declaredTypeParameters(declaredTypeParameters)
@@ -190,6 +198,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                                 SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.generatorForParameterDeclaration()))));
             }
             List<String> supers = new ArrayList<>(superTypes(q));
+            // the record's own IEquatable<T>, which the compiler declares with its Equals(T)
+            if (written) supers.removeIf(st -> st.replace(" ", "").startsWith("IEquatable<" + CSharpNames.type(typeInfo)));
             // the wildcard interface of a self-bounded type (CSharpWildcardInterfaces)
             if (CSharpWildcardInterfaces.has(typeInfo)) supers.add(CSharpWildcardInterfaces.selfReference(typeInfo));
             // Java's enum is Comparable by its ordinal (enumInstances)

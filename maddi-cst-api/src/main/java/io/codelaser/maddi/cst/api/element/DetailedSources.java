@@ -183,6 +183,13 @@ public interface DetailedSources {
     Object NULL_COALESCING = new Object();
     /** A null-safe access/call operator (e.g. Kotlin {@code a?.b}) on the {@code InlineConditional} it expands to. */
     Object NULL_SAFE = new Object();
+    /**
+     * A type written as a C# {@code record} or {@code record struct}, on the type's own source (maddi#239). The CST has
+     * the class or struct with its members as written; the compiler adds the record's value equality ({@code Equals},
+     * {@code GetHashCode}, {@code ==}, its {@code IEquatable<T>}) and {@code ToString}, which a printer of C# leaves to
+     * it by writing the keyword. Not Java's record: the type's nature is a class's or a struct's.
+     */
+    Object RECORD = new Object();
     /** An index-access operator (e.g. Kotlin {@code a[i]}) on the {@code get}/{@code set} call it expands to. */
     Object INDEX_ACCESS = new Object();
     /** A non-null assertion (e.g. Kotlin {@code a!!}) on the asserted expression. */

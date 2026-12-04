@@ -235,12 +235,39 @@ public class BinaryOperatorImpl extends ExpressionImpl implements BinaryOperator
     public OutputBuilder print(Qualification qualification) {
         return new OutputBuilderImpl().add(outputInParenthesis(qualification, precedence(), lhs))
                 .add(SymbolEnum.binaryOperator(operator.name()))
-                .add(rhs instanceof BinaryOperator && !rhs.precedence().greaterThan(precedence())
-                        // a - (b + c): the operators group to the left, so a right operand of the same precedence
-                        // keeps its parentheses, which a front end without parentheses nodes leaves implicit
+                .add(rightNeedsParentheses(this)
                         ? new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(rhs.print(qualification))
                                 .add(SymbolEnum.RIGHT_PARENTHESIS)
                         : outputInParenthesis(qualification, precedence(), rhs));
+    }
+
+    /**
+     * {@code a - (b + c)}: the operators group to the left, so a right operand of the same precedence keeps its
+     * parentheses, which a front end without parentheses nodes leaves implicit. Not where regrouping gives the same
+     * value: integer and boolean {@code +}, {@code *}, {@code &}, {@code |}, {@code ^}, {@code &&}, {@code ||} of operands
+     * of the same operator ({@code 2*i*k} for {@code 2*(i*k)}); string concatenation and floating point do not regroup.
+     */
+    public static boolean rightNeedsParentheses(BinaryOperator bo) {
+        if (!(bo.rhs() instanceof BinaryOperator rhs) || rhs.precedence().greaterThan(bo.precedence())) return false;
+        String op = bo.operator() == null ? null : bo.operator().name();
+        boolean regroups = op != null && op.equals(rhs.operator() == null ? null : rhs.operator().name())
+                           && ("+".equals(op) || "*".equals(op) || "&".equals(op) || "|".equals(op) || "^".equals(op)
+                               || "&&".equals(op) || "||".equals(op));
+        if (!regroups) return true;
+        boolean bitwiseOrLogical = !"+".equals(op) && !"*".equals(op);
+        // the evaluator's own sums and products are algebraic (it types an int product as double, too)
+        boolean algebraic = (rhs instanceof io.codelaser.maddi.cst.api.expression.Sum
+                             || rhs instanceof io.codelaser.maddi.cst.api.expression.Product)
+                            && (bo.parameterizedType() == null || !bo.parameterizedType().isJavaLangString());
+        return !(bitwiseOrLogical || algebraic || exact(bo.parameterizedType()) && exact(rhs.parameterizedType()));
+    }
+
+    // regrouping gives the same value: not for floating point (rounding), not for a string's concatenation
+    private static boolean exact(ParameterizedType t) {
+        if (t == null) return true;
+        if (t.arrays() > 0 || t.isJavaLangString() || t.isDouble() || t.isFloat()) return false;
+        String fqn = t.typeInfo() == null ? null : t.typeInfo().fullyQualifiedName();
+        return !"java.lang.Double".equals(fqn) && !"java.lang.Float".equals(fqn);
     }
 
     @Override
