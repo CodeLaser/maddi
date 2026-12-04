@@ -3285,13 +3285,11 @@ internal class KotlinBodyConverter(
         sam.parameters().forEach { bodyScope[it.name()] = it }
         // reachable from lambdas nested in the body, whose own `$receiver` shadows the name (`with(session) { … }`)
         if (receiverType != null) bodyScope[receiverKey(fn)] = sam.parameters()[0]
-        val body = fn.bodyBlockExpression?.let { statementsToBlock(it.statements, method, bodyScope, "") }
-            ?: fn.bodyExpression?.let { e ->
-                val value = convertExpression(e, method, bodyScope)
-                runtime.newBlockBuilder().addStatement(indexed(
-                    if (kotlinReturnType == runtime.voidParameterizedType()) runtime.newExpressionAsStatement(value)
-                    else runtime.newReturnStatement(value), "0")).build()
-            } ?: runtime.emptyBlock()
+        // converted as any function body is: an expression body's lowerings (an inlined scope function, a jump elvis,
+        // a value `try`) apply, where a bare conversion of the expression kept them as calls and placeholders (#98)
+        val body = if (fn.bodyBlockExpression == null && fn.bodyExpression == null) runtime.emptyBlock()
+            else convertBodyOfRaw(fn.bodyBlockExpression, fn.bodyExpression.takeIf { fn.bodyBlockExpression == null },
+                kotlinReturnType != runtime.voidParameterizedType(), method, bodyScope)
         samBuilder.setMethodBody(normalizeIndices(body)).commit()
         anonymousType.builder().addMethod(sam).addInterfaceImplemented(functionalType).setEnclosingMethod(method)
             .setSingleAbstractMethod(sam).commit()
