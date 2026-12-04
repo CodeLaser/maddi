@@ -82,8 +82,9 @@ import io.codelaser.maddi.cst.print.translate.Literals;
  */
 public final class CSharpExpressionPrinter {
 
+    // U+2028 and U+2029 end a line in C# source, inside a literal too (CS1010): escaped, as the controls are
     private static final Literals LITERALS = new Literals("double", "float", "NaN", "PositiveInfinity",
-            "NegativeInfinity", Map.of('\f', "\\f", '\0', "\\0"));
+            "NegativeInfinity", Map.of('\f', "\\f", '\0', "\\0", '\u2028', "\\u2028", '\u2029', "\\u2029"));
 
     private CSharpExpressionPrinter() {
     }
@@ -1963,6 +1964,24 @@ public final class CSharpExpressionPrinter {
                 .fullyQualifiedName());
     }
 
+    /**
+     * Another method of the same name and number of parameters, in {@code method}'s class or a superclass, or another
+     * constructor, takes a different reference type at {@code i}: a bare null there is ambiguous in C#. Not a type
+     * parameter, whose null is {@code default}.
+     */
+    private static boolean nullPicksOverload(MethodInfo method, int i) {
+        if (i >= method.parameters().size()) return false;
+        ParameterizedType t = method.parameters().get(i).parameterizedType();
+        if (t == null || t.isTypeParameter() || t.isPrimitiveExcludingVoid()) return false;
+        Stream<MethodInfo> candidates = method.isConstructor() ? method.typeInfo().constructors().stream()
+                : CstQueries.classChain(method.typeInfo()).stream().flatMap(c -> c.methods().stream())
+                .filter(m -> m.name().equals(method.name()));
+        return candidates.anyMatch(m -> m != method && m.parameters().size() == method.parameters().size()
+                                        && m.parameters().get(i).parameterizedType() != null
+                                        && !m.parameters().get(i).parameterizedType().isPrimitiveExcludingVoid()
+                                        && !t.equals(m.parameters().get(i).parameterizedType()));
+    }
+
     /** The {@code i}-th argument of a call of {@code method}: converted to its parameter's type, asserted when null may not go there. */
     private static OutputBuilder argument(Expression value, MethodInfo method, int i, Qualification q) {
         // ref x, out x: the variable itself, unconverted (maddi#239); an in argument needs no keyword
@@ -1982,6 +2001,16 @@ public final class CSharpExpressionPrinter {
         if (passing.assignsArgument() && value instanceof VariableExpression) {
             return new OutputBuilderImpl().add(text(passing == ParameterInfo.Passing.OUT ? "out" : "ref"))
                     .add(SpaceEnum.ONE).add(print(value, q));
+        }
+        // TestSpec(markdown, expected, null) of TestSpec(…, string extensions) and TestSpec(…, MarkdownPipeline
+        // pipeline): a front end that fills in a default, or drops a cast of null, leaves a bare null, which both take
+        // (CS0121); the parameter's type picks the one called
+        if (method != null && unwrap(value) instanceof NullConstant && nullPicksOverload(method, i)) {
+            ParameterizedType t = method.parameters().get(i).parameterizedType();
+            String type = CSharpContext.program().facts().nullabilityAnalysed()
+                    ? CSharpTypeName.declared(t, false, NullableState.NULLABLE, q) : CSharpTypeName.of(t, q);
+            return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(type))
+                    .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(text("null"));
         }
         // Marshal(TimeSpan v) of an adapter's XmlAdapter<string, TimeSpan>: the value type
         if (method != null && unboxedValue(value) && CSharpMethodPrinter.plainParameter(method, i)) {

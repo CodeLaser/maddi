@@ -25,6 +25,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -36,6 +37,7 @@ import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import io.codelaser.maddi.cst.api.expression.AnnotationExpression;
 import io.codelaser.maddi.cst.api.expression.Expression;
@@ -67,6 +69,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * annotation com.fasterxml.jackson.annotation.JsonProperty ?has=value -> JsonPropertyName($value)
  * annotation com.fasterxml.jackson.annotation.JsonInclude ?on=field ?value=NON_NULL -> JsonIgnore(Condition = ...)
  * annotation com.fasterxml.jackson.annotation.JsonCreator -> JsonConstructor ][ Obsolete    two attributes; - drops it
+ * annotation NUnit.Framework.TestCaseAttribute -> TestCase(*)   a C# attribute as written, positional arguments first
  * name ILogger                                              a C# type name the mapping writes, besides the types'
  * nuget Microsoft.Extensions.Logging.Abstractions 10.0.0    a package the translated code references
  * compat JavaLogging.cs                                     a source that goes with it, beside the file
@@ -458,11 +461,25 @@ public final class CSharpMappingFile implements LibraryMapping {
         if (entries == null) return null;
         for (AnnotationEntry entry : entries) {
             if (!entry.applies(use, target)) continue;
-            List<String> attributes = entry.attributes().stream().map(a -> ELEMENT.matcher(a).replaceAll(r ->
+            List<String> attributes = entry.attributes().stream().map(a -> a.endsWith("(*)")
+                    ? a.substring(0, a.length() - 3) + asWritten(use, print)
+                    : ELEMENT.matcher(a).replaceAll(r ->
                     Matcher.quoteReplacement(print.apply(CSharpAttributes.element(use, r.group(1)))))).toList();
             return new AttributeMapping(attributes, entry.namespaces());
         }
         return null;
+    }
+
+    /**
+     * {@code Name(*)}: the use's arguments as written, the positional ones, then {@code Key = value}; nothing without
+     * arguments. A C# front end's attribute of a C# library, {@code [TestCase(1, 2, ExpectedResult = 3)]}.
+     */
+    private static String asWritten(AnnotationExpression use, Function<Expression, String> print) {
+        if (use.keyValuePairs().isEmpty()) return "";
+        return use.keyValuePairs().stream()
+                .sorted(Comparator.comparing(kv -> !kv.keyIsDefault()))
+                .map(kv -> kv.keyIsDefault() ? print.apply(kv.value()) : kv.key() + " = " + print.apply(kv.value()))
+                .collect(Collectors.joining(", ", "(", ")"));
     }
 
     @Override

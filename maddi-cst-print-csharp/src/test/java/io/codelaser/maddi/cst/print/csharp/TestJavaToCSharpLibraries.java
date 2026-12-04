@@ -209,6 +209,22 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         assertEquals("twice.csmap:3: a second type line for a.B", e.getMessage());
     }
 
+    /**
+     * {@code Name(*)}: the use as written, its default (positional) element first, then {@code key = value}; a use
+     * without elements has no parentheses. A C# front end's library attribute, {@code [TestCase(1, ExpectedResult = 2)]}.
+     */
+    @Test
+    public void attributeAsWritten() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping client:marks
+                annotation com.fasterxml.jackson.annotation.JsonProperty -> Prop(*)
+                """, "marks.csmap")));
+        compile = false;
+        String cs = translate("Marks", MARKS);
+        contains(cs, "[Prop(\"n\", required = true)]");
+        contains(cs, "[Prop(required = true)]");
+    }
+
     /** A mapping's packages go into the translation's project file; the JDK's compatibility library is its source. */
     @Test
     public void libraryRequirements() {

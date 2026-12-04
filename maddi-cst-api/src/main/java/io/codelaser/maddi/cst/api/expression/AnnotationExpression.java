@@ -44,7 +44,8 @@ public interface AnnotationExpression extends Expression {
 
         /**
          * @return {@code true} when this is the default attribute (in Java, the one named {@code value}),
-         * which may be written without {@code key =}.
+         * which may be written without {@code key =}; also a positional argument of a C# attribute, an argument of
+         * its constructor, whose key is the parameter's name ({@link Builder#addPositionalArgument}, maddi#239).
          */
         boolean keyIsDefault();
 
@@ -74,6 +75,15 @@ public interface AnnotationExpression extends Expression {
 
         @Fluent
         Builder setKeyValuesPairs(List<KV> kvs);
+
+        /**
+         * A positional argument of a C# attribute, {@code [TestCase(1, 2)]}: an argument of its constructor, written
+         * without a key, in the order added. {@code parameter} is the constructor parameter's name; a {@code params}
+         * parameter's values are one argument each. The other key-value pairs are its named arguments, properties
+         * or fields (maddi#239).
+         */
+        @Fluent
+        Builder addPositionalArgument(String parameter, Expression value);
 
         @Fluent
         Builder setTypeInfo(TypeInfo typeInfo);

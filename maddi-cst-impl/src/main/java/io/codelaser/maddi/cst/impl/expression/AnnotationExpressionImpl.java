@@ -109,13 +109,17 @@ public class AnnotationExpressionImpl extends ExpressionImpl implements Annotati
                     .add(keyValuePairs.stream()
                             .map(kv ->
                                     new OutputBuilderImpl()
-                                            .addIf(!singleKvPair || !kv.keyIsDefault(), new TextImpl(kv.key()))
-                                            .addIf(!singleKvPair || !kv.keyIsDefault(), SymbolEnum.assignment("="))
+                                            .addIf(keyWritten(kv, singleKvPair), new TextImpl(kv.key()))
+                                            .addIf(keyWritten(kv, singleKvPair), SymbolEnum.assignment("="))
                                             .add(kv.value().print(qualification)))
                             .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA)))
                     .add(SymbolEnum.RIGHT_PARENTHESIS);
         }
         return outputBuilder;
+    }
+
+    private static boolean keyWritten(KV kv, boolean single) {
+        return !kv.keyIsDefault() || !single && !(kv instanceof Positional);
     }
 
     @Override
@@ -142,6 +146,26 @@ public class AnnotationExpressionImpl extends ExpressionImpl implements Annotati
         }
     }
 
+    /** A C# attribute's positional argument: written without its key, the constructor parameter's name (maddi#239). */
+    public record Positional(String key, Expression value) implements AnnotationExpression.KV {
+        @Override
+        public boolean keyIsDefault() {
+            return true;
+        }
+
+        @Override
+        public KV translate(TranslationMap translationMap) {
+            Expression tex = value.translate(translationMap);
+            if (tex != value) return new Positional(key, tex);
+            return this;
+        }
+
+        @Override
+        public KV rewire(InfoMapView infoMap) {
+            return new Positional(key, value.rewire(infoMap));
+        }
+    }
+
     public static class Builder extends ElementImpl.Builder<AnnotationExpression.Builder> implements AnnotationExpression.Builder {
         private TypeInfo typeInfo;
         private List<KV> keyValuePairs;
@@ -150,6 +174,13 @@ public class AnnotationExpressionImpl extends ExpressionImpl implements Annotati
         public AnnotationExpression.Builder addKeyValuePair(String key, Expression value) {
             if (keyValuePairs == null) keyValuePairs = new ArrayList<>();
             keyValuePairs.add(new KVI(key, value));
+            return this;
+        }
+
+        @Override
+        public AnnotationExpression.Builder addPositionalArgument(String parameter, Expression value) {
+            if (keyValuePairs == null) keyValuePairs = new ArrayList<>();
+            keyValuePairs.add(new Positional(parameter, value));
             return this;
         }
 
