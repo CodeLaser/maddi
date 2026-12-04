@@ -367,6 +367,13 @@ public final class CSharpTypeName {
         TypeInfo typeInfo = pt.typeInfo();
         if (typeInfo == null) return "object";
         String fqn = typeInfo.fullyQualifiedName();
+        // the unsigned integers (maddi#239): C#'s byte is the unsigned one, Java's byte its sbyte
+        if (typeInfo.isUnsigned()) return "ubyte".equals(typeInfo.simpleName()) ? "byte" : typeInfo.simpleName();
+        // its box, as Integer is int?: uint? where it may be null, uint as a type argument
+        if (typeInfo.isUnsignedBox()) {
+            String value = "UByte".equals(typeInfo.simpleName()) ? "byte" : typeInfo.simpleName().toLowerCase();
+            return typeArgument ? value : value + "?";
+        }
         String primitive = PRIMITIVE.get(fqn);
         if (primitive != null) return primitive;
         String boxed = BOXED.get(fqn);

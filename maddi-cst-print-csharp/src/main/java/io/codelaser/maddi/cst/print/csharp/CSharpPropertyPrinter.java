@@ -77,7 +77,14 @@ final class CSharpPropertyPrinter {
         CSharpContext.pushMethod(primary);
         CSharpContext.enterScope(Set.of());
         try {
-            b.add(new TextImpl(modifiers + CSharpTypeName.of(property.type(), q))).add(SpaceEnum.ONE);
+            // ref char this[int i], ref readonly T Current: its getter returns a location (maddi#239)
+            MethodInfo get = property.getter();
+            String byReference = get == null ? "" : switch (get.returnPassing()) {
+                case REF -> "ref ";
+                case IN -> "ref readonly ";
+                default -> "";
+            };
+            b.add(new TextImpl(modifiers + byReference + CSharpTypeName.of(property.type(), q))).add(SpaceEnum.ONE);
             if (property.kind() == PropertyInfo.Kind.INDEXER) {
                 MethodInfo getter = property.getter();
                 b.add(new TextImpl(qualifier + "this")).add(getter != null

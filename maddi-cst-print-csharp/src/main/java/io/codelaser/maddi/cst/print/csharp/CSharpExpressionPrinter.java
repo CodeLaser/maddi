@@ -207,6 +207,9 @@ public final class CSharpExpressionPrinter {
      * parameters: {@code (T) this} in a self-typed builder is {@code (T) (object) this}.
      */
     private static OutputBuilder cast(Cast cast, Qualification q) {
+        // an unsigned literal, the constant's bits as the unsigned type (maddi#239): 2147483648u, 30399299632234496ul
+        String unsignedLiteral = unsignedLiteral(cast);
+        if (unsignedLiteral != null) return text(unsignedLiteral);
         // (int) 3.9e10, (long) Double.NaN: Java's saturated value, where C#'s constant conversion is unspecified
         String literal = CSharpConstants.floatingToIntegral(cast);
         if (literal != null) {
@@ -1546,11 +1549,36 @@ public final class CSharpExpressionPrinter {
         return converted(value, target, q, true);
     }
 
+    /** {@code (uint) c}, {@code (ulong) c} of an int or long constant: the unsigned literal of its bits. */
+    private static String unsignedLiteral(Cast cast) {
+        TypeInfo t = cast.parameterizedType().arrays() == 0 ? cast.parameterizedType().typeInfo() : null;
+        if (t == null || !t.isUnsigned()) return null;
+        return switch (unwrap(cast.expression())) {
+            case IntConstant ic when "uint".equals(t.simpleName()) -> Integer.toUnsignedString(ic.constant()) + "u";
+            case IntConstant ic when ic.constant() >= 0 -> Integer.toString(ic.constant()); // byte, ushort: no suffix
+            case LongConstant lc when "ulong".equals(t.simpleName()) -> Long.toUnsignedString(lc.constant()) + "ul";
+            default -> null;
+        };
+    }
+
+    /** A negative int or long constant where an unsigned integer is expected: the unsigned value of its bits. */
+    private static String unsignedConstant(Expression e, ParameterizedType target) {
+        TypeInfo t = target.arrays() == 0 ? target.typeInfo() : null;
+        if (t == null || !t.isUnsigned() && !t.isUnsignedBox()) return null;
+        if (e instanceof IntConstant ic && ic.constant() < 0) return Integer.toUnsignedString(ic.constant());
+        if (e instanceof LongConstant lc && lc.constant() < 0) return Long.toUnsignedString(lc.constant());
+        return null;
+    }
+
     /** As above; {@code erase} false where the target's wildcard is a type parameter C# captures it into. */
     private static OutputBuilder converted(Expression value, ParameterizedType target, Qualification q, boolean erase) {
         if (target == null) return print(value, q);
         Expression inner = unwrap(value);
         if (inner instanceof NullConstant && target.isTypeParameter() && target.arrays() == 0) return text("default");
+        // 1u << 31 folded to an int's bits, where an unsigned integer is expected (maddi#239): its unsigned value,
+        // 2147483648, which C# types uint
+        String unsigned = unsignedConstant(inner, target);
+        if (unsigned != null) return text(unsigned);
         if (inner instanceof InlineConditional ic && nullSafe(ic) == null && !coalescing(ic)
             && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target))) {
             // the branches: C#'s conditional takes its type from them; a?.b and a ?? b as written
@@ -1940,6 +1968,16 @@ public final class CSharpExpressionPrinter {
         // ref x, out x: the variable itself, unconverted (maddi#239); an in argument needs no keyword
         ParameterInfo.Passing passing = method != null && i < method.parameters().size()
                 ? method.parameters().get(i).passing() : ParameterInfo.Passing.VALUE;
+        // a location a call returns (maddi#239), passed on by reference: ref Unsafe.AsRef(in s.GetPinnableReference())
+        if (passing != ParameterInfo.Passing.VALUE && value instanceof MethodCall call
+            && call.methodInfo().returnPassing() != ParameterInfo.Passing.VALUE) {
+            String keyword = switch (passing) {
+                case OUT -> "out";
+                case IN -> "in";
+                default -> "ref";
+            };
+            return new OutputBuilderImpl().add(text(keyword)).add(SpaceEnum.ONE).add(print(value, q));
+        }
         // a value that is no variable, an interpolated string to Debug.Assert's ref handler: no keyword, as written
         if (passing.assignsArgument() && value instanceof VariableExpression) {
             return new OutputBuilderImpl().add(text(passing == ParameterInfo.Passing.OUT ? "out" : "ref"))
@@ -2271,6 +2309,10 @@ public final class CSharpExpressionPrinter {
     /** The value of a {@code return} in the current method or lambda. */
     static OutputBuilder returned(Expression value, Qualification q) {
         MethodInfo method = CSharpContext.currentMethod();
+        // return ref x, => ref x: the location itself, unconverted (maddi#239)
+        if (method != null && method.returnPassing() != ParameterInfo.Passing.VALUE) {
+            return new OutputBuilderImpl().add(text("ref")).add(SpaceEnum.ONE).add(print(value, q));
+        }
         // a lambda's result is its delegate's type argument, an override of T Get()'s the class's: the value type.
         // An override's boxed value too, int GetKey() => (int) key! of an Integer key (CS0266 without the cast)
         if (method != null && (unboxedValue(value) && method.typeInfo().isAnonymous()

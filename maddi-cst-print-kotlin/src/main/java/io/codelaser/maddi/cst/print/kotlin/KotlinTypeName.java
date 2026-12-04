@@ -42,6 +42,9 @@ import io.codelaser.maddi.cst.impl.output.TypeNameImpl;
  */
 public class KotlinTypeName {
 
+    private static final Map<String, String> UNSIGNED = Map.of("ubyte", "UByte", "ushort", "UShort", "uint", "UInt",
+            "ulong", "ULong");
+
     private static final Map<String, String> KOTLIN = Map.ofEntries(
             Map.entry("int", "Int"), Map.entry("long", "Long"), Map.entry("short", "Short"),
             Map.entry("byte", "Byte"), Map.entry("char", "Char"), Map.entry("boolean", "Boolean"),
@@ -511,6 +514,9 @@ public class KotlinTypeName {
     }
 
     public static String name(TypeInfo typeInfo, Qualification q) {
+        // the unsigned integers (maddi#239): Kotlin's library value classes
+        if (typeInfo.isUnsigned()) return UNSIGNED.get(typeInfo.simpleName());
+        if (typeInfo.isUnsignedBox()) return typeInfo.simpleName(); // UInt, as Kotlin's Int is Integer's
         String mapped = mapped(typeInfo.fullyQualifiedName());
         if (mapped != null) return mapped;
         if (typeInfo.isPrimaryType() && shadowsKotlinBuiltIn(typeInfo.fullyQualifiedName())) {

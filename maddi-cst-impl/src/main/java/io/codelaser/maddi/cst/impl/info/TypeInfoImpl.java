@@ -19,6 +19,7 @@ package io.codelaser.maddi.cst.impl.info;
 
 import static io.codelaser.maddi.cst.api.element.Element.TypeReferenceNature.EXPLICIT;
 
+import java.net.URI;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -410,7 +411,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
 
     @Override
     public boolean isNumeric() {
-        return isInt() || isInteger() ||
+        return isUnsigned() || isUnsignedBox() || isInt() || isInteger() ||
                isLong() || isBoxedLong() ||
                isShort() || isBoxedShort() ||
                isByte() || isBoxedByte() ||
@@ -422,7 +423,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
     @Override
     public boolean isBoxedExcludingVoid() {
         return isBoxedByte() || isBoxedShort() || isInteger() || isBoxedLong()
-               || isCharacter() || isBoxedFloat() || isBoxedDouble() || isBoxedBoolean();
+               || isCharacter() || isBoxedFloat() || isBoxedDouble() || isBoxedBoolean() || isUnsignedBox();
     }
 
     @Override
@@ -565,15 +566,42 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
 
     @Override
     public boolean isPrimitiveExcludingVoid() {
-        return PRIMITIVE_TYPE_NAMES_EXCL_VOID.contains(fullyQualifiedName);
+        return PRIMITIVE_TYPE_NAMES_EXCL_VOID.contains(fullyQualifiedName) || isUnsigned();
     }
+
+    private static final Set<String> UNSIGNED_TYPE_NAMES = Set.of("ubyte", "ushort", "uint", "ulong");
+
+    /*
+     The name and the predefined compilation unit: a Java class may be called uint, in the default package
+     (maddi#239)
+     */
+    @Override
+    public boolean isUnsigned() {
+        return UNSIGNED_TYPE_NAMES.contains(fullyQualifiedName) && inUnsignedUnit();
+    }
+
+    private static final Set<String> UNSIGNED_BOX_NAMES = Set.of("UByte", "UShort", "UInt", "ULong");
+
+    @Override
+    public boolean isUnsignedBox() {
+        return UNSIGNED_BOX_NAMES.contains(fullyQualifiedName) && inUnsignedUnit();
+    }
+
+    private boolean inUnsignedUnit() {
+        if (!compilationUnitOrEnclosingType.isLeft()) return false;
+        URI uri = compilationUnitOrEnclosingType.getLeft().uri();
+        return uri != null && UNSIGNED_URI.equals(uri.toString());
+    }
+
+    /** The predefined compilation unit of the unsigned integers (PredefinedImpl). */
+    public static final String UNSIGNED_URI = "predefined://unsigned";
 
     private static final Set<String> PRIMITIVE_TYPE_NAMES =
             Set.of("byte", "short", "int", "long", "char", "float", "double", "boolean", "void");
 
     @Override
     public boolean isPrimitive() {
-        return PRIMITIVE_TYPE_NAMES.contains(fullyQualifiedName);
+        return PRIMITIVE_TYPE_NAMES.contains(fullyQualifiedName) || isUnsigned();
     }
 
     @Override
@@ -629,6 +657,11 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
     @Override
     public boolean hasZeroInstance() {
         return inspection.get().hasZeroInstance();
+    }
+
+    @Override
+    public boolean isStackOnly() {
+        return inspection.get().isStackOnly();
     }
 
     @Override
@@ -896,7 +929,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
 
         TypeInfo.Builder builder = typeInfo.builder();
         // comments and annotations: in phase 3, rewired, once every member they may name exists
-        builder.setTypeNature(typeNature()).setZeroInstance(hasZeroInstance())
+        builder.setTypeNature(typeNature()).setZeroInstance(hasZeroInstance()).setStackOnly(isStackOnly())
                 .setSource(rewireSource(infoMap))
                 .setSynthetic(isSynthetic())
                 .setParentClass(parentClass() == null ? null : parentClass().rewire(infoMap))
@@ -999,6 +1032,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
                 .setOverloadedOperator(methodInfo.overloadedOperator())
                 .setIterator(methodInfo.isIterator())
                 .setAsync(methodInfo.isAsync())
+                .setReturnPassing(methodInfo.returnPassing())
                 .setMissingData(methodInfo.missingData());
         methodInfo.exceptionTypes().forEach(pt -> builder.addExceptionType(pt.rewire(infoMap)));
     }
@@ -1201,6 +1235,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         b.setAccess(access());
         b.setTypeNature(typeNature());
         b.setZeroInstance(hasZeroInstance());
+        b.setStackOnly(isStackOnly());
         b.setParentClass(parentClass());
         b.setSource(source());
         b.setSynthetic(isSynthetic());

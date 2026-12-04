@@ -315,6 +315,11 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
     }
 
     @Override
+    public ParameterInfo.Passing returnPassing() {
+        return inspection.get().returnPassing();
+    }
+
+    @Override
     public boolean isAsync() {
         return inspection.get().isAsync();
     }
@@ -715,7 +720,8 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
         MethodInfo methodInfo = new MethodInfoImpl(methodType, name, translatedTypeInfo);
         MethodInfo.Builder builder = methodInfo.builder();
         builder.setAccess(access()).setSource(source()).setSynthetic(isSynthetic())
-                .setOverloadedOperator(overloadedOperator()).setIterator(isIterator()).setAsync(isAsync());
+                .setOverloadedOperator(overloadedOperator()).setIterator(isIterator()).setAsync(isAsync())
+                .setReturnPassing(returnPassing());
         typeParameters()
                 .stream()
                 .map(tp0 -> {

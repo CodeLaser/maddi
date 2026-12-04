@@ -100,6 +100,38 @@ public class TestJavaToCSharpValueTypes extends CommonJavaToCSharp {
         assertFalse(csharp.contains("Point other"), "no copy constructor:\n" + csharp);
     }
 
+    /** A stack-only value type, C#'s ref struct ({@link TypeInfo#isStackOnly()}): readonly before ref, as C# has it. */
+    @Test
+    public void refStruct() {
+        Runtime r = javaInspector.runtime();
+        CompilationUnit cu = r.newCompilationUnitBuilder().setPackageName("com.example")
+                .setSourceSet(new SourceSetImpl.Builder().setName("refstruct").setUri(URI.create("file:/")).build())
+                .setURI(URI.create("file:/com/example/Cursor.cs")).build();
+        TypeInfo cursor = r.newTypeInfo(cu, "Cursor");
+        cursor.builder().setTypeNature(r.typeNatureValueClass()).setZeroInstance(true).setStackOnly(true)
+                .setParentClass(r.objectParameterizedType()).setAccess(r.accessPublic())
+                .addTypeModifier(r.typeModifierPublic());
+        ParameterizedType intType = r.intParameterizedType();
+        FieldInfo position = r.newFieldInfo("position", false, intType, cursor);
+        position.builder().addFieldModifier(r.fieldModifierPublic()).addFieldModifier(r.fieldModifierFinal())
+                .setAccess(r.accessPublic()).setInitializer(r.newEmptyExpression()).commit();
+        cursor.builder().addField(position);
+        MethodInfo constructor = r.newConstructor(cursor);
+        ParameterInfo p = constructor.builder().addParameter("position", intType);
+        p.builder().commit();
+        constructor.builder().setAccess(r.accessPublic()).addMethodModifier(r.methodModifierPublic())
+                .setReturnType(r.parameterizedTypeReturnTypeOfConstructor())
+                .setMethodBody(r.newBlockBuilder().addStatement(assign(r, position,
+                        r.newVariableExpression(r.newThis(cursor.asSimpleParameterizedType())), r.newVariableExpression(p)))
+                        .build())
+                .commitParameters().commit();
+        cursor.builder().addConstructor(constructor).commit();
+        cu.setTypes(List.of(cursor));
+
+        String csharp = translate("cursor", List.of(cursor));
+        contains(csharp, "public readonly ref struct Cursor {");
+    }
+
     private static Statement assign(Runtime r, FieldInfo f, Expression scope, Expression value) {
         return r.newExpressionAsStatementBuilder().setExpression(r.newAssignmentBuilder()
                 .setTarget(r.newVariableExpression(r.newFieldReference(f, scope, f.type()))).setValue(value).build())

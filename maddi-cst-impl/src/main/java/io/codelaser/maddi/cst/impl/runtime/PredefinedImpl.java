@@ -87,6 +87,11 @@ public class PredefinedImpl implements Predefined {
             .setURIString("predefined://primitive")
             .setSourceSet(PREDEFINED_SOURCESET)
             .build();
+    /** The unsigned integers' (maddi#239): their own, so that no Java name finds them. */
+    private static final CompilationUnit UNSIGNED = new CompilationUnitImpl.Builder()
+            .setURIString(TypeInfoImpl.UNSIGNED_URI)
+            .setSourceSet(PREDEFINED_SOURCESET)
+            .build();
     private static final CompilationUnit JAVA_LANG = new CompilationUnitImpl.Builder()
             .setURIString("predefined://java/lang")
             .setSourceSet(PREDEFINED_SOURCESET)
@@ -132,6 +137,16 @@ public class PredefinedImpl implements Predefined {
     private final ParameterizedType floatParameterizedType = floatTypeInfo.asSimpleParameterizedType();
 
     private final TypeInfo boxedFloatTypeInfo = new TypeInfoImpl(JAVA_LANG, "Float");
+
+    private final TypeInfo unsignedByteTypeInfo = new TypeInfoImpl(UNSIGNED, "ubyte");
+    private final TypeInfo unsignedShortTypeInfo = new TypeInfoImpl(UNSIGNED, "ushort");
+    private final TypeInfo unsignedIntTypeInfo = new TypeInfoImpl(UNSIGNED, "uint");
+    private final TypeInfo unsignedLongTypeInfo = new TypeInfoImpl(UNSIGNED, "ulong");
+    // their boxes: a type argument's, a nullable use's (List<uint>, uint?), as Integer is int's
+    private final TypeInfo unsignedByteBox = new TypeInfoImpl(UNSIGNED, "UByte");
+    private final TypeInfo unsignedShortBox = new TypeInfoImpl(UNSIGNED, "UShort");
+    private final TypeInfo unsignedIntBox = new TypeInfoImpl(UNSIGNED, "UInt");
+    private final TypeInfo unsignedLongBox = new TypeInfoImpl(UNSIGNED, "ULong");
 
     private final TypeInfo voidTypeInfo = new TypeInfoImpl(JAVA_PRIMITIVE, "void");
     private final ParameterizedType voidParameterizedType = voidTypeInfo.asSimpleParameterizedType();
@@ -321,6 +336,22 @@ public class PredefinedImpl implements Predefined {
                     .commit();
             primitiveByName.put(ti.simpleName(), ti);
         }
+        // not in primitiveByName: no Java or Kotlin name resolves to one
+        for (TypeInfo ti : List.of(unsignedByteTypeInfo, unsignedShortTypeInfo, unsignedIntTypeInfo, unsignedLongTypeInfo)) {
+            ti.builder()
+                    .setAccess(InspectionImpl.AccessEnum.PUBLIC)
+                    .setTypeNature(TypeNatureEnum.PRIMITIVE)
+                    .setSource(SourceImpl.forCompiledClass(UNSIGNED))
+                    .commit();
+        }
+        // not in predefinedObjects either: no Java name resolves to a box
+        for (TypeInfo ti : List.of(unsignedByteBox, unsignedShortBox, unsignedIntBox, unsignedLongBox)) {
+            ti.builder().setAccess(InspectionImpl.AccessEnum.PUBLIC)
+                    .setSource(SourceImpl.forCompiledClass(UNSIGNED))
+                    .setTypeNature(TypeNatureEnum.CLASS)
+                    .setParentClass(objectParameterizedType)
+                    .commit();
+        }
         List<TypeInfo> objects = new ArrayList<>();
         for (TypeInfo ti : List.of(stringTypeInfo, objectTypeInfo, classTypeInfo, functionalInterface)) {
             ti.builder().setAccess(InspectionImpl.AccessEnum.PUBLIC)
@@ -346,6 +377,26 @@ public class PredefinedImpl implements Predefined {
         }
         predefinedObjects = List.copyOf(objects);
         isAssignableFrom2 = new IsAssignableFrom2(this);
+    }
+
+    @Override
+    public TypeInfo unsignedByteTypeInfo() {
+        return unsignedByteTypeInfo;
+    }
+
+    @Override
+    public TypeInfo unsignedShortTypeInfo() {
+        return unsignedShortTypeInfo;
+    }
+
+    @Override
+    public TypeInfo unsignedIntTypeInfo() {
+        return unsignedIntTypeInfo;
+    }
+
+    @Override
+    public TypeInfo unsignedLongTypeInfo() {
+        return unsignedLongTypeInfo;
     }
 
     @Override
@@ -520,6 +571,10 @@ public class PredefinedImpl implements Predefined {
         if (typeInfo == voidTypeInfo) {
             return boxedVoidTypeInfo;
         }
+        if (typeInfo == unsignedByteTypeInfo) return unsignedByteBox;
+        if (typeInfo == unsignedShortTypeInfo) return unsignedShortBox;
+        if (typeInfo == unsignedIntTypeInfo) return unsignedIntBox;
+        if (typeInfo == unsignedLongTypeInfo) return unsignedLongBox;
         throw new UnsupportedOperationException();
     }
 
@@ -544,6 +599,10 @@ public class PredefinedImpl implements Predefined {
         if (typeInfo == boxedVoidTypeInfo) {
             return voidTypeInfo;
         }
+        if (typeInfo == unsignedByteBox) return unsignedByteTypeInfo;
+        if (typeInfo == unsignedShortBox) return unsignedShortTypeInfo;
+        if (typeInfo == unsignedIntBox) return unsignedIntTypeInfo;
+        if (typeInfo == unsignedLongBox) return unsignedLongTypeInfo;
         throw new UnsupportedOperationException();
     }
 

@@ -322,6 +322,23 @@ public interface TypeInfo extends NamedType, Info {
     /** Returns {@code true} if this type is a JVM primitive other than {@code void}. */
     boolean isPrimitiveExcludingVoid();
 
+    /**
+     * One of the unsigned integer primitives (CodeLaser/maddi#239), which only a front end of a language that has them
+     * creates: never Java's or Kotlin's. A primitive ({@link #isPrimitiveExcludingVoid()}); its box is
+     * {@link #isUnsignedBox()}.
+     */
+    default boolean isUnsigned() {
+        return false;
+    }
+
+    /**
+     * The box of an unsigned integer ({@link #isUnsigned()}): what a type argument or a nullable use of one is, as
+     * {@code Integer} is {@code int}'s. Boxed ({@link #isBoxedExcludingVoid()}), and as unreachable from Java.
+     */
+    default boolean isUnsignedBox() {
+        return false;
+    }
+
     /** Returns {@code true} if this type is {@code java.io.Serializable}. */
     boolean isJavaIoSerializable();
 
@@ -475,6 +492,15 @@ public interface TypeInfo extends NamedType, Info {
      */
     boolean hasZeroInstance();
 
+    /**
+     * A value type whose instances live only on the stack (CodeLaser/maddi#239): C#'s {@code ref struct}. None
+     * escapes its method: no field of a heap object holds one, nor does a lambda capture one, nor is one boxed, so it
+     * may hold a reference into the stack ({@code Span<T>}). False for any other type.
+     */
+    default boolean isStackOnly() {
+        return false;
+    }
+
     /** Returns the number of anonymous class declarations inside this type's body. */
     int anonymousTypes();
 
@@ -612,6 +638,10 @@ public interface TypeInfo extends NamedType, Info {
         /** A value type with a zero instance ({@link TypeInfo#hasZeroInstance()}); false, the default, otherwise. */
         @Fluent
         Builder setZeroInstance(boolean zeroInstance);
+
+        /** A value type that lives only on the stack ({@link TypeInfo#isStackOnly()}); false, the default, otherwise. */
+        @Fluent
+        Builder setStackOnly(boolean stackOnly);
 
         /**
          * Returns {@code true} if the supertype hierarchy has not yet been resolved

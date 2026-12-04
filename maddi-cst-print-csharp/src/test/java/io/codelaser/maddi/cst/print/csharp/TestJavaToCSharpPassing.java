@@ -129,6 +129,61 @@ public class TestJavaToCSharpPassing extends CommonJavaToCSharp {
         contains(csharp, "where T : class, new()");
     }
 
+    /**
+     * A method that returns a location ({@link MethodInfo#returnPassing()}): {@code ref int At(int[] a, int i) =>
+     * ref a[i];}, and its call passed on by reference, {@code Inc(ref At(a, 0))}.
+     */
+    @Test
+    public void refReturn() {
+        r = javaInspector.runtime();
+        CompilationUnit cu = r.newCompilationUnitBuilder().setPackageName("com.example")
+                .setSourceSet(new SourceSetImpl.Builder().setName("passing3").setUri(URI.create("file:/")).build())
+                .setURI(URI.create("file:/com/example/Counter.cs")).build();
+        counter = r.newTypeInfo(cu, "Counter");
+        counter.builder().setTypeNature(r.typeNatureClass()).setParentClass(r.objectParameterizedType())
+                .setAccess(r.accessPublic()).addTypeModifier(r.typeModifierPublic());
+        ParameterizedType intType = r.intParameterizedType();
+        ParameterizedType ints = intType.copyWithArrays(1);
+        MethodInfo inc = method("Inc", true, ParameterInfo.Passing.REF, r.voidParameterizedType(),
+                a -> assign(r.newVariableExpression(a), r.newBinaryOperatorBuilder().setOperator(r.plusOperatorInt())
+                        .setLhs(r.newVariableExpression(a)).setRhs(r.newInt(1)).setPrecedence(r.precedenceAdditive())
+                        .setParameterizedType(intType).build()));
+        // static ref int At(int[] a, int i) => ref a[i];
+        MethodInfo at = r.newMethod(counter, "At", r.methodTypeStaticMethod());
+        ParameterInfo a = at.builder().addParameter("a", ints);
+        a.builder().commit();
+        ParameterInfo i = at.builder().addParameter("i", intType);
+        i.builder().commit();
+        at.builder().setReturnType(intType).setReturnPassing(ParameterInfo.Passing.REF).setAccess(r.accessPublic())
+                .addMethodModifier(r.methodModifierPublic()).addMethodModifier(r.methodModifierStatic())
+                .setMethodBody(r.newBlockBuilder().addStatement(r.newReturnBuilder().setExpression(
+                        r.newVariableExpression(r.newDependentVariable(r.newVariableExpression(a),
+                                r.newVariableExpression(i)))).build()).build())
+                .commitParameters().commit();
+        // static void Use(int[] b) { Inc(ref At(b, 0)); }
+        MethodInfo use = r.newMethod(counter, "Use", r.methodTypeStaticMethod());
+        ParameterInfo b = use.builder().addParameter("b", ints);
+        b.builder().commit();
+        Expression atCall = r.newMethodCallBuilder().setObject(r.newTypeExpression(counter.asSimpleParameterizedType(),
+                        r.diamondNo())).setObjectIsImplicit(true).setMethodInfo(at)
+                .setParameterExpressions(List.of(r.newVariableExpression(b), r.newInt(0))).setConcreteReturnType(intType)
+                .build();
+        use.builder().setReturnType(r.voidParameterizedType()).setAccess(r.accessPublic())
+                .addMethodModifier(r.methodModifierPublic()).addMethodModifier(r.methodModifierStatic())
+                .setMethodBody(r.newBlockBuilder().addStatement(r.newExpressionAsStatementBuilder()
+                        .setExpression(r.newMethodCallBuilder()
+                                .setObject(r.newTypeExpression(counter.asSimpleParameterizedType(), r.diamondNo()))
+                                .setObjectIsImplicit(true).setMethodInfo(inc).setParameterExpressions(List.of(atCall))
+                                .setConcreteReturnType(inc.returnType()).build()).build()).build())
+                .commitParameters().commit();
+        counter.builder().addMethod(at).addMethod(use).commit();
+        cu.setTypes(List.of(counter));
+
+        String csharp = translate("refReturn", List.of(counter));
+        contains(csharp, "public static ref int At(int[] a, int i) => ref a[i];");
+        contains(csharp, "Inc(ref At(b, 0));");
+    }
+
     private MethodInfo method(String name, boolean isStatic, ParameterInfo.Passing passing, ParameterizedType returnType,
                               java.util.function.Function<ParameterInfo, Statement> body) {
         MethodInfo m = r.newMethod(counter, name, r.methodTypeStaticMethod());
