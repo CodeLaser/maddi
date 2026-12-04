@@ -23,7 +23,8 @@ import java.util.Objects;
  * How a target language spells Java's string, char, double and float literals. The escapes of {@code \\}, newline,
  * carriage return, tab, backspace and the quote are the same in Java, Kotlin and C#; a language adds its own
  * ({@code extraEscapes}: Kotlin's {@code $}, which would start a template; C#'s {@code \f}, {@code \0}). Other control
- * characters, and surrogates, are written as a 4-digit unicode escape.
+ * characters, surrogates and U+00A0 (the formatter's hard space, {@code Formatter.HARD_SPACE}, which it writes as a
+ * space) are written as a 4-digit unicode escape.
  *
  * @param doubleType       the receiver of the double constants ({@code Double}, {@code double})
  * @param floatType        the receiver of the float constants
@@ -60,7 +61,8 @@ public record Literals(String doubleType, String floatType, String nan, String p
                 String extra = extraEscapes.get(c);
                 if (extra != null) yield extra;
                 if (c == quote) yield "\\" + c;
-                if (c < 0x20 || (c >= 0x7f && c < 0xa0) || Character.isSurrogate(c)) {
+                // U+00A0 too: the formatter's hard space, which it writes as a space (Formatter.HARD_SPACE)
+                if (c < 0x20 || (c >= 0x7f && c <= 0xa0) || Character.isSurrogate(c)) {
                     yield String.format("\\u%04x", (int) c);
                 }
                 yield String.valueOf(c);

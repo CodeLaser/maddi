@@ -34,4 +34,18 @@ public class TestJavaToCSharpLiterals extends CommonJavaToCSharp {
         contains(cs, "'\\u2028'");
         contains(cs, "\"a\\u2028b\\u2029c\"");
     }
+
+    /** U+00A0 is the formatter's hard space, which it writes as a space: a literal's is escaped. */
+    @Test
+    public void noBreakSpace() {
+        String cs = csharp("""
+                package com.example;
+                public class Spaces {
+                    static final char HARD = '\\u00a0';
+                    static final String TRAILING = "a\\u00a0";
+                }
+                """);
+        contains(cs, "'\\u00a0'");
+        contains(cs, "\"a\\u00a0\"");
+    }
 }

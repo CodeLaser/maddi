@@ -31,6 +31,15 @@ public interface Assignment extends Expression {
     /**
      * @return the assignment target, as a {@link VariableExpression}.
      */
+    /**
+     * C#'s {@code x = ref e} (maddi#239): the target, a ref local ({@link io.codelaser.maddi.cst.api.variable.LocalVariable#passing()}), becomes an alias
+     * of the location {@code e}; no value is written. False for every other assignment, which writes the value, through
+     * a ref local into the location it aliases.
+     */
+    default boolean isRefReassignment() {
+        return false;
+    }
+
     VariableExpression target();
 
     /**
@@ -88,6 +97,13 @@ public interface Assignment extends Expression {
 
         @Fluent
         Builder setAssignmentOperatorIsPlus(boolean assignmentOperatorIsPlus);
+
+        /** {@code x = ref e}: see {@link Assignment#isRefReassignment()} (maddi#239). */
+        @Fluent
+        default Builder setRefReassignment(boolean refReassignment) {
+            if (refReassignment) throw new UnsupportedOperationException();
+            return this;
+        }
 
         Assignment build();
     }

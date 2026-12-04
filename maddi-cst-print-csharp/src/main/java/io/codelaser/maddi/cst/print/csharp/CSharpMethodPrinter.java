@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
+import io.codelaser.maddi.cst.api.expression.AnnotationExpression;
 import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.MethodPrinter;
@@ -392,8 +393,37 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             if (nullableTypeParameter(p, program.facts().nullable(p))) type += "?";
         }
         String passing = passing(p);
-        return new OutputBuilderImpl().add(CSharpAttributes.uses(p.annotations(), LibraryMapping.Target.PARAMETER, q, false)).add(new TextImpl((p.isVarArgs() ? "params " : "") + passing + type + " "
+        List<AnnotationExpression> attributes = p.annotations().stream().filter(a -> !defaultValueAttribute(a)).toList();
+        OutputBuilder out = new OutputBuilderImpl().add(CSharpAttributes.uses(attributes, LibraryMapping.Target.PARAMETER, q, false)).add(new TextImpl((p.isVarArgs() ? "params " : "") + passing + type + " "
                                                         + CSharpContext.declare(p.name())));
+        OutputBuilder defaultValue = defaultValue(p, q);
+        return defaultValue == null ? out : out.add(SpaceEnum.ONE).add(SymbolEnum.assignment("=")).add(SpaceEnum.ONE).add(defaultValue);
+    }
+
+    private static final String OPTIONAL = "System.Runtime.InteropServices.OptionalAttribute";
+    private static final String DEFAULT_PARAMETER_VALUE = "System.Runtime.InteropServices.DefaultParameterValueAttribute";
+
+    private static boolean defaultValueAttribute(AnnotationExpression a) {
+        String fqn = a.typeInfo().fullyQualifiedName();
+        return OPTIONAL.equals(fqn) || DEFAULT_PARAMETER_VALUE.equals(fqn);
+    }
+
+    /*
+     An optional parameter's default, int x = 5 (maddi#239): the CST has it as .NET's metadata does, the attributes
+     [Optional, DefaultParameterValue(5)], or [Optional] alone for default. Null for a parameter without.
+     */
+    private static OutputBuilder defaultValue(ParameterInfo p, Qualification q) {
+        boolean optional = false;
+        Expression value = null;
+        for (AnnotationExpression a : p.annotations()) {
+            String fqn = a.typeInfo().fullyQualifiedName();
+            if (OPTIONAL.equals(fqn)) optional = true;
+            else if (DEFAULT_PARAMETER_VALUE.equals(fqn) && !a.keyValuePairs().isEmpty()) {
+                value = a.keyValuePairs().getFirst().value();
+            }
+        }
+        if (!optional) return null;
+        return value == null ? new OutputBuilderImpl().add(new TextImpl("default")) : CSharpExpressionPrinter.print(value, q);
     }
 
     /** {@code ref }, {@code out }, {@code in } before a parameter's type, or nothing (maddi#239). */

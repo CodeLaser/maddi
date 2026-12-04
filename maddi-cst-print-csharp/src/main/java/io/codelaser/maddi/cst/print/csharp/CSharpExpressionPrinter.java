@@ -175,6 +175,9 @@ public final class CSharpExpressionPrinter {
                     .add(operand(uo.precedence(), uo.expression(), q));
             case EnclosedExpression ee -> new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS)
                     .add(print(ee.inner(), q)).add(SymbolEnum.RIGHT_PARENTHESIS);
+            // the backing field in its property's accessor: C# 14's field (maddi#239)
+            case VariableExpression ve when ve.variable() instanceof FieldReference fr
+                                            && CSharpContext.isFieldKeyword(fr.fieldInfo()) -> text("field");
             // a field access is where the facts about its scope are asked for, as at a call
             case VariableExpression ve when ve.variable() instanceof FieldReference fr && fr.scope() != null ->
                     inCall(ve, () -> variable(ve.variable(), q));
@@ -494,6 +497,7 @@ public final class CSharpExpressionPrinter {
 
     private static OutputBuilder fieldReference(FieldReference fr, Qualification q) {
         FieldInfo field = fr.fieldInfo();
+        if (CSharpContext.isFieldKeyword(field)) return text("field");
         if (!CSharpNames.translated(field.owner())) {
             LibraryMapping.CodeMapping mapped = CSharpContext.libraries().field(field);
             if (mapped != null) {
@@ -1231,6 +1235,11 @@ public final class CSharpExpressionPrinter {
         if (structCopy(cc)) return print(cc.parameterExpressions().getFirst(), q);
         if (cc.anonymousClass() != null) return anonymousCreation(cc, type, q);
         if (type.arrays() > 0) return arrayCreation(cc, type, q);
+        // new T(a) { X = x }: a front end's object initializer, a call of a synthetic constructor (maddi#239)
+        if (cc.constructor() != null && CSharpInitializers.is(cc.constructor())) {
+            OutputBuilder initialized = CSharpInitializers.print(cc, type, q);
+            if (initialized != null) return initialized;
+        }
         // new AndThen<>(delegate, f) of a Collector<A, ?, I>: delegate.Open_(new …Opener_<A, I, X>(f))
         CSharpOpeners.Site site = CSharpOpeners.site(cc);
         if (site != null) return CSharpOpeners.call(site, q, (i, a) -> argument(a, cc.constructor(), i, q));
@@ -2839,6 +2848,11 @@ public final class CSharpExpressionPrinter {
 
     private static OutputBuilder assignment(Assignment a, Qualification q) {
         OutputBuilder target = variable(a.variableTarget(), q);
+        // x = ref e: the ref local rebound (maddi#239)
+        if (a.isRefReassignment()) {
+            return new OutputBuilderImpl().add(target).add(SymbolEnum.assignment("=")).add(text("ref"))
+                    .add(SpaceEnum.ONE).add(print(a.value(), q));
+        }
         OutputBuilder increment = Emission.increment(a, target);
         if (increment != null) return increment;
         String operator = a.assignmentOperator() == null ? "=" : a.assignmentOperator().name();

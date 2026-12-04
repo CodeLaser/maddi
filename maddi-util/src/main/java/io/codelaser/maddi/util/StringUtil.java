@@ -87,6 +87,9 @@ public class StringUtil {
                 sb.append("\\b");
             } else if ('"' == c || '\\' == c) {
                 sb.append("\\").append(c);
+            } else if ('\u00a0' == c) {
+                // the formatter's hard space (Formatter.HARD_SPACE), which it writes as a space
+                sb.append("\\u00a0");
             } else {
                 sb.append(c);
             }

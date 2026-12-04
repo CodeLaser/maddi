@@ -52,6 +52,8 @@ public class AssignmentImpl extends ExpressionImpl implements Assignment {
     private final boolean assignmentOperatorIsPlus;
     private final MethodInfo binaryOperator;
     private final Boolean prefixPrimitiveOperator;
+    // C#'s x = ref e: rebinds the ref local x (maddi#239)
+    private final boolean refReassignment;
 
     public AssignmentImpl(VariableExpression target, Expression value) {
         this(List.of(), null, target, value, null, false,
@@ -61,7 +63,16 @@ public class AssignmentImpl extends ExpressionImpl implements Assignment {
     public AssignmentImpl(List<Comment> comments, Source source,
                           VariableExpression target, Expression value, MethodInfo assignmentOperator,
                           boolean assignmentOperatorIsPlus, MethodInfo binaryOperator, Boolean prefixPrimitiveOperator) {
+        this(comments, source, target, value, assignmentOperator, assignmentOperatorIsPlus, binaryOperator,
+                prefixPrimitiveOperator, false);
+    }
+
+    public AssignmentImpl(List<Comment> comments, Source source,
+                          VariableExpression target, Expression value, MethodInfo assignmentOperator,
+                          boolean assignmentOperatorIsPlus, MethodInfo binaryOperator, Boolean prefixPrimitiveOperator,
+                          boolean refReassignment) {
         super(comments, source, 1 + target.complexity() + value.complexity());
+        this.refReassignment = refReassignment;
         this.value = value;
         this.target = target;
         this.variableTarget = target.variable();
@@ -74,7 +85,7 @@ public class AssignmentImpl extends ExpressionImpl implements Assignment {
     @Override
     public Expression withSource(Source source) {
         return new AssignmentImpl(comments(), source, target, value, assignmentOperator, assignmentOperatorIsPlus,
-                binaryOperator, prefixPrimitiveOperator);
+                binaryOperator, prefixPrimitiveOperator, refReassignment);
     }
 
     public static class Builder extends ElementImpl.Builder<Assignment.Builder> implements Assignment.Builder {
@@ -84,6 +95,13 @@ public class AssignmentImpl extends ExpressionImpl implements Assignment {
         private boolean assignmentOperatorIsPlus;
         private MethodInfo binaryOperator;
         private Boolean prefixPrimitiveOperator;
+        private boolean refReassignment;
+
+        @Override
+        public Builder setRefReassignment(boolean refReassignment) {
+            this.refReassignment = refReassignment;
+            return this;
+        }
 
         @Override
         public Builder setTarget(VariableExpression target) {
@@ -124,7 +142,7 @@ public class AssignmentImpl extends ExpressionImpl implements Assignment {
         @Override
         public Assignment build() {
             return new AssignmentImpl(comments, source, target, value, assignmentOperator, assignmentOperatorIsPlus,
-                    binaryOperator, prefixPrimitiveOperator);
+                    binaryOperator, prefixPrimitiveOperator, refReassignment);
         }
     }
 
@@ -134,7 +152,8 @@ public class AssignmentImpl extends ExpressionImpl implements Assignment {
         if (!(o instanceof AssignmentImpl that)) return false;
         return Objects.equals(target, that.target) && Objects.equals(value, that.value)
                && Objects.equals(assignmentOperator, that.assignmentOperator)
-               && Objects.equals(prefixPrimitiveOperator, that.prefixPrimitiveOperator);
+               && Objects.equals(prefixPrimitiveOperator, that.prefixPrimitiveOperator)
+               && refReassignment == that.refReassignment;
     }
 
     @Override
@@ -250,7 +269,7 @@ public class AssignmentImpl extends ExpressionImpl implements Assignment {
     @Override
     public Assignment withValue(Expression value) {
         return new AssignmentImpl(comments(), source(), target, value, assignmentOperator, assignmentOperatorIsPlus,
-                binaryOperator, prefixPrimitiveOperator);
+                binaryOperator, prefixPrimitiveOperator, refReassignment);
     }
 
     @Override
@@ -264,7 +283,7 @@ public class AssignmentImpl extends ExpressionImpl implements Assignment {
         if (translatedValue == this.value && translatedTarget == this.target) return this;
 
         Assignment a = new AssignmentImpl(comments(), source(), translatedTarget,
-                translatedValue, assignmentOperator, assignmentOperatorIsPlus, binaryOperator, prefixPrimitiveOperator);
+                translatedValue, assignmentOperator, assignmentOperatorIsPlus, binaryOperator, prefixPrimitiveOperator, refReassignment);
         // Re-translate only while the result still CHANGES, exactly as MethodCallImpl does. The identity check
         // above is not a termination guarantee: it compares against this.target/this.value, while every pass
         // rebuilds `a` from freshly translated children. A sub-translation that returns an equal-but-new object
@@ -276,6 +295,11 @@ public class AssignmentImpl extends ExpressionImpl implements Assignment {
     }
 
     @Override
+    public boolean isRefReassignment() {
+        return refReassignment;
+    }
+
+    @Override
     public boolean assignmentOperatorIsPlus() {
         return assignmentOperatorIsPlus;
     }
@@ -284,6 +308,6 @@ public class AssignmentImpl extends ExpressionImpl implements Assignment {
     public Expression rewire(InfoMapView infoMap) {
         return new AssignmentImpl(rewireComments(infoMap), rewireSource(infoMap), (VariableExpression) target.rewire(infoMap),
                 value.rewire(infoMap), assignmentOperator, assignmentOperatorIsPlus, binaryOperator,
-                prefixPrimitiveOperator);
+                prefixPrimitiveOperator, refReassignment);
     }
 }
