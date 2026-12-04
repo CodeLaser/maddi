@@ -392,7 +392,8 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             }
             if (nullableTypeParameter(p, program.facts().nullable(p))) type += "?";
         }
-        String passing = passing(p);
+        // static T M(this R r): an extension method's receiver (maddi#239)
+        String passing = (p.index() == 0 && p.methodInfo().isExtension() ? "this " : "") + passing(p);
         List<AnnotationExpression> attributes = p.annotations().stream().filter(a -> !defaultValueAttribute(a)).toList();
         OutputBuilder out = new OutputBuilderImpl().add(CSharpAttributes.uses(attributes, LibraryMapping.Target.PARAMETER, q, false)).add(new TextImpl((p.isVarArgs() ? "params " : "") + passing + type + " "
                                                         + CSharpContext.declare(p.name())));

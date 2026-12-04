@@ -154,6 +154,12 @@ public interface MethodInfo extends Info {
     boolean isAsync();
 
     /**
+     * An extension method (CodeLaser/maddi#239): C#'s {@code static T M(this R r, ...)}, Kotlin's {@code fun R.m()}. It
+     * is static; its first parameter is the receiver, which a call may write before the name, {@code r.M(...)}.
+     */
+    boolean isExtension();
+
+    /**
      * The one interface member this method implements explicitly (CodeLaser/maddi#239): C#'s
      * {@code object IEnumerator.Current => ...}, {@code void IDisposable.Dispose()}. Reachable only through the
      * interface, so it may share a name and signature with another member of its type, and its name is the
@@ -542,6 +548,10 @@ public interface MethodInfo extends Info {
         /** An asynchronous method ({@link MethodInfo#isAsync()}); false, the default, otherwise. */
         @Fluent
         Builder setAsync(boolean async);
+
+        /** An extension method ({@link MethodInfo#isExtension()}); false, the default, otherwise. */
+        @Fluent
+        Builder setExtension(boolean extension);
 
         /** The interface member it implements explicitly ({@link MethodInfo#explicitlyImplements()}); null for none. */
         @Fluent

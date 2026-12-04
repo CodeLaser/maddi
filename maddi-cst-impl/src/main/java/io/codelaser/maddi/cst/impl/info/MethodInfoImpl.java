@@ -325,6 +325,11 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
     }
 
     @Override
+    public boolean isExtension() {
+        return inspection.get().isExtension();
+    }
+
+    @Override
     public MethodInfo explicitlyImplements() {
         return inspection.get().explicitlyImplements();
     }
@@ -720,7 +725,7 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
         MethodInfo methodInfo = new MethodInfoImpl(methodType, name, translatedTypeInfo);
         MethodInfo.Builder builder = methodInfo.builder();
         builder.setAccess(access()).setSource(source()).setSynthetic(isSynthetic())
-                .setOverloadedOperator(overloadedOperator()).setIterator(isIterator()).setAsync(isAsync())
+                .setOverloadedOperator(overloadedOperator()).setIterator(isIterator()).setAsync(isAsync()).setExtension(isExtension())
                 .setReturnPassing(returnPassing());
         typeParameters()
                 .stream()

@@ -465,6 +465,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
      */
     private boolean staticClass() {
         if (!typeInfo.typeNature().isClass() || typeInfo.typeNature().isRecord() || typeInfo.isAbstract()) return false;
+        // a type that declares an extension method is a static class: C# has them nowhere else (maddi#239)
+        if (typeInfo.methods().stream().anyMatch(MethodInfo::isExtension)) return true;
         if (typeInfo.parentClass() != null && !typeInfo.parentClass().isJavaLangObject()) return false;
         if (!typeInfo.interfacesImplemented().isEmpty()) return false;
         List<MethodInfo> constructors = typeInfo.constructors().stream().filter(c -> !c.isSynthetic()).toList();
@@ -492,6 +494,13 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         String access = typeAccess();
         OutputBuilder out = new OutputBuilderImpl().add(new TextImpl((access == null ? "" : access + " ") + "enum"))
                 .add(SpaceEnum.ONE).add(new TextImpl(CSharpNames.type(typeInfo))).add(SpaceEnum.ONE);
+        // enum E : byte (maddi#239): a front end's synthetic value constructor takes the underlying type
+        typeInfo.constructors().stream()
+                .filter(c -> c.isSynthetic() && c.parameters().size() == 1)
+                .map(c -> c.parameters().getFirst().parameterizedType())
+                .filter(pt -> pt.isPrimitiveExcludingVoid() && !pt.isInt())
+                .findFirst()
+                .ifPresent(pt -> out.add(SymbolEnum.COLON).add(new TextImpl(CSharpTypeName.of(pt, q))).add(SpaceEnum.ONE));
         List<OutputBuilder> constants = typeInfo.fields().stream().filter(CSharpNames::isEnumConstant)
                 .map(f -> {
                     OutputBuilder c = new OutputBuilderImpl().add(CSharpFieldPrinter.libraryAttributes(f, SpaceEnum.ONE))
