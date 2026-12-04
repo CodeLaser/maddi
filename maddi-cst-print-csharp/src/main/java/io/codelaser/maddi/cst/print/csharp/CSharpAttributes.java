@@ -136,7 +136,12 @@ final class CSharpAttributes {
      */
     static boolean onProperty(AnnotationExpression ae) {
         TypeInfo type = ae.typeInfo();
-        if (!isAttribute(type)) return true;
+        // a front end's library attribute: where its own AttributeUsage allows it (maddi#239); [MethodImpl] stays on get
+        if (!isAttribute(type)) {
+            String libraryUsage = CSharpNames.translated(type) ? null : usage(type);
+            return libraryUsage == null || libraryUsage.contains("AttributeTargets.Property")
+                   || libraryUsage.contains("AttributeTargets.All");
+        }
         String usage = usage(type);
         return usage == null || usage.contains("AttributeTargets.Property") || usage.contains("AttributeTargets.All");
     }
@@ -159,6 +164,18 @@ final class CSharpAttributes {
     /** {@code @Target({METHOD, FIELD})}: the attribute's targets; null without a @Target. */
     private static String usage(TypeInfo annotation) {
         for (AnnotationExpression ae : annotation.annotations()) {
+            // a C# attribute's own [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)] (maddi#239)
+            if ("System.AttributeUsageAttribute".equals(ae.typeInfo().fullyQualifiedName()) && !ae.keyValuePairs().isEmpty()) {
+                Set<String> targets = new LinkedHashSet<>();
+                ae.keyValuePairs().getFirst().value().visit(e -> {
+                    if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr
+                        && "System.AttributeTargets".equals(fr.fieldInfo().owner().fullyQualifiedName())) {
+                        targets.add("AttributeTargets." + fr.fieldInfo().name());
+                    }
+                    return true;
+                });
+                return targets.isEmpty() ? null : String.join(" | ", targets);
+            }
             if (!"java.lang.annotation.Target".equals(ae.typeInfo().fullyQualifiedName())) continue;
             Set<String> targets = new LinkedHashSet<>();
             for (Expression v : elements(ae, "value")) {

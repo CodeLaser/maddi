@@ -50,7 +50,8 @@ import io.codelaser.maddi.cst.print.translate.CstQueries;
  * @param operands   {@code @1}, {@code @2}, …: the arguments as operands
  * @param call       the call, for {@code $1.2} (an argument of an argument); null for a method reference
  * @param returnType {@code {R}}, {@code {R0}}, … and {@code {R0.1}}, a type argument of a type argument
- * @param receiverType {@code {T0}}, …: the type arguments of the receiver's type
+ * @param receiverType {@code {T0}}, …: the type arguments of the receiver's type; {@code {M}} is the call's own type
+ *                     arguments, {@code <int>}, or nothing
  */
 record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuilder>> arguments,
                       List<Supplier<OutputBuilder>> operands, MethodCall call, ParameterizedType returnType,
@@ -135,6 +136,15 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
                     i = j;
                     continue;
                 }
+            }
+            if (template.startsWith("{M}", i)) {
+                // {M}: the call's own type arguments, <int> of FromException<int>(e), or nothing (maddi#239)
+                if (call != null && call.typeArguments() != null && !call.typeArguments().isEmpty()) {
+                    literal.append(call.typeArguments().stream().map(t -> CSharpTypeName.argument(t, q))
+                            .collect(java.util.stream.Collectors.joining(", ", "<", ">")));
+                }
+                i += 3;
+                continue;
             }
             if (c == '{' && i + 2 < template.length() && (template.charAt(i + 1) == 'R' || template.charAt(i + 1) == 'T')) {
                 int close = template.indexOf('}', i);

@@ -222,8 +222,14 @@ public final class CSharpTypeName {
      Timeout.InfiniteTimeSpan in a class with a property Timeout: the simple name is the member's there (CS0236), so a
      library type is named in full (maddi#239)
      */
+    private static final java.util.Set<String> CLASHING = java.util.Set.of("System.Threading.ThreadState",
+            "System.Diagnostics.ThreadState", "System.Threading.Timer", "System.Timers.Timer");
+
     private static boolean hiddenByMember(TypeInfo typeInfo, String name) {
         if (name.contains(".") || name.contains("<") || CSharpNames.translated(typeInfo)) return false;
+        // a simple name that two namespaces a file commonly imports both declare: System.Threading.ThreadState and
+        // System.Diagnostics.ThreadState (CS0104)
+        if (CLASHING.contains(typeInfo.fullyQualifiedName())) return true;
         TypeInfo current = CSharpContext.currentType();
         if (current == null || !typeInfo.fullyQualifiedName().endsWith("." + name)) return false;
         return current.fields().stream().anyMatch(f -> name.equals(f.name()))

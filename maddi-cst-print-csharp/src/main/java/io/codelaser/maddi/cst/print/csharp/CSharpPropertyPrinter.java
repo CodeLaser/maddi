@@ -81,6 +81,11 @@ final class CSharpPropertyPrinter {
         String qualifier = explicit == null ? "" : CSharpMethodPrinter.explicitOwner(owner, explicit, q) + ".";
 
         OutputBuilder b = new OutputBuilderImpl();
+        // [Range(1, 100)]: a front end's property attributes are its getter's (maddi#239), as CSharpFieldPrinter has them
+        if (property.getter() != null && explicit == null) {
+            b.add(CSharpAttributes.uses(property.getter().annotations().stream().filter(CSharpAttributes::onProperty)
+                    .toList(), LibraryMapping.Target.FIELD, q, true));
+        }
         CSharpContext.pushMethod(primary);
         CSharpContext.enterScope(Set.of());
         try {

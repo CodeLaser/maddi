@@ -649,7 +649,20 @@ public final class CSharpExpressionPrinter {
         };
     }
 
-    private static OutputBuilder methodCall(MethodCall mc, Qualification q, boolean statement) {
+    // the call whose arguments are being printed: its type arguments, for a null argument's cast (nullPicksOverload)
+    private static final ThreadLocal<MethodCall> CALL = new ThreadLocal<>();
+
+    static OutputBuilder methodCall(MethodCall mc, Qualification q, boolean statement) {
+        MethodCall outer = CALL.get();
+        CALL.set(mc);
+        try {
+            return methodCall0(mc, q, statement);
+        } finally {
+            CALL.set(outer);
+        }
+    }
+
+    private static OutputBuilder methodCall0(MethodCall mc, Qualification q, boolean statement) {
         // isTerminated(b, score) of a Score<?>: score.Open_(new IsTerminatedOpener_(this, b))
         CSharpCallOpeners.Site opener = CSharpCallOpeners.site(mc);
         if (opener != null) return CSharpCallOpeners.call(opener, q);
@@ -736,7 +749,9 @@ public final class CSharpExpressionPrinter {
         if (op.isConversion()) {
             // an implicit conversion too: the cast states what Java's call did, whatever C# would infer
             return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS)
-                    .add(text(CSharpTypeName.of(mc.methodInfo().returnType(), q)))
+                    // the call's type, Func<Args<string>, bool>, not the operator's Func<Args<TResult>, bool> (maddi#239)
+                    .add(text(CSharpTypeName.of(mc.concreteReturnType() != null ? mc.concreteReturnType()
+                            : mc.methodInfo().returnType(), q)))
                     .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(receiver(args.getFirst(), q));
         }
         if (op.isUnary()) {
@@ -2005,6 +2020,30 @@ public final class CSharpExpressionPrinter {
                                         && !t.equals(m.parameters().get(i).parameterizedType()));
     }
 
+    /*
+     A parameter's type as the call has it (maddi#239): Execute<string>(null, c) of Execute<TResult>(Func<C, TResult>, C)
+     casts the null to Func<C, string>; the method's type parameters from the call's arguments, the type's from the
+     receiver. Unchanged without the call or where they are not known.
+     */
+    private static ParameterizedType callSubstituted(MethodInfo method, ParameterizedType t) {
+        MethodCall mc = CALL.get();
+        if (mc == null || mc.methodInfo() != method) return t;
+        Map<TypeParameter, ParameterizedType> map = new HashMap<>();
+        List<ParameterizedType> typeArguments = mc.typeArguments();
+        if (typeArguments != null && typeArguments.size() == method.typeParameters().size()) {
+            for (int k = 0; k < typeArguments.size(); k++) map.put(method.typeParameters().get(k), typeArguments.get(k));
+        }
+        Expression object = mc.object();
+        ParameterizedType owner = object == null ? null : object.parameterizedType();
+        if (owner != null && owner.typeInfo() == method.typeInfo()
+            && owner.parameters().size() == method.typeInfo().typeParameters().size()) {
+            for (int k = 0; k < owner.parameters().size(); k++) {
+                map.put(method.typeInfo().typeParameters().get(k), owner.parameters().get(k));
+            }
+        }
+        return map.isEmpty() ? t : CstSupertypes.substituteDroppingWildcards(t, map);
+    }
+
     /** The {@code i}-th argument of a call of {@code method}: converted to its parameter's type, asserted when null may not go there. */
     private static OutputBuilder argument(Expression value, MethodInfo method, int i, Qualification q) {
         // ref x, out x: the variable itself, unconverted (maddi#239); an in argument needs no keyword
@@ -2029,7 +2068,7 @@ public final class CSharpExpressionPrinter {
         // pipeline): a front end that fills in a default, or drops a cast of null, leaves a bare null, which both take
         // (CS0121); the parameter's type picks the one called
         if (method != null && unwrap(value) instanceof NullConstant && nullPicksOverload(method, i)) {
-            ParameterizedType t = method.parameters().get(i).parameterizedType();
+            ParameterizedType t = callSubstituted(method, method.parameters().get(i).parameterizedType());
             String type = CSharpContext.program().facts().nullabilityAnalysed()
                     ? CSharpTypeName.declared(t, false, NullableState.NULLABLE, q) : CSharpTypeName.of(t, q);
             return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(type))
