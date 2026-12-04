@@ -2976,21 +2976,22 @@ public final class CSharpExpressionPrinter {
 
     private static OutputBuilder plainBinaryOperator(BinaryOperator bo, Qualification q) {
         String op = bo.operator().name();
-        if (("==".equals(op) || "!=".equals(op)) && (valueAndObject(bo.lhs(), bo.rhs()) || valueAndObject(bo.rhs(), bo.lhs()))) {
+        boolean csharp = CSharpContext.csharpSource(); // C#'s own ==, +: as written
+        if (!csharp && ("==".equals(op) || "!=".equals(op)) && (valueAndObject(bo.lhs(), bo.rhs()) || valueAndObject(bo.rhs(), bo.lhs()))) {
             // Java compares a boxed enum or number with an Object by reference; C# cannot compare a value type with
             // an object: by value
             OutputBuilder call = new OutputBuilderImpl().add(text("object.Equals"))
                     .add(arguments(List.of(bo.lhs(), bo.rhs()), q));
             return "==".equals(op) ? call : new OutputBuilderImpl().add(SymbolEnum.UNARY_BOOLEAN_NOT).add(call);
         }
-        if (("==".equals(op) || "!=".equals(op)) && referenceIdentity(bo.lhs(), bo.rhs())) {
+        if (!csharp && ("==".equals(op) || "!=".equals(op)) && referenceIdentity(bo.lhs(), bo.rhs())) {
             // Java's == on two Strings compares references, C#'s compares contents; C# has no == on a type parameter
             OutputBuilder call = new OutputBuilderImpl().add(text("object.ReferenceEquals"))
                     .add(arguments(List.of(bo.lhs(), bo.rhs()), q));
             return "==".equals(op) ? call
                     : new OutputBuilderImpl().add(SymbolEnum.UNARY_BOOLEAN_NOT).add(call);
         }
-        if ("+".equals(op) && bo.parameterizedType() != null && bo.parameterizedType().isJavaLangString()
+        if (!csharp && "+".equals(op) && bo.parameterizedType() != null && bo.parameterizedType().isJavaLangString()
             && bo.parameterizedType().arrays() == 0) {
             // Java's string conversion of each operand, String.valueOf, where C#'s ToString differs
             return new OutputBuilderImpl().add(stringOperand(bo.precedence(), bo.lhs(), q))
@@ -3023,6 +3024,7 @@ public final class CSharpExpressionPrinter {
      * value that may be null ({@code null}, not the empty string); a String that may be null is {@code (s ?? "null")}.
      */
     static OutputBuilder stringOperand(Precedence precedence, Expression e, Qualification q) {
+        if (CSharpContext.csharpSource()) return operand(precedence, e, q); // C#'s conversion, as written (maddi#239)
         Expression x = unwrap(e);
         ParameterizedType t = x.parameterizedType();
         if (x instanceof NullConstant) return text("\"null\"");
@@ -3037,6 +3039,7 @@ public final class CSharpExpressionPrinter {
 
     /** {@code x.toString()} of a value whose C# {@code ToString} is not Java's ({@link #javaStringConversion}). */
     static boolean javaToString(MethodCall mc) {
+        if (CSharpContext.csharpSource()) return false; // C#'s x.ToString() is C#'s (maddi#239)
         MethodInfo m = mc.methodInfo();
         Expression object = mc.object();
         return "toString".equals(m.name()) && m.parameters().isEmpty() && !m.isStatic() && object != null

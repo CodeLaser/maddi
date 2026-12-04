@@ -234,6 +234,16 @@ final class CSharpContext {
         return STATE.get().base.currentType();
     }
 
+    /**
+     * The code being printed was written in C# (maddi#239): what it says, it says in C#'s terms, so the printer does
+     * not reproduce Java's semantics in it (string conversion, == of references). Java's code, translated, is false.
+     */
+    static boolean csharpSource() {
+        TypeInfo t = currentType();
+        return t != null && t.compilationUnit() != null
+               && t.compilationUnit().language() == io.codelaser.maddi.cst.api.element.CompilationUnit.Language.CSHARP;
+    }
+
     static void pushMethod(MethodInfo methodInfo) {
         STATE.get().base.pushMethod(methodInfo);
     }

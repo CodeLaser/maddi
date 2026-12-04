@@ -43,6 +43,24 @@ public interface CompilationUnit extends Element {
     /** Returns the URI identifying the source file (e.g. a {@code file://} path or test-protocol URI). */
     URI uri();
 
+    /** The language a compilation unit was written in: what its source means where languages differ. */
+    enum Language { JAVA, KOTLIN, CSHARP }
+
+    /**
+     * The language this unit was written in, from its URI: a C# front end's units ({@code csharp:} or {@code .cs}),
+     * Kotlin's ({@code .kt}, {@code .kts}), else Java's, a class file's too. A printer of another language reads it to
+     * know what the code meant: C#'s {@code x.ToString()} is C#'s, where a Java unit's {@code x.toString()} is Java's
+     * string conversion (maddi#239). A unit with a URI of its own kind overrides it.
+     */
+    default Language language() {
+        URI uri = uri();
+        if (uri == null) return Language.JAVA;
+        String s = uri.toString();
+        if ("csharp".equals(uri.getScheme()) || s.endsWith(".cs")) return Language.CSHARP;
+        if (s.endsWith(".kt") || s.endsWith(".kts")) return Language.KOTLIN;
+        return Language.JAVA;
+    }
+
     /** Returns the declared package name, or an empty string for the default package. */
     String packageName();
 

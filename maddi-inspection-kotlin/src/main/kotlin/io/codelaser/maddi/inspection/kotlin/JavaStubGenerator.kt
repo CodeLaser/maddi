@@ -20,6 +20,7 @@ package io.codelaser.maddi.inspection.kotlin
 import io.codelaser.maddi.cst.api.info.MethodInfo
 import io.codelaser.maddi.cst.api.statement.ExplicitConstructorInvocation
 import io.codelaser.maddi.kotlin.api.ConstructorDelegation
+import io.codelaser.maddi.cst.api.element.CompilationUnit
 import io.codelaser.maddi.cst.api.info.TypeInfo
 import io.codelaser.maddi.cst.api.info.TypeParameter
 import io.codelaser.maddi.cst.api.type.ParameterizedType
@@ -140,7 +141,7 @@ object JavaStubGenerator {
     private fun javaOverridden(m: MethodInfo): MethodInfo? {
         if (m.isConstructor || m.isStatic) return null
         if (m.parameters().none { javaType(it.parameterizedType()) != erasure(it.parameterizedType()) }) return null
-        fun isJava(t: TypeInfo) = t.compilationUnit()?.uri()?.toString()?.endsWith(".kt") != true
+        fun isJava(t: TypeInfo) = t.compilationUnit()?.language() != CompilationUnit.Language.KOTLIN
         return runCatching { m.overrides() }.getOrDefault(emptySet()).firstOrNull { o ->
             o.parameters().size == m.parameters().size && isJava(o.typeInfo())
         } ?: sameErasureInJavaSupertype(m, m.typeInfo(), ::isJava, HashSet())
