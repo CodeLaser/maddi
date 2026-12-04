@@ -211,10 +211,23 @@ public final class CSharpTypeName {
         boolean outer = EXPRESSION.get();
         EXPRESSION.set(true);
         try {
-            return name(typeInfo, q);
+            String name = name(typeInfo, q);
+            return hiddenByMember(typeInfo, name) ? "global::" + typeInfo.fullyQualifiedName() : name;
         } finally {
             EXPRESSION.set(outer);
         }
+    }
+
+    /*
+     Timeout.InfiniteTimeSpan in a class with a property Timeout: the simple name is the member's there (CS0236), so a
+     library type is named in full (maddi#239)
+     */
+    private static boolean hiddenByMember(TypeInfo typeInfo, String name) {
+        if (name.contains(".") || name.contains("<") || CSharpNames.translated(typeInfo)) return false;
+        TypeInfo current = CSharpContext.currentType();
+        if (current == null || !typeInfo.fullyQualifiedName().endsWith("." + name)) return false;
+        return current.fields().stream().anyMatch(f -> name.equals(f.name()))
+               || current.methods().stream().anyMatch(m -> name.equals(m.name()) || ("get_" + name).equals(m.name()));
     }
 
     /** An array's element type: an enum's or a struct's is the value type itself, an Integer's int? (Integer[]). */
@@ -272,6 +285,8 @@ public final class CSharpTypeName {
 
     /** {@code type}, printed for {@code pt}, as {@code type?} when it is a reference type that may be null. */
     static String withNullable(ParameterizedType pt, String type, NullableState nullable) {
+        // a front end's value type: S? where it was written so (Nullable<S>), whatever the analysis says (maddi#239)
+        if (frontEndValue(pt)) return pt.nullable() == NullableState.NULLABLE && !type.endsWith("?") ? type + "?" : type;
         // a method's own type parameter only where its method's signature allows (CSharpMethodPrinter)
         boolean reference = pt.arrays() > 0 || !pt.isPrimitiveExcludingVoid() && !type.endsWith("?") && !pt.isVoid()
                                                && !(pt.isTypeParameter() && pt.typeParameter().isMethodTypeParameter());
@@ -426,9 +441,9 @@ public final class CSharpTypeName {
                 printed.add(rawArgument(typeInfo.typeParameters().get(i), q));
             } else if (a.wildcard() != null && i < typeInfo.typeParameters().size() && exact(a, typeInfo.typeParameters().get(i))) {
                 // ? extends B of an out parameter is B: C#'s declaration-site variance says what Java's wildcard said
-                printed.add(of(a.withWildcard(null), q, true));
+                printed.add(argument(a.withWildcard(null), q));
             } else {
-                printed.add(of(a, q, true));
+                printed.add(argument(a, q));
             }
         }
         LibraryMapping.TypeMapping bcl = CSharpContext.libraries().type(typeInfo);
@@ -546,8 +561,9 @@ public final class CSharpTypeName {
         if (pt == null || pt.arrays() != 0 || pt.isTypeParameter() || pt.typeInfo() == null) return false;
         if (pt.isBoxedExcludingVoid()) return true;
         TypeInfo typeInfo = pt.typeInfo();
-        // a C# enum or struct (a zero instance, maddi#239) is X? only where its use says NULLABLE, its Nullable<X>
-        if (typeInfo.hasZeroInstance() && CSharpNames.translated(typeInfo)) {
+        // a C# enum or struct (a zero instance, maddi#239) is X? only where its use says NULLABLE, its Nullable<X>;
+        // a library's too (TimeSpan), where a front end gives it a zero instance
+        if (typeInfo.hasZeroInstance()) {
             return pt.nullable() == NullableState.NULLABLE
                    && (!typeInfo.typeNature().isEnum() || CSharpNames.simpleEnum(typeInfo));
         }
@@ -713,7 +729,19 @@ public final class CSharpTypeName {
 
     /** A type argument: a boxed type is its value type, {@code List<int>}. */
     public static String argument(ParameterizedType pt, Qualification q) {
-        return of(pt, q, true);
+        String printed = of(pt, q, true);
+        // a front end's struct or enum whose use is Nullable<S> (maddi#239): S? as a type argument too, ValueTask<S?>
+        // a box whose use is NULLABLE: a front end's int? (maddi#239), and a Java type argument the analysis or an
+        // annotation says may be null; List<Integer> stays List<int>
+        boolean nullableBox = pt.arrays() == 0 && pt.isBoxedExcludingVoid() && pt.nullable() == NullableState.NULLABLE;
+        return (frontEndValue(pt) || nullableBox) && pt.nullable() == NullableState.NULLABLE && !printed.endsWith("?")
+                ? printed + "?" : printed;
+    }
+
+    /** A value type a front end declares or reads (a zero instance): its use's nullness is the declared type's. */
+    private static boolean frontEndValue(ParameterizedType pt) {
+        return pt != null && pt.arrays() == 0 && !pt.isTypeParameter() && pt.typeInfo() != null
+               && pt.typeInfo().hasZeroInstance() && !pt.isPrimitiveExcludingVoid();
     }
 
     /** A library's functional interface that C# has as a delegate: {@code Comparator<T>} as {@code Comparison<T>}. */

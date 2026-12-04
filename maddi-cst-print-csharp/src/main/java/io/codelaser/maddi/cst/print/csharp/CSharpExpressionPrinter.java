@@ -857,6 +857,12 @@ public final class CSharpExpressionPrinter {
      */
     private static String typeScope(TypeExpression te, Object member, Qualification q) {
         ParameterizedType pt = te.parameterizedType();
+        // a static member of the generic type the code is in, which a front end names without arguments (maddi#239):
+        // the type with its own parameters, PredicateBuilder<TResult>.CreatePredicate
+        if (pt.parameters().isEmpty() && pt.arrays() == 0 && pt.typeInfo() != null && !pt.typeInfo().typeParameters().isEmpty()
+            && !CSharpNames.inCompanion(member) && within(pt.typeInfo())) {
+            return CSharpTypeName.inExpression(pt.typeInfo().asParameterizedType(), q);
+        }
         // a member of the generic type's companion, which has no type parameters: its name
         return pt.parameters().isEmpty() || pt.arrays() > 0 || CSharpNames.inCompanion(member)
                 ? CSharpTypeName.nameInExpression(pt.typeInfo(), q) : CSharpTypeName.inExpression(pt, q);
@@ -866,6 +872,14 @@ public final class CSharpExpressionPrinter {
      * What comes before the member a call names, with its dot: the enclosing instance ({@code outer.}), the receiver,
      * {@code base.}, the type of a static member out of scope; nothing for an implicit {@code this}.
      */
+    // the type being printed is typeInfo or one nested in it
+    private static boolean within(TypeInfo typeInfo) {
+        for (TypeInfo t = CSharpContext.currentType(); t != null; t = t.enclosingType()) {
+            if (t == typeInfo) return true;
+        }
+        return false;
+    }
+
     private static OutputBuilder qualifier(MethodCall mc, Qualification q) {
         OutputBuilder b = new OutputBuilderImpl();
         Expression object = mc.object();
