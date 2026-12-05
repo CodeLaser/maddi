@@ -106,8 +106,8 @@ public class ParseRecordPattern extends CommonParse {
             throw new UnsupportedOperationException();
         }
 
+        lv = context.variableContext().declare(lv, context.enclosingMethod());
         if (detailedSourcesBuilder != null) detailedSourcesBuilder.put(lv, source(lvd));
-        context.variableContext().add(lv);
         Source source = source(lvd);
         return runtime.newRecordPatternBuilder()
                 .setLocalVariable(lv)
