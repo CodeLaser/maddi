@@ -884,6 +884,9 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
                         simpleName, fullyQualifiedName);
             }
         }
+        // the copy equals the original (the map finds it by the original): a client's identity goes along, before
+        // the copy is a key (an analysis-made container has one, and without it the lookup misses forever)
+        typeInfo.setIdentity(identity());
         infoMap.put(typeInfo);
         TypeInfo.Builder builder = typeInfo.builder();
         for (TypeInfo subType : subTypes()) {
@@ -924,6 +927,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         for (FieldInfo fieldInfo : fields()) {
             FieldInfo rewiredField = new FieldInfoImpl(fieldInfo.name(), fieldInfo.isStatic(),
                     fieldInfo.type().rewire(infoMap), typeInfo);
+            rewiredField.setIdentity(fieldInfo.identity()); // as the type's, above
             infoMap.put(rewiredField);
         }
 

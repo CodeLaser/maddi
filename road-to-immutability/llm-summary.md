@@ -202,10 +202,15 @@ immutability verdicts are derived.
   `≤`/`≥`/`∩` object-graph (weakest); `↗`/`↖` decoration (functional interfaces). Reciprocals appear
   in pairs. `*` after a variable = modified there. `0:`/`1:` = parameter index.
 - **Two field models**: parsed types link to real fields (`box.t`); shallow/JDK types link to
-  **virtual fields** (= the container type's hidden content, named): for a type-parameter payload `§` + the
-  lower-cased names + `s` (`§xs`, `§ts`, `§es`, `§kvs`), for a concrete payload `§$` + `s` per level (`§$s` for
-  `List<String>`, `§$$s` for a map; `vf/virtual-fields.md`). `§m` = the modification component
-  ("the mutable aspect, wherever it lives").
+  **virtual fields** (= the container type's hidden content, named): `§m` = the modification component
+  ("the mutable aspect, wherever it lives"); hidden content `§` + the type parameter whose content it holds +
+  `s` per array level (`§es` for a `List<String>` as for a `List<T>`), a map's a container of its components
+  (`§<$$>s`, `[-1]`/`[-2]` = keys/values), `‹Owner›` added for a type parameter of another type
+  (`vf/virtual-fields.md`). **Identity, not name** (2026-12-05, maddi-mod virtual-identity-plan stage 6): one
+  object per definition per model (`CanonicalVirtuals`), and a virtual field equals another when it stands for the
+  same position: owner, slot (modification, or the content of which type parameter), and shape; never by name. K's
+  and V's content of a `Map<String, String>` are two variables; a container equals one of the same layout. The
+  printed name is the position's, so equal variables print alike.
 - **Method link summary (mlv)**: per method — return links, per-parameter links, modified set; e.g.
   `void set(Box<X> box, X x) { box.set(x); }`: `[0:box*.t←1:x*, 1:x*→0:box*.t] --> -   MOD[0:box, 1:x]`
   (linking-manual §5; book 105). Applied at each call site by translating formal
@@ -313,7 +318,7 @@ immutability verdicts are derived.
   predicates `NullPredicates`, assignments of non-null values; `&&`/`||`/`?:` inside a statement). An edge
   is not taken where its source is guarded. `kotlinSmartCasts()` restricts to what Kotlin derives.
 - **Content**: `Content(node)` for array elements, `Arg(node, i)` per type argument, from the hidden-content
-  variables (`list.§$s` = arg 0, `map.§$$s[-1]`/`[-2]` = keys/values, `box.t`) and writes into a generic
+  variables (`list.§es` = arg 0, `map.§<$$>s[-1]`/`[-2]` = keys/values, `box.t`) and writes into a generic
   receiver (`add`, `put`); flows between generic values tie the slots both ways (invariance).
 - **World** (`Policy.world`): `CLOSED` (default; a parameter no analysed call passes null to is NONNULL),
   `OPEN` (outside-callable parameters UNSPECIFIED unless a *precondition*: dereferenced/required/rejected on
