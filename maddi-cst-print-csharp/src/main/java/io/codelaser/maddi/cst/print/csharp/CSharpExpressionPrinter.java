@@ -1419,9 +1419,10 @@ public final class CSharpExpressionPrinter {
         if (dimensions.size() > 1) {
             CSharpContext.message(CSharpPrintCode.MULTI_DIMENSIONAL_ARRAY, cc, CSharpContext.describe(cc));
         }
-        // new int[n][] is C#'s jagged array creation, as Java's
-        OutputBuilder b = new OutputBuilderImpl().add(KeywordImpl.NEW).add(SpaceEnum.ONE)
-                .add(text(CSharpTypeName.element(type.copyWithoutArrays(), q)));
+        // new int[n][] is C#'s jagged array creation, as Java's; an element type's own rank specifiers come after the
+        // array's: new int[n][,] is an array of int[,] (CSharpTypeName.arrayParts)
+        CSharpTypeName.ArrayParts parts = CSharpTypeName.arrayParts(type, q);
+        OutputBuilder b = new OutputBuilderImpl().add(KeywordImpl.NEW).add(SpaceEnum.ONE).add(text(parts.element()));
         for (int i = 0; i < type.arrays(); i++) {
             if (i < dimensions.size()) {
                 b.add(SymbolEnum.LEFT_BRACKET).add(print(dimensions.get(i), q)).add(SymbolEnum.RIGHT_BRACKET);
@@ -1429,6 +1430,7 @@ public final class CSharpExpressionPrinter {
                 b.add(SymbolEnum.OPEN_CLOSE_BRACKETS);
             }
         }
+        parts.specifiers().stream().skip(type.arrays()).forEach(sp -> b.add(text(sp)));
         return b;
     }
 
