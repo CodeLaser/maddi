@@ -1,0 +1,16 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=io/main: itext-core's io module printed as C# by maddi-cst-print-csharp
+# and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc). Lower is better for printerCrashes,
+# syntaxErrors, unmappedJdkUses and errors, higher for syntaxCleanFiles and compilingFiles; `types` must not move.
+# Write a better value here in the commit that earns it.
+#
+# 2026-12-05, first record (CodeLaser/maddi#245): the default translation, none of iText's sharpen configuration.
+# 115 of 225 files compile; 822 errors. Many of them are commons' types (Commons, StringNormalizer, LazyLogger,
+# FileUtil, MessageFormatUtil, Tuple2, ITextException): io is judged alone, and commons is on the Java class path
+# but not in the C# compilation.
+types	225
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	225
+compilingFiles	115
+unmappedJdkUses	272
+errors	822
