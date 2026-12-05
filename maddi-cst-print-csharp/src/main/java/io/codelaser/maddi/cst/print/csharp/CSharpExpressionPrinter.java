@@ -1264,6 +1264,10 @@ public final class CSharpExpressionPrinter {
         if (structCopy(cc)) return print(cc.parameterExpressions().getFirst(), q);
         if (cc.anonymousClass() != null) return anonymousCreation(cc, type, q);
         if (type.arrays() > 0) return arrayCreation(cc, type, q);
+        if (CSharpTypeName.multiRank(type) > 0) {
+            OutputBuilder multi = multiArrayCreation(cc, type, q);
+            if (multi != null) return multi;
+        }
         // new T(a) { X = x }: a front end's object initializer, a call of a synthetic constructor (maddi#239)
         // x with { P = v }: the same, its constructor's first statement the copy constructor's call (maddi#239)
         if (cc.constructor() != null && marked(cc, DetailedSources.WITH) && CSharpInitializers.isWith(cc.constructor())) {
@@ -1426,6 +1430,47 @@ public final class CSharpExpressionPrinter {
             }
         }
         return b;
+    }
+
+    /**
+     * A multidimensional array's creation, a constructor of the C# front end's CompilerGenerated.Array2&lt;T&gt;
+     * (CSharpTypeName.multiRank): of its lengths, {@code new int[2, 3]}; of its rows, a jagged array,
+     * {@code new int[,] { { 1, 2 }, { 3, 4 } }}. Null for another constructor.
+     */
+    private static OutputBuilder multiArrayCreation(ConstructorCall cc, ParameterizedType type, Qualification q) {
+        int rank = CSharpTypeName.multiRank(type);
+        List<Expression> args = cc.parameterExpressions();
+        CSharpTypeName.ArrayParts parts = CSharpTypeName.arrayParts(type, q);
+        if (args.size() == rank && args.stream().allMatch(a -> a.parameterizedType().isPrimitiveExcludingVoid())) {
+            OutputBuilder b = new OutputBuilderImpl().add(KeywordImpl.NEW).add(SpaceEnum.ONE).add(text(parts.element()))
+                    .add(args.stream().map(a -> print(a, q)).collect(OutputBuilderImpl.joining(SymbolEnum.COMMA,
+                            SymbolEnum.LEFT_BRACKET, SymbolEnum.RIGHT_BRACKET, GuideImpl.defaultGuideGenerator())));
+            parts.specifiers().stream().skip(1).forEach(sp -> b.add(text(sp)));
+            return b;
+        }
+        if (args.size() == 1) {
+            OutputBuilder rows = rows(args.getFirst(), rank, q);
+            if (rows != null) {
+                return new OutputBuilderImpl().add(KeywordImpl.NEW).add(SpaceEnum.ONE).add(text(CSharpTypeName.of(type, q)))
+                        .add(SpaceEnum.ONE).add(rows);
+            }
+        }
+        return null;
+    }
+
+    /** The rows of a multidimensional array, a jagged array's initializer of {@code depth} levels, as nested braces. */
+    private static OutputBuilder rows(Expression e, int depth, Qualification q) {
+        if (!(e instanceof ConstructorCall row) || row.arrayInitializer() == null) return null;
+        if (depth == 1) return arrayInitializer(row.arrayInitializer(), row.parameterizedType(), q);
+        List<OutputBuilder> inner = new ArrayList<>();
+        for (Expression x : row.arrayInitializer().expressions()) {
+            OutputBuilder r = rows(x, depth - 1, q);
+            if (r == null) return null;
+            inner.add(r);
+        }
+        if (inner.isEmpty()) return new OutputBuilderImpl().add(SymbolEnum.LEFT_BRACE).add(SymbolEnum.RIGHT_BRACE);
+        return inner.stream().collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_BRACE,
+                SymbolEnum.RIGHT_BRACE, GuideImpl.defaultGuideGenerator()));
     }
 
     /** The creation's type, its diamond resolved, remembered for its arguments' own diamonds. */
