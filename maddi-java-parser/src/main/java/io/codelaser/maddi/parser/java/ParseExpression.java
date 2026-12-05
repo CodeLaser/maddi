@@ -203,9 +203,9 @@ public class ParseExpression extends CommonParse {
         if (ioe2 instanceof LocalVariableDeclaration nvd) {
             testType = parsers.parseType().parse(context, nvd.get(0), detailedSourcesBuilder);
             String lvName = nvd.get(1).getSource();
-            LocalVariable patternVariable = runtime.newLocalVariable(lvName, testType);
+            LocalVariable patternVariable = context.variableContext().declare(runtime.newLocalVariable(lvName, testType),
+                    context.enclosingMethod());
             if (detailedSourcesBuilder != null) detailedSourcesBuilder.put(patternVariable, source(nvd.get(1)));
-            context.variableContext().add(patternVariable);
             recordPattern = runtime.newRecordPatternBuilder()
                     .setSource(source(nvd))
                     .setLocalVariable(patternVariable)

@@ -48,6 +48,7 @@ import io.codelaser.maddi.cst.api.statement.SwitchEntry
 import io.codelaser.maddi.cst.api.statement.ThrowStatement
 import io.codelaser.maddi.cst.api.statement.TryStatement
 import io.codelaser.maddi.cst.api.statement.YieldStatement
+import io.codelaser.maddi.cst.api.variable.FieldReference
 import io.codelaser.maddi.cst.api.variable.LocalVariable
 import io.codelaser.maddi.cst.api.variable.Variable
 import io.codelaser.maddi.cst.api.type.NullableState
@@ -518,8 +519,8 @@ internal class KotlinBodyConverter(
         if (delegateExpression != null && initializerOverride == null) {
             val delegateType = delegateExpression.expressionType?.let { mapType(it, method.typeInfo()) }
                 ?: runtime.objectParameterizedType()
-            val delegate = runtime.newLocalVariable("$name\$delegate", delegateType,
-                convertExpression(delegateExpression, method, locals))
+            val delegate = hiding(runtime.newLocalVariable("$name\$delegate", delegateType,
+                convertExpression(delegateExpression, method, locals)), statement, locals)
             locals[delegate.simpleName()] = delegate
             delegatedLocals[statement] = delegate to type
             localDeclared(statement, delegate)
@@ -529,7 +530,7 @@ internal class KotlinBodyConverter(
             ?: statement.initializer?.let { convertExpression(it, method, locals) }
             ?: runtime.newEmptyExpression()
         refHolderCreation(statement, name, type, initializer, locals)?.let { return it }
-        val local = runtime.newLocalVariable(name, type, initializer)
+        val local = hiding(runtime.newLocalVariable(name, type, initializer), statement, locals)
         locals[name] = local
         localDeclared(statement, local)
         // detail: name keyed by both the name String and the LocalVariable, plus the type reference
@@ -1247,6 +1248,31 @@ internal class KotlinBodyConverter(
             || PsiTreeUtil.findChildrenOfType(body, KtDestructuringDeclarationEntry::class.java).any { it.name == name }
     }
 
+    /** The shadow index of each local's declaration: a declaration converted twice (a lowering retried) keeps one. */
+    private val shadowIndices = HashMap<PsiElement, Int>()
+
+    /**
+     * [local] as declared where [locals] is in scope (#241): when it HIDES a visible local -- the enclosing function's,
+     * captured by a lambda, an object's method or a local function, or one of an outer block of the same function,
+     * which Kotlin allows and Java does not (`val x …; if (c) { val x … }`, an inlined `a.let { val x … }`) -- it gets
+     * a shadow index one more than that local's ([LocalVariable.shadowIndex]): another variable to the analysis, which
+     * keys locals by name, printed under the same name. A captured `var` is its `Ref` holder's element in [locals];
+     * the holder is the local hidden. Compiler temporaries (`$`) never collide and are left alone.
+     */
+    private fun hiding(local: LocalVariable, declaration: PsiElement?, locals: Map<String, Variable>): LocalVariable {
+        val name = local.simpleName()
+        if (name == "_" || name.startsWith("$")) return local
+        val index = declaration?.let { shadowIndices[it] } ?: run {
+            val outer = when (val visible = locals[name]) {
+                is LocalVariable -> visible
+                is FieldReference -> (visible.scopeVariable() as? LocalVariable)?.takeIf { it.simpleName() == name }
+                else -> null
+            }
+            (outer?.let { it.shadowIndex() + 1 } ?: 0).also { if (declaration != null) shadowIndices[declaration] = it }
+        }
+        return local.withShadowIndex(index)
+    }
+
     private fun freshName(base: String, locals: Map<String, Variable>): String {
         if (base !in locals) return base
         var k = 1
@@ -1665,7 +1691,8 @@ internal class KotlinBodyConverter(
         val elementType = (resolved.partiallyAppliedSymbol.signature.valueParameters.singleOrNull()?.returnType
             as? KaFunctionType)?.parameterTypes?.singleOrNull()?.let { mapType(it, method.typeInfo()) }
             ?: runtime.objectParameterizedType()
-        val loopVariable = runtime.newLocalVariable(name, elementType, runtime.newEmptyExpression())
+        val loopVariable = hiding(runtime.newLocalVariable(name, elementType, runtime.newEmptyExpression()),
+            parameter ?: literal, locals)
         parameter?.let { localDeclared(it, loopVariable) }
         val label = "\$forEach${forEachLoops++}"
         loopLiterals[literal] = label
@@ -3172,7 +3199,7 @@ internal class KotlinBodyConverter(
             val name = if (destructuring != null) "\$dstr" else parameter?.name ?: "_"
             val type = (parameter?.symbol as? KaVariableSymbol)?.let { mapType(it.returnType, method.typeInfo()) }
                 ?: runtime.objectParameterizedType()
-            val loopVariable = runtime.newLocalVariable(name, type, runtime.newEmptyExpression())
+            val loopVariable = hiding(runtime.newLocalVariable(name, type, runtime.newEmptyExpression()), parameter, locals)
             parameter?.let { localDeclared(it, loopVariable) }
             val prologue: (MutableMap<String, Variable>) -> List<Statement> = { scope ->
                 destructuring?.let { d ->
@@ -3297,7 +3324,7 @@ internal class KotlinBodyConverter(
         samBuilder.setReturnType(returnType).setAccess(runtime.accessPublic()).setSynthetic(true).commitParameters()
 
         // declared first, so the body can call itself
-        val variable = runtime.newLocalVariable(name, functionalType)
+        val variable = hiding(runtime.newLocalVariable(name, functionalType), fn, locals)
         locals[name] = variable
         val bodyScope: MutableMap<String, Variable> = locals.toMutableMap()
         sam.parameters().forEach { bodyScope[it.name()] = it }
@@ -3314,7 +3341,7 @@ internal class KotlinBodyConverter(
         val lambda = runtime.newLambdaBuilder().setMethodInfo(sam)
             .setOutputVariants(parameters.map { runtime.lambdaOutputVariantEmpty() }).setSource(runtime.noSource()).build()
         return runtime.newLocalVariableCreationBuilder()
-            .setLocalVariable(runtime.newLocalVariable(name, functionalType, lambda).also { locals[name] = it })
+            .setLocalVariable(hiding(runtime.newLocalVariable(name, functionalType, lambda), fn, locals).also { locals[name] = it })
             .setSource(runtime.noSource()).build()
     }
 
@@ -3365,7 +3392,7 @@ internal class KotlinBodyConverter(
             } ?: extensionComponent(entry, value, type)
                 ?: sourceType?.let { destructuredGroup(value, it, i, type) }
                 ?: placeholder("k2-component${i + 1}", psi)
-            runtime.newLocalVariable(name, type, init).also { locals[name] = it; localDeclared(entry, it) }
+            hiding(runtime.newLocalVariable(name, type, init), entry, locals).also { locals[name] = it; localDeclared(entry, it) }
         }
 
     /**
@@ -3439,7 +3466,7 @@ internal class KotlinBodyConverter(
             val type = (parameter?.symbol as? KaVariableSymbol)?.let { mapType(it.returnType, method.typeInfo()) }
                 ?: runtime.objectParameterizedType()
             val name = parameter?.name ?: "e"
-            val catchVariable = runtime.newLocalVariable(name, type, runtime.newEmptyExpression())
+            val catchVariable = hiding(runtime.newLocalVariable(name, type, runtime.newEmptyExpression()), parameter, locals)
             parameter?.let { localDeclared(it, catchVariable) }
             val catchLocals = (locals + (name to catchVariable)).toMutableMap()
             builder.addCatchClause(
@@ -3704,7 +3731,7 @@ internal class KotlinBodyConverter(
                 ?: runtime.objectParameterizedType()
             val init = subjectVar.initializer?.let { convertExpression(it, method, locals) }
                 ?: placeholder("k2-absent-when-subject", subjectVar)
-            val local = runtime.newLocalVariable(name, type, init)
+            val local = hiding(runtime.newLocalVariable(name, type, init), subjectVar, locals)
             localDeclared(subjectVar, local)
             return variableExpression(local) to (locals + (name to local))
         }
@@ -7455,7 +7482,7 @@ internal class KotlinBodyConverter(
         val (holderType, element, constructor) = refHolder(type) ?: return null
         val newHolder = runtime.newConstructorCallBuilder().setSource(runtime.noSource()).setConstructor(constructor)
             .setConcreteReturnType(holderType).setDiamond(runtime.diamondNo()).setParameterExpressions(listOf()).build()
-        val holder = runtime.newLocalVariable(name, holderType, newHolder)
+        val holder = hiding(runtime.newLocalVariable(name, holderType, newHolder), statement, locals)
         val elementRef = runtime.newFieldReference(element, variableExpression(holder) as VariableExpression, type)
         locals[name] = elementRef
         localDeclared(statement, holder)
