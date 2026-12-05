@@ -7,10 +7,13 @@
 # 115 of 225 files compile; 822 errors. Many of them are commons' types (Commons, StringNormalizer, LazyLogger,
 # FileUtil, MessageFormatUtil, Tuple2, ITextException): io is judged alone, and commons is on the Java class path
 # but not in the C# compilation.
+# 2026-12-05, withUpstream: commons translated and compiled with io, not counted: 152 files compile; errors 822 -> 389.
+# The 221 CS0029 went with the commons errors. What remains: java.io/java.nio/java.net types without a mapping
+# (EOFException, ByteBuffer, StringTokenizer, URLConnection, Inflater), 56 CS0104 ambiguous references, 43 CS0534.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
-compilingFiles	115
+compilingFiles	152
 unmappedJdkUses	272
-errors	822
+errors	389
