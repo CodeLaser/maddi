@@ -31,7 +31,8 @@ config:
   # The route's own command with `mvn` for `./mvnw`: itext-java has no Maven wrapper. Keep clean,
   # -X and -Dstyle.color=never (catalogue.py's _route_cmd says why each matters).
   cmd: mvn -B -Dstyle.color=never -X clean test-compile
-  baseline: baselines/itext-core.tsv
+  # No baseline yet: record it with `task corpus:catalogue:baseline NAME=itext-core RECORD=1`
+  # and add `baseline: baselines/itext-core.tsv` here.
   generates: [compile.log, compile.javac.log, inputConfiguration.json]
 
 parse:

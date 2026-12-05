@@ -1,0 +1,16 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=commons/main: itext-core's commons module printed as C# by
+# maddi-cst-print-csharp and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc). Lower is better
+# for printerCrashes, syntaxErrors, unmappedJdkUses and errors, higher for syntaxCleanFiles and compilingFiles; `types`
+# must not move. Write a better value here in the commit that earns it.
+#
+# 2026-12-05, first record (CodeLaser/maddi#245): the default translation, none of iText's own sharpen configuration
+# yet. 203 of 243 files compile; 302 errors. The unmapped uses (157 JDK, 87 Jackson) sit mostly in files that iText
+# ports by hand and sharpenConfiguration.xml leaves out (DateTimeUtil, JsonUtil, SystemUtil, ...): java.util.Date,
+# Jackson's pretty printer, java.security, Process.
+types	243
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	243
+compilingFiles	203
+unmappedJdkUses	244
+errors	302
