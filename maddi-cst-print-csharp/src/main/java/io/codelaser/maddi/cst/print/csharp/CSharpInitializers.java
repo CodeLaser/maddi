@@ -66,6 +66,39 @@ final class CSharpInitializers {
                && statements.stream().skip(1).allMatch(s -> s instanceof ExpressionAsStatement);
     }
 
+    /**
+     * A {@code with}'s constructor ({@code DetailedSources.WITH}): {@code this(original)} or {@code super(original)}
+     * of a copy constructor, then statements on the object being built, possibly none ({@code x with { }}).
+     */
+    static boolean isWith(MethodInfo ctor) {
+        if (!ctor.isConstructor() || !ctor.isSynthetic() || ctor.methodBody() == null) return false;
+        List<Statement> statements = ctor.methodBody().statements();
+        return !statements.isEmpty() && statements.getFirst() instanceof ExplicitConstructorInvocation eci
+               && eci.parameterExpressions().size() == 1
+               && statements.stream().skip(1).allMatch(s -> s instanceof ExpressionAsStatement);
+    }
+
+    /** {@code x with { ... }}; null when the body is not the shape {@link #isWith} promises. */
+    static OutputBuilder printWith(ConstructorCall cc, Qualification q) {
+        List<Statement> statements = cc.constructor().methodBody().statements();
+        ExplicitConstructorInvocation eci = (ExplicitConstructorInvocation) statements.getFirst();
+        Expression original = argument(cc, eci.parameterExpressions().getFirst());
+        if (original == null) return null;
+        List<Entry> entries = new ArrayList<>();
+        for (Statement s : statements.subList(1, statements.size())) {
+            if (!entry(cc, ((ExpressionAsStatement) s).expression(), entries, q)) return null;
+        }
+        // with binds as a relational operator does: anything but a primary expression in parentheses
+        OutputBuilder receiver = CSharpExpressionPrinter.print(original, q);
+        if (!(original instanceof VariableExpression || original instanceof MethodCall || original instanceof ConstructorCall)) {
+            receiver = new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(receiver).add(SymbolEnum.RIGHT_PARENTHESIS);
+        }
+        OutputBuilder b = new OutputBuilderImpl().add(receiver).add(SpaceEnum.ONE)
+                .add(new TextImpl("with")).add(SpaceEnum.ONE);
+        return b.add(entries.isEmpty() ? new OutputBuilderImpl().add(SymbolEnum.LEFT_BRACE).add(SpaceEnum.ONE)
+                .add(SymbolEnum.RIGHT_BRACE) : group(entries));
+    }
+
     /** One entry of an initializer: {@code X = v}, {@code X = { ... }}, {@code [k] = v}, or a collection's element. */
     private record Entry(String member, String index, List<Entry> nested, OutputBuilder value) {
     }

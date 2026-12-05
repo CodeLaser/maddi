@@ -60,8 +60,9 @@ public final class CSharpTypeName {
             "java.lang.Character", "char", "java.lang.Short", "short", "java.lang.Integer", "int",
             "java.lang.Long", "long", "java.lang.Float", "float", "java.lang.Double", "double");
 
+    // CompilerGenerated.Dynamic: the C# front end's type of a dynamic value, whose members are those the sources use
     private static final Map<String, String> MAPPED = Map.of("java.lang.String", "string",
-            "java.lang.Object", "object", "java.lang.Void", "object");
+            "java.lang.Object", "object", "java.lang.Void", "object", "CompilerGenerated.Dynamic", "dynamic");
 
     private CSharpTypeName() {
     }
@@ -746,7 +747,12 @@ public final class CSharpTypeName {
 
     /** A value type a front end declares or reads (a zero instance): its use's nullness is the declared type's. */
     private static boolean frontEndValue(ParameterizedType pt) {
-        return pt != null && pt.arrays() == 0 && !pt.isTypeParameter() && pt.typeInfo() != null
+        if (pt != null && pt.arrays() == 0 && pt.isTypeParameter()) {
+            // T? of a T : struct (or unmanaged) is Nullable<T>, as a value type's (maddi#239)
+            Set<TypeParameter.Constraint> constraints = pt.typeParameter().constraints();
+            return constraints.contains(TypeParameter.Constraint.VALUE_TYPE) || constraints.contains(TypeParameter.Constraint.UNMANAGED);
+        }
+        return pt != null && pt.arrays() == 0 && pt.typeInfo() != null
                && pt.typeInfo().hasZeroInstance() && !pt.isPrimitiveExcludingVoid();
     }
 

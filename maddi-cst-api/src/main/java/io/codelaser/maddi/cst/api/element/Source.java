@@ -53,6 +53,27 @@ public interface Source extends Comparable<Source> {
      */
     String index();
 
+    /**
+     * The file this element was declared in, where that is not its compilation unit's; {@code null} (the default)
+     * where it is, which is every element of a Java or Kotlin source.
+     * <p>
+     * It represents the members of C# partial types: a C# type can be declared in several files, each declaring some
+     * of its members, while a {@link io.codelaser.maddi.cst.api.info.TypeInfo} has one compilation unit. Each member
+     * still lives in exactly one file, so a member's source names its file here, and whatever its body contains is in
+     * that file too. {@link io.codelaser.maddi.cst.api.info.Info#declaredIn()} finds an element's file: the first URI
+     * from the element outwards, the compilation unit's only when there is none.
+     * <p>
+     * Not part of {@link #equals}, {@link #hashCode} or {@link #compareTo}, as {@link #index()} is not.
+     */
+    default java.net.URI uri() {
+        return null;
+    }
+
+    /** Returns a copy of this source declared in the given file; {@code null} for its compilation unit's. */
+    default Source withUri(java.net.URI uri) {
+        throw new UnsupportedOperationException();
+    }
+
     /** Returns {@code true} if this source originates from a compiled {@code .class} file rather than parsed source. */
     boolean isCompiledClass();
 

@@ -17,6 +17,7 @@
 
 package io.codelaser.maddi.cst.impl.element;
 
+import java.net.URI;
 import java.util.Objects;
 
 import io.codelaser.maddi.cst.api.element.CompilationUnit;
@@ -67,7 +68,7 @@ public class SourceImpl implements Source {
     @Override
     public Source withDetailedSources(DetailedSources detailedSources) {
         if (Objects.equals(detailedSources, this.detailedSources)) return this;
-        return new SourceImpl(index, beginLine, beginPos, endLine, endPos, detailedSources);
+        return copy(index, beginLine, beginPos, endLine, endPos, detailedSources);
     }
 
     @Override
@@ -75,7 +76,7 @@ public class SourceImpl implements Source {
         DetailedSources newDetailedSources = this.detailedSources == null ? detailedSources
                 : detailedSources == null ? this.detailedSources
                 : this.detailedSources.merge(detailedSources);
-        return new SourceImpl(index, beginLine, beginPos, endLine, endPos, newDetailedSources);
+        return copy(index, beginLine, beginPos, endLine, endPos, newDetailedSources);
     }
 
     @Override
@@ -130,12 +131,26 @@ public class SourceImpl implements Source {
 
     @Override
     public Source withBeginPos(int beginPos) {
-        return new SourceImpl(index, beginLine, beginPos, endLine, endPos);
+        return copy(index, beginLine, beginPos, endLine, endPos, null);
     }
 
     @Override
     public Source withEndPos(int endPos) {
-        return new SourceImpl(index, beginLine, beginPos, endLine, endPos);
+        return copy(index, beginLine, beginPos, endLine, endPos, null);
+    }
+
+    @Override
+    public Source withUri(URI uri) {
+        return uri == null ? this : new SourceWithUriImpl(index, beginLine, beginPos, endLine, endPos, detailedSources, uri);
+    }
+
+    /*
+     every copy goes through here, so that a subclass's own field (SourceWithUriImpl's URI) survives withIndex, withBeginPos,
+     ...; the index is interned by the constructor
+     */
+    protected Source copy(String index, int beginLine, int beginPos, int endLine, int endPos,
+                          DetailedSources detailedSources) {
+        return new SourceImpl(index, beginLine, beginPos, endLine, endPos, detailedSources);
     }
 
     @Override
@@ -151,7 +166,7 @@ public class SourceImpl implements Source {
 
     @Override
     public Source withIndex(String newIndex) {
-        return new SourceImpl(newIndex, beginLine, beginPos, endLine, endPos, detailedSources);
+        return copy(newIndex, beginLine, beginPos, endLine, endPos, detailedSources);
     }
 
     @Override
@@ -159,12 +174,12 @@ public class SourceImpl implements Source {
         String minIndex = index.compareTo(other.index()) <= 0 ? index : other.index();
         int min = Math.min(beginLine, other.beginLine());
         int max = Math.max(endLine, other.endLine());
-        return new SourceImpl(minIndex, min,
+        return copy(minIndex, min,
                 beginLine == other.beginLine() ? Math.min(beginPos, other.beginPos()) : min == beginLine
                         ? beginPos : other.beginPos(),
                 max,
                 endLine == other.endLine() ? Math.max(endPos, other.endPos()) : max == endLine
-                        ? endPos : other.endPos());
+                        ? endPos : other.endPos(), null);
     }
 
     @Override
@@ -181,6 +196,6 @@ public class SourceImpl implements Source {
                 bp++;
             }
         }
-        return new SourceImpl(index, bl, bp, bl, bp + length - 1);
+        return copy(index, bl, bp, bl, bp + length - 1, null);
     }
 }
