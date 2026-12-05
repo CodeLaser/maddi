@@ -300,8 +300,11 @@ public class InfoMapImpl implements InfoMap {
             // seeded analysis carries does (CarryDerived). A copy on the rewired owner, made once per rewire like
             // every other copy. Before the lookup below: the map finds by name, and handing such a copy the declared
             // field instead changes how the analysis encodes it (Vstats against Fstats(17) on fernflower)
-            return rewired(fieldInfo, () -> new FieldInfoImpl(fieldInfo.name(), fieldInfo.isStatic(),
-                    fieldInfo.type().rewire(this), typeInfo(owner)));
+            return rewired(fieldInfo, () -> {
+                FieldInfoImpl copy = new FieldInfoImpl(fieldInfo.name(), fieldInfo.isStatic(),
+                        fieldInfo.type().rewire(this), typeInfo(owner));
+                return withIdentityOf(fieldInfo, copy);
+            });
         }
         FieldInfo result = (FieldInfo) map.get(fieldInfo);
         if (result == null && registerMethodEnclosedOnDemand(owner)) {
@@ -333,10 +336,17 @@ public class InfoMapImpl implements InfoMap {
         for (TypeInfo superType : owner.superTypesExcludingJavaLangObject()) {
             FieldInfo declared = superType.getFieldByName(fieldInfo.name(), false);
             if (declared != null && declared.owner() == superType) {
-                return ((FieldInfoImpl) fieldInfo(declared)).reowned(rewiredOwner, rewiredType);
+                return withIdentityOf(fieldInfo,
+                        ((FieldInfoImpl) fieldInfo(declared)).reowned(rewiredOwner, rewiredType));
             }
         }
-        return ((FieldInfoImpl) fieldInfo).reowned(rewiredOwner, rewiredType);
+        return withIdentityOf(fieldInfo, ((FieldInfoImpl) fieldInfo).reowned(rewiredOwner, rewiredType));
+    }
+
+    // a copy equals its original: a client's identity (FieldInfo#identity) goes along, as TypeInfoImpl's copies do
+    private static FieldInfo withIdentityOf(FieldInfo original, FieldInfo copy) {
+        copy.setIdentity(original.identity());
+        return copy;
     }
 
     @Override
