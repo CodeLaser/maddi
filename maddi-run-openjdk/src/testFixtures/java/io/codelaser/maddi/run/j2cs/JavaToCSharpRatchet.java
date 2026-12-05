@@ -75,14 +75,19 @@ import io.codelaser.maddi.run.j2k.JavaToKotlinRatchet;
  * module's uses of them can bind. Nothing of theirs is counted: not their types, files, unmapped uses or errors; the
  * report gives their error total. Without it, an upstream module is on the Java class path only, and every use of it
  * is a C# error.
+ * <h2>Hand-written sources</h2>
+ * With {@link #withHandWritten}, C# written by hand for the project goes with the translation, as the upstream
+ * modules do: compiled with it, not counted, its error total reported. iText's .NET edition has such files for what its
+ * own translation leaves out ({@link ItextSharpen}).
  * <p>
  * The output lands in {@code build/j2cs/<name>/}: the translated sources, the judge's output and {@code report.txt}.
  */
-public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.Policy policy, boolean upstream) {
+public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.Policy policy, boolean upstream,
+                                  List<Path> handWritten) {
     private static final Logger LOGGER = LoggerFactory.getLogger(JavaToCSharpRatchet.class);
 
     public JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.Policy policy) {
-        this(name, ratchetFile, policy, false);
+        this(name, ratchetFile, policy, false, List.of());
     }
 
     /** The translation as the default policy has it: the libraries the printer maps by default. */
@@ -97,18 +102,27 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
     public JavaToCSharpRatchet withMapping(String resource) {
         try (var in = JavaToCSharpRatchet.class.getResourceAsStream(resource)) {
             if (in == null) throw new IllegalStateException("no " + resource + " beside " + JavaToCSharpRatchet.class);
-            var mapping = CSharpMappingFile.parse(
-                    new String(in.readAllBytes(), StandardCharsets.UTF_8), resource);
-            return new JavaToCSharpRatchet(name, ratchetFile, policy.withLibraries(policy.libraries().withFirst(mapping)),
-                    upstream);
+            return withMappingText(new String(in.readAllBytes(), StandardCharsets.UTF_8), resource);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
+    /** As {@link #withMapping}, with the mapping's text, made by the test ({@link ItextSharpen}); {@code name} for its messages. */
+    public JavaToCSharpRatchet withMappingText(String text, String name) {
+        var mapping = CSharpMappingFile.parse(text, name);
+        return new JavaToCSharpRatchet(this.name, ratchetFile, policy.withLibraries(policy.libraries().withFirst(mapping)),
+                upstream, handWritten);
+    }
+
+    /** This ratchet with C# written by hand compiled with the translation, not counted; see the class's javadoc. */
+    public JavaToCSharpRatchet withHandWritten(List<Path> files) {
+        return new JavaToCSharpRatchet(name, ratchetFile, policy, upstream, List.copyOf(files));
+    }
+
     /** This ratchet with the upstream modules translated and compiled with the module; see the class's javadoc. */
     public JavaToCSharpRatchet withUpstream() {
-        return new JavaToCSharpRatchet(name, ratchetFile, policy, true);
+        return new JavaToCSharpRatchet(name, ratchetFile, policy, true, handWritten);
     }
 
     /** name -> direction. "=" must not move, "<=" may only go down, ">=" may only go up. */
@@ -140,9 +154,13 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
         List<Path> all = new ArrayList<>(printed.files);
         all.addAll(sources);
         all.addAll(upstreamPrinted.files);
+        List<Path> handWrittenFiles = handWritten.stream().map(p -> p.toAbsolutePath().normalize()).toList();
+        all.addAll(handWrittenFiles);
         Judged judgedAll = judge(all, libraries.requirements().packages(), nullable(), out);
-        // the upstream modules' own diagnostics are theirs, not this module's: reported, not counted
+        // the upstream modules' and the hand-written files' own diagnostics are theirs: reported, not counted
         Set<Path> upstreamFiles = new HashSet<>(upstreamPrinted.files);
+        Set<Path> handWrittenSet = new HashSet<>(handWrittenFiles);
+        upstreamFiles.addAll(handWrittenSet);
         Judged judged = new Judged(
                 judgedAll.syntaxErrors.stream().filter(d -> !upstreamFiles.contains(d.file)).toList(),
                 judgedAll.errors.stream().filter(d -> !upstreamFiles.contains(d.file)).toList(),
@@ -167,7 +185,8 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
 
         long excluded = corpus.types().stream().filter(policy.libraries()::excludes).count();
         String report = report(measured, printed, judged, unmapped, sources, excluded)
-                + upstreamReport(upstreamTypes, upstreamPrinted, judgedAll, upstreamFiles);
+                + upstreamReport(upstreamTypes, upstreamPrinted, judgedAll, new HashSet<>(upstreamPrinted.files))
+                + handWrittenReport(handWrittenFiles, judgedAll, handWrittenSet);
         Files.writeString(out.resolve("report.txt"), report);
         Files.write(out.resolve("messages.txt"), printed.messages.stream().map(PrintMessage::toString).toList());
         LOGGER.info("\n{}", report);
@@ -179,6 +198,15 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
      * the reactor's own modules, not the jars.
      */
     private static List<TypeInfo> upstreamTypes(JavaToKotlinRatchet.Corpus corpus) {
+        Set<String> names = upstreamSourceSets(corpus);
+        return corpus.summary().parseResult().primaryTypes().stream()
+                .filter(t -> names.contains(t.compilationUnit().sourceSet().name()))
+                .sorted(Comparator.comparing(TypeInfo::fullyQualifiedName))
+                .toList();
+    }
+
+    /** The names of the main source sets {@code corpus.main()} depends on, transitively: its upstream modules. */
+    public static Set<String> upstreamSourceSets(JavaToKotlinRatchet.Corpus corpus) {
         Map<String, io.codelaser.maddi.cst.api.element.SourceSet> byName = new HashMap<>();
         corpus.config().sourceSets().stream().filter(s -> !s.test() && !s.externalLibrary())
                 .forEach(s -> byName.putIfAbsent(s.name(), s));
@@ -191,10 +219,17 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
             }
         }
         LOGGER.info("upstream of {}: {}", corpus.main().name(), names);
-        return corpus.summary().parseResult().primaryTypes().stream()
-                .filter(t -> names.contains(t.compilationUnit().sourceSet().name()))
-                .sorted(Comparator.comparing(TypeInfo::fullyQualifiedName))
-                .toList();
+        return names;
+    }
+
+    private static String handWrittenReport(List<Path> files, Judged all, Set<Path> set) {
+        if (files.isEmpty()) return "";
+        List<Diagnostic> errors = all.errors.stream().filter(d -> set.contains(d.file)).toList();
+        long syntax = all.syntaxErrors.stream().filter(d -> set.contains(d.file)).count();
+        return String.format("%nhand-written C#, compiled with the translation, not counted: %d files, %d syntax errors,"
+                             + " %d errors%n", files.size(), syntax, errors.size())
+               + counted(errors.stream().map(d -> d.code + " " + d.message.replaceAll("'[^']*'", "'_'")
+                .replaceAll("\\d+", "N")), 20);
     }
 
     private static String upstreamReport(List<TypeInfo> types, Printed printed, Judged all, Set<Path> files) {
