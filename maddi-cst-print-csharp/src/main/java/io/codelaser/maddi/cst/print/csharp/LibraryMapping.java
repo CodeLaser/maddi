@@ -190,6 +190,14 @@ public interface LibraryMapping {
         return false;
     }
 
+    /**
+     * The namespace of the program's package {@code packageName}, when this mapping decides it ({@code namespace} in a
+     * {@code .csmap} file); null for the default, the package's segments in PascalCase.
+     */
+    default String namespace(String packageName) {
+        return null;
+    }
+
     /** The C# counterpart of {@code typeInfo}, a type of the library. */
     default TypeMapping type(TypeInfo typeInfo) {
         return null;

@@ -85,6 +85,8 @@ public final class CSharpNames {
         if (packageName == null || packageName.isEmpty()) return "";
         if (!translated) return packageName;
         CSharpProgram program = CSharpContext.program();
+        String mapped = program.libraries().namespace(packageName);
+        if (mapped != null) return mapped;
         return Arrays.stream(packageName.split("\\.")).map(CSharpNames::pascal).map(program::namespaceSegment)
                 .collect(Collectors.joining("."));
     }

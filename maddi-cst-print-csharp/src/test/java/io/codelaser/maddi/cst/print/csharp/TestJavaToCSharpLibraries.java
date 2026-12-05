@@ -114,6 +114,26 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "internal static string Key(string name) => name + \"$Accessor\";");
     }
 
+    @Language("java")
+    private static final String IN_IO_UTIL = """
+            package org.example.io.util;
+            public class Bytes {
+                static int high(int b) { return b >> 4; }
+            }
+            """;
+
+    /** A mapping decides the namespace of the program's packages ({@code namespace}): iText's io is iText.IO. */
+    @Test
+    public void mappedNamespace() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:namespaces
+                namespace org.example -> Example
+                namespace org.example.io -> Example.IO
+                """, "namespaces.csmap")));
+        String cs = translate("MappedNamespace", IN_IO_UTIL);
+        contains(cs, "namespace Example.IO.Util");
+    }
+
     private static final String UUID_AS_STRING = """
             # a client's overrides: a UUID is a string
             mapping client:uuid-as-string

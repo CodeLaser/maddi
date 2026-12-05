@@ -75,7 +75,13 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * compat JavaLogging.cs                                     a source that goes with it, beside the file
  * exclude com.example.gizmo.GizmoClassLoader                a program's primary type left out, used through the rules;
  * exclude com.example.gizmo                                   or a package, and the packages in it
+ * namespace com.example -> Example                          the namespace of a translated package and the ones in it
  * </pre>
+ * A {@code namespace} line decides the namespace of the program's packages it covers: the longest matching package
+ * gives the start, and each further segment is in PascalCase ({@code com.example.io.util} with
+ * {@code namespace com.example -> Example} and {@code namespace com.example.io -> Example.IO} is
+ * {@code Example.IO.Util}). Without one, a package's namespace is its segments in PascalCase.
+ * <p>
  * A member's key is the declaring type, the name, and the number of parameters ({@code List.get/1}) or their erased
  * simple types ({@code List.remove(int)}); a call matches the rules of its method or of a method it overrides, the
  * most specific type first. Templates are those of {@link LibraryMapping.Rule}, and {@code $#1} writes argument 1, an
@@ -174,6 +180,7 @@ public final class CSharpMappingFile implements LibraryMapping {
     private final List<NuGetPackage> packages = new ArrayList<>();
     private final List<Source> sources = new ArrayList<>();
     private final List<String> excluded = new ArrayList<>();
+    private final Map<String, String> packageNamespaces = new HashMap<>();
     /** Where the file's {@code compat} sources are: the file's directory, or null for a resource beside this class. */
     private final Path directory;
 
@@ -232,6 +239,23 @@ public final class CSharpMappingFile implements LibraryMapping {
         if (excluded.isEmpty()) return false;
         String fqn = primaryType.fullyQualifiedName();
         return excluded.stream().anyMatch(e -> fqn.equals(e) || fqn.startsWith(e + "."));
+    }
+
+    @Override
+    public String namespace(String packageName) {
+        if (packageNamespaces.isEmpty()) return null;
+        for (String p = packageName; ; ) {
+            String mapped = packageNamespaces.get(p);
+            if (mapped != null) {
+                String rest = packageName.substring(p.length());
+                if (rest.isEmpty()) return mapped;
+                return mapped + Arrays.stream(rest.substring(1).split("\\.")).map(s -> "." + CSharpNames.pascal(s))
+                        .collect(Collectors.joining());
+            }
+            int dot = p.lastIndexOf('.');
+            if (dot < 0) return null;
+            p = p.substring(0, dot);
+        }
     }
 
     /** The mapping in the file {@code path}. */
@@ -333,6 +357,7 @@ public final class CSharpMappingFile implements LibraryMapping {
                         .add(new AnnotationEntry(target, List.copyOf(elements), attributes, namespaces));
             }
             case "override" -> unique(overrides.put(key, value), directive, key);
+            case "namespace" -> unique(packageNamespaces.put(key, value), directive, key);
             default -> throw new IllegalArgumentException("unknown directive " + directive);
         }
     }

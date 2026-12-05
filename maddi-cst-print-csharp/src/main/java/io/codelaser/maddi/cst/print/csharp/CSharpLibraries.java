@@ -152,6 +152,11 @@ public final class CSharpLibraries implements LibraryMapping {
     }
 
     @Override
+    public String namespace(String packageName) {
+        return first(m -> m.namespace(packageName));
+    }
+
+    @Override
     public TypeMapping type(TypeInfo typeInfo) {
         return first(m -> m.type(typeInfo));
     }

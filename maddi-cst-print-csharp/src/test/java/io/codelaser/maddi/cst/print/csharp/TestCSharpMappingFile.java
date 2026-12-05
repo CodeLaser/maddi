@@ -115,6 +115,26 @@ public class TestCSharpMappingFile extends CommonJavaToCSharp {
         assertFalse(mapping.excludes(type("org.general", "C")));
     }
 
+    /**
+     * {@code namespace}: the longest matching package gives the start, each further segment is in PascalCase; a
+     * package no line covers, or one that only starts with the same letters, is left to the default.
+     */
+    @Test
+    public void namespaces() {
+        CSharpMappingFile mapping = CSharpMappingFile.parse("""
+                mapping x
+                namespace com.example -> Example
+                namespace com.example.io -> Example.IO
+                """, "ns.csmap");
+        assertEquals("Example", mapping.namespace("com.example"));
+        assertEquals("Example.Kernel.Pdf", mapping.namespace("com.example.kernel.pdf"));
+        assertEquals("Example.IO", mapping.namespace("com.example.io"));
+        assertEquals("Example.IO.Font.Otf", mapping.namespace("com.example.io.font.otf"));
+        assertNull(mapping.namespace("com.examples"));
+        assertNull(mapping.namespace("org.other"));
+        assertEquals("m.csmap:3: a second namespace line for com.a", error("mapping x\nnamespace com.a -> A\nnamespace com.a -> B"));
+    }
+
     private TypeInfo type(String pkg, String name) {
         String java = "package " + pkg + "; public class " + name + " { }\n";
         return javaInspector.parse(Map.of(pkg + "." + name, java), new JavaInspector.ParseOptions.Builder().build())
