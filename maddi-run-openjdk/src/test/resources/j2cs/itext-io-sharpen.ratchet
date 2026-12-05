@@ -1,0 +1,17 @@
+# TestJavaToCSharpItext.sharpen with J2CS_ITEXT_MAIN=io/main: itext-core's io module printed as C# by
+# maddi-cst-print-csharp with what iText's own translation knows (ItextSharpen: its namespaces, the files
+# sharpenConfiguration.xml leaves out, itext-dotnet's hand-written C# compiled with the translation and not counted),
+# judged by Roslyn. Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and errors, higher for
+# syntaxCleanFiles and compilingFiles; `types` must not move. Write a better value here in the commit that earns it.
+#
+# 2026-12-05, first record (CodeLaser/maddi#245), against itext-dotnet 139067fdb, commons translated with it: 31 of the
+# 225 types left out; 140 of the 194 printed files compile; errors 219 (the default translation: 389); unmapped uses
+# 128 (272). The work list: java.util.StringTokenizer, Properties, FilterOutputStream and EOFException, which sharpen
+# maps to itext-dotnet's own (iText.Commons.Utils.StringTokenizer, ...) and this mapping does not yet.
+types	225
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	194
+compilingFiles	140
+unmappedJdkUses	128
+errors	219

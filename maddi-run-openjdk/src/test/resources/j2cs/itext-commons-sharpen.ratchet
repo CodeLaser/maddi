@@ -1,0 +1,16 @@
+# TestJavaToCSharpItext.sharpen with J2CS_ITEXT_MAIN=commons/main: itext-core's commons module printed as C# by
+# maddi-cst-print-csharp with what iText's own translation knows (ItextSharpen: its namespaces, the files
+# sharpenConfiguration.xml leaves out, itext-dotnet's hand-written C# compiled with the translation and not counted),
+# judged by Roslyn. Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and errors, higher for
+# syntaxCleanFiles and compilingFiles; `types` must not move. Write a better value here in the commit that earns it.
+#
+# 2026-12-05, first record (CodeLaser/maddi#245), against itext-dotnet 139067fdb: 76 of the 243 types left out, as
+# sharpen does; 153 of the 167 printed files compile; errors 38 (the default translation: 302); unmapped uses 29 (244).
+# The 108 hand-written files have 86 errors of their own, not counted.
+types	243
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	167
+compilingFiles	153
+unmappedJdkUses	29
+errors	38
