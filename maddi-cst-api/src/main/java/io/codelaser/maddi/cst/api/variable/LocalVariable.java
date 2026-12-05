@@ -87,6 +87,11 @@ public interface LocalVariable extends Variable {
      * of locals is by name. The inner declaration then has a shadow index, one more than the local it hides: its fully
      * qualified name, and so its equality, is {@code env'1}; its simple name, and so every printed form, stays
      * {@code env}. 0 (the default): it hides nothing.
+     * <p>
+     * Kotlin hides more: a lambda's or a local function's local may take the name of the enclosing function's, and
+     * a local of an inner block that of an outer block of the same function ({@code val x = ..; if (c) { val x = .. }}),
+     * which Java forbids. The rule is the same: a local hiding any visible local has the next index. Same-named locals
+     * of sibling scopes hide nothing (CodeLaser/maddi#241).
      */
     default int shadowIndex() {
         return 0;
