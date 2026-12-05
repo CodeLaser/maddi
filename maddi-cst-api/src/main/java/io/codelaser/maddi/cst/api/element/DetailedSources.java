@@ -190,6 +190,12 @@ public interface DetailedSources {
      * it by writing the keyword. Not Java's record: the type's nature is a class's or a struct's.
      */
     Object RECORD = new Object();
+    /**
+     * A C# {@code with} expression, {@code x with { P = v }}, on the {@code ConstructorCall} it expands to (maddi#239):
+     * a synthetic constructor whose body calls the type's copy constructor on its first parameter, then assigns the
+     * initializer's members, as an object initializer's does. The value is the position of the {@code with} keyword.
+     */
+    Object WITH = new Object();
     /** An index-access operator (e.g. Kotlin {@code a[i]}) on the {@code get}/{@code set} call it expands to. */
     Object INDEX_ACCESS = new Object();
     /** A non-null assertion (e.g. Kotlin {@code a!!}) on the asserted expression. */

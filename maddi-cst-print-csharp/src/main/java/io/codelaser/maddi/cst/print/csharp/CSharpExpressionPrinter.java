@@ -1265,6 +1265,11 @@ public final class CSharpExpressionPrinter {
         if (cc.anonymousClass() != null) return anonymousCreation(cc, type, q);
         if (type.arrays() > 0) return arrayCreation(cc, type, q);
         // new T(a) { X = x }: a front end's object initializer, a call of a synthetic constructor (maddi#239)
+        // x with { P = v }: the same, its constructor's first statement the copy constructor's call (maddi#239)
+        if (cc.constructor() != null && marked(cc, DetailedSources.WITH) && CSharpInitializers.isWith(cc.constructor())) {
+            OutputBuilder with = CSharpInitializers.printWith(cc, q);
+            if (with != null) return with;
+        }
         if (cc.constructor() != null && CSharpInitializers.is(cc.constructor())) {
             OutputBuilder initialized = CSharpInitializers.print(cc, type, q);
             if (initialized != null) return initialized;
