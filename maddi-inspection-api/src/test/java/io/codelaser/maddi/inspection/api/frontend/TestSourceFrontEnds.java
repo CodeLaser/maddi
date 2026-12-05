@@ -50,7 +50,7 @@ public class TestSourceFrontEnds {
         }
 
         @Override
-        public boolean claims(SourceSet sourceSet) {
+        public boolean claims(SourceSet sourceSet, Path workingDirectory) {
             return false;
         }
 
@@ -79,7 +79,7 @@ public class TestSourceFrontEnds {
         // the host's class, not a copy: what it builds is the host's CST
         assertSame(SourceFrontEnd.class, loaded.frontEnd().getClass().getInterfaces()[0]);
         assertEquals(List.of("front-end directory " + dir.resolve("empty") + " holds no jar"), frontEnds.problems());
-        assertNull(frontEnds.claiming(null));
+        assertNull(frontEnds.claiming(null, dir));
     }
 
     @Test

@@ -41,8 +41,12 @@ public interface SourceFrontEnd {
     /** A short name, for messages: what the user is told failed or is missing. */
     String name();
 
-    /** This front end reads the source set's files: the host hands it to {@link #build}, not to the Java parser. */
-    boolean claims(SourceSet sourceSet);
+    /**
+     * This front end reads the source set's files: the host hands it to {@link #build}, not to the Java parser.
+     *
+     * @param workingDirectory what the source set's relative {@link SourceSet#sourceDirectories()} are relative to
+     */
+    boolean claims(SourceSet sourceSet, Path workingDirectory);
 
     /**
      * The source set's types, built into the runtime: committed, with sources (positions) where the editor should show
@@ -52,10 +56,16 @@ public interface SourceFrontEnd {
     Result build(Runtime runtime, SourceSet sourceSet, Context context) throws IOException;
 
     /**
-     * @param home     the front end's directory, for what it brings besides its jars (a tool it runs)
-     * @param progress a line for the user while it works
+     * @param home             the front end's directory, for what it brings besides its jars (a tool it runs)
+     * @param workingDirectory what the source set's relative source directories are relative to
+     * @param progress         a line for the user while it works
      */
-    record Context(Path home, Consumer<String> progress) {
+    record Context(Path home, Path workingDirectory, Consumer<String> progress) {
+
+        /** The source set's directories, absolute. */
+        public List<Path> sourceDirectories(SourceSet sourceSet) {
+            return sourceSet.sourceDirectories().stream().map(d -> workingDirectory.resolve(d).normalize()).toList();
+        }
     }
 
     /**

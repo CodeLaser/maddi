@@ -110,9 +110,9 @@ public final class SourceFrontEnds {
     }
 
     /** The first front end that claims the source set; null when none does (it is Java's). */
-    public Loaded claiming(SourceSet sourceSet) {
+    public Loaded claiming(SourceSet sourceSet, Path workingDirectory) {
         for (Loaded l : loaded) {
-            if (l.frontEnd().claims(sourceSet)) return l;
+            if (l.frontEnd().claims(sourceSet, workingDirectory)) return l;
         }
         return null;
     }
