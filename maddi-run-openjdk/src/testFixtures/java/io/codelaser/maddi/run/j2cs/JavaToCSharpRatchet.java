@@ -69,11 +69,21 @@ import io.codelaser.maddi.run.j2k.JavaToKotlinRatchet;
  * A corpus's own mapping ({@link #withMapping}) may leave some of its types out ({@code exclude}): they are not
  * printed nor counted as files, and their uses go through its rules, as a library's do; {@code types} stays the
  * corpus's.
+ * <h2>Upstream modules</h2>
+ * With {@link #withUpstream}, the main source sets the translated one depends on, transitively (a reactor's sibling
+ * modules: iText's io on commons), are translated too, into {@code upstream-src/}, and compiled with it, so the
+ * module's uses of them can bind. Nothing of theirs is counted: not their types, files, unmapped uses or errors; the
+ * report gives their error total. Without it, an upstream module is on the Java class path only, and every use of it
+ * is a C# error.
  * <p>
  * The output lands in {@code build/j2cs/<name>/}: the translated sources, the judge's output and {@code report.txt}.
  */
-public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.Policy policy) {
+public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.Policy policy, boolean upstream) {
     private static final Logger LOGGER = LoggerFactory.getLogger(JavaToCSharpRatchet.class);
+
+    public JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.Policy policy) {
+        this(name, ratchetFile, policy, false);
+    }
 
     /** The translation as the default policy has it: the libraries the printer maps by default. */
     public JavaToCSharpRatchet(String name, Path ratchetFile) {
@@ -89,10 +99,16 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
             if (in == null) throw new IllegalStateException("no " + resource + " beside " + JavaToCSharpRatchet.class);
             var mapping = CSharpMappingFile.parse(
                     new String(in.readAllBytes(), StandardCharsets.UTF_8), resource);
-            return new JavaToCSharpRatchet(name, ratchetFile, policy.withLibraries(policy.libraries().withFirst(mapping)));
+            return new JavaToCSharpRatchet(name, ratchetFile, policy.withLibraries(policy.libraries().withFirst(mapping)),
+                    upstream);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** This ratchet with the upstream modules translated and compiled with the module; see the class's javadoc. */
+    public JavaToCSharpRatchet withUpstream() {
+        return new JavaToCSharpRatchet(name, ratchetFile, policy, true);
     }
 
     /** name -> direction. "=" must not move, "<=" may only go down, ">=" may only go up. */
@@ -114,13 +130,23 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
         Path out = Path.of("build/j2cs", name);
         deleteRecursively(out);
         Printed printed = print(corpus, corpus.types(), out.resolve("src"), policy);
+        List<TypeInfo> upstreamTypes = upstream ? upstreamTypes(corpus) : List.of();
+        Printed upstreamPrinted = upstreamTypes.isEmpty() ? new Printed(List.of(), List.of(), List.of())
+                : print(corpus, upstreamTypes, out.resolve("upstream-src"), policy);
         // the sources the libraries' mappings need, the compatibility library first, go with the translation; they
         // are compiled with it, and not counted. A project file beside them references the mappings' packages.
         CSharpLibraries libraries = policy.libraries();
         List<Path> sources = CSharpTranslator.writeProject(policy, out.resolve("src"));
         List<Path> all = new ArrayList<>(printed.files);
         all.addAll(sources);
-        Judged judged = judge(all, libraries.requirements().packages(), nullable(), out);
+        all.addAll(upstreamPrinted.files);
+        Judged judgedAll = judge(all, libraries.requirements().packages(), nullable(), out);
+        // the upstream modules' own diagnostics are theirs, not this module's: reported, not counted
+        Set<Path> upstreamFiles = new HashSet<>(upstreamPrinted.files);
+        Judged judged = new Judged(
+                judgedAll.syntaxErrors.stream().filter(d -> !upstreamFiles.contains(d.file)).toList(),
+                judgedAll.errors.stream().filter(d -> !upstreamFiles.contains(d.file)).toList(),
+                judgedAll.nullableWarnings.stream().filter(d -> !upstreamFiles.contains(d.file)).toList());
 
         Set<Path> withErrors = judged.errors.stream().map(Diagnostic::file).collect(Collectors.toSet());
         Set<Path> withSyntaxErrors = judged.syntaxErrors.stream().map(Diagnostic::file).collect(Collectors.toSet());
@@ -140,11 +166,46 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
         if (nullable()) measured.put("nullableWarnings", (long) judged.nullableWarnings.size());
 
         long excluded = corpus.types().stream().filter(policy.libraries()::excludes).count();
-        String report = report(measured, printed, judged, unmapped, sources, excluded);
+        String report = report(measured, printed, judged, unmapped, sources, excluded)
+                + upstreamReport(upstreamTypes, upstreamPrinted, judgedAll, upstreamFiles);
         Files.writeString(out.resolve("report.txt"), report);
         Files.write(out.resolve("messages.txt"), printed.messages.stream().map(PrintMessage::toString).toList());
         LOGGER.info("\n{}", report);
         ratchet(measured);
+    }
+
+    /**
+     * The primary types of the main source sets {@code corpus.main()} depends on, transitively, in the configuration:
+     * the reactor's own modules, not the jars.
+     */
+    private static List<TypeInfo> upstreamTypes(JavaToKotlinRatchet.Corpus corpus) {
+        Map<String, io.codelaser.maddi.cst.api.element.SourceSet> byName = new HashMap<>();
+        corpus.config().sourceSets().stream().filter(s -> !s.test() && !s.externalLibrary())
+                .forEach(s -> byName.putIfAbsent(s.name(), s));
+        Set<String> names = new LinkedHashSet<>();
+        Deque<io.codelaser.maddi.cst.api.element.SourceSet> todo = new ArrayDeque<>(List.of(corpus.main()));
+        while (!todo.isEmpty()) {
+            for (var dependency : todo.removeFirst().dependencies()) {
+                var known = byName.get(dependency.name());
+                if (known != null && known != corpus.main() && names.add(known.name())) todo.add(known);
+            }
+        }
+        LOGGER.info("upstream of {}: {}", corpus.main().name(), names);
+        return corpus.summary().parseResult().primaryTypes().stream()
+                .filter(t -> names.contains(t.compilationUnit().sourceSet().name()))
+                .sorted(Comparator.comparing(TypeInfo::fullyQualifiedName))
+                .toList();
+    }
+
+    private static String upstreamReport(List<TypeInfo> types, Printed printed, Judged all, Set<Path> files) {
+        if (types.isEmpty()) return "";
+        Set<String> sourceSets = types.stream().map(t -> t.compilationUnit().sourceSet().name())
+                .collect(Collectors.toCollection(TreeSet::new));
+        long errors = all.errors.stream().filter(d -> files.contains(d.file)).count();
+        long syntax = all.syntaxErrors.stream().filter(d -> files.contains(d.file)).count();
+        return String.format("%nupstream modules, translated and compiled with this one, not counted: %s%n"
+                             + "  %d types, %d printer crashes, %d syntax errors, %d errors%n",
+                sourceSets, types.size(), printed.crashes.size(), syntax, errors);
     }
 
     private record Printed(List<Path> files, List<String> crashes, List<PrintMessage<CSharpPrintCode>> messages) {

@@ -34,7 +34,8 @@ import io.codelaser.maddi.run.j2k.JavaToKotlinRatchet;
  * sources (sharpen, with the hand-ported files and the API mapping in the corpus's {@code sharpenConfiguration.xml}
  * and {@code src/sharpenconfig}), so the right answer is known (CodeLaser/maddi#245). For now this is the baseline:
  * maddi's default translation, without iText's configuration. As nacos's: the reactor parses whole, one module's
- * main source set is translated, the other modules' classes on the class path.
+ * main source set is translated, the other modules' classes on the class path. The modules it depends on (io:
+ * commons) are translated and compiled with it, and not counted ({@link JavaToCSharpRatchet#withUpstream}).
  */
 @Tag("slow")
 public class TestJavaToCSharpItext {
@@ -50,6 +51,7 @@ public class TestJavaToCSharpItext {
         String name = "itext-" + main.substring(0, main.indexOf('/'));
         JavaToKotlinRatchet.Corpus corpus = JavaToKotlinRatchet.parse("itext-core", main, null, false, true);
         assertTrue(corpus.types().size() > 100, "only " + corpus.types().size() + " primary types");
-        new JavaToCSharpRatchet(name, Path.of("src/test/resources/j2cs/" + name + ".ratchet")).run(corpus);
+        new JavaToCSharpRatchet(name, Path.of("src/test/resources/j2cs/" + name + ".ratchet")).withUpstream()
+                .run(corpus);
     }
 }
