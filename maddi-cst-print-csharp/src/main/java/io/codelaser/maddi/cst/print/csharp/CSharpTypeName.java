@@ -60,8 +60,9 @@ public final class CSharpTypeName {
             "java.lang.Character", "char", "java.lang.Short", "short", "java.lang.Integer", "int",
             "java.lang.Long", "long", "java.lang.Float", "float", "java.lang.Double", "double");
 
+    // CompilerGenerated.Dynamic: the C# front end's type of a dynamic value, whose members are those the sources use
     private static final Map<String, String> MAPPED = Map.of("java.lang.String", "string",
-            "java.lang.Object", "object", "java.lang.Void", "object");
+            "java.lang.Object", "object", "java.lang.Void", "object", "CompilerGenerated.Dynamic", "dynamic");
 
     private CSharpTypeName() {
     }
