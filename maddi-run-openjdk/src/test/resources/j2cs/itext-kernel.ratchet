@@ -1,0 +1,15 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=kernel/main: itext-core's kernel module printed as C# by
+# maddi-cst-print-csharp and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc), commons and io
+# translated and compiled with it, not counted. Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and
+# errors, higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better value here in the
+# commit that earns it.
+#
+# 2026-12-06, first record (CodeLaser/maddi#245): the default translation, none of iText's sharpen configuration.
+# 438 of 558 files compile; 658 errors; unmapped uses 470.
+types	560
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	558
+compilingFiles	438
+unmappedJdkUses	470
+errors	658

@@ -1,0 +1,19 @@
+# TestJavaToCSharpItext.sharpen with J2CS_ITEXT_MAIN=kernel/main: itext-core's kernel module printed as C# by
+# maddi-cst-print-csharp with what iText's own translation knows (ItextSharpen: its namespaces, the files
+# sharpenConfiguration.xml leaves out, itext-dotnet's hand-written C# compiled with the translation and not counted,
+# the src/sharpenconfig directives), commons and io translated with it, judged by Roslyn as the netstandard2.0 build.
+# Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and errors, higher for syntaxCleanFiles and
+# compilingFiles; `types` must not move. Write a better value here in the commit that earns it.
+#
+# 2026-12-06, first record (CodeLaser/maddi#245), against itext-dotnet 139067fdb: 47 of the 560 types left out; 440
+# of the 512 printed files compile; errors 321 (the default translation: 658); unmapped uses 202 (470). The largest
+# groups: MessageDigest as HashAlgorithm without its update/digest/reset (48), the Clipper library (32), Stack's
+# push/pop/peek (about 20), WeakReference (12), IExternalDecryptionProcess (11). Iterators: 2 errors only, where a
+# hand-written IEnumerator (PdfArrayDirectIterator, ActualTextIterator) meets maddi's IJavaIterator.
+types	560
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	512
+compilingFiles	440
+unmappedJdkUses	202
+errors	321
