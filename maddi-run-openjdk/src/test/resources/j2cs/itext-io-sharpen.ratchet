@@ -13,10 +13,12 @@
 # sharpen's mapByteToSbyte(false)): 141 compile, errors 124, unmapped uses 29. The directives alone made it 131 /
 # 200: calls into the hand-written C# resolved, which takes byte[] where the translation gave sbyte[].
 # 2026-12-06, char constants narrowed to byte and ByteArrayInputStream's reads: errors 123.
+# 2026-12-06, a library type whose name is ambiguous written with its namespace (System.IO.IOException, the two
+# ByteArrayOutputStreams): no CS0104 left; 153 compile, errors 79.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	194
-compilingFiles	141
+compilingFiles	153
 unmappedJdkUses	29
-errors	123
+errors	79

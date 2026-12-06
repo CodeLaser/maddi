@@ -11,10 +11,11 @@
 # The 221 CS0029 went with the commons errors. What remains: java.io/java.nio/java.net types without a mapping
 # (EOFException, ByteBuffer, StringTokenizer, URLConnection, Inflater), 56 CS0104 ambiguous references, 43 CS0534.
 # 2026-12-06, char constants narrowed to byte and ByteArrayInputStream's reads: errors 388.
+# 2026-12-06, a library type whose name is ambiguous written with its namespace (System.IO.IOException): 165 compile, errors 306.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
-compilingFiles	152
+compilingFiles	165
 unmappedJdkUses	272
-errors	388
+errors	306
