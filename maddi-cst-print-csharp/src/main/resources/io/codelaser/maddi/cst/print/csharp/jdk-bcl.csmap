@@ -469,6 +469,8 @@ member java.util.Collections.nCopies/2 -> Enumerable.Repeat<{R0}>($2, $1).ToList
 member java.util.Map.Entry.comparingByKey/0 -> JavaComparator.ComparingByKey<{R0.0}, {R0.1}>() using Maddi.JavaCompat
 member java.util.Map.Entry.comparingByValue/0 -> JavaComparator.ComparingByValue<{R0.0}, {R0.1}>() using Maddi.JavaCompat
 member java.util.Collections.sort/1 -> JavaCollections.Sort($1) using Maddi.JavaCompat
+member java.util.Collections.max -> JavaCollections.Max($*) using Maddi.JavaCompat
+member java.util.Collections.min -> JavaCollections.Min($*) using Maddi.JavaCompat
 member java.util.Collections.sort/2 -> JavaCollections.Sort($1, $2) using Maddi.JavaCompat
 # LINQ's Reverse would be a new sequence: in place
 member java.util.Collections.reverse/1 -> JavaCollections.ReverseInPlace($1) using Maddi.JavaCompat

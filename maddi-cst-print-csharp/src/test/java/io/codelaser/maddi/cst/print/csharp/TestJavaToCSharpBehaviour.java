@@ -31,6 +31,25 @@ import io.codelaser.maddi.cst.api.type.NullableState;
  */
 public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
 
+    /** Collections.min and max: natural order (ordinal for strings), or the comparator's. */
+    @Test
+    public void collectionsMinMax() {
+        String cs = behaves("Extremes", """
+                package a;
+                import java.util.*;
+                class Extremes {
+                    public static void main(String[] args) {
+                        List<Double> xs = Arrays.asList(3.0, -1.5, 7.25);
+                        System.out.println(Collections.min(xs) + " " + Collections.max(xs));
+                        List<String> s = Arrays.asList("b", "B", "a");
+                        System.out.println(Collections.min(s) + Collections.max(s));
+                        System.out.println(Collections.max(s, Comparator.reverseOrder()));
+                    }
+                }
+                """);
+        contains(cs, "JavaCollections.Min(xs)");
+    }
+
     /** MessageFormat.format: arguments by index, Java's grouping of whole numbers, quotes. */
     @Test
     public void messageFormat() {

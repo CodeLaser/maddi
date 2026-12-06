@@ -360,6 +360,25 @@ public static class JavaCollections
 
     public static void Sort<T>(this IList<T> l) => l.Sort(null);
 
+    /// <summary>Collections.max: the greatest element, in natural order (ordinal for strings) or the comparator's; the first of equals; empty: NoSuchElementException.</summary>
+    public static T Max<T>(IEnumerable<T> c, Comparison<T>? comparison = null) => Extreme(c, comparison, 1);
+
+    /// <summary>Collections.min: the least element, as Max.</summary>
+    public static T Min<T>(IEnumerable<T> c, Comparison<T>? comparison = null) => Extreme(c, comparison, -1);
+
+    private static T Extreme<T>(IEnumerable<T> c, Comparison<T>? comparison, int sign)
+    {
+        Comparison<T> compare = comparison ?? JavaComparer<T>.Natural.Compare;
+        using var e = c.GetEnumerator();
+        if (!e.MoveNext()) throw new InvalidOperationException("empty collection");
+        T best = e.Current;
+        while (e.MoveNext())
+        {
+            if (sign * compare(e.Current, best) > 0) best = e.Current;
+        }
+        return best;
+    }
+
     /// <summary>Collections.rotate: the element at i moves to (i + distance) mod size.</summary>
     public static void Rotate<T>(IList<T> l, int distance)
     {
