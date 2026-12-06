@@ -200,6 +200,8 @@ public final class CSharpNames {
     /** The name of a method of the program, which is not one of Object's. */
     private static String translatedMethod(MethodInfo methodInfo) {
         String javaName = methodInfo.name();
+        String renamed = CSharpContext.libraries().renamed(methodInfo);
+        if (renamed != null) return renamed;
         String bcl = CSharpContext.libraries().overrideName(methodInfo);
         if (bcl != null) return bcl;
         // an override is named as what it overrides, which may have kept its Java name

@@ -82,6 +82,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * ignore java.io.DataInput                                    an interface left out of a base list, as a marker is
  * remove com.example.io.Reader.readUTF                        a method of the program left out, every overload
  * rename com.example.asn1.IASN1Set -> IAsn1Set                a type of the program with another name, same namespace
+ * rename com.example.Node.getType/0 -> GetNodeType            or a method of the program, its overrides and calls
  * condition com.example.Images.create(Image,Color) -> !NETSTANDARD2_0   a method of the program under #if
  * parameters com.example.Crypto.new(Key,String,Process) -> 1, 2   the parameters a method keeps, in C#'s order
  * remove com.example.io.Reader.process                       or a field of the program left out, and its assignments
@@ -312,6 +313,11 @@ public final class CSharpMappingFile implements LibraryMapping {
     @Override
     public String renamed(TypeInfo typeInfo) {
         return renames.isEmpty() ? null : renames.get(typeInfo.fullyQualifiedName());
+    }
+
+    @Override
+    public String renamed(MethodInfo method) {
+        return method.isConstructor() ? null : byMethod(renames, method);
     }
 
     @Override

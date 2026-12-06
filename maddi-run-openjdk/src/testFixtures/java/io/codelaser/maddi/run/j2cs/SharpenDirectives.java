@@ -315,6 +315,21 @@ final class SharpenDirectives {
 
     private boolean mapMethod(List<String> a) {
         if (a.size() < 2) return false;
+        // a translated iText method renamed (PdfObject.getType is GetObjectType: a GetType() would hide object's)
+        String spec = a.get(0);
+        String path = spec.contains("(") ? spec.substring(0, spec.indexOf('(')) : spec;
+        int lastDot = path.lastIndexOf('.');
+        if (spec.startsWith("com.itextpdf.") && !a.get(1).contains(".") && lastDot > 0
+            && !excluded.test(path.substring(0, lastDot))) {
+            // not a .NET protocol's member, which maddi's own rules decide (close, iterator, clone)
+            if (Set.of("Dispose", "GetEnumerator", "MemberwiseClone", "Equals", "GetHashCode", "ToString")
+                    .contains(a.get(1))) {
+                return false;
+            }
+            String key = programMethodKey(spec);
+            if (key == null || key.contains(".new") || !keys.add("rename " + key)) return false;
+            return line("rename " + key + " -> " + a.get(1));
+        }
         Member m = member(a.get(0));
         if (m == null || maddiMaps(m)) return false;
         String to = a.get(1);

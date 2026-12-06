@@ -216,6 +216,15 @@ public interface LibraryMapping {
     }
 
     /**
+     * The C# name of a method of the program, when this mapping renames it ({@code rename
+     * com.example.Node.getType/0 -> GetNodeType}, sharpen's {@code mapMethod} to a name: a {@code GetType()} would
+     * hide object's); its overrides and calls follow. Null: the usual name. The first mapping's.
+     */
+    default String renamed(MethodInfo method) {
+        return null;
+    }
+
+    /**
      * The parameters a method of the program keeps, in their C# order, as indexes of the Java parameters
      * ({@code parameters com.example.Crypto.new(Key,String,Process) -> 1, 2}: the first two, sharpen's
      * {@code mapMethodParametersOrder}); its declaration and every call follow it. Null: all, as declared. The first

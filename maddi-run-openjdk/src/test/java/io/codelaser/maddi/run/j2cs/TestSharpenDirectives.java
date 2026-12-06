@@ -101,7 +101,8 @@ public class TestSharpenDirectives {
         assertTrue(lines.contains("member java.util.Arrays.binarySearch -> JavaUtil.ArraysBinarySearch($*) using iText.Commons.Utils\n"), lines);
         assertTrue(lines.contains("member java.io.PrintStream.print -> $0.Write($*)\n"), lines);
         assertTrue(lines.contains("field java.nio.charset.StandardCharsets.ISO_8859_1 -> EncodingUtil.ISO_8859_1 using iText.Commons.Utils\n"), lines);
-        assertTrue(!lines.contains("TIFFField"), lines);
+        // a translated method's mapMethod to a name renames it
+        assertTrue(lines.contains("rename com.itextpdf.io.codec.TIFFField.getType -> GetFieldType\n"), lines);
         // a translated type's mapType renames it, in its own namespace
         assertTrue(lines.contains("rename com.itextpdf.a.Translated -> Other\n"), lines);
         assertEquals("iText.A.IAsn1Object", d.counterparts().get("com.itextpdf.a.IASN1Primitive"));
@@ -139,6 +140,8 @@ public class TestSharpenDirectives {
         Files.createDirectories(Path.of("build/j2cs"));
         Files.writeString(Path.of("build/j2cs/itext-kernel-sharpen.csmap"), kernel.mapping());
         assertTrue(kernel.handWritten().stream().noneMatch(p -> p.endsWith("clipperlib/ClipperBridge.cs")));
+        // a translated method sharpen renames: PdfObject.getType() would hide object's GetType()
+        assertTrue(kernel.mapping().contains("rename com.itextpdf.kernel.pdf.PdfObject.getType -> GetObjectType\n"));
         // a static method's invocation chain: MessageDigest.getInstance is the factory's CreateIDigest
         assertTrue(kernel.mapping().contains("member java.security.MessageDigest.getInstance(String) -> "
                 + "BouncyCastleFactoryCreator.GetFactory().CreateIDigest($*) using iText.Bouncycastleconnector\n"),

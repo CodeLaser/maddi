@@ -374,6 +374,28 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "o.Reset();");
     }
 
+    /** A method a mapping renames, its override and its calls: getType() is no GetType() hiding object's. */
+    @Test
+    public void renamedMethod() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:rename-method
+                rename com.example.pdf.Node.getType/0 -> GetNodeType
+                """, "rename-method.csmap")));
+        String cs = translate("RenamedMethod", """
+                package com.example.pdf;
+                public class Node {
+                    public byte getType() { return 0; }
+                    public static class Leaf extends Node {
+                        @Override public byte getType() { return 1; }
+                    }
+                    static boolean same(Node a, Node b) { return a.getClass() == b.getClass() && a.getType() == b.getType(); }
+                }
+                """);
+        contains(cs, "public virtual sbyte GetNodeType() => 0;");
+        contains(cs, "public override sbyte GetNodeType() => 1;");
+        contains(cs, "a.GetType() == b.GetType() && a.GetNodeType() == b.GetNodeType()");
+    }
+
     /** An interface a mapping ignores is left out of the base list, as a marker interface is. */
     @Test
     public void ignoredInterface() {

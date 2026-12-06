@@ -121,6 +121,8 @@ final class CSharpProperties {
             TypeInfo owner = m.typeInfo();
             if (!CSharpNames.translated(owner) || m.isStatic() || m.isSynthetic() || !m.parameters().isEmpty()
                 || m.isVoid() || !m.typeParameters().isEmpty() || referenced.contains(m)
+                // a method a mapping renames stays a method, as named
+                || CSharpContext.libraries().renamed(m) != null
                 || !m.returnType().equals(first.returnType()) || !m.name().equals(first.name())
                 || functionalTargets.contains(owner) || owner.isAnonymous() || owner.enclosingMethod() != null
                 || !(owner.isInterface() && !owner.typeNature().isAnnotation() || eligibleType(owner))) {

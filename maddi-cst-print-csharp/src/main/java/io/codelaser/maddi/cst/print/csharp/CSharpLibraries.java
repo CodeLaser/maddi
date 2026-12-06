@@ -186,6 +186,11 @@ public final class CSharpLibraries implements LibraryMapping {
     }
 
     @Override
+    public String renamed(MethodInfo method) {
+        return first(m -> m.renamed(method));
+    }
+
+    @Override
     public String renamed(TypeInfo typeInfo) {
         return first(m -> m.renamed(typeInfo));
     }
