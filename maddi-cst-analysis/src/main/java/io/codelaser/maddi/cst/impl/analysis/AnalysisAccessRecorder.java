@@ -18,7 +18,9 @@
 package io.codelaser.maddi.cst.impl.analysis;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,9 +102,46 @@ public final class AnalysisAccessRecorder {
     }
 
     private static boolean same(Slot slot, Object a, Object b) {
+        return same(slot.owner, slot.key, a, b);
+    }
+
+    private static boolean same(Owner owner, Object key, Object a, Object b) {
         if (a == b) return true;
         if (a == ABSENT || b == ABSENT) return false;
-        return slot.owner.sameValue(slot.key, a, b);
+        return owner.sameValue(key, a, b);
+    }
+
+    private static Object peek(Owner owner, Object key) {
+        Object now = key == EMPTINESS ? owner.peekEmptiness() : owner.peek(key);
+        return Objects.requireNonNullElse(now, ABSENT);
+    }
+
+    /*
+     The keys of the stored recordings, as a char index: they are identity constants (a Property, EMPTINESS), a few
+     dozen of them. A frozen recording keeps per slot an owner, this index, the value and a written flag, in parallel
+     arrays: 11 bytes instead of a Slot object, its reference and the two arrays (25). A closed-core run held 66 million slots
+     (2026-12-06), 1.6 GB of them. Append-only; past 65535 keys a recording is not kept (unusable), never wrong.
+     */
+    private static final Map<Object, Integer> KEY_INDEX = new IdentityHashMap<>();
+    private static volatile Object[] KEYS = new Object[64];
+    private static int keyCount;
+
+    private static int keyIndex(Object key) {
+        synchronized (KEY_INDEX) {
+            Integer i = KEY_INDEX.get(key);
+            if (i != null) return i;
+            if (keyCount > Character.MAX_VALUE) return -1;
+            Object[] keys = KEYS;
+            if (keyCount == keys.length) keys = Arrays.copyOf(keys, keys.length * 2);
+            keys[keyCount] = key;
+            KEYS = keys;
+            KEY_INDEX.put(key, keyCount);
+            return keyCount++;
+        }
+    }
+
+    private static Object keyAt(char index) {
+        return KEYS[index];
     }
 
     private static String keyName(Object key) {
@@ -121,8 +160,7 @@ public final class AnalysisAccessRecorder {
         }
 
         Object peek() {
-            Object now = key == EMPTINESS ? owner.peekEmptiness() : owner.peek(key);
-            return Objects.requireNonNullElse(now, ABSENT);
+            return AnalysisAccessRecorder.peek(owner, key);
         }
     }
 
@@ -135,8 +173,9 @@ public final class AnalysisAccessRecorder {
         private Map<Slot, String> writeSites;
         private String unusable;
         private Object context;
-        // filled by stop()
-        private Slot[] slots;
+        // filled by stop(): one entry per slot, in parallel (see KEY_INDEX)
+        private Owner[] owners;
+        private char[] keys;
         private Object[] values;
         private boolean[] written;
 
@@ -161,10 +200,20 @@ public final class AnalysisAccessRecorder {
         public String firstChange(Object context) {
             if (unusable != null) return unusable;
             if (!Objects.equals(this.context, context)) return "context";
-            for (int i = 0; i < slots.length; i++) {
-                if (!same(slots[i], slots[i].peek(), values[i])) return keyName(slots[i].key);
+            for (int i = 0; i < owners.length; i++) {
+                Object key = keyAt(keys[i]);
+                if (!same(owners[i], key, peek(owners[i], key), values[i])) return keyName(key);
             }
             return null;
+        }
+
+        /** the number of slots kept, after stop() */
+        public int size() {
+            return owners == null ? 0 : owners.length;
+        }
+
+        private Slot slot(int i) {
+            return new Slot(owners[i], keyAt(keys[i]));
         }
 
         /**
@@ -175,13 +224,13 @@ public final class AnalysisAccessRecorder {
          */
         public String differenceFrom(Recording computation, Set<String> ignore) {
             if (unusable != null || computation.unusable != null) {
-                return "unusable: " + unusable + " / " + computation.unusable + "; " + (unusable == null && slots != null
-                        && computation.slots != null ? firstDivergence(computation) : "");
+                return "unusable: " + unusable + " / " + computation.unusable + "; " + (unusable == null && owners != null
+                        && computation.owners != null ? firstDivergence(computation) : "");
             }
             Map<Slot, Object> mine = new HashMap<>();
-            for (int i = 0; i < slots.length; i++) mine.put(slots[i], values[i]);
-            for (int i = 0; i < computation.slots.length; i++) {
-                Slot slot = computation.slots[i];
+            for (int i = 0; i < owners.length; i++) mine.put(slot(i), values[i]);
+            for (int i = 0; i < computation.owners.length; i++) {
+                Slot slot = computation.slot(i);
                 if (!computation.written[i] || ignore.contains(keyName(slot.key))) continue;
                 if (!mine.containsKey(slot)) {
                     // is the owner itself new (an object this computation made), or did the hit not write there?
@@ -206,11 +255,11 @@ public final class AnalysisAccessRecorder {
 
         private String firstDivergence(Recording computation) {
             Map<Slot, Object> mine = new HashMap<>();
-            for (int i = 0; i < slots.length; i++) {
-                if (!written[i]) mine.put(slots[i], values[i]);
+            for (int i = 0; i < owners.length; i++) {
+                if (!written[i]) mine.put(slot(i), values[i]);
             }
-            for (int i = 0; i < computation.slots.length; i++) {
-                Slot slot = computation.slots[i];
+            for (int i = 0; i < computation.owners.length; i++) {
+                Slot slot = computation.slot(i);
                 if (computation.written[i]) continue;
                 String where = keyName(slot.key) + " of a " + slot.owner.getClass().getSimpleName() + " (read #" + i + ")";
                 if (!mine.containsKey(slot)) return "first new read: " + where + " = " + abbreviate(computation.values[i]);
@@ -219,7 +268,7 @@ public final class AnalysisAccessRecorder {
                            + abbreviate(computation.values[i]);
                 }
             }
-            return "same reads (" + computation.slots.length + " slots)";
+            return "same reads (" + computation.owners.length + " slots)";
         }
 
         private static String abbreviate(Object o) {
@@ -253,7 +302,20 @@ public final class AnalysisAccessRecorder {
                     w.add(true);
                 }
             });
-            slots = list.toArray(new Slot[0]);
+            int n = list.size();
+            owners = new Owner[n];
+            keys = new char[n];
+            Map<Object, Integer> local = new IdentityHashMap<>(); // a recording has few keys: one lock per key
+            for (int i = 0; i < n; i++) {
+                Slot slot = list.get(i);
+                int k = local.computeIfAbsent(slot.key, AnalysisAccessRecorder::keyIndex);
+                if (k < 0) {
+                    if (unusable == null) unusable = "too many keys";
+                    k = 0;
+                }
+                owners[i] = slot.owner;
+                keys[i] = (char) k;
+            }
             values = vals.toArray();
             written = new boolean[w.size()];
             for (int i = 0; i < written.length; i++) written[i] = w.get(i);
