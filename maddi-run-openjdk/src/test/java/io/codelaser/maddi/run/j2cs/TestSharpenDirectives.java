@@ -159,6 +159,11 @@ public class TestSharpenDirectives {
         assertTrue(kernel.mapping().contains("remove com.itextpdf.kernel.colors.DeviceRgb.new(Color)\n"), kernel.mapping());
         assertTrue(kernel.mapping().contains("remove com.itextpdf.kernel.pdf.annot.PdfSoundAnnotation.correctWavFile\n"));
         assertTrue(kernel.handWritten().stream().anyMatch(p -> p.endsWith("clipperlib/Clipper.cs")));
+        // a left-out file whose C# is in another file: PolyNode in itext-dotnet's Clipper.cs
+        assertTrue(kernel.mapping().contains("pascal com.itextpdf.kernel.pdf.canvas.parser.clipper.PolyNode -> PolyNode"
+                                             + " using iText.Kernel.Pdf.Canvas.Parser.ClipperLib\n"), kernel.mapping());
+        assertTrue(kernel.mapping().contains("pascal com.itextpdf.kernel.pdf.canvas.parser.clipper.ClipperOffset"
+                                             + " -> ClipperOffset using iText.Kernel.Pdf.Canvas.Parser.ClipperLib\n"));
         assertTrue(kernel.mapping().contains("pascal com.itextpdf.kernel.pdf.canvas.parser.clipper.IClipper.PolyType"
                                              + " -> PolyType using iText.Kernel.Pdf.Canvas.Parser.ClipperLib\n"));
         assertTrue(kernel.mapping().contains("pascal com.itextpdf.kernel.pdf.canvas.parser.clipper.Point.LongPoint"

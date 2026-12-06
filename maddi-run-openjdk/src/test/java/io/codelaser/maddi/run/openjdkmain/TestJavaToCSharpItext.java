@@ -86,8 +86,11 @@ public class TestJavaToCSharpItext {
         modules.add(main.substring(0, main.indexOf('/')));
         JavaToCSharpRatchet.upstreamSourceSets(corpus).forEach(s -> modules.add(s.substring(0, s.indexOf('/'))));
         Map<String, TypeInfo> sources = new HashMap<>();
-        corpus.types().forEach(t -> sources.put(t.fullyQualifiedName(), t));
-        JavaToCSharpRatchet.upstreamTypes(corpus).forEach(t -> sources.put(t.fullyQualifiedName(), t));
+        // nested types too: a directive on Point.LongPoint.getX
+        corpus.types().stream().flatMap(TypeInfo::recursiveSubTypeStream)
+                .forEach(t -> sources.put(t.fullyQualifiedName(), t));
+        JavaToCSharpRatchet.upstreamTypes(corpus).stream().flatMap(TypeInfo::recursiveSubTypeStream)
+                .forEach(t -> sources.put(t.fullyQualifiedName(), t));
         ItextSharpen sharpen = ItextSharpen.of(Corpora.oss("itext-core").require(),
                 Corpora.oss("itext-dotnet").require(), modules, sources::get);
         sharpen.notFound().forEach(n -> LOGGER.info("sharpen: {}", n));

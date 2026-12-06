@@ -131,6 +131,7 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                 Set<String> javaFiles = javaFiles(javaRoot);
                 Path project = dotnetProject(itextDotnet, module);
                 Map<String, Path> csFiles = project == null ? Map.of() : csFiles(project);
+                Set<String> declared = declared(csFiles);
                 boolean compiled = modules.contains(module);
                 if (compiled && project == null) notFound.add(module + ": no itext-dotnet project");
                 for (String file : javaFiles) {
@@ -142,7 +143,7 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                         int dot = target.lastIndexOf('.');
                         sb.append("pascal ").append(fqn).append(" -> ").append(target.substring(dot + 1))
                                 .append(" using ").append(target, 0, dot).append('\n');
-                    } else if (csFiles.containsKey(csKey(file))) {
+                    } else if (csFiles.containsKey(csKey(file)) || declared.contains(csKey(file))) {
                         int dot = fqn.lastIndexOf('.');
                         sb.append("pascal ").append(fqn).append(" -> ").append(fqn.substring(dot + 1)).append(" using ")
                                 .append(namespace(fqn.substring(0, dot))).append('\n');
@@ -252,6 +253,23 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
             });
             return files;
         }
+    }
+
+    private static final Pattern TYPE_DECLARATION = Pattern.compile(
+            "\\b(?:class|interface|struct|enum)\\s+(\\w+)");
+
+    /**
+     * The keys, as {@link #csKey} has them, of the types the C# files declare, where a file declares more than its
+     * own: itext-dotnet's Clipper.cs has ClipperOffset, PolyNode, ... of the left-out clipper files.
+     */
+    private static Set<String> declared(Map<String, Path> csFiles) throws IOException {
+        Set<String> keys = new HashSet<>();
+        for (Map.Entry<String, Path> e : csFiles.entrySet()) {
+            String dir = e.getKey().substring(0, e.getKey().lastIndexOf('/') + 1);
+            Matcher m = TYPE_DECLARATION.matcher(Files.readString(e.getValue()));
+            while (m.find()) keys.add(dir + m.group(1).toLowerCase(Locale.ROOT));
+        }
+        return keys;
     }
 
     /** itext-core's {@code styled-xml-parser} is itext-dotnet's {@code itext/itext.styledxmlparser}. */
