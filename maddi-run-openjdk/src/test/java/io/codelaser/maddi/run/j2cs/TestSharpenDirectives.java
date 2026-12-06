@@ -113,6 +113,7 @@ public class TestSharpenDirectives {
         Assumptions.assumeTrue(Files.isDirectory(core) && Files.isDirectory(dotnet), "no itext checkouts");
         ItextSharpen sharpen = ItextSharpen.of(core, dotnet, List.of("commons", "io"));
         CSharpMappingFile.parse(sharpen.mapping(), "itext-sharpen.csmap");
+        assertEquals(io.codelaser.maddi.cst.print.csharp.CSharpProgram.Bytes.UNSIGNED, sharpen.bytes());
         System.out.println(sharpen.summary());
         System.out.println(sharpen.notFound().size() + " not found: " + sharpen.notFound());
         System.out.println(sharpen.mapping().lines().count() + " lines");

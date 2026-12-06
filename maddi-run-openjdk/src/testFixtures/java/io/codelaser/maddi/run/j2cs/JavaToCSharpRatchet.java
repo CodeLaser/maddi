@@ -115,6 +115,11 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
                 upstream, handWritten);
     }
 
+    /** This ratchet with Java's byte printed as {@code bytes} says ({@link CSharpProgram.Bytes}). */
+    public JavaToCSharpRatchet withBytes(CSharpProgram.Bytes bytes) {
+        return new JavaToCSharpRatchet(name, ratchetFile, policy.withBytes(bytes), upstream, handWritten);
+    }
+
     /** This ratchet with C# written by hand compiled with the translation, not counted; see the class's javadoc. */
     public JavaToCSharpRatchet withHandWritten(List<Path> files) {
         return new JavaToCSharpRatchet(name, ratchetFile, policy, upstream, List.copyOf(files));

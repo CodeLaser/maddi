@@ -38,7 +38,9 @@ import java.util.regex.Pattern;
  *   <li>{@code mapProperty(getter, Name)}, {@code mapField(from, to)}, {@code mapMemberToInvocationsChain(from,
  *   chain, kind)};</li>
  *   <li>{@code addCustomUsingForMethodInvocation(method, [namespace])}: the namespace a mapped call's template uses
- *   (an extension method's, such as {@code JRead}).</li>
+ *   (an extension method's, such as {@code JRead});</li>
+ *   <li>{@code mapByteToSbyte(false)}: not a mapping but the printer's policy, Java's byte as C#'s unsigned byte
+ *   ({@link #unsignedBytes}).</li>
  * </ul>
  * Whether a JDK method is static, and its arities, come from the JDK by reflection: a member key is the method's
  * arity ({@code /N}) or the directive's signature. A directive about a translated iText type (a member renamed or
@@ -57,6 +59,7 @@ final class SharpenDirectives {
     private final Set<String> keys = new HashSet<>();
     private final StringBuilder lines = new StringBuilder();
     private final Map<String, int[]> counts = new TreeMap<>();
+    private boolean unsignedBytes;
 
     /**
      * sharpen's own mapping, which the configuration relies on and does not repeat: those the judge asked for.
@@ -94,6 +97,11 @@ final class SharpenDirectives {
                 case "mapProperty" -> mapProperty(c.arguments());
                 case "mapField" -> mapField(c.arguments());
                 case "mapMemberToInvocationsChain" -> mapChain(c.arguments());
+                case "mapByteToSbyte" -> {
+                    // false: Java's byte is C#'s byte (CSharpProgram.Bytes.UNSIGNED), the translation's policy
+                    unsignedBytes = c.arguments().size() == 1 && "false".equals(c.arguments().getFirst());
+                    yield unsignedBytes;
+                }
                 default -> false;
             };
             counts.computeIfAbsent(c.directive(), k -> new int[2])[converted ? 0 : 1]++;
@@ -107,6 +115,11 @@ final class SharpenDirectives {
             if (from.startsWith("com.itextpdf.")) m.put(from, to);
         });
         return m;
+    }
+
+    /** {@code mapByteToSbyte(false)}: Java's byte is C#'s unsigned byte. */
+    boolean unsignedBytes() {
+        return unsignedBytes;
     }
 
     /** The {@code .csmap} lines. */

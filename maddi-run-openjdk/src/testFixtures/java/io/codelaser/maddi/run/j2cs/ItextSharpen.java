@@ -25,6 +25,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import io.codelaser.maddi.cst.print.csharp.CSharpProgram;
+
 /**
  * What iText's own Java → C# translation (sharpen) knows, as maddi's translation takes it (CodeLaser/maddi#245): from
  * itext-core's {@code sharpenConfiguration.xml} and the paired itext-dotnet checkout (the commit autoported from
@@ -46,8 +48,10 @@ import java.util.stream.Stream;
  * </ul>
  *
  * @param summary per sharpen directive, how many were converted and how many not
+ * @param bytes   what Java's byte is: UNSIGNED where the configuration says {@code mapByteToSbyte(false)}, as iText's does
  */
-public record ItextSharpen(String mapping, List<Path> handWritten, List<String> notFound, String summary) {
+public record ItextSharpen(String mapping, List<Path> handWritten, List<String> notFound, String summary,
+                           CSharpProgram.Bytes bytes) {
 
     /** The segments sharpen spells otherwise than maddi's PascalCase, under {@code com.itextpdf}. */
     private static final Map<String, String> NAMESPACES = new LinkedHashMap<>();
@@ -143,7 +147,8 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
             packages.forEach(p -> sb.append("nuget ").append(p).append('\n'));
             sb.append(directives.lines());
             Collections.sort(handWritten);
-            return new ItextSharpen(sb.toString(), List.copyOf(handWritten), List.copyOf(notFound), directives.summary());
+            return new ItextSharpen(sb.toString(), List.copyOf(handWritten), List.copyOf(notFound), directives.summary(),
+                    directives.unsignedBytes() ? CSharpProgram.Bytes.UNSIGNED : CSharpProgram.Bytes.SIGNED);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

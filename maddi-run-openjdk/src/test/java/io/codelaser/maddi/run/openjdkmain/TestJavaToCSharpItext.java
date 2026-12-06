@@ -70,7 +70,7 @@ public class TestJavaToCSharpItext {
     /**
      * With what iText's own translation knows ({@link ItextSharpen}): its namespaces, the files it leaves out, and
      * itext-dotnet's hand-written C# for the module and its upstream ones, compiled with the translation and not
-     * counted: {@code itext-<module>-sharpen.ratchet}. Needs the itext-dotnet checkout at the commit autoported from
+     * counted, and Java's byte as C#'s byte (sharpen's {@code mapByteToSbyte(false)}): {@code itext-<module>-sharpen.ratchet}. Needs the itext-dotnet checkout at the commit autoported from
      * itext-core's pin (139067fdb for 9f57c252d).
      */
     @Test
@@ -88,6 +88,7 @@ public class TestJavaToCSharpItext {
         new JavaToCSharpRatchet(name, Path.of("src/test/resources/j2cs/" + name + ".ratchet")).withUpstream()
                 .withMappingText(sharpen.mapping(), "itext-sharpen.csmap")
                 .withHandWritten(sharpen.handWritten())
+                .withBytes(sharpen.bytes())
                 .run(corpus);
     }
 
