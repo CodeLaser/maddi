@@ -18,6 +18,7 @@
 package io.codelaser.maddi.cst.print.csharp;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -340,7 +341,9 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         if (token >= 0 && methodInfo.parameters().size() == 1) {
             return new OutputBuilderImpl().add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
         }
-        return methodInfo.parameters().stream().filter(p -> p.index() != token)
+        int[] order = CSharpExpressionPrinter.order(methodInfo, methodInfo.parameters().size());
+        if (order.length == 0) return new OutputBuilderImpl().add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
+        return Arrays.stream(order).mapToObj(i -> methodInfo.parameters().get(i)).filter(p -> p.index() != token)
                 .map(p -> parameter(p, captured.names().get(p.index()), q))
                 .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
                         SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.generatorForParameterDeclaration()));

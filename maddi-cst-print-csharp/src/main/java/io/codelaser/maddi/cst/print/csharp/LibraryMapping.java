@@ -216,6 +216,24 @@ public interface LibraryMapping {
     }
 
     /**
+     * The parameters a method of the program keeps, in their C# order, as indexes of the Java parameters
+     * ({@code parameters com.example.Crypto.new(Key,String,Process) -> 1, 2}: the first two, sharpen's
+     * {@code mapMethodParametersOrder}); its declaration and every call follow it. Null: all, as declared. The first
+     * mapping's.
+     */
+    default int[] parameterOrder(MethodInfo method) {
+        return null;
+    }
+
+    /**
+     * Whether a field of the program is left out ({@code remove com.example.Reader.process}, sharpen's
+     * {@code removeField}): not declared, and a statement assigning it is left out too. Any mapping's.
+     */
+    default boolean removes(FieldInfo field) {
+        return false;
+    }
+
+    /**
      * The preprocessor condition a method of the program is compiled under, {@code !NETSTANDARD2_0}: printed between
      * {@code #if} and {@code #endif} (sharpen's {@code addIfPreprocessorDirectiveCondition}); null: always. The first
      * mapping's.

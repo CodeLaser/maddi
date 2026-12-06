@@ -228,7 +228,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         }
         typeInfo.fields().stream()
                 .filter(f -> !f.isSynthetic() && !CSharpNames.isEnumConstant(f) && !components.contains(f)
-                             && !CSharpNames.inCompanion(f) && CSharpContext.program().declaredBacking(f) == null)
+                             && !CSharpNames.inCompanion(f) && CSharpContext.program().declaredBacking(f) == null
+                             && !CSharpContext.libraries().removes(f))
                 .forEach(f -> {
                     CSharpProperties.Property property = CSharpContext.program().property(f);
                     members.add(property != null ? CSharpFieldPrinter.property(property, q)

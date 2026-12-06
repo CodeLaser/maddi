@@ -136,6 +136,12 @@ public class TestSharpenDirectives {
         ItextSharpen kernel = ItextSharpen.of(core, dotnet, List.of("commons", "io", "kernel"));
         CSharpMappingFile.parse(kernel.mapping(), "itext-kernel-sharpen.csmap");
         assertTrue(kernel.handWritten().stream().noneMatch(p -> p.endsWith("clipperlib/ClipperBridge.cs")));
+        // IExternalDecryptionProcess is not in iText's C#: the parameters and fields of it are left out
+        assertTrue(kernel.mapping().contains("parameters com.itextpdf.kernel.pdf.PdfEncryption.new(PdfDictionary,Key,"
+                                             + "Certificate,String,IExternalDecryptionProcess) -> 1, 2, 3\n"), kernel.mapping());
+        assertTrue(kernel.mapping().contains(
+                "parameters com.itextpdf.kernel.crypto.securityhandler.EncryptionUtils.fetchEnvelopedData -> 1, 2, 5\n"));
+        assertTrue(kernel.mapping().contains("remove com.itextpdf.kernel.pdf.ReaderProperties.externalDecryptionProcess\n"));
         assertTrue(kernel.handWritten().stream().anyMatch(p -> p.endsWith("clipperlib/Clipper.cs")));
         assertTrue(kernel.mapping().contains("pascal com.itextpdf.kernel.pdf.canvas.parser.clipper.IClipper.PolyType"
                                              + " -> PolyType using iText.Kernel.Pdf.Canvas.Parser.ClipperLib\n"));

@@ -119,6 +119,10 @@ public final class CSharpStatementPrinter {
             // only in a switch expression's block arm, which is a lambda: its value is the lambda's
             case YieldStatement ys -> new OutputBuilderImpl().add(KeywordImpl.RETURN).add(SpaceEnum.ONE)
                     .add(CSharpExpressionPrinter.print(ys.expression(), q)).add(SymbolEnum.SEMICOLON);
+            // an assignment of a field a mapping leaves out (remove): left out too
+            case ExpressionAsStatement es when es.expression() instanceof Assignment a
+                                               && a.variableTarget() instanceof FieldReference fr
+                                               && CSharpContext.libraries().removes(fr.fieldInfo()) -> new OutputBuilderImpl();
             case ExpressionAsStatement es -> new OutputBuilderImpl()
                     .add(CSharpExpressionPrinter.printStatement(es.expression(), q)).add(SymbolEnum.SEMICOLON);
             case LocalVariableCreation lvc when discard(lvc) -> new OutputBuilderImpl().add(text("_"))

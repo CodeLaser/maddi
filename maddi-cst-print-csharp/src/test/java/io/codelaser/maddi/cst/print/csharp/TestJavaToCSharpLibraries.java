@@ -308,6 +308,41 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         assertFalse(cs.contains("IASN1Set"), cs);
     }
 
+    /**
+     * A method that keeps some of its parameters (sharpen's mapMethodParametersOrder), declared and called with them;
+     * a field left out (removeField), with its assignments.
+     */
+    @Test
+    public void keptParametersRemovedField() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:parameters
+                parameters com.example.crypto.Reader.new(String,Object,int) -> 1, 3
+                parameters com.example.crypto.Reader.open -> 2, 1
+                remove com.example.crypto.Reader.process
+                """, "parameters.csmap")));
+        String cs = translate("KeptParameters", """
+                package com.example.crypto;
+                public class Reader {
+                    private final String key;
+                    private Object process;
+                    private int n;
+                    public Reader(String key, Object process, int n) {
+                        this.key = key;
+                        this.process = process;
+                        this.n = n;
+                    }
+                    public Reader(String key) { this(key, null, 1); }
+                    static String open(String a, int b) { return a + b; }
+                    String use() { return open(key, n); }
+                }
+                """);
+        contains(cs, "public Reader(string key, int n) {");
+        contains(cs, "public Reader(string key) : this(key, 1) { }");
+        contains(cs, "internal static string Open(int b, string a) => a + b;");
+        contains(cs, "internal string Use() => Open(n, key);");
+        assertFalse(cs.contains("process"), cs);
+    }
+
     /** An interface a mapping ignores is left out of the base list, as a marker interface is. */
     @Test
     public void ignoredInterface() {

@@ -52,6 +52,8 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  *   calls sharpen leaves out, not yet);</li>
  *   <li>{@code addIfPreprocessorDirectiveCondition(method, condition)} of the program's: {@code condition}, the
  *   method under {@code #if};</li>
+ *   <li>{@code mapMethodParametersOrder(method, "1, 2")} of the program's: {@code parameters}, the parameters kept;</li>
+ *   <li>{@code removeField(field)} of the program's: {@code remove}, the field and its assignments left out;</li>
  *   <li>{@code ignoreSuperInterface(interface)}: {@code ignore}, the interface left out of every base list (the
  *   form with a type, the interface left out of that type's alone, not yet);</li>
  *   <li>{@code mapByteToSbyte(false)}: not a mapping but the printer's policy, Java's byte as C#'s unsigned byte
@@ -208,6 +210,8 @@ final class SharpenDirectives {
                 case "mapMemberToInvocationsChain" -> mapChain(c.arguments());
                 case "removeMethod" -> removeMethod(c.arguments());
                 case "addIfPreprocessorDirectiveCondition" -> condition(c.arguments());
+                case "mapMethodParametersOrder" -> parameters(c.arguments());
+                case "removeField" -> removeField(c.arguments());
                 case "ignoreSuperInterface" -> c.arguments().size() == 1 && keys.add("ignore " + c.arguments().getFirst())
                                                && line("ignore " + c.arguments().getFirst());
                 case "mapByteToSbyte" -> {
@@ -394,17 +398,46 @@ final class SharpenDirectives {
      */
     private boolean condition(List<String> a) {
         if (a.size() != 2) return false;
-        String spec = a.getFirst();
+        String key = programMethodKey(a.getFirst());
+        if (key == null || !keys.add("condition " + key)) return false;
+        return line("condition " + key + " -> " + a.get(1));
+    }
+
+    /**
+     * {@code mapMethodParametersOrder(method, "1, 2, 5")} of a method of the program: {@code parameters}, the
+     * parameters it keeps in C#'s order, in its declaration and its calls ({@code PdfEncryption}'s constructor without
+     * the {@code IExternalDecryptionProcess}, which iText's C# does not have).
+     */
+    private boolean parameters(List<String> a) {
+        if (a.size() != 2 || !a.get(1).matches("\\s*\\d+(\\s*,\\s*\\d+)*\\s*")) return false;
+        String key = programMethodKey(a.getFirst());
+        if (key == null || !keys.add("parameters " + key)) return false;
+        return line("parameters " + key + " -> " + a.get(1).trim());
+    }
+
+    /** {@code removeField(field)} of a field of the program: {@code remove}, the field and its assignments left out. */
+    private boolean removeField(List<String> a) {
+        if (a.size() != 1) return false;
+        String field = a.getFirst();
+        int dot = field.lastIndexOf('.');
+        if (dot < 0 || !field.startsWith("com.itextpdf.") || !keys.add("remove " + field)) return false;
+        return line("remove " + field);
+    }
+
+    /**
+     * The {@code .csmap} key of a method of the program a directive names: {@code owner.name(SimpleSig)} or
+     * {@code owner.name}, {@code owner.new} for a constructor ({@code PdfEncryption.PdfEncryption(...)}); null for a
+     * JDK method.
+     */
+    private static String programMethodKey(String spec) {
         int paren = spec.indexOf('(');
         String path = paren < 0 ? spec : spec.substring(0, paren);
         int dot = path.lastIndexOf('.');
-        if (dot < 0 || jdkClass(path.substring(0, dot)) != null) return false;
+        if (dot < 0 || jdkClass(path.substring(0, dot)) != null) return null;
         String owner = path.substring(0, dot);
         String name = path.substring(dot + 1);
-        String key = (owner.endsWith("." + name) ? owner + ".new" : path)
-                     + (paren < 0 ? "" : "(" + Member.simpleSignature(spec.substring(paren + 1, spec.lastIndexOf(')'))) + ")");
-        if (!keys.add("condition " + key)) return false;
-        return line("condition " + key + " -> " + a.get(1));
+        return (owner.endsWith("." + name) ? owner + ".new" : path)
+               + (paren < 0 ? "" : "(" + Member.simpleSignature(spec.substring(paren + 1, spec.lastIndexOf(')'))) + ")");
     }
 
     /** The method a directive names: a JDK one, or a left-out iText type's (from its Java source). */

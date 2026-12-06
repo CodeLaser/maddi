@@ -83,6 +83,8 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * remove com.example.io.Reader.readUTF                        a method of the program left out, every overload
  * rename com.example.asn1.IASN1Set -> IAsn1Set                a type of the program with another name, same namespace
  * condition com.example.Images.create(Image,Color) -> !NETSTANDARD2_0   a method of the program under #if
+ * parameters com.example.Crypto.new(Key,String,Process) -> 1, 2   the parameters a method keeps, in C#'s order
+ * remove com.example.io.Reader.process                       or a field of the program left out, and its assignments
  * namespace com.example -> Example                          the namespace of a translated package and the ones in it
  * </pre>
  * A {@code namespace} line decides the namespace of the program's packages it covers: the longest matching package
@@ -198,6 +200,7 @@ public final class CSharpMappingFile implements LibraryMapping {
     private final Set<String> removed = new HashSet<>();
     private final Map<String, String> renames = new HashMap<>();
     private final Map<String, String> conditions = new HashMap<>();
+    private final Map<String, int[]> parameterOrders = new HashMap<>();
     private final Map<String, String> packageNamespaces = new HashMap<>();
     /** Where the file's {@code compat} sources are: the file's directory, or null for a resource beside this class. */
     private final Path directory;
@@ -254,12 +257,27 @@ public final class CSharpMappingFile implements LibraryMapping {
 
     @Override
     public String condition(MethodInfo method) {
-        if (conditions.isEmpty()) return null;
+        return byMethod(conditions, method);
+    }
+
+    @Override
+    public int[] parameterOrder(MethodInfo method) {
+        return byMethod(parameterOrders, method);
+    }
+
+    @Override
+    public boolean removes(FieldInfo field) {
+        return !removed.isEmpty() && removed.contains(field.owner().fullyQualifiedName() + "." + field.name());
+    }
+
+    /** The value for {@code method}, keyed {@code owner.name(SimpleSig)}, {@code owner.name/N} or {@code owner.name}. */
+    private static <T> T byMethod(Map<String, T> map, MethodInfo method) {
+        if (map.isEmpty()) return null;
         String base = method.typeInfo().fullyQualifiedName() + "." + (method.isConstructor() ? "new" : method.name());
         for (String key : List.of(base + "(" + CSharpBcl.signature(method) + ")", base + "/" + method.parameters().size(),
                 base)) {
-            String condition = conditions.get(key);
-            if (condition != null) return condition;
+            T value = map.get(key);
+            if (value != null) return value;
         }
         return null;
     }
@@ -439,6 +457,12 @@ public final class CSharpMappingFile implements LibraryMapping {
             case "override" -> unique(overrides.put(key, value), directive, key);
             case "property" -> unique(propertyOverrides.put(key, value), directive, key);
             case "condition" -> unique(conditions.put(key, value), directive, key);
+            case "parameters" -> {
+                int[] order = Arrays.stream(value.split("\\s*,\\s*")).mapToInt(s -> Integer.parseInt(s.trim()) - 1)
+                        .toArray();
+                if (Arrays.stream(order).anyMatch(i -> i < 0)) throw new IllegalArgumentException("parameters count from 1");
+                unique(parameterOrders.put(key, order), directive, key);
+            }
             case "namespace" -> unique(packageNamespaces.put(key, value), directive, key);
             default -> throw new IllegalArgumentException("unknown directive " + directive);
         }

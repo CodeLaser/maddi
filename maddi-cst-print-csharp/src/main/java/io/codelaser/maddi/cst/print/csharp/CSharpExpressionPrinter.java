@@ -19,6 +19,7 @@ package io.codelaser.maddi.cst.print.csharp;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -827,11 +828,13 @@ public final class CSharpExpressionPrinter {
                 : object instanceof TypeExpression te ? text(typeScope(te, mc.methodInfo(), q))
                 : mc.methodInfo().isStatic() ? receiver(object, q) : CSharpNullability.dereferenced(object, q);
         List<Expression> parameterExpressions = mc.parameterExpressions();
-        List<Supplier<OutputBuilder>> args = IntStream.range(0, parameterExpressions.size())
+        // a method that keeps some of its parameters (a parameters line): its template's $n count the kept ones
+        int[] order = order(mc.methodInfo(), parameterExpressions.size());
+        List<Supplier<OutputBuilder>> args = Arrays.stream(order)
                 .mapToObj(i -> (Supplier<OutputBuilder>) () -> templateArgument(mc, i,
                         parameterExpressions.get(i), q)).toList();
-        List<Supplier<OutputBuilder>> operands = mc.parameterExpressions().stream()
-                .map(a -> (Supplier<OutputBuilder>) () -> templateOperand(a, q)).toList();
+        List<Supplier<OutputBuilder>> operands = Arrays.stream(order)
+                .mapToObj(i -> (Supplier<OutputBuilder>) () -> templateOperand(parameterExpressions.get(i), q)).toList();
         return new CSharpTemplate(receiver, args, operands, mc, mc.concreteReturnType(),
                 object == null ? null : object.parameterizedType(), q).render(rule.template(statement));
     }
@@ -1200,13 +1203,27 @@ public final class CSharpExpressionPrinter {
                     .add(CSharpTemplate.NULL_CONDITIONAL).add(text("ToString")).add(SymbolEnum.OPEN_CLOSE_PARENTHESIS)
                     .add(SymbolEnum.COMMA).add(print(cause, q)).add(SymbolEnum.RIGHT_PARENTHESIS);
         }
-        return IntStream.range(0, args.size()).mapToObj(i -> argument(args.get(i), method, i, q)).collect(OutputBuilderImpl.joining(SymbolEnum.COMMA,
+        int[] order = order(method, args.size());
+        if (order.length == 0) return new OutputBuilderImpl().add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
+        return Arrays.stream(order).mapToObj(i -> argument(args.get(i), method, i, q)).collect(OutputBuilderImpl.joining(SymbolEnum.COMMA,
                 SymbolEnum.LEFT_PARENTHESIS, SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator()));
+    }
+
+    /**
+     * The indexes of a call's {@code n} arguments in C#'s order: those of the parameters a mapping keeps
+     * ({@link LibraryMapping#parameterOrder}), else all. Not for a variable number of arguments.
+     */
+    static int[] order(MethodInfo method, int n) {
+        int[] order = method == null ? null : CSharpContext.libraries().parameterOrder(method);
+        if (order == null || n != method.parameters().size() || Arrays.stream(order).anyMatch(i -> i >= n)) {
+            return IntStream.range(0, n).toArray();
+        }
+        return order;
     }
 
     /** {@code (first, args…)}: an inner class's enclosing instance, then the arguments. */
     static OutputBuilder argumentsAfter(OutputBuilder first, List<Expression> args, MethodInfo method, Qualification q) {
-        return Stream.concat(Stream.of(first), IntStream.range(0, args.size()).mapToObj(i -> argument(args.get(i), method, i, q)))
+        return Stream.concat(Stream.of(first), Arrays.stream(order(method, args.size())).mapToObj(i -> argument(args.get(i), method, i, q)))
                 .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
                         SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator()));
     }
