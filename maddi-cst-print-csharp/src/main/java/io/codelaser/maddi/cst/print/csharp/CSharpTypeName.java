@@ -242,6 +242,44 @@ public final class CSharpTypeName {
         return of(element, q, !element.isBoxedExcludingVoid());
     }
 
+    private static final Pattern MULTI_ARRAY = Pattern.compile("CompilerGenerated\\.Array([2-9]|[1-9][0-9]+)_1");
+
+    /**
+     * The rank of a multidimensional array type, CompilerGenerated.Array2&lt;T&gt; for C#'s {@code T[,]}: the C# front
+     * end's library type of its own for what Java has no type for (roslyn-export's Export.Arrays.cs); 0 for another type.
+     */
+    static int multiRank(ParameterizedType pt) {
+        if (pt == null || pt.arrays() != 0 || pt.typeInfo() == null || pt.parameters().size() != 1) return 0;
+        Matcher m = MULTI_ARRAY.matcher(pt.typeInfo().fullyQualifiedName());
+        return m.matches() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
+    /** An array type's element and its rank specifiers, outermost first: C#'s {@code int[][,]} is an array of {@code int[,]}. */
+    record ArrayParts(String element, List<String> specifiers) {
+    }
+
+    static ArrayParts arrayParts(ParameterizedType pt, Qualification q) {
+        List<String> specifiers = new ArrayList<>();
+        ParameterizedType element = pt;
+        boolean typeArgument = false;
+        while (true) {
+            int rank = multiRank(element);
+            if (element.arrays() > 0) {
+                for (int i = 0; i < element.arrays(); i++) specifiers.add("[]");
+                element = element.copyWithoutArrays();
+                typeArgument = false;
+            } else if (rank > 0) {
+                specifiers.add("[" + ",".repeat(rank - 1) + "]");
+                element = element.parameters().getFirst();
+                typeArgument = true;
+            } else {
+                break;
+            }
+        }
+        // a Java array's element as an array's (Integer[] is int?[]), a multidimensional one's as the type argument it is
+        return new ArrayParts(typeArgument ? of(element, q, true) : element(element, q), specifiers);
+    }
+
     /** The C# type reference, no leading or trailing space. */
     public static String of(ParameterizedType pt, Qualification q) {
         return of(pt, q, false);
@@ -366,9 +404,9 @@ public final class CSharpTypeName {
     }
 
     private static String of(ParameterizedType pt, Qualification q, boolean typeArgument) {
-        if (pt.arrays() > 0) {
-            ParameterizedType element = pt.copyWithoutArrays();
-            return element(element, q) + "[]".repeat(pt.arrays());
+        if (pt.arrays() > 0 || multiRank(pt) > 0) {
+            ArrayParts parts = arrayParts(pt, q);
+            return parts.element() + String.join("", parts.specifiers());
         }
         if (pt.wildcard() != null) {
             if (pt.wildcard().isUnbound() || pt.typeInfo() == null && pt.typeParameter() == null) {
