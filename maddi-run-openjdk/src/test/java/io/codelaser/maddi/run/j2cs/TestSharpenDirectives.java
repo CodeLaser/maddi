@@ -124,6 +124,16 @@ public class TestSharpenDirectives {
         // the AWT overloads: under #if, as sharpen has them
         assertTrue(sharpen.mapping().contains(
                 "condition com.itextpdf.io.image.ImageDataFactory.create(Image,Color) -> !NETSTANDARD2_0\n"), sharpen.mapping());
+        // kernel: sharpen's namespace for the clipper package is ClipperLib; ClipperBridge is translated, not
+        // itext-dotnet's (which is sharpen's translation of it); the left-out IClipper's nested types are counterparts
+        ItextSharpen kernel = ItextSharpen.of(core, dotnet, List.of("commons", "io", "kernel"));
+        CSharpMappingFile.parse(kernel.mapping(), "itext-kernel-sharpen.csmap");
+        assertTrue(kernel.handWritten().stream().noneMatch(p -> p.endsWith("clipperlib/ClipperBridge.cs")));
+        assertTrue(kernel.handWritten().stream().anyMatch(p -> p.endsWith("clipperlib/Clipper.cs")));
+        assertTrue(kernel.mapping().contains("pascal com.itextpdf.kernel.pdf.canvas.parser.clipper.IClipper.PolyType"
+                                             + " -> PolyType using iText.Kernel.Pdf.Canvas.Parser.ClipperLib\n"));
+        assertTrue(kernel.mapping().contains("pascal com.itextpdf.kernel.pdf.canvas.parser.clipper.Point.LongPoint"
+                                             + " -> IntPoint using iText.Kernel.Pdf.Canvas.Parser.ClipperLib\n"));
         System.out.println(sharpen.summary());
         System.out.println(sharpen.notFound().size() + " not found: " + sharpen.notFound());
         System.out.println(sharpen.mapping().lines().count() + " lines");

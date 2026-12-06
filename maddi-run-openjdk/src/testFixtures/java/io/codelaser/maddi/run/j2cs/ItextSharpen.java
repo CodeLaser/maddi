@@ -97,8 +97,7 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
             Matcher m = IGNORED_FILE.matcher(configuration);
             while (m.find()) ignored.add(m.group(1));
 
-            SharpenDirectives directives = new SharpenDirectives(fqn -> ignored.contains(fqn.replace('.', '/')),
-                    sources);
+            SharpenDirectives directives = new SharpenDirectives(fqn -> ignored.contains(file(fqn)), sources);
             // sharpen applies every module's configuration at once (each declares no dependencies): kernel's C# has
             // sign's MessageDigest, IMessageDigest. The translated modules' first, so that theirs win a conflict.
             List<String> configured = new ArrayList<>(modules);
@@ -143,7 +142,7 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                         int dot = target.lastIndexOf('.');
                         sb.append("pascal ").append(fqn).append(" -> ").append(target.substring(dot + 1))
                                 .append(" using ").append(target, 0, dot).append('\n');
-                    } else if (csFiles.containsKey(file.toLowerCase(Locale.ROOT))) {
+                    } else if (csFiles.containsKey(csKey(file))) {
                         int dot = fqn.lastIndexOf('.');
                         sb.append("pascal ").append(fqn).append(" -> ").append(fqn.substring(dot + 1)).append(" using ")
                                 .append(namespace(fqn.substring(0, dot))).append('\n');
@@ -153,7 +152,7 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                 }
                 if (!compiled || project == null) continue;
                 Set<String> translated = new HashSet<>();
-                javaFiles.stream().filter(f -> !ignored.contains(f)).forEach(f -> translated.add(f.toLowerCase(Locale.ROOT)));
+                javaFiles.stream().filter(f -> !ignored.contains(f)).forEach(f -> translated.add(csKey(f)));
                 csFiles.forEach((key, cs) -> {
                     if (!translated.contains(key)) handWritten.add(cs);
                 });
@@ -164,6 +163,15 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                     }
                 }
             }
+            // a nested type of a left-out file (IClipper.PolyType): its own counterpart
+            counterparts.forEach((fqn, target) -> {
+                String file = file(fqn);
+                if (!file.equals(fqn.replace('.', '/')) && ignored.contains(file)) {
+                    int dot = target.lastIndexOf('.');
+                    sb.append("pascal ").append(fqn).append(" -> ").append(target.substring(dot + 1))
+                            .append(" using ").append(target, 0, dot).append('\n');
+                }
+            });
             packages.forEach(p -> sb.append("nuget ").append(p).append('\n'));
             sb.append(directives.lines());
             Collections.sort(handWritten);
@@ -190,6 +198,30 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
             }
         }
         return sb.toString();
+    }
+
+    /** The file of a type: {@code com/itextpdf/x/IClipper} for {@code com.itextpdf.x.IClipper.PolyType}. */
+    static String file(String fqn) {
+        String[] parts = fqn.split("\\.");
+        StringBuilder sb = new StringBuilder();
+        for (String part : parts) {
+            if (!sb.isEmpty()) sb.append('/');
+            sb.append(part);
+            if (!part.isEmpty() && Character.isUpperCase(part.charAt(0))) break;
+        }
+        return sb.toString();
+    }
+
+    /**
+     * The key of {@link #csFiles} for a Java file {@code com/itextpdf/x/Y}: the folder of its sharpen namespace, so
+     * that {@code parser/clipper/ClipperBridge} is itext-dotnet's {@code parser/clipperlib/ClipperBridge.cs}.
+     */
+    static String csKey(String javaFile) {
+        int slash = javaFile.lastIndexOf('/');
+        String ns = namespace(javaFile.substring(0, slash).replace('/', '.'));
+        String folder = ns.startsWith("iText.") ? "com/itextpdf/" + ns.substring("iText.".length()).replace('.', '/')
+                : javaFile.substring(0, slash);
+        return (folder + javaFile.substring(slash)).toLowerCase(Locale.ROOT);
     }
 
     /** The Java files under {@code root}, as {@code com/itextpdf/x/Y} (no extension). */
