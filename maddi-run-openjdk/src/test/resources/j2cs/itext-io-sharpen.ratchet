@@ -27,10 +27,12 @@
 # 2026-12-06, the bases of an exposed nested type public (CFFFont.Item), a typed lambda's parameter as the type
 # argument, removeMethod (readUTF): 192 compile, errors 5. Left: the AWT overloads sharpen compiles under
 # !NETSTANDARD2_0 only (4), ActualTextIterator, itext-dotnet's IEnumerator where maddi has IJavaIterator (1).
+# 2026-12-06, addIfPreprocessorDirectiveCondition: the AWT overloads under #if !NETSTANDARD2_0, judged as itext-dotnet's
+# netstandard2.0 build (-define:NETSTANDARD2_0): 193 compile, errors 1, unmapped uses 6. Left: ActualTextIterator.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	194
-compilingFiles	192
-unmappedJdkUses	8
-errors	5
+compilingFiles	193
+unmappedJdkUses	6
+errors	1
