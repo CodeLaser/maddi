@@ -32,6 +32,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeSet;
+import java.util.Collections;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
@@ -177,6 +179,7 @@ public final class CSharpMappingFile implements LibraryMapping {
     private final Map<String, List<AnnotationEntry>> annotations = new HashMap<>();
     private final Map<String, String> overrides = new HashMap<>();
     private final Set<String> typeNames = new HashSet<>();
+    private final Map<String, Set<String>> typeNamespaces = new HashMap<>();
     private final List<NuGetPackage> packages = new ArrayList<>();
     private final List<Source> sources = new ArrayList<>();
     private final List<String> excluded = new ArrayList<>();
@@ -380,7 +383,12 @@ public final class CSharpMappingFile implements LibraryMapping {
         String t = mapping.template();
         int cut = t.indexOf('<');
         if (cut >= 0) t = t.substring(0, cut);
-        if (!t.isEmpty() && Character.isUpperCase(t.charAt(0))) typeNames.add(t);
+        if (!t.isEmpty() && Character.isUpperCase(t.charAt(0))) {
+            typeNames.add(t);
+            if (mapping.namespace() != null) {
+                typeNamespaces.computeIfAbsent(t, k -> new TreeSet<>()).add(mapping.namespace());
+            }
+        }
     }
 
     /** A {@code compat} source: beside the file, or a resource beside this class for the printer's own mappings. */
@@ -421,8 +429,8 @@ public final class CSharpMappingFile implements LibraryMapping {
             TypeMapping mapping = types.get(candidate.typeInfo().fullyQualifiedName());
             if (mapping != null && mapping.compat()) {
                 String name = CSharpNames.pascal(candidate.name());
-                String owner = mapping.template().contains("<") ? mapping.template()
-                        .substring(0, mapping.template().indexOf('<')) : mapping.template();
+                String template = CSharpTypeName.qualified(mapping);
+                String owner = template.contains("<") ? template.substring(0, template.indexOf('<')) : template;
                 return new Rule(candidate.isStatic() ? owner + "." + name + "($*)" : "$0." + name + "($*)", null,
                         mapping.namespace() == null ? List.of() : List.of(mapping.namespace()));
             }
@@ -524,5 +532,10 @@ public final class CSharpMappingFile implements LibraryMapping {
     @Override
     public Set<String> typeNames() {
         return Set.copyOf(typeNames);
+    }
+
+    @Override
+    public Map<String, Set<String>> typeNamespaces() {
+        return Collections.unmodifiableMap(typeNamespaces);
     }
 }

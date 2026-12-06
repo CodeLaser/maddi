@@ -640,13 +640,28 @@ public final class CSharpTypeName {
     }
 
     /**
+     * A library type's template, qualified with its namespace where its name is ambiguous: {@code System.IO.IOException}
+     * where the program has an {@code IOException} of its own, or another mapping writes one (where both usings are
+     * in scope C# finds the name ambiguous, CS0104).
+     */
+    static String qualified(LibraryMapping.TypeMapping bcl) {
+        String template = bcl.template();
+        if (bcl.namespace() == null || template.isEmpty() || !Character.isUpperCase(template.charAt(0))) return template;
+        int cut = template.indexOf('<');
+        String name = cut < 0 ? template : template.substring(0, cut);
+        if (name.indexOf('.') >= 0) return template;
+        boolean ambiguous = CSharpContext.program().ambiguous(name) || CSharpContext.libraries().ambiguous(name);
+        return ambiguous ? bcl.namespace() + "." + template : template;
+    }
+
+    /**
      * A JDK type in C# ({@link CSharpBcl}): its name with the type arguments, or its pattern of them, {@code {0}} as a
      * type argument and {@code {0?}} as a type ({@code Optional<Integer>} is {@code int?}).
      */
     private static String bcl(LibraryMapping.TypeMapping bcl, List<String> printed, List<ParameterizedType> arguments,
                               Qualification q) {
         if (bcl.namespace() != null) CSharpContext.using(bcl.namespace());
-        String template = bcl.template();
+        String template = qualified(bcl);
         if (!template.contains("{")) {
             return printed.isEmpty() || template.contains("<") || bcl.dropArguments() ? template
                     : template + "<" + String.join(", ", printed) + ">";
@@ -684,7 +699,10 @@ public final class CSharpTypeName {
             if (bcl.namespace() != null) CSharpContext.using(bcl.namespace());
             String template = bcl.template();
             int angle = template.indexOf('<');
-            return bcl.ofArgument() ? "object" : angle < 0 ? template : template.substring(0, angle);
+            if (bcl.ofArgument()) return "object";
+            String name = qualified(bcl);
+            int cut = name.indexOf('<');
+            return cut < 0 ? name : name.substring(0, cut);
         }
         if (!CSharpNames.translated(typeInfo)) {
             CSharpContext.message(CSharpPrintCode.UNMAPPED_JDK, null, typeInfo.fullyQualifiedName());

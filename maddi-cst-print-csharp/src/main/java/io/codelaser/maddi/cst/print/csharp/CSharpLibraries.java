@@ -19,6 +19,7 @@ package io.codelaser.maddi.cst.print.csharp;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -28,6 +29,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.cst.api.expression.AnnotationExpression;
@@ -119,12 +121,27 @@ public final class CSharpLibraries implements LibraryMapping {
 
     private final List<LibraryMapping> mappings;
     private final Set<String> typeNames;
+    private final Set<String> ambiguous;
 
     public CSharpLibraries(List<LibraryMapping> mappings) {
         this.mappings = List.copyOf(mappings);
         Set<String> names = new HashSet<>();
         this.mappings.forEach(m -> names.addAll(m.typeNames()));
         this.typeNames = Set.copyOf(names);
+        Map<String, Set<String>> namespaces = new HashMap<>();
+        this.mappings.forEach(m -> m.typeNamespaces().forEach((name, ns) ->
+                namespaces.computeIfAbsent(name, k -> new HashSet<>()).addAll(ns)));
+        this.ambiguous = namespaces.entrySet().stream().filter(e -> e.getValue().size() > 1).map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
+     * The mappings write types of this simple name in two namespaces: the compatibility library's
+     * {@code ByteArrayOutputStream} and a project's own. Where both usings are in scope C# finds the name ambiguous
+     * (CS0104), so a mapped type of this name is written qualified.
+     */
+    public boolean ambiguous(String simpleName) {
+        return ambiguous.contains(simpleName);
     }
 
     /** These mappings, with {@code first} in front of them: its answers win. */

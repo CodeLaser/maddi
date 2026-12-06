@@ -134,6 +134,69 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "namespace Example.IO.Util");
     }
 
+    /** The primary types of several sources, the first's first: a program of more than one file. */
+    private List<TypeInfo> parseAll(String first, String... others) {
+        java.util.Map<String, String> sources = new java.util.LinkedHashMap<>();
+        for (String java : java.util.stream.Stream.concat(java.util.stream.Stream.of(first),
+                java.util.Arrays.stream(others)).toList()) {
+            String pkg = java.replaceAll("(?s)^.*?package\\s+([\\w.]+)\\s*;.*$", "$1");
+            String type = java.replaceAll("(?s)^.*?(?:class|interface)\\s+(\\w+).*$", "$1");
+            sources.put(pkg + "." + type, java);
+        }
+        List<TypeInfo> types = javaInspector.parse(sources, new io.codelaser.maddi.inspection.api.integration.JavaInspector
+                .ParseOptions.Builder().build()).parseResult().primaryTypes().stream().toList();
+        String firstName = first.replaceAll("(?s)^.*?(?:class|interface)\\s+(\\w+).*$", "$1");
+        return java.util.stream.Stream.concat(types.stream().filter(t -> t.simpleName().equals(firstName)),
+                types.stream().filter(t -> !t.simpleName().equals(firstName))).toList();
+    }
+
+    /**
+     * A library type whose C# name a type of the program has, IOException, is written qualified, System.IO's:
+     * where the usings bring both into scope, C# finds the name ambiguous (CS0104). The program's type is, as before.
+     */
+    @Test
+    public void libraryNameOfTheProgram() {
+        compile = false; // the program's own IOException is another file
+        String cs = translate("LibraryNameOfTheProgram", parseAll("""
+                package com.example.io;
+                import java.io.IOException;
+                public class Reader {
+                    void read() throws IOException { }
+                    RuntimeException fail() { return new com.example.errors.IOException(); }
+                    int run() {
+                        try { read(); return 0; } catch (IOException e) { return 1; }
+                    }
+                }
+                """, """
+                package com.example.errors;
+                public class IOException extends RuntimeException { }
+                """));
+        contains(cs, "catch (System.IO.IOException e) { return 1; }");
+        contains(cs, "internal Exception Fail() => new Com.Example.Errors.IOException();");
+    }
+
+    /** Two mappings write a ByteArrayOutputStream, the compatibility library's and the project's: both qualified. */
+    @Test
+    public void twoLibrariesOneName() {
+        compile = false; // Example.Lib is the project's hand-written C#
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:streams
+                exclude com.example.lib.Buffer
+                pascal com.example.lib.Buffer -> ByteArrayOutputStream using Example.Lib
+                """, "streams.csmap")));
+        String cs = translate("TwoLibrariesOneName", parseAll("""
+                package com.example.app;
+                import com.example.lib.Buffer;
+                public class User {
+                    Object both(Buffer b) { return new java.io.ByteArrayOutputStream(); }
+                }
+                """, """
+                package com.example.lib;
+                public class Buffer { }
+                """));
+        contains(cs, "internal object Both(Example.Lib.ByteArrayOutputStream b) => new Maddi.JavaCompat.ByteArrayOutputStream();");
+    }
+
     private static final String UUID_AS_STRING = """
             # a client's overrides: a UUID is a string
             mapping client:uuid-as-string

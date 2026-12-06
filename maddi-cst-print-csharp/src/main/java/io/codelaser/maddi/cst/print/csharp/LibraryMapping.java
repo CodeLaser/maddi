@@ -18,6 +18,7 @@
 package io.codelaser.maddi.cst.print.csharp;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -267,5 +268,13 @@ public interface LibraryMapping {
     /** The simple names of the C# types the mapping writes, which a type of the program must not hide. Combined. */
     default Set<String> typeNames() {
         return Set.of();
+    }
+
+    /**
+     * The namespaces of the C# types the mapping writes, by simple name: {@code IOException} is {@code System.IO}'s. A
+     * name two namespaces have, here or in another mapping, is written qualified ({@link CSharpLibraries#ambiguous}).
+     */
+    default Map<String, Set<String>> typeNamespaces() {
+        return Map.of();
     }
 }

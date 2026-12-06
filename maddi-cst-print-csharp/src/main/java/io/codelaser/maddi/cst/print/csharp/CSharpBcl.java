@@ -178,6 +178,11 @@ final class CSharpBcl implements LibraryMapping {
         return ROWS.typeNames();
     }
 
+    @Override
+    public Map<String, Set<String>> typeNamespaces() {
+        return ROWS.typeNamespaces();
+    }
+
     /**
      * The kinds of java.lang.reflect.Type are one System.Type: a type test is a property pattern,
      * {@code t is Type { IsConstructedGenericType: true } pt}. A wildcard, which .NET's reflection does not have, is
@@ -402,7 +407,7 @@ final class CSharpBcl implements LibraryMapping {
             if (mapping != null && mapping.compat()) {
                 // a compatibility class has the Java members, in PascalCase
                 String name = CSharpNames.pascal(candidate.name());
-                return rule(candidate.isStatic() ? mapping.template() + "." + name + "($*)" : "$0." + name + "($*)",
+                return rule(candidate.isStatic() ? CSharpTypeName.qualified(mapping) + "." + name + "($*)" : "$0." + name + "($*)",
                         COMPAT);
             }
         }
