@@ -66,6 +66,8 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
                         Stack<String> c = (Stack<String>) s.clone();
                         s.pop();
                         System.out.println(c.peek() + " " + c.size() + " " + s.peek());
+                        c.removeAllElements();
+                        System.out.println(c.isEmpty() + " " + c.empty() + " " + s.size());
                     }
                 }
                 """);

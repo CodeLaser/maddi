@@ -1041,10 +1041,11 @@ member java.util.Stack.push/1 -> $0.Push($1)
 member java.util.Stack.pop/0 -> $0.Pop()
 member java.util.Stack.peek/0 -> $0.Peek()
 member java.util.Stack.empty/0 -> $0.Count == 0
-member java.util.Stack.isEmpty/0 -> $0.Count == 0
-member java.util.Stack.size/0 -> $0.Count
-member java.util.Stack.clear/0 -> $0.Clear()
-member java.util.Stack.removeAllElements/0 -> $0.Clear()
+# Stack's Vector side, on C#'s Stack
+member java.util.Vector.isEmpty/0 ?receiverSubtype=java.util.Stack -> $0.Count == 0
+member java.util.Vector.size/0 ?receiverSubtype=java.util.Stack -> $0.Count
+member java.util.Vector.clear/0 ?receiverSubtype=java.util.Stack -> $0.Clear()
+member java.util.Vector.removeAllElements/0 ?receiverSubtype=java.util.Stack -> $0.Clear()
 # a RandomAccessFile is a FileStream: its file pointer the Position
 # an InflaterInputStream of its default Inflater reads zlib's format, as ZLibStream does
 member java.util.zip.InflaterInputStream.new/1 -> new ZLibStream($1, CompressionMode.Decompress) using System.IO.Compression
