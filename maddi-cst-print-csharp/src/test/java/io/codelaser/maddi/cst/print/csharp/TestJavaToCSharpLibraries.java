@@ -23,7 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import org.intellij.lang.annotations.Language;
 import org.junit.jupiter.api.Test;
@@ -342,6 +344,26 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                 public class Buffer { }
                 """));
         contains(cs, "internal object Both(Example.Lib.ByteArrayOutputStream b) => new Maddi.JavaCompat.ByteArrayOutputStream();");
+    }
+
+    /** A file's second top-level type is left out with the file's own type. */
+    @Test
+    public void excludedFile() {
+        CSharpMappingFile mapping = CSharpMappingFile.parse("""
+                mapping example:file
+                exclude com.example.lib.Converter
+                """, "file.csmap");
+        List<TypeInfo> types = parseAll("""
+                package com.example.lib;
+                public class Converter { int c() { return new ParseState().p(); } }
+                class ParseState { int p() { return 0; } }
+                """, """
+                package com.example.lib;
+                public class User { int n() { return 1; } }
+                """);
+        Map<String, Boolean> excluded = new TreeMap<>();
+        types.forEach(t -> excluded.put(t.simpleName(), mapping.excludes(t)));
+        assertEquals("{Converter=true, ParseState=true, User=false}", excluded.toString());
     }
 
     private static final String UUID_AS_STRING = """

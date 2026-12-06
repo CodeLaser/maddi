@@ -41,6 +41,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import io.codelaser.maddi.cst.api.element.CompilationUnit;
 import io.codelaser.maddi.cst.api.expression.AnnotationExpression;
 import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.expression.MethodCall;
@@ -283,7 +284,23 @@ public final class CSharpMappingFile implements LibraryMapping {
     public boolean excludes(TypeInfo primaryType) {
         if (excluded.isEmpty()) return false;
         String fqn = primaryType.fullyQualifiedName();
-        return excluded.stream().anyMatch(e -> fqn.equals(e) || fqn.startsWith(e + "."));
+        if (excluded.stream().anyMatch(e -> fqn.equals(e) || fqn.startsWith(e + "."))) return true;
+        // a second top-level type of a file goes with the file's own type (ISO8601Converter.java's ParseState); a
+        // public one is its file's own
+        if (primaryType.isPublic()) return false;
+        String file = fileType(primaryType);
+        return file != null && !file.equals(fqn) && excluded.contains(file);
+    }
+
+    /** {@code com.example.Converter} for a type declared in {@code com/example/Converter.java}; null if not known. */
+    private static String fileType(TypeInfo primaryType) {
+        CompilationUnit cu = primaryType.compilationUnit();
+        if (cu == null || cu.uri() == null || cu.uri().getPath() == null) return null;
+        String path = cu.uri().getPath();
+        int slash = path.lastIndexOf('/'), dot = path.lastIndexOf('.');
+        if (dot <= slash + 1) return null;
+        String pkg = primaryType.packageName();
+        return (pkg.isEmpty() ? "" : pkg + ".") + path.substring(slash + 1, dot);
     }
 
     @Override
