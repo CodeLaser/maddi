@@ -168,6 +168,10 @@ final class SharpenDirectives {
             new String[]{"member java.io.File.exists/0", "$0.Exists"},
             new String[]{"member java.io.File.length/0", "$0.Length"},
             new String[]{"member java.io.File.toURI/0", "new Uri($0.FullName) using System"},
+            // the parent a FileInfo too, as File's is a File; null at the root, as Java's
+            new String[]{"member java.io.File.getParentFile/0",
+                    "($0.DirectoryName is { } parent ? new FileInfo(parent) : null)"},
+            new String[]{"member java.io.File.getParent/0", "$0.DirectoryName"},
             // sharpen's AWT is System.Drawing, in methods compiled under #if !NETSTANDARD2_0
             new String[]{"type java.awt.Image", "Image using System.Drawing"},
             new String[]{"type java.awt.Color", "Color using System.Drawing"});
