@@ -8,10 +8,14 @@
 # 225 types left out; 140 of the 194 printed files compile; errors 219 (the default translation: 389); unmapped uses
 # 128 (272). The work list: java.util.StringTokenizer, Properties, FilterOutputStream and EOFException, which sharpen
 # maps to itext-dotnet's own (iText.Commons.Utils.StringTokenizer, ...) and this mapping does not yet.
+#
+# 2026-12-06, the src/sharpenconfig directives (SharpenDirectives) and Java's byte as C#'s byte (Bytes.UNSIGNED,
+# sharpen's mapByteToSbyte(false)): 141 compile, errors 124, unmapped uses 29. The directives alone made it 131 /
+# 200: calls into the hand-written C# resolved, which takes byte[] where the translation gave sbyte[].
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	194
-compilingFiles	140
-unmappedJdkUses	128
-errors	219
+compilingFiles	141
+unmappedJdkUses	29
+errors	124

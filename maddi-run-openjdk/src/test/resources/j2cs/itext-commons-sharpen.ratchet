@@ -9,10 +9,11 @@
 # The 108 hand-written files have 86 errors of their own, not counted.
 #
 # 2026-12-06, the src/sharpenconfig directives (SharpenDirectives): 156 compile, errors 22, unmapped uses 18.
+# 2026-12-06, Java's byte as C#'s byte (Bytes.UNSIGNED, sharpen's mapByteToSbyte(false)): errors 20.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	167
 compilingFiles	156
 unmappedJdkUses	18
-errors	22
+errors	20
