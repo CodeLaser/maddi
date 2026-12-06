@@ -1,0 +1,20 @@
+name: itext-dotnet
+status: active
+summary: >-
+  iText's .NET edition, itext/itext-dotnet: the C# that sharpen made from itext-core (itext-java),
+  plus the hand-written files it does not translate. Not parsed, built or configured: the answer
+  key beside itext-core. TestJavaToCSharpItext.sharpen reads its hand-written C# and namespaces
+  (ItextSharpen) to translate one itext-core module with what iText's own translation knows.
+  CodeLaser/maddi#245.
+
+# The commit autoported from itext-core's pin (9f57c252d): change the two together. The checkout
+# sits beside itext-core under $TEST_OSS_ROOT, where Corpora.oss("itext-dotnet") looks for it.
+source:
+  kind: git
+  url: https://github.com/itext/itext-dotnet.git
+  rev: 139067fdb0b558ce676e7495dfb02c551fd8d919
+
+# No `build:` -- C# sources read as text; nothing compiles them here.
+
+config:
+  route: none
