@@ -413,16 +413,11 @@ public final class CSharpMappingFile implements LibraryMapping {
 
     @Override
     public Rule call(MethodInfo method, MethodCall call) {
-        // a rule of the method or of one it overrides, before a pascal type's guess: ByteArrayInputStream.read() is
-        // InputStream.read()'s ReadByte(), not the PascalCase Read()
-        List<MethodInfo> candidates = CSharpBcl.candidates(method);
-        for (MethodInfo candidate : candidates) {
+        for (MethodInfo candidate : CSharpBcl.candidates(method)) {
             String base = candidate.typeInfo().fullyQualifiedName() + "." + candidate.name();
             Rule rule = rule(List.of(base + "(" + CSharpBcl.signature(candidate) + ")",
                     base + "/" + candidate.parameters().size(), base), method, call);
             if (rule != null) return rule;
-        }
-        for (MethodInfo candidate : candidates) {
             TypeMapping mapping = types.get(candidate.typeInfo().fullyQualifiedName());
             if (mapping != null && mapping.compat()) {
                 String name = CSharpNames.pascal(candidate.name());

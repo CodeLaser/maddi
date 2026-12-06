@@ -997,6 +997,9 @@ member java.io.OutputStream.flush/0 -> $0.Flush()
 member java.io.InputStream.read/0 -> $0.ReadByte()
 member java.io.InputStream.read/1 -> $0.Read((byte[]) (object) $1)
 member java.io.InputStream.read/3 -> $0.Read((byte[]) (object) $1, $2, $3)
+# ByteArrayInputStream is the compatibility class's, a MemoryStream: InputStream's reads, not its PascalCase Read()
+member java.io.ByteArrayInputStream.read/0 -> $0.ReadByte()
+member java.io.ByteArrayInputStream.read/3 -> $0.Read((byte[]) (object) $1, $2, $3)
 member java.io.InputStream.readAllBytes/0 -> JavaStreams.ReadAllBytes($0) using Maddi.JavaCompat
 member java.io.InputStream.skip/1 -> JavaStreams.Skip($0, $1) using Maddi.JavaCompat
 member java.io.Writer.write/1 -> $0.Write($1)
