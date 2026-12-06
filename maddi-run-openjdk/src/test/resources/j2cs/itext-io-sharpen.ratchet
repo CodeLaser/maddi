@@ -24,10 +24,13 @@
 # StringBuilder.getChars: 185 compile, errors 15, unmapped uses 9.
 # 2026-12-06, a JDK method maddi maps keeps maddi's rule unless it returns a compatibility type (Arrays.asList a
 # List, Pattern.matcher iText's Matcher), InflaterInputStream: 189 compile, errors 10, unmapped uses 8.
+# 2026-12-06, the bases of an exposed nested type public (CFFFont.Item), a typed lambda's parameter as the type
+# argument, removeMethod (readUTF): 192 compile, errors 5. Left: the AWT overloads sharpen compiles under
+# !NETSTANDARD2_0 only (4), ActualTextIterator, itext-dotnet's IEnumerator where maddi has IJavaIterator (1).
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	194
-compilingFiles	189
+compilingFiles	192
 unmappedJdkUses	8
-errors	10
+errors	5
