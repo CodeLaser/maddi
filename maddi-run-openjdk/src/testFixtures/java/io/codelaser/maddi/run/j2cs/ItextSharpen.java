@@ -139,7 +139,21 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                     String fqn = file.replace('/', '.');
                     sb.append("exclude ").append(fqn).append('\n');
                     String target = counterparts.get(fqn);
-                    if (target != null) {
+                    String alias = directives.aliases().get(fqn.substring(fqn.lastIndexOf('.') + 1));
+                    if (target != null && target.contains("<")) {
+                        // a generic .NET type, its simple type arguments in the left-out package's namespace
+                        // (List<IntPoint>): written qualified, as a type line has one namespace
+                        int lt = target.indexOf('<');
+                        String outer = target.substring(0, lt);
+                        int dot = outer.lastIndexOf('.');
+                        String ns = namespace(fqn.substring(0, fqn.lastIndexOf('.')));
+                        String arguments = target.substring(lt).replaceAll("(?<=[<,\\s])([A-Z]\\w*)(?=[>,])", ns + ".$1");
+                        sb.append("type ").append(fqn).append(" -> ").append(outer, dot + 1, lt).append(arguments)
+                                .append(" using ").append(outer, 0, dot).append('\n');
+                    } else if (target == null && alias != null) {
+                        // a using alias sharpen declares where it is used (Paths in ContrastAnalyzer): its type
+                        sb.append("type ").append(fqn).append(" -> ").append(alias).append('\n');
+                    } else if (target != null) {
                         int dot = target.lastIndexOf('.');
                         sb.append("pascal ").append(fqn).append(" -> ").append(target.substring(dot + 1))
                                 .append(" using ").append(target, 0, dot).append('\n');

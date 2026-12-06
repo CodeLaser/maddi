@@ -159,6 +159,12 @@ public class TestSharpenDirectives {
         assertTrue(kernel.mapping().contains("remove com.itextpdf.kernel.colors.DeviceRgb.new(Color)\n"), kernel.mapping());
         assertTrue(kernel.mapping().contains("remove com.itextpdf.kernel.pdf.annot.PdfSoundAnnotation.correctWavFile\n"));
         assertTrue(kernel.handWritten().stream().anyMatch(p -> p.endsWith("clipperlib/Clipper.cs")));
+        // a left-out type sharpen gives a generic .NET type, by mapType or by a using alias
+        assertTrue(kernel.mapping().contains("type com.itextpdf.kernel.pdf.canvas.parser.clipper.Path -> List<iText.Kernel.Pdf"
+                + ".Canvas.Parser.ClipperLib.IntPoint> using System.Collections.Generic\n"), kernel.mapping());
+        assertTrue(kernel.mapping().contains("type com.itextpdf.kernel.pdf.canvas.parser.clipper.Paths -> System."
+                + "Collections.Generic.List<System.Collections.Generic.List<iText.Kernel.Pdf.Canvas.Parser.ClipperLib."
+                + "IntPoint>>\n"), kernel.mapping());
         // a left-out file whose C# is in another file: PolyNode in itext-dotnet's Clipper.cs
         assertTrue(kernel.mapping().contains("pascal com.itextpdf.kernel.pdf.canvas.parser.clipper.PolyNode -> PolyNode"
                                              + " using iText.Kernel.Pdf.Canvas.Parser.ClipperLib\n"), kernel.mapping());

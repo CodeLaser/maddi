@@ -133,6 +133,8 @@ final class SharpenDirectives {
     /** The JDK types whose iText counterpart sharpen's mapType names, and which keep it ({@link #sharpenKeeps}). */
     private final Set<String> sharpenTypes = new HashSet<>();
     private final Map<String, List<String>> customUsings = new HashMap<>();
+    /** {@code addCustomUsingDeclaration}'s aliases, {@code Paths = List<List<IntPoint>>}: the name to the type. */
+    private final Map<String, String> aliases = new HashMap<>();
     private final Set<String> keys = new HashSet<>();
     private final StringBuilder lines = new StringBuilder();
     private final Map<String, int[]> counts = new TreeMap<>();
@@ -208,6 +210,10 @@ final class SharpenDirectives {
                 String ns = c.arguments().get(1).replaceAll(".*\"(.*)\".*", "$1");
                 customUsings.computeIfAbsent(c.arguments().getFirst(), k -> new ArrayList<>()).add(ns);
             }
+            if ("addCustomUsingDeclaration".equals(c.directive()) && c.arguments().size() == 2) {
+                Matcher m = Pattern.compile("\"(\\w+)\\s*=\\s*([^\"]+)\"").matcher(c.arguments().get(1));
+                while (m.find()) aliases.putIfAbsent(m.group(1), m.group(2).strip());
+            }
         }
         // first the JDK types sharpen's mapType gives iText's counterpart: their members are sharpen's too
         for (Call c : calls) {
@@ -238,6 +244,11 @@ final class SharpenDirectives {
             };
             counts.computeIfAbsent(c.directive(), k -> new int[2])[converted ? 0 : 1]++;
         }
+    }
+
+    /** {@code addCustomUsingDeclaration}'s aliases: {@code Paths} to {@code System.Collections.Generic.List<...>}. */
+    Map<String, String> aliases() {
+        return aliases;
     }
 
     /** The {@code mapType} targets of iText types, from without generic markers to the C# type's full name. */
@@ -289,6 +300,12 @@ final class SharpenDirectives {
         if (a.size() < 2) return false;
         String from = a.get(0).replaceAll("<[,\\s]*>", "");
         String to = a.get(1).endsWith("?") ? a.get(1).substring(0, a.get(1).length() - 1) : a.get(1);
+        // a left-out type that is a generic .NET type (clipper's Path is List<IntPoint>): ItextSharpen's type line
+        if (to.contains("<") && from.startsWith("com.itextpdf.") && excluded.test(from)
+            && !typeTargets.containsKey(from)) {
+            typeTargets.put(from, to);
+            return true;
+        }
         if (to.contains("<") || !to.contains(".")) return false;
         if (from.startsWith("com.itextpdf.")) {
             if (typeTargets.containsKey(from)) return false;
