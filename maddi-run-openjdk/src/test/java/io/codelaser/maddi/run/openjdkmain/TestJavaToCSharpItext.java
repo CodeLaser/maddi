@@ -30,6 +30,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.codelaser.maddi.cst.api.info.TypeInfo;
+import io.codelaser.maddi.cst.print.csharp.CSharpProgram;
 import io.codelaser.maddi.run.j2cs.ItextSharpen;
 import io.codelaser.maddi.run.j2cs.JavaToCSharpRatchet;
 import io.codelaser.maddi.run.j2k.JavaToKotlinRatchet;
@@ -95,6 +96,8 @@ public class TestJavaToCSharpItext {
                 .withMappingText(sharpen.mapping(), "itext-sharpen.csmap")
                 .withHandWritten(sharpen.handWritten())
                 .withBytes(sharpen.bytes())
+                // sharpen keeps Java's interface names: iText's hand-written C# has XMP's XMPMeta, not IXMPMeta
+                .withInterfaceNames(CSharpProgram.InterfaceNames.AS_DECLARED)
                 // net10's counterpart is itext-dotnet's netstandard2.0 build, without System.Drawing's overloads
                 .withDefines("NETSTANDARD2_0")
                 .run(corpus);

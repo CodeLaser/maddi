@@ -109,6 +109,7 @@ public final class CSharpNames {
         if (CSharpAttributes.isAttribute(typeInfo)) return name(simple.endsWith("Attribute") ? simple : simple + "Attribute");
         // a delegate is named as a class
         if (translated(typeInfo) && typeInfo.typeNature().isInterface() && !typeInfo.typeNature().isAnnotation()
+            && CSharpContext.program().interfaceNames() == CSharpProgram.InterfaceNames.PREFIXED
             && !CSharpContext.program().delegate(typeInfo)
             && !(simple.length() > 1 && simple.charAt(0) == 'I' && Character.isUpperCase(simple.charAt(1)))) {
             String prefixed = "I" + simple;

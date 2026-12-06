@@ -124,18 +124,33 @@ public final class CSharpProgram {
     }
 
     /**
+     * What a translated interface is called in C#. PREFIXED: {@code IVisitor} for {@code Visitor}, the .NET convention
+     * (a name that already has the form, {@code IVisitor}, stays). AS_DECLARED: Java's name, as sharpen keeps it
+     * (iText's XMP port has {@code XMPMeta}, which iText's hand-written C# uses).
+     */
+    public enum InterfaceNames {
+        PREFIXED,
+        AS_DECLARED,
+    }
+
+    /**
      * How the program is printed. {@code libraries}: what the libraries the program uses are in C#, see
      * {@link CSharpLibraries}; {@code facts}: what the analysis knows about the program, see {@link CSharpFacts};
-     * {@code bytes}: what Java's {@code byte} is, see {@link Bytes}.
+     * {@code bytes}: what Java's {@code byte} is, see {@link Bytes}; {@code interfaceNames}, see {@link InterfaceNames}.
      */
     public record Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance, CSharpLibraries libraries,
-                         Accessors accessors, CSharpFacts facts, Bytes bytes) {
+                         Accessors accessors, CSharpFacts facts, Bytes bytes, InterfaceNames interfaceNames) {
         public static final Policy DEFAULT = new Policy(FunctionalInterfaces.DELEGATE_WHERE_POSSIBLE,
                 Inheritance.CLOSED_WORLD, CSharpLibraries.DEFAULT, Accessors.PROPERTIES, CSharpFacts.STORED);
 
         public Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance, CSharpLibraries libraries,
                       Accessors accessors, CSharpFacts facts) {
             this(functionalInterfaces, inheritance, libraries, accessors, facts, Bytes.SIGNED);
+        }
+
+        public Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance, CSharpLibraries libraries,
+                      Accessors accessors, CSharpFacts facts, Bytes bytes) {
+            this(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, InterfaceNames.PREFIXED);
         }
 
         @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
@@ -145,20 +160,24 @@ public final class CSharpProgram {
 
         @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
         public Policy withLibraries(CSharpLibraries libraries) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
         }
 
         @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
         public Policy withAccessors(Accessors accessors) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
         }
 
         public Policy withFacts(CSharpFacts facts) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
         }
 
         public Policy withBytes(Bytes bytes) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
+        }
+
+        public Policy withInterfaceNames(InterfaceNames interfaceNames) {
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
         }
     }
 
@@ -182,6 +201,7 @@ public final class CSharpProgram {
     private final boolean declaredProperties;
     private final CSharpFacts facts;
     private final Bytes bytes;
+    private final InterfaceNames interfaceNames;
     private final CSharpReadOnly.Analysis readOnly;
     private final Map<TypeInfo, List<MethodInfo>> referencedAs;
     private final Set<MethodInfo> erasedGenerics;
@@ -210,6 +230,7 @@ public final class CSharpProgram {
         boolean declaredProperties = true;
         CSharpFacts facts = CSharpFacts.NONE;
         Bytes bytes = Bytes.SIGNED;
+        InterfaceNames interfaceNames = InterfaceNames.PREFIXED;
         CSharpReadOnly.Analysis readOnly = CSharpReadOnly.Analysis.NONE;
         Map<TypeInfo, List<MethodInfo>> referencedAs = Map.of();
         Set<MethodInfo> erasedGenerics = Set.of();
@@ -248,6 +269,7 @@ public final class CSharpProgram {
         declaredProperties = b.declaredProperties;
         facts = b.facts;
         bytes = b.bytes;
+        interfaceNames = b.interfaceNames;
         readOnly = b.readOnly;
         referencedAs = b.referencedAs;
         erasedGenerics = b.erasedGenerics;
@@ -274,6 +296,7 @@ public final class CSharpProgram {
             builder.libraries = policy.libraries();
             builder.facts = policy.facts();
             builder.bytes = policy.bytes();
+            builder.interfaceNames = policy.interfaceNames();
             builder.declaredProperties = policy.accessors() != Accessors.METHODS;
             return analyzeTranslated(primaryTypes.stream().filter(t -> !policy.libraries().excludes(t)).toList(), policy,
                     builder);
@@ -318,7 +341,7 @@ public final class CSharpProgram {
         Set<TypeInfo> delegates = policy.functionalInterfaces() == FunctionalInterfaces.ADAPTER ? Set.of()
                 : Set.copyOf(candidates);
         b.namespaceSegments = namespaceSegments(primaryTypes, all, policy.libraries());
-        b.ambiguous = ambiguous(primaryTypes, policy.libraries());
+        b.ambiguous = ambiguous(primaryTypes, policy.libraries(), policy.interfaceNames());
         b.prefixedHoisted = prefixedHoisted(all);
         b.typeTokens = typeTokens(index);
         b.delegates = delegates;
@@ -510,6 +533,11 @@ public final class CSharpProgram {
     /** What the analysis knows about the program. */
     public CSharpFacts facts() {
         return facts;
+    }
+
+    /** What a translated interface is called: {@link InterfaceNames}. */
+    public InterfaceNames interfaceNames() {
+        return interfaceNames;
     }
 
     /** What Java's {@code byte} is: {@link Bytes}. */
@@ -767,13 +795,16 @@ public final class CSharpProgram {
      * The simple names of the program's top-level types that two namespaces declare, or the BCL does: where usings
      * bring both into scope, C# finds the name ambiguous.
      */
-    private static Set<String> ambiguous(Collection<TypeInfo> primaryTypes, CSharpLibraries libraries) {
+    private static Set<String> ambiguous(Collection<TypeInfo> primaryTypes, CSharpLibraries libraries,
+                                         InterfaceNames interfaceNames) {
         Map<String, Set<String>> namespaces = new HashMap<>();
         for (TypeInfo t : primaryTypes) {
             if (!CSharpNames.translated(t)) continue;
             String simple = t.simpleName();
-            String name = t.isInterface() && !t.typeNature().isAnnotation()
-                          && !(simple.length() > 1 && simple.charAt(0) == 'I' && Character.isUpperCase(simple.charAt(1)))
+            String renamed = libraries.renamed(t);
+            String name = renamed != null ? renamed
+                    : interfaceNames == InterfaceNames.PREFIXED && t.isInterface() && !t.typeNature().isAnnotation()
+                      && !(simple.length() > 1 && simple.charAt(0) == 'I' && Character.isUpperCase(simple.charAt(1)))
                     ? "I" + simple : simple;
             namespaces.computeIfAbsent(name, n -> new HashSet<>()).add(t.packageName());
         }

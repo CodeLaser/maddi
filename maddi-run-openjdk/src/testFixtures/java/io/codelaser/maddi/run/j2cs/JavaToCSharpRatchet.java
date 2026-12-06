@@ -120,6 +120,12 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
         return new JavaToCSharpRatchet(name, ratchetFile, policy.withBytes(bytes), upstream, handWritten, defines);
     }
 
+    /** This ratchet with translated interfaces named as {@code names} says ({@link CSharpProgram.InterfaceNames}). */
+    public JavaToCSharpRatchet withInterfaceNames(CSharpProgram.InterfaceNames names) {
+        return new JavaToCSharpRatchet(name, ratchetFile, policy.withInterfaceNames(names), upstream, handWritten,
+                defines);
+    }
+
     /** This ratchet with C# written by hand compiled with the translation, not counted; see the class's javadoc. */
     public JavaToCSharpRatchet withHandWritten(List<Path> files) {
         return new JavaToCSharpRatchet(name, ratchetFile, policy, upstream, List.copyOf(files), defines);

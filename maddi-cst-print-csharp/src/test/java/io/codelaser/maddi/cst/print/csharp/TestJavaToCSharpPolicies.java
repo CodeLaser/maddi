@@ -58,6 +58,17 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         contains(cs, "public double Side() => 1;");
     }
 
+    /** AS_DECLARED: an interface keeps Java's name, as sharpen keeps it; the lambda adapter is named after it. */
+    @Test
+    public void interfaceNamesAsDeclared() {
+        policy = new CSharpProgram.Policy(CSharpProgram.FunctionalInterfaces.ADAPTER, CSharpProgram.Inheritance.OPEN)
+                .withInterfaceNames(CSharpProgram.InterfaceNames.AS_DECLARED);
+        String cs = csharp(SHAPES);
+        contains(cs, "internal interface Area {");
+        contains(cs, "internal static double Total(List<double> sides, Area area) {");
+        assertFalse(cs.contains("IArea"), cs);
+    }
+
     /** ADAPTER: an interface with a lambda adapter; OPEN: no class sealed, every method virtual. */
     @Test
     public void adapterOpen() {
