@@ -111,6 +111,8 @@ type java.util.regex.Pattern -> Regex using System.Text.RegularExpressions
 pascal java.util.regex.Matcher -> JavaMatcher using Maddi.JavaCompat
 type java.io.FileInputStream -> FileStream using System.IO
 type java.io.RandomAccessFile -> FileStream using System.IO
+# a Stack: its push, pop and peek; NOT its Vector side (get(i), an iteration from the bottom: C#'s goes from the top)
+type java.util.Stack -> Stack using System.Collections.Generic
 type java.util.zip.InflaterInputStream -> ZLibStream using System.IO.Compression
 type java.io.FileOutputStream -> FileStream using System.IO
 type java.io.BufferedInputStream -> BufferedStream using System.IO
@@ -1026,6 +1028,14 @@ member java.util.TreeSet.new(Comparator) -> new {R}(Comparer<{R0}>.Create($1)) u
 member java.io.FileOutputStream.new/1 -> new FileStream($1.ToString(), FileMode.Create) using System.IO
 member java.io.FileOutputStream.new/2 -> new FileStream($1.ToString(), $2 ? FileMode.Append : FileMode.Create) using System.IO
 member java.io.FileInputStream.new/1 -> File.OpenRead($1.ToString()) using System.IO
+member java.util.Stack.push/1 -> $0.Push($1)
+member java.util.Stack.pop/0 -> $0.Pop()
+member java.util.Stack.peek/0 -> $0.Peek()
+member java.util.Stack.empty/0 -> $0.Count == 0
+member java.util.Stack.isEmpty/0 -> $0.Count == 0
+member java.util.Stack.size/0 -> $0.Count
+member java.util.Stack.clear/0 -> $0.Clear()
+member java.util.Stack.removeAllElements/0 -> $0.Clear()
 # a RandomAccessFile is a FileStream: its file pointer the Position
 # an InflaterInputStream of its default Inflater reads zlib's format, as ZLibStream does
 member java.util.zip.InflaterInputStream.new/1 -> new ZLibStream($1, CompressionMode.Decompress) using System.IO.Compression

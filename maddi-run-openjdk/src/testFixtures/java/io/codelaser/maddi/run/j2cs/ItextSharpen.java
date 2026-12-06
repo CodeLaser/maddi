@@ -44,7 +44,8 @@ import io.codelaser.maddi.cst.print.csharp.CSharpProgram;
  *   a translated Java file (the counterparts of the left-out files, and the .NET-only helpers sharpen's mapping
  *   targets, such as {@code JavaUtil}), without {@code Properties/};</li>
  *   <li>the NuGet packages those projects reference;</li>
- *   <li>the directives of the modules' {@code src/sharpenconfig} ({@code mapType}, {@code mapMethod}, ...), those a
+ *   <li>the directives of every module's {@code src/sharpenconfig}, as sharpen applies them all at once, the
+ *   translated modules' first ({@code mapType}, {@code mapMethod}, ...), those a
  *   library mapping can carry ({@link SharpenDirectives}); a left-out type that {@code mapType} renames
  *   ({@code IASN1Primitive} is {@code IAsn1Object}) is used through the counterpart it names.</li>
  * </ul>
@@ -98,7 +99,14 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
 
             SharpenDirectives directives = new SharpenDirectives(fqn -> ignored.contains(fqn.replace('.', '/')),
                     sources);
-            for (String module : modules) {
+            // sharpen applies every module's configuration at once (each declares no dependencies): kernel's C# has
+            // sign's MessageDigest, IMessageDigest. The translated modules' first, so that theirs win a conflict.
+            List<String> configured = new ArrayList<>(modules);
+            try (Stream<Path> dirs = Files.list(itextCore)) {
+                dirs.filter(d -> Files.isDirectory(d.resolve("src/sharpenconfig"))).map(d -> d.getFileName().toString())
+                        .sorted().filter(d -> !configured.contains(d)).forEach(configured::add);
+            }
+            for (String module : configured) {
                 Path config = itextCore.resolve(module).resolve("src/sharpenconfig");
                 if (!Files.isDirectory(config)) continue;
                 try (Stream<Path> walk = Files.walk(config)) {

@@ -127,6 +127,8 @@ final class SharpenDirectives {
     private final Predicate<String> excluded;
     private final Function<String, TypeInfo> sources;
     private final Map<String, String> typeTargets = new LinkedHashMap<>();
+    /** The JDK types whose iText counterpart sharpen's mapType names, and which keep it ({@link #sharpenKeeps}). */
+    private final Set<String> sharpenTypes = new HashSet<>();
     private final Map<String, List<String>> customUsings = new HashMap<>();
     private final Set<String> keys = new HashSet<>();
     private final StringBuilder lines = new StringBuilder();
@@ -190,6 +192,13 @@ final class SharpenDirectives {
                 customUsings.computeIfAbsent(c.arguments().getFirst(), k -> new ArrayList<>()).add(ns);
             }
         }
+        // first the JDK types sharpen's mapType gives iText's counterpart: their members are sharpen's too
+        for (Call c : calls) {
+            if ("mapType".equals(c.directive()) && c.arguments().size() >= 2) {
+                String from = c.arguments().get(0).replaceAll("<[,\\s]*>", "");
+                if (sharpenKeeps(from, c.arguments().get(1))) sharpenTypes.add(from);
+            }
+        }
         for (Call c : calls) {
             boolean converted = switch (c.directive()) {
                 case "mapType" -> mapType(c.arguments());
@@ -241,6 +250,22 @@ final class SharpenDirectives {
 
     // ---------------------------------------------------------------- the directives
 
+    /**
+     * A JDK type maddi's own mapping knows, which sharpen's mapType gives iText's own counterpart: sharpen's, as iText's
+     * hand-written C# takes and gives that counterpart ({@code MessageDigest} is {@code IMessageDigest}, which
+     * {@code DigestAlgorithms} hands out). Not a utility class of static methods ({@code Collections}): there the
+     * mapping only redirects calls, and maddi's rules write the type arguments sharpen's
+     * ({@code JavaCollectionsUtil.EmptyList()}) need. A JDK type maddi does not know is sharpen's anyway.
+     */
+    private static boolean sharpenKeeps(String from, String to) {
+        Class<?> cls = jdkClass(from);
+        if (cls == null || !MADDI_JDK_TYPES.contains(from) || !to.startsWith("iText.")) return false;
+        boolean utility = !cls.isInterface() && cls.getConstructors().length == 0
+                          && Arrays.stream(cls.getDeclaredMethods()).filter(m -> Modifier.isPublic(m.getModifiers()))
+                                  .allMatch(m -> Modifier.isStatic(m.getModifiers()));
+        return !utility;
+    }
+
     private boolean mapType(List<String> a) {
         if (a.size() < 2) return false;
         String from = a.get(0).replaceAll("<[,\\s]*>", "");
@@ -252,9 +277,11 @@ final class SharpenDirectives {
             typeTargets.put(from, to);
             return true;
         }
-        // a JDK type maddi's own mapping knows (a type line, or member rules: Collections) stays maddi's, whose rules
-        // know its C# type: sharpen's JavaCollectionsUtil.EmptyList() needs the type argument maddi's rules write
-        if (jdkClass(from) == null || MADDI_JDK_TYPES.contains(from) || !keys.add("type " + from)) return false;
+        // a JDK type maddi's own mapping knows stays maddi's (see sharpenKeeps)
+        if (jdkClass(from) == null || MADDI_JDK_TYPES.contains(from) && !sharpenTypes.contains(from)
+            || !keys.add("type " + from)) {
+            return false;
+        }
         typeTargets.put(from, to);
         int dot = to.lastIndexOf('.');
         boolean pascal = to.startsWith("iText.") || to.startsWith("Org.BouncyCastle.");
@@ -328,8 +355,9 @@ final class SharpenDirectives {
      * that returns a type maddi has a compatibility class for: sharpen's gives iText's counterpart, which the
      * hand-written C# expects ({@code Pattern.matcher} is iText's {@code Matcher}, not maddi's {@code JavaMatcher}).
      */
-    private static boolean maddiMaps(Member m) {
-        return MADDI_JDK_MEMBERS.contains(m.owner() + "." + (m.constructor() ? "new" : m.name()))
+    private boolean maddiMaps(Member m) {
+        return !sharpenTypes.contains(m.owner())
+               && MADDI_JDK_MEMBERS.contains(m.owner() + "." + (m.constructor() ? "new" : m.name()))
                && m.overloads().stream().noneMatch(o -> MADDI_COMPAT_TYPES.contains(o.returnType()));
     }
 
