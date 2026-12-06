@@ -84,6 +84,13 @@ final class CSharpModifiers {
         Access access = m.access();
         Declared declared = access == null || access.isPackage() ? Declared.PACKAGE : access.isPublic() ? Declared.PUBLIC
                 : access.isProtected() ? Declared.PROTECTED : access.isPrivate() ? Declared.PRIVATE : Declared.PACKAGE;
+        // a protected override of a library class's method: protected, as C# overrides a member of another assembly
+        // (CS0507), its protected internal too; not one of Object's that C# cannot override, which is no override
+        if (declared == Declared.PROTECTED && m.overrides().stream().anyMatch(o -> o != m && !o.typeInfo().isInterface()
+                && !CSharpNames.translated(o.typeInfo())
+                && !("java.lang.Object".equals(o.typeInfo().fullyQualifiedName()) && !CSharpBcl.objectOverridable(o)))) {
+            return "protected";
+        }
         return csharp(declared, owner, m);
     }
 

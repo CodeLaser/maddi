@@ -1126,6 +1126,30 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
     }
 
     @Language("java")
+    private static final String LIBRARY_OVERRIDE = """
+            package org.example.libraryoverride;
+            import java.util.AbstractList;
+            class Window extends AbstractList<String> {
+                @Override public String get(int i) { return "x"; }
+                @Override public int size() { return 1; }
+                @Override protected void removeRange(int from, int to) { }
+            }
+            """;
+
+    /**
+     * A protected override of a library class's method is protected: C# overrides a member of another assembly so,
+     * its protected internal too (CS0507), where a source class's protected is protected internal. The modifier
+     * only: AbstractList's removeRange has no virtual counterpart in the C# its list maps to, so Roslyn is not
+     * asked; the C# front end's corpus overrides Collection&lt;T&gt;.InsertItem so.
+     */
+    @Test
+    public void libraryOverride() {
+        String cs = csharp(LIBRARY_OVERRIDE);
+        contains(cs, "protected override void RemoveRange(int from, int to) { }");
+        contains(cs, "public override string Get(int i)");
+    }
+
+    @Language("java")
     private static final String SCOPES = """
             package org.example.scope;
             class Scopes {
