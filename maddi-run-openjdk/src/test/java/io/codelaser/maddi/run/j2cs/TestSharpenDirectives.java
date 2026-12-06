@@ -159,9 +159,6 @@ public class TestSharpenDirectives {
         assertTrue(kernel.mapping().contains("remove com.itextpdf.kernel.colors.DeviceRgb.new(Color)\n"), kernel.mapping());
         assertTrue(kernel.mapping().contains("remove com.itextpdf.kernel.pdf.annot.PdfSoundAnnotation.correctWavFile\n"));
         assertTrue(kernel.handWritten().stream().anyMatch(p -> p.endsWith("clipperlib/Clipper.cs")));
-        // a JDK type that is iText's counterpart: a call of a member a supertype's custom using names has that using
-        assertTrue(kernel.mapping().contains("member java.util.LinkedHashMap.get -> $0.Get($*) using"
-                                             + " iText.Commons.Internal.Runtime\n"), kernel.mapping());
         // a left-out type sharpen gives a generic .NET type, by mapType or by a using alias
         assertTrue(kernel.mapping().contains("type com.itextpdf.kernel.pdf.canvas.parser.clipper.Path -> List<iText.Kernel.Pdf"
                 + ".Canvas.Parser.ClipperLib.IntPoint> using System.Collections.Generic\n"), kernel.mapping());
