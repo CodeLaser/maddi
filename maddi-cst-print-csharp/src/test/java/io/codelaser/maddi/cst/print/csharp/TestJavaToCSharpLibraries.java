@@ -250,6 +250,25 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "var zip = new ZLibStream(@in, CompressionMode.Decompress);");
     }
 
+    /** A method a mapping removes is not printed, any overload of it. */
+    @Test
+    public void removedMethod() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:remove
+                remove com.example.io.Reader.readUTF
+                """, "remove.csmap")));
+        String cs = translate("RemovedMethod", """
+                package com.example.io;
+                public class Reader {
+                    public String readUTF() { return ""; }
+                    public String readUTF(int n) { return ""; }
+                    public int read() { return 0; }
+                }
+                """);
+        contains(cs, "public int Read() => 0;");
+        assertFalse(cs.contains("ReadUTF"), cs);
+    }
+
     /** An interface a mapping ignores is left out of the base list, as a marker interface is. */
     @Test
     public void ignoredInterface() {

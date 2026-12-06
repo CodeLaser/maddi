@@ -168,6 +168,14 @@ public final class CSharpLibraries implements LibraryMapping {
     }
 
     @Override
+    public boolean removes(MethodInfo method) {
+        for (LibraryMapping m : mappings) {
+            if (m.removes(method)) return true;
+        }
+        return false;
+    }
+
+    @Override
     public boolean ignoresInterface(TypeInfo libraryInterface) {
         for (LibraryMapping m : mappings) {
             if (m.ignoresInterface(libraryInterface)) return true;

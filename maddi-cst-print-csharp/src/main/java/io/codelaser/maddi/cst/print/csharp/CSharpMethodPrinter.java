@@ -74,6 +74,8 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             return b.add(new TextImpl("static " + CSharpNames.type(typeInfo))).add(SymbolEnum.OPEN_CLOSE_PARENTHESIS)
                     .add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(methodInfo.methodBody(), q));
         }
+        // a method a mapping removes (sharpen's removeMethod): not printed, every overload
+        if (CSharpContext.libraries().removes(methodInfo)) return b;
         if (methodInfo.isInstanceInitializer()) {
             CSharpContext.message(CSharpPrintCode.INSTANCE_INITIALIZER, methodInfo, typeInfo.simpleName());
             return b;
