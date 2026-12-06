@@ -29,8 +29,9 @@ import java.util.regex.Pattern;
  * code; the directives are calls with string literal arguments, which is what is read: a call whose arguments are
  * not literals ({@code addCustomUsingForMethodInvocation(..., Collections.singletonList(...))}) keeps its literals.
  * <ul>
- *   <li>{@code mapType(from, to)}: not for a JDK type maddi's own mapping knows (its rules know the C# type: sharpen's
- *   {@code JavaCollectionsUtil.EmptyList()} needs the type argument they write); otherwise a library type is {@code pascal} when {@code to} is iText's or Bouncy Castle's (a
+ *   <li>{@code mapType(from, to)}: not for a JDK type maddi's own mapping has a BCL type or rules for (they know the
+ *   C# type: sharpen's {@code JavaCollectionsUtil.EmptyList()} needs the type argument they write), but for one it
+ *   has only a compatibility class for (iText's hand-written class takes its place); otherwise a library type is {@code pascal} when {@code to} is iText's or Bouncy Castle's (a
  *   hand-written class whose members are the Java ones in PascalCase), {@code type} otherwise; a left-out iText type's
  *   {@code to} names its hand-written counterpart ({@link #counterparts});</li>
  *   <li>{@code mapMethod(from, to)}: {@code to} qualified, a static method the call becomes, the receiver of an
@@ -54,20 +55,27 @@ final class SharpenDirectives {
     record Call(String directive, List<String> arguments) {
     }
 
-    /** The JDK types maddi's own mapping, {@code jdk-bcl.csmap}, has a type line or member rules for. */
+    /**
+     * The JDK types maddi's own mapping, {@code jdk-bcl.csmap}, has a BCL type or member rules for. Not those it maps
+     * to a compatibility class of its own ({@code pascal}: AtomicLong, Matcher): there iText's hand-written class is
+     * the counterpart, and sharpen's directives return it ({@code Pattern.matcher} is iText's {@code Matcher}).
+     */
     private static final Set<String> MADDI_JDK_TYPES = maddiJdkTypes();
 
     private static Set<String> maddiJdkTypes() {
         try (var in = io.codelaser.maddi.cst.print.csharp.CSharpMappingFile.class.getResourceAsStream("jdk-bcl.csmap")) {
             if (in == null) throw new IllegalStateException("no jdk-bcl.csmap");
             Set<String> types = new HashSet<>();
+            Set<String> compat = new HashSet<>();
             Matcher m = Pattern.compile("(?m)^(type|plain|pascal|member|statement|field)\\s+([\\w.$]+)").matcher(
                     new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
             while (m.find()) {
                 String key = m.group(2);
                 boolean isType = Set.of("type", "plain", "pascal").contains(m.group(1));
                 types.add(isType ? key : key.substring(0, Math.max(0, key.lastIndexOf('.'))));
+                if ("pascal".equals(m.group(1))) compat.add(key);
             }
+            types.removeAll(compat);
             return Set.copyOf(types);
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
