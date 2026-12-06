@@ -12,10 +12,11 @@
 # 2026-12-06, the src/sharpenconfig directives (SharpenDirectives) and Java's byte as C#'s byte (Bytes.UNSIGNED,
 # sharpen's mapByteToSbyte(false)): 141 compile, errors 124, unmapped uses 29. The directives alone made it 131 /
 # 200: calls into the hand-written C# resolved, which takes byte[] where the translation gave sbyte[].
+# 2026-12-06, char constants narrowed to byte and ByteArrayInputStream's reads: errors 123.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	194
 compilingFiles	141
 unmappedJdkUses	29
-errors	124
+errors	123
