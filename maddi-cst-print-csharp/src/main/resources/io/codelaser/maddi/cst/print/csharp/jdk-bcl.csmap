@@ -601,7 +601,7 @@ member java.lang.StringBuilder.append(CharSequence,int,int) -> $0.Append($1, @2,
 member java.lang.AbstractStringBuilder.append(CharSequence,int,int) -> $0.Append($1, @2, @3 - @2)
 member java.lang.StringBuilder.append(char[],int,int) -> $0.Append($1, $2, $3)
 # getChars(srcBegin, srcEnd, dst, dstBegin): CopyTo(sourceIndex, destination, destinationIndex, count)
-member java.lang.StringBuilder.getChars/4 -> $0.CopyTo($1, $3, $4, @2 - @1)
+member java.lang.AbstractStringBuilder.getChars/4 -> $0.CopyTo($1, $3, $4, @2 - @1)
 member java.lang.AbstractStringBuilder.append(char[],int,int) -> $0.Append($1, $2, $3)
 member java.lang.StringBuilder.length/0 -> $0.Length
 member java.lang.AbstractStringBuilder.length/0 -> $0.Length
