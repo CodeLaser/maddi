@@ -1,7 +1,9 @@
 package io.codelaser.maddi.inspection.integration.java.genericshelper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 
@@ -9,13 +11,18 @@ import org.intellij.lang.annotations.Language;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.codelaser.maddi.cst.api.element.CompilationUnit;
+import io.codelaser.maddi.cst.api.element.SourceSet;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
+import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.inspection.api.parser.GenericsHelper;
+import io.codelaser.maddi.inspection.api.parser.MethodTypeParameterMap;
 import io.codelaser.maddi.inspection.impl.parser.GenericsHelperImpl;
 import io.codelaser.maddi.inspection.integration.java.CommonTest;
+import io.codelaser.maddi.inspection.resource.SourceSetImpl;
 
 public class TestGenericsHelper extends CommonTest {
 
@@ -139,5 +146,43 @@ public class TestGenericsHelper extends CommonTest {
         TypeInfo X = javaInspector.parse(INPUT4);
         MethodInfo go = X.findUniqueMethod("go", 1);
         assertEquals("Type java.util.List<a.b.X.Sub>", go.returnType().toString());
+    }
+
+    @Language("java")
+    private static final String INPUT_TWIN = """
+            package a.b;
+            public interface F<R> { R get(); }
+            """;
+
+    /**
+     * The same class twice on a class path (CodeLaser/maddi#246): a member-less F whose single abstract method is
+     * the other copy's F.get(). The walk over F's hierarchy never meets get()'s owner; the twin's type parameter
+     * takes F's argument by position. Before, the map was null and Map.copyOf threw (maddi's own tree, 2026-12-06).
+     */
+    @DisplayName("a single abstract method owned by a same-name twin")
+    @Test
+    public void testSamTwin() {
+        TypeInfo f = javaInspector.parse(INPUT_TWIN);
+        Runtime runtime = javaInspector.runtime();
+        MethodInfo get = f.findUniqueMethod("get", 0);
+
+        // the same name from another jar: another source set, so not equal to f
+        SourceSet otherJar = new SourceSetImpl.Builder().setName("other.jar").setExternalLibrary(true)
+                .setUri(URI.create("file:/other.jar")).build();
+        CompilationUnit cu = runtime.newCompilationUnitBuilder().setPackageName("a.b").setSourceSet(otherJar).build();
+        TypeInfo twin = runtime.newTypeInfo(cu, "F");
+        TypeParameter r = runtime.newTypeParameter(0, "R", twin);
+        r.builder().setTypeBounds(List.of()).commit();
+        twin.builder().setTypeNature(runtime.typeNatureInterface())
+                .setParentClass(runtime.objectParameterizedType())
+                .setAccess(runtime.accessPublic())
+                .addOrSetTypeParameter(r)
+                .setSingleAbstractMethod(get)
+                .commit();
+        assertNotEquals(f, twin);
+
+        ParameterizedType twinOfString = runtime.newParameterizedType(twin, List.of(runtime.stringParameterizedType()));
+        MethodTypeParameterMap sam = new GenericsHelperImpl(runtime).findSingleAbstractMethodOfInterface(twinOfString);
+        assertEquals("Type String", sam.getConcreteReturnType(runtime).toString());
     }
 }
