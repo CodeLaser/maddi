@@ -7,10 +7,12 @@
 # 2026-12-05, first record (CodeLaser/maddi#245), against itext-dotnet 139067fdb: 76 of the 243 types left out, as
 # sharpen does; 153 of the 167 printed files compile; errors 38 (the default translation: 302); unmapped uses 29 (244).
 # The 108 hand-written files have 86 errors of their own, not counted.
+#
+# 2026-12-06, the src/sharpenconfig directives (SharpenDirectives): 156 compile, errors 22, unmapped uses 18.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	167
-compilingFiles	153
-unmappedJdkUses	29
-errors	38
+compilingFiles	156
+unmappedJdkUses	18
+errors	22
