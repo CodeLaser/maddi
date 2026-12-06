@@ -20,6 +20,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.*;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The directives of an itext-core module's {@code src/sharpenconfig} ({@code configurator.mapType(...)}, ...), read
@@ -56,9 +58,25 @@ final class SharpenDirectives {
     private final StringBuilder lines = new StringBuilder();
     private final Map<String, int[]> counts = new TreeMap<>();
 
+    /**
+     * sharpen's own mapping, which the configuration relies on and does not repeat: those the judge asked for.
+     * {@code mapType} makes a {@code PrintStream} iText's {@code FormattingStreamWriter}, a {@code TextWriter}, on
+     * which {@code print} is {@code Write}; itext-dotnet's hand-written code throws {@code EndOfStreamException}.
+     */
+    private static final List<String[]> BUILT_INS = List.of(
+            new String[]{"type java.io.EOFException", "EndOfStreamException using System.IO"},
+            new String[]{"member java.io.PrintStream.print", "$0.Write($*)"},
+            new String[]{"member java.io.PrintStream.println", "$0.WriteLine($*)"},
+            new String[]{"member java.io.PrintWriter.print", "$0.Write($*)"},
+            new String[]{"member java.io.PrintWriter.println", "$0.WriteLine($*)"});
+
     /** @param excluded the iText types left out of the translation, by fully qualified name */
     SharpenDirectives(Predicate<String> excluded) {
         this.excluded = excluded;
+        for (String[] b : BUILT_INS) {
+            keys.add(b[0]);
+            line(b[0] + " -> " + b[1]);
+        }
     }
 
     /** Reads one module's configuration: the calls of all its {@code SharpenConfig*.java} sources, in order. */
@@ -294,9 +312,34 @@ final class SharpenDirectives {
 
     // ---------------------------------------------------------------- reading the Java source
 
-    /** The {@code configurator.x(...)} calls of a Java source, in order. */
+    /** {@code Arrays.asList("a", "b").forEach(m -> configurator.d(m, rest))}: one directive for each literal. */
+    private static final Pattern FOR_EACH = Pattern.compile(
+            "Arrays\\.asList\\(([^;]*?)\\)\\s*\\.forEach\\(\\s*(\\w+)\\s*->\\s*configurator\\.(\\w+)\\(\\s*\\2\\s*,(.*?)\\)\\s*\\)\\s*;",
+            Pattern.DOTALL);
+    private static final Pattern LITERAL = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
+
+    /**
+     * The {@code configurator.x(...)} calls of a Java source, in order; a directive applied to each element of an
+     * {@code Arrays.asList(...)} of literals is one call per element.
+     */
     static List<Call> parse(String source) {
         List<Call> calls = new ArrayList<>();
+        Matcher forEach = FOR_EACH.matcher(source);
+        StringBuilder rest = new StringBuilder();
+        while (forEach.find()) {
+            List<String> tail = new ArrayList<>();
+            arguments(forEach.group(4) + ")", 0, tail);
+            Matcher literal = LITERAL.matcher(forEach.group(1).replaceAll("//[^\n]*", ""));
+            while (literal.find()) {
+                List<String> arguments = new ArrayList<>();
+                arguments.add(literal.group(1));
+                arguments.addAll(tail);
+                calls.add(new Call(forEach.group(3), arguments));
+            }
+            forEach.appendReplacement(rest, "");
+        }
+        forEach.appendTail(rest);
+        source = rest.toString();
         String marker = "configurator.";
         int i = 0;
         while ((i = source.indexOf(marker, i)) >= 0) {

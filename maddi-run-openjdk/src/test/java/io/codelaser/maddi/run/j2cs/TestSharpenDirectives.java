@@ -54,6 +54,13 @@ public class TestSharpenDirectives {
                     configurator.addCustomUsingForMethodInvocation("java.io.InputStream.read(byte[])", Collections.singletonList("iText.Commons.Internal.Runtime"));
                     configurator.removeMethod("com.itextpdf.io.source.RandomAccessFileOrArray.readUTF");
                     configurator.mapStringLiteral("a" + "b", "c");
+                    Arrays.asList(
+                            // java.io
+                            "java.io.InputStream.read(byte[],int,int)",
+                            "java.util.Map.get"
+                    ).forEach(method -> configurator.addCustomUsingForMethodInvocation(method,
+                            Collections.singletonList("iText.Commons.Internal.Runtime")));
+                    configurator.mapMethod("java.io.InputStream.read(byte[],int,int)", "JRead");
                 }
             }
             """;
@@ -61,13 +68,15 @@ public class TestSharpenDirectives {
     @Test
     public void parse() {
         List<SharpenDirectives.Call> calls = SharpenDirectives.parse(CONFIG);
-        assertEquals(17, calls.size());
+        assertEquals(20, calls.size());
+        assertEquals(new SharpenDirectives.Call("addCustomUsingForMethodInvocation", List.of("java.util.Map.get",
+                "Collections.singletonList(\"iText.Commons.Internal.Runtime\")")), calls.get(1));
         assertEquals(new SharpenDirectives.Call("mapMethod", List.of("java.util.Arrays.binarySearch",
-                "iText.Commons.Utils.JavaUtil.ArraysBinarySearch", "false")), calls.get(8));
+                "iText.Commons.Utils.JavaUtil.ArraysBinarySearch", "false")), calls.get(10));
         assertEquals(new SharpenDirectives.Call("addCustomUsingForMethodInvocation", List.of(
                 "java.io.InputStream.read(byte[])", "Collections.singletonList(\"iText.Commons.Internal.Runtime\")")),
-                calls.get(14));
-        assertEquals(List.of("ab", "c"), calls.get(16).arguments());
+                calls.get(16));
+        assertEquals(List.of("ab", "c"), calls.get(18).arguments());
     }
 
     @Test
@@ -85,6 +94,8 @@ public class TestSharpenDirectives {
         // a static method: all its arities in one line
         assertTrue(lines.contains("member java.util.Arrays.binarySearch -> JavaUtil.ArraysBinarySearch($*) using iText.Commons.Utils\n"), lines);
         assertTrue(lines.contains("member java.io.InputStream.read(byte[]) -> $0.JRead($*) using iText.Commons.Internal.Runtime\n"), lines);
+        assertTrue(lines.contains("member java.io.InputStream.read(byte[],int,int) -> $0.JRead($*) using iText.Commons.Internal.Runtime\n"), lines);
+        assertTrue(lines.contains("member java.io.PrintStream.print -> $0.Write($*)\n"), lines);
         assertTrue(lines.contains("field java.nio.charset.StandardCharsets.ISO_8859_1 -> EncodingUtil.ISO_8859_1 using iText.Commons.Utils\n"), lines);
         assertTrue(lines.contains("member java.util.Map.Entry.getKey/0 -> $0.Key\n"), lines);
         assertTrue(lines.contains("member java.util.Map.containsValue -> $0.Values.Contains($*)\n"), lines);
