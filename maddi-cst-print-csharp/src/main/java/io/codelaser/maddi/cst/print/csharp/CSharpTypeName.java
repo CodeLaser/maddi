@@ -41,7 +41,8 @@ import io.codelaser.maddi.cst.print.translate.CstSupertypes;
 /**
  * Renders a {@link ParameterizedType} as a C# type reference.
  * <ul>
- *   <li>Java's primitives are C#'s, except that Java's signed {@code byte} is {@code sbyte};</li>
+ *   <li>Java's primitives are C#'s, except that Java's signed {@code byte} is {@code sbyte} (or, under
+ *   {@link CSharpProgram.Bytes#UNSIGNED}, C#'s {@code byte}: {@link #byteName});</li>
  *   <li>{@code String} and {@code Object} are {@code string} and {@code object};</li>
  *   <li>a boxed type is the nullable value type, {@code Integer} is {@code int?}; as a type argument, where Java
  *   boxes only because its generics are erased, the value type itself: {@code List<Integer>} is {@code List<int>};</li>
@@ -65,6 +66,26 @@ public final class CSharpTypeName {
             "java.lang.Object", "object", "java.lang.Void", "object", "CompilerGenerated.Dynamic", "dynamic");
 
     private CSharpTypeName() {
+    }
+
+    /** C#'s name of Java's {@code byte} in the program printed: {@code sbyte}, {@code byte} under UNSIGNED. */
+    static String byteName() {
+        return unsignedBytes() ? "byte" : "sbyte";
+    }
+
+    /** The program prints Java's {@code byte} as C#'s unsigned {@code byte} ({@link CSharpProgram.Bytes}). */
+    static boolean unsignedBytes() {
+        return CSharpContext.program().bytes() == CSharpProgram.Bytes.UNSIGNED;
+    }
+
+    /** Java's byte constant {@code b} as C# writes it: its value, or under UNSIGNED its bits, -1 is 255. */
+    static int byteValue(int b) {
+        return unsignedBytes() ? b & 0xFF : b;
+    }
+
+    /** {@code i} is a value of C#'s type for Java's {@code byte}: -128 to 127, or 0 to 255 under UNSIGNED. */
+    static boolean fitsByte(long i) {
+        return unsignedBytes() ? i >= 0 && i <= 255 : i >= Byte.MIN_VALUE && i <= Byte.MAX_VALUE;
     }
 
     /** A mapping that is its type argument, {@code {0?}}: Optional's. */
@@ -434,9 +455,9 @@ public final class CSharpTypeName {
             String value = "UByte".equals(typeInfo.simpleName()) ? "byte" : typeInfo.simpleName().toLowerCase();
             return typeArgument ? value : value + "?";
         }
-        String primitive = PRIMITIVE.get(fqn);
+        String primitive = "byte".equals(fqn) ? byteName() : PRIMITIVE.get(fqn);
         if (primitive != null) return primitive;
-        String boxed = BOXED.get(fqn);
+        String boxed = "java.lang.Byte".equals(fqn) ? byteName() : BOXED.get(fqn);
         if (boxed != null) return typeArgument ? boxed : boxed + "?";
         String mapped = MAPPED.get(fqn);
         if (mapped != null) return mapped;

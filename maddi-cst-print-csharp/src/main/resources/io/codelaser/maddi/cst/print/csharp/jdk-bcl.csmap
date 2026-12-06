@@ -578,7 +578,7 @@ member java.lang.String.stripTrailing/0 -> $0.TrimEnd()
 member java.lang.String.replaceAll/2 -> JavaString.ReplaceAll($0, $1, $2) using Maddi.JavaCompat
 member java.lang.String.replaceFirst/2 -> JavaString.ReplaceFirst($0, $1, $2) using Maddi.JavaCompat
 member java.lang.String.matches/1 -> Regex.IsMatch($0, "^(?:" + $1 + ")\\z") using System.Text.RegularExpressions
-# Java's byte[] is C#'s sbyte[]: the compatibility library converts
+# Java's byte[] is C#'s sbyte[] ({B}[]: byte[] under the policy's unsigned bytes): the compatibility library converts
 member java.lang.String.getBytes/1 -> JavaString.GetBytes($0, $1) using Maddi.JavaCompat
 member java.lang.String.getBytes/0 -> JavaString.GetBytes($0, Encoding.UTF8) using Maddi.JavaCompat, System.Text
 member java.lang.String.repeat/1 -> string.Concat(Enumerable.Repeat($0, $1)) using System.Linq
@@ -1227,10 +1227,10 @@ member java.util.Random.nextBoolean/0 -> $0.Next(2) == 1
 member java.util.random.RandomGenerator.nextBoolean/0 -> $0.Next(2) == 1
 # the encoder and decoder are Convert's methods; Java's byte[] is C#'s sbyte[]
 member java.util.Base64.Encoder.encodeToString/1 -> Convert.ToBase64String((byte[]) (object) $1) using System
-member java.util.Base64.Decoder.decode(String) -> (sbyte[]) (object) Convert.FromBase64String($1) using System
+member java.util.Base64.Decoder.decode(String) -> ({B}[]) (object) Convert.FromBase64String($1) using System
 member java.util.HexFormat.formatHex(byte[]) -> Convert.ToHexStringLower((byte[]) (object) $1) using System
 member java.security.MessageDigest.getInstance/1 -> JavaDigest.GetInstance($1) using Maddi.JavaCompat
-member java.security.MessageDigest.digest(byte[]) -> (sbyte[]) (object) $0.ComputeHash((byte[]) (object) $1)
+member java.security.MessageDigest.digest(byte[]) -> ({B}[]) (object) $0.ComputeHash((byte[]) (object) $1)
 
 # ---------------------------------------------------------------- services
 # Service loaders, class loaders, paths and files.
@@ -1263,7 +1263,7 @@ member java.nio.file.Path.toAbsolutePath/0 -> new FileInfo($0.FullName) using Sy
 member java.nio.file.Path.getParent/0 -> $0.Directory is { } d ? new FileInfo(d.FullName) : null using System.IO
 member java.nio.file.Path.resolve(String) -> new FileInfo(System.IO.Path.Combine($0.ToString(), $1)) using System.IO
 member java.nio.file.Paths.get/2 -> new FileInfo(System.IO.Path.Combine($*)) using System.IO
-member java.nio.file.Files.readAllBytes/1 -> (sbyte[]) (object) File.ReadAllBytes($1.FullName) using System.IO
+member java.nio.file.Files.readAllBytes/1 -> ({B}[]) (object) File.ReadAllBytes($1.FullName) using System.IO
 member java.nio.file.Files.readString/1 -> File.ReadAllText($1.FullName) using System.IO
 member java.nio.file.Files.writeString/2 -> File.WriteAllText($1.FullName, $2) using System.IO
 member java.nio.file.Files.exists/2 -> $1.Exists

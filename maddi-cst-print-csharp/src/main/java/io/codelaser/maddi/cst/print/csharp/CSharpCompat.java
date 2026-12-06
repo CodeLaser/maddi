@@ -33,6 +33,8 @@ public final class CSharpCompat {
 
     /** The name of the library's file, beside the translated ones. */
     public static final String FILE_NAME = "JavaCompat.cs";
+    /** The symbol that makes the library's {@code JavaByte} C#'s {@code byte}: {@link CSharpProgram.Bytes#UNSIGNED}. */
+    public static final String UNSIGNED_BYTES = "MADDI_UNSIGNED_BYTES";
 
     private CSharpCompat() {
     }

@@ -194,7 +194,7 @@ public final class CSharpExpressionPrinter {
             case IntConstant ic -> text(Integer.toString(ic.constant()));
             case LongConstant lc -> text(lc.constant() + "L");
             case ShortConstant sc -> text(Short.toString(sc.constant()));
-            case ByteConstant bc -> text(Byte.toString(bc.constant()));
+            case ByteConstant bc -> text(Integer.toString(CSharpTypeName.byteValue(bc.constant())));
             case DoubleConstant dc -> text(doubleLiteral(dc.constant()));
             case FloatConstant fc -> text(floatLiteral(fc.constant()));
             case CommaExpression ce -> ce.expressions().stream().map(x -> print(x, q))
@@ -1640,6 +1640,22 @@ public final class CSharpExpressionPrinter {
         return converted(value, target, q, true);
     }
 
+    /**
+     * Under {@link CSharpProgram.Bytes#UNSIGNED}, a negative constant of Java's byte range where a {@code byte} is
+     * expected: the literal of its bits, {@code -1} is {@code 255}. Null otherwise.
+     */
+    private static String unsignedByteConstant(Expression value, ParameterizedType target) {
+        if (!CSharpTypeName.unsignedBytes() || target.arrays() != 0 || target.typeInfo() == null) return null;
+        TypeInfo t = target.typeInfo();
+        if (!t.isByte() && !"java.lang.Byte".equals(t.fullyQualifiedName())) return null;
+        Expression inner = unwrap(value);
+        if (inner instanceof Cast || inner instanceof CharConstant) return null;
+        Number n = CSharpConstants.value(value);
+        if (!(n instanceof Integer || n instanceof Short || n instanceof Byte)) return null;
+        int i = n.intValue();
+        return i < 0 && i >= Byte.MIN_VALUE ? Integer.toString(i & 0xFF) : null;
+    }
+
     /** {@code (uint) c}, {@code (ulong) c} of an int or long constant: the unsigned literal of its bits. */
     private static String unsignedLiteral(Cast cast) {
         TypeInfo t = cast.parameterizedType().arrays() == 0 ? cast.parameterizedType().typeInfo() : null;
@@ -1670,6 +1686,10 @@ public final class CSharpExpressionPrinter {
         // 2147483648, which C# types uint
         String unsigned = unsignedConstant(inner, target);
         if (unsigned != null) return text(unsigned);
+        // Java narrows a constant int that fits its byte implicitly, byte b = -1; C#'s unsigned byte takes its bits,
+        // 255 (CSharpProgram.Bytes.UNSIGNED)
+        String bits = unsignedByteConstant(value, target);
+        if (bits != null) return text(bits);
         if (inner instanceof InlineConditional ic && nullSafe(ic) == null && !coalescing(ic)
             && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target))) {
             // the branches: C#'s conditional takes its type from them; a?.b and a ?? b as written
@@ -2992,12 +3012,12 @@ public final class CSharpExpressionPrinter {
         if (target != 'C' && target != 'B' && target != 'S') return null;
         boolean fits = target != 'C' && value != 'J' && value != 'F' && value != 'D'
                        && CSharpConstants.value(a.value()) instanceof Integer i
-                       && (target == 'B' ? i >= Byte.MIN_VALUE && i <= Byte.MAX_VALUE : i >= Short.MIN_VALUE && i <= Short.MAX_VALUE);
+                       && (target == 'B' ? CSharpTypeName.fitsByte(i) : i >= Short.MIN_VALUE && i <= Short.MAX_VALUE);
         if (fits || !(a.variableTarget() instanceof LocalVariable || a.variableTarget() instanceof ParameterInfo
                       || a.variableTarget() instanceof FieldReference fr && (fr.fieldInfo().isStatic() || CstQueries.onThis(fr)))) {
             return null;
         }
-        String type = target == 'C' ? "char" : target == 'B' ? "sbyte" : "short";
+        String type = target == 'C' ? "char" : target == 'B' ? CSharpTypeName.byteName() : "short";
         String op = operator.substring(0, operator.length() - 1);
         return new OutputBuilderImpl().add(variable(a.variableTarget(), q)).add(SymbolEnum.assignment("="))
                 .add(SymbolEnum.LEFT_PARENTHESIS).add(text(type)).add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST)
@@ -3169,9 +3189,9 @@ public final class CSharpExpressionPrinter {
         if (ti != null && (ti.isChar() || ti.isByte() || ti.isShort()) && branchType != null && branchType.arrays() == 0
             && branchType.typeInfo() != null && branchType.typeInfo().isInt()
             && unwrap(branch) instanceof ConstantExpression<?> c && c.constant() instanceof Integer i
-            && (ti.isChar() ? i >= 0 && i <= Character.MAX_VALUE : ti.isByte() ? i >= Byte.MIN_VALUE && i <= Byte.MAX_VALUE
+            && (ti.isChar() ? i >= 0 && i <= Character.MAX_VALUE : ti.isByte() ? CSharpTypeName.fitsByte(i)
                 : i >= Short.MIN_VALUE && i <= Short.MAX_VALUE)) {
-            String to = ti.isChar() ? "char" : ti.isByte() ? "sbyte" : "short";
+            String to = ti.isChar() ? "char" : ti.isByte() ? CSharpTypeName.byteName() : "short";
             return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(to))
                     .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(operand(ic.precedence(), branch, q));
         }

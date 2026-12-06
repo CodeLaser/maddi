@@ -51,7 +51,8 @@ import io.codelaser.maddi.cst.print.translate.CstQueries;
  * @param call       the call, for {@code $1.2} (an argument of an argument); null for a method reference
  * @param returnType {@code {R}}, {@code {R0}}, … and {@code {R0.1}}, a type argument of a type argument
  * @param receiverType {@code {T0}}, …: the type arguments of the receiver's type; {@code {M}} is the call's own type
- *                     arguments, {@code <int>}, or nothing
+ *                     arguments, {@code <int>}, or nothing; {@code {B}} is C#'s type of Java's byte, {@code sbyte} or,
+ *                     under {@link CSharpProgram.Bytes#UNSIGNED}, {@code byte}
  */
 record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuilder>> arguments,
                       List<Supplier<OutputBuilder>> operands, MethodCall call, ParameterizedType returnType,
@@ -136,6 +137,11 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
                     i = j;
                     continue;
                 }
+            }
+            if (template.startsWith("{B}", i)) {
+                literal.append(CSharpTypeName.byteName());
+                i += 3;
+                continue;
             }
             if (template.startsWith("{M}", i)) {
                 // {M}: the call's own type arguments, <int> of FromException<int>(e), or nothing (maddi#239)

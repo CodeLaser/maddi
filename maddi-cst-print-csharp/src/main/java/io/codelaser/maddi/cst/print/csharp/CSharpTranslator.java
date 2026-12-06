@@ -99,7 +99,12 @@ public final class CSharpTranslator {
         List<Path> sources = new ArrayList<>();
         for (LibraryMapping.Source source : libraries.requirements().sources()) {
             Path file = src.resolve(source.fileName()).toAbsolutePath().normalize();
-            Files.writeString(file, source.content().get());
+            String content = source.content().get();
+            // the compatibility library's Java byte, JavaByte, is the policy's (CSharpProgram.Bytes)
+            if (CSharpCompat.FILE_NAME.equals(source.fileName()) && policy.bytes() == CSharpProgram.Bytes.UNSIGNED) {
+                content = "#define " + CSharpCompat.UNSIGNED_BYTES + "\n" + content;
+            }
+            Files.writeString(file, content);
             sources.add(file);
         }
         Files.writeString(src.resolve("Translated.csproj"),

@@ -111,13 +111,32 @@ public final class CSharpProgram {
     }
 
     /**
+     * What Java's {@code byte} is in C#. SIGNED: {@code sbyte}, Java's type exactly, -128 to 127. UNSIGNED: C#'s
+     * {@code byte}, 0 to 255, which is what .NET's APIs take ({@code Stream.Read}, {@code Encoding.GetBytes}): the
+     * same bits, so code that does not depend on a byte's sign ({@code b & 0xff}, copies, equality between bytes, I/O)
+     * means what it did, and code that does ({@code b < 0}, the sign extension of {@code int i = b}) does not. A
+     * constant is printed as its bits, {@code (byte) -1} as {@code 255}. sharpen's {@code mapByteToSbyte(false)}, as
+     * iText translates itself (CodeLaser/maddi#245); the printer does not check that the code is sign-neutral.
+     */
+    public enum Bytes {
+        SIGNED,
+        UNSIGNED,
+    }
+
+    /**
      * How the program is printed. {@code libraries}: what the libraries the program uses are in C#, see
-     * {@link CSharpLibraries}; {@code facts}: what the analysis knows about the program, see {@link CSharpFacts}.
+     * {@link CSharpLibraries}; {@code facts}: what the analysis knows about the program, see {@link CSharpFacts};
+     * {@code bytes}: what Java's {@code byte} is, see {@link Bytes}.
      */
     public record Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance, CSharpLibraries libraries,
-                         Accessors accessors, CSharpFacts facts) {
+                         Accessors accessors, CSharpFacts facts, Bytes bytes) {
         public static final Policy DEFAULT = new Policy(FunctionalInterfaces.DELEGATE_WHERE_POSSIBLE,
                 Inheritance.CLOSED_WORLD, CSharpLibraries.DEFAULT, Accessors.PROPERTIES, CSharpFacts.STORED);
+
+        public Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance, CSharpLibraries libraries,
+                      Accessors accessors, CSharpFacts facts) {
+            this(functionalInterfaces, inheritance, libraries, accessors, facts, Bytes.SIGNED);
+        }
 
         @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
         public Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance) {
@@ -126,16 +145,20 @@ public final class CSharpProgram {
 
         @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
         public Policy withLibraries(CSharpLibraries libraries) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes);
         }
 
         @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
         public Policy withAccessors(Accessors accessors) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes);
         }
 
         public Policy withFacts(CSharpFacts facts) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes);
+        }
+
+        public Policy withBytes(Bytes bytes) {
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes);
         }
     }
 
@@ -158,6 +181,7 @@ public final class CSharpProgram {
     private final Map<MethodInfo, CSharpProperties.Property> accessors;
     private final boolean declaredProperties;
     private final CSharpFacts facts;
+    private final Bytes bytes;
     private final CSharpReadOnly.Analysis readOnly;
     private final Map<TypeInfo, List<MethodInfo>> referencedAs;
     private final Set<MethodInfo> erasedGenerics;
@@ -185,6 +209,7 @@ public final class CSharpProgram {
         CSharpProperties.Analysis properties = CSharpProperties.Analysis.NONE;
         boolean declaredProperties = true;
         CSharpFacts facts = CSharpFacts.NONE;
+        Bytes bytes = Bytes.SIGNED;
         CSharpReadOnly.Analysis readOnly = CSharpReadOnly.Analysis.NONE;
         Map<TypeInfo, List<MethodInfo>> referencedAs = Map.of();
         Set<MethodInfo> erasedGenerics = Set.of();
@@ -222,6 +247,7 @@ public final class CSharpProgram {
         this.accessors = Map.copyOf(accessors);
         declaredProperties = b.declaredProperties;
         facts = b.facts;
+        bytes = b.bytes;
         readOnly = b.readOnly;
         referencedAs = b.referencedAs;
         erasedGenerics = b.erasedGenerics;
@@ -247,6 +273,7 @@ public final class CSharpProgram {
             builder.inheritance = policy.inheritance();
             builder.libraries = policy.libraries();
             builder.facts = policy.facts();
+            builder.bytes = policy.bytes();
             builder.declaredProperties = policy.accessors() != Accessors.METHODS;
             return analyzeTranslated(primaryTypes.stream().filter(t -> !policy.libraries().excludes(t)).toList(), policy,
                     builder);
@@ -468,6 +495,11 @@ public final class CSharpProgram {
     /** What the analysis knows about the program. */
     public CSharpFacts facts() {
         return facts;
+    }
+
+    /** What Java's {@code byte} is: {@link Bytes}. */
+    public Bytes bytes() {
+        return bytes;
     }
 
     /** The parameter is a read-only collection in C# ({@link CSharpReadOnly}). */

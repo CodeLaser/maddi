@@ -114,7 +114,7 @@ final class CSharpConstants {
         if (v instanceof Double || v instanceof Float) return true;
         long l = v.longValue();
         return switch (to) {
-            case 'B' -> l < Byte.MIN_VALUE || l > Byte.MAX_VALUE;
+            case 'B' -> !CSharpTypeName.fitsByte(l);
             case 'S' -> l < Short.MIN_VALUE || l > Short.MAX_VALUE;
             case 'C' -> l < 0 || l > Character.MAX_VALUE;
             case 'I' -> l < Integer.MIN_VALUE || l > Integer.MAX_VALUE;
@@ -131,7 +131,8 @@ final class CSharpConstants {
         return switch (to) {
             case 'J' -> result.longValue() + "L";
             case 'C' -> "(char) " + result.intValue();
-            case 'B' -> "(sbyte) " + parenthesizedNegative(result.intValue());
+            case 'B' -> "(" + CSharpTypeName.byteName() + ") "
+                        + parenthesizedNegative(CSharpTypeName.byteValue(result.intValue()));
             case 'S' -> "(short) " + parenthesizedNegative(result.intValue());
             default -> Integer.toString(result.intValue()).equals("-2147483648") ? "int.MinValue"
                     : Integer.toString(result.intValue());

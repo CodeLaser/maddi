@@ -331,9 +331,10 @@ final class CSharpBcl implements LibraryMapping {
         // a boxed number is the value: a cast; a Number is an IConvertible, whose value Convert reads whatever it is
         for (String[] t : new String[][]{{"int", "Int32"}, {"long", "Int64"}, {"double", "Double"}, {"float", "Single"},
                 {"short", "Int16"}, {"byte", "SByte"}}) {
-            String cast = "(" + ("byte".equals(t[0]) ? "sbyte" : t[0]) + ") @0";
+            boolean isByte = "byte".equals(t[0]);
             chooser("java.lang.Number." + t[0] + "Value/0", (method, call) -> numberTyped(call)
-                    ? rule("Convert.To" + t[1] + "($0)", SYSTEM) : rule(cast));
+                    ? rule("Convert.To" + (isByte && CSharpTypeName.unsignedBytes() ? "Byte" : t[1]) + "($0)", SYSTEM)
+                    : rule("(" + (isByte ? CSharpTypeName.byteName() : t[0]) + ") @0"));
         }
 
         // streams

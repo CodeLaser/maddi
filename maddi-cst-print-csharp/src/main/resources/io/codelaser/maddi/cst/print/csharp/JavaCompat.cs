@@ -7,7 +7,9 @@
 // differs and the difference can be observed: Map.put returns the previous value, a Deque's removeFirst returns the
 // element, String.split takes a regular expression and drops trailing empty strings, DataInputStream reads big-endian.
 // Java's byte is signed, so Java's byte[] is sbyte[]: the stream classes here take and give sbyte[], and reinterpret
-// them as byte[] for the BCL, which the runtime allows for arrays of one element size.
+// them as byte[] for the BCL, which the runtime allows for arrays of one element size. Java's byte is JavaByte here:
+// sbyte, or C#'s byte where the translation prints Java's byte as byte (MADDI_UNSIGNED_BYTES, which the translator
+// defines at the top of this file for CSharpProgram.Bytes.UNSIGNED); then the reinterpretations are no-ops.
 
 #nullable enable
 
@@ -25,6 +27,11 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+#if MADDI_UNSIGNED_BYTES
+using JavaByte = System.Byte;
+#else
+using JavaByte = System.SByte;
+#endif
 
 namespace Maddi.JavaCompat;
 
@@ -911,7 +918,7 @@ public static class JavaString
         return parts.ToArray();
     }
 
-    public static sbyte[] GetBytes(string s, Encoding encoding) => encoding.GetBytes(s).AsSigned();
+    public static JavaByte[] GetBytes(string s, Encoding encoding) => encoding.GetBytes(s).AsSigned();
 
     /// <summary>String.compareToIgnoreCase: each char's upper case, then its lower case, compared; the difference.</summary>
     public static int CompareToIgnoreCase(string a, string b)
@@ -1671,19 +1678,19 @@ public static class JavaSystem
 /// <summary>Java's byte[] as the BCL's byte[] and back: the same array, reinterpreted.</summary>
 internal static class JavaBytes
 {
-    internal static byte[] AsUnsigned(this sbyte[] bytes) => (byte[])(object)bytes;
+    internal static byte[] AsUnsigned(this JavaByte[] bytes) => (byte[])(object)bytes;
 
-    internal static sbyte[] AsSigned(this byte[] bytes) => (sbyte[])(object)bytes;
+    internal static JavaByte[] AsSigned(this byte[] bytes) => (JavaByte[])(object)bytes;
 }
 
 /// <summary>java.io.ByteArrayInputStream: a MemoryStream over a Java byte[].</summary>
 public class ByteArrayInputStream : MemoryStream
 {
-    public ByteArrayInputStream(sbyte[] bytes) : base(bytes.AsUnsigned(), false)
+    public ByteArrayInputStream(JavaByte[] bytes) : base(bytes.AsUnsigned(), false)
     {
     }
 
-    public ByteArrayInputStream(sbyte[] bytes, int offset, int length) : base(bytes.AsUnsigned(), offset, length, false)
+    public ByteArrayInputStream(JavaByte[] bytes, int offset, int length) : base(bytes.AsUnsigned(), offset, length, false)
     {
     }
 }
@@ -1699,11 +1706,14 @@ public class ByteArrayOutputStream : MemoryStream
     {
     }
 
-    public sbyte[] ToByteArray() => ToArray().AsSigned();
+    public JavaByte[] ToByteArray() => ToArray().AsSigned();
 
     public void Write(int b) => WriteByte((byte)b);
 
+#if !MADDI_UNSIGNED_BYTES
+    // with unsigned bytes, MemoryStream's own Write(byte[], int, int)
     public void Write(sbyte[] b, int offset, int length) => Write(b.AsUnsigned(), offset, length);
+#endif
 
     public int Size() => (int)Length;
 }
@@ -1720,17 +1730,17 @@ public class DataInputStream : IDisposable
 
     public int Read() => input.ReadByte();
 
-    public int Read(sbyte[] b) => Read(b, 0, b.Length);
+    public int Read(JavaByte[] b) => Read(b, 0, b.Length);
 
-    public int Read(sbyte[] b, int offset, int length)
+    public int Read(JavaByte[] b, int offset, int length)
     {
         var n = input.Read(b.AsUnsigned(), offset, length);
         return n == 0 && length > 0 ? -1 : n;
     }
 
-    public void ReadFully(sbyte[] b) => ReadFully(b, 0, b.Length);
+    public void ReadFully(JavaByte[] b) => ReadFully(b, 0, b.Length);
 
-    public void ReadFully(sbyte[] b, int offset, int length) => input.ReadExactly(b.AsUnsigned(), offset, length);
+    public void ReadFully(JavaByte[] b, int offset, int length) => input.ReadExactly(b.AsUnsigned(), offset, length);
 
     public int SkipBytes(int n)
     {
@@ -1745,7 +1755,7 @@ public class DataInputStream : IDisposable
 
     public bool ReadBoolean() => ReadUnsignedByte() != 0;
 
-    public sbyte ReadByte() => (sbyte)ReadUnsignedByte();
+    public JavaByte ReadByte() => unchecked((JavaByte)ReadUnsignedByte());
 
     public int ReadUnsignedByte()
     {
@@ -2236,7 +2246,7 @@ public static class JavaCollectors
 /// <summary>InputStream's methods the BCL's Stream does not have.</summary>
 public static class JavaStreams
 {
-    public static sbyte[] ReadAllBytes(Stream s)
+    public static JavaByte[] ReadAllBytes(Stream s)
     {
         using var memory = new MemoryStream();
         s.CopyTo(memory);
@@ -2349,7 +2359,7 @@ public class JavaMatcher
 /// <summary>UUID's name-based factory: a version 3 (MD5) UUID, as Java computes it.</summary>
 public static class JavaUuid
 {
-    public static Guid NameUuidFromBytes(sbyte[] name)
+    public static Guid NameUuidFromBytes(JavaByte[] name)
     {
         byte[] hash = MD5.HashData(name.AsUnsigned());
         hash[6] = (byte) ((hash[6] & 0x0f) | 0x30);
@@ -2514,7 +2524,9 @@ public class JavaZipOutputStream : Stream
         current = null;
     }
 
+#if !MADDI_UNSIGNED_BYTES
     public void Write(sbyte[] buffer, int offset, int count) => Write(buffer.AsUnsigned(), offset, count);
+#endif
 
     public override void Write(byte[] buffer, int offset, int count) => Current.Write(buffer, offset, count);
 
@@ -2610,7 +2622,7 @@ public abstract class JavaNumber : IConvertible
 
     public virtual short ShortValue() => (short) IntValue();
 
-    public virtual sbyte ByteValue() => (sbyte) IntValue();
+    public virtual JavaByte ByteValue() => unchecked((JavaByte) IntValue());
 
     TypeCode IConvertible.GetTypeCode() => TypeCode.Object;
 
@@ -2618,7 +2630,7 @@ public abstract class JavaNumber : IConvertible
 
     char IConvertible.ToChar(IFormatProvider? provider) => (char) IntValue();
 
-    sbyte IConvertible.ToSByte(IFormatProvider? provider) => ByteValue();
+    sbyte IConvertible.ToSByte(IFormatProvider? provider) => unchecked((sbyte) ByteValue());
 
     byte IConvertible.ToByte(IFormatProvider? provider) => (byte) IntValue();
 
@@ -4186,7 +4198,7 @@ public static class JavaRandoms
     }
 
     /// <summary>Random.nextBytes of Java's signed bytes.</summary>
-    public static void NextBytes(this Random random, sbyte[] bytes) => random.NextBytes(MemoryMarshal.Cast<sbyte, byte>(bytes.AsSpan()));
+    public static void NextBytes(this Random random, JavaByte[] bytes) => random.NextBytes(MemoryMarshal.Cast<JavaByte, byte>(bytes.AsSpan()));
 }
 
 /// <summary>
