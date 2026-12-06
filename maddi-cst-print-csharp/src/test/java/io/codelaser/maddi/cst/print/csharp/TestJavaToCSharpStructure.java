@@ -2041,6 +2041,35 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         contains(cs, "return p.Name + (p.IsAdult() ? \"\" : \" (\" + p.Age + \")\");");
     }
 
+    /**
+     * An override of a getter whose field is written outside the constructors is computed, the field kept: the
+     * private set of a field-backed property is no accessor an override may add (CS0546).
+     */
+    @Test
+    public void overriddenGetterOfWrittenField() {
+        String cs = translate("Props", """
+                package org.example.overriddenprops;
+                public abstract class Props {
+                    public String getRole() { return null; }
+                    public byte[] getId() { return null; }
+                    public Props setId(byte[] id) { return this; }
+                    public static class Plain extends Props {
+                        private final String name;
+                        private byte[] elemId;
+                        public Plain(String name) { this.name = name; }
+                        @Override public String getRole() { return name; }
+                        @Override public byte[] getId() { return elemId; }
+                        @Override public Props setId(byte[] id) { this.elemId = id; return this; }
+                    }
+                    static String describe(Props p) { return p.getRole() + p.getId().length; }
+                }
+                """);
+        contains(cs, "public override sbyte[] Id => elemId;");
+        contains(cs, "public virtual sbyte[] Id => null;");
+        // a field not written outside the constructors: the property in its place, as before
+        contains(cs, "public override string Role { get; }");
+    }
+
     @Language("java")
     private static final String JOINERS = """
             package org.example.joiners;

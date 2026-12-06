@@ -141,7 +141,9 @@ final class CSharpProperties {
         }
         for (MethodInfo m : family) {
             FieldInfo f = m.typeInfo().isInterface() ? null : gettersField(m, m.typeInfo());
-            if (f != null && !properties.containsKey(f)) {
+            // a field written outside its constructors would be a private set, which an override cannot add nor
+            // override (CS0546): the getter is computed, the field stays
+            if (f != null && !properties.containsKey(f) && !(family.size() > 1 && written.contains(f))) {
                 properties.put(f, new Property(f, name, m, null, written.contains(f)));
             } else {
                 computed.put(m, name);

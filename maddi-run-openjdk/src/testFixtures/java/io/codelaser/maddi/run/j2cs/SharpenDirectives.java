@@ -152,14 +152,16 @@ final class SharpenDirectives {
             new String[]{"member java.io.PrintStream.println", "$0.WriteLine($*)"},
             new String[]{"member java.io.PrintWriter.print", "$0.Write($*)"},
             new String[]{"member java.io.PrintWriter.println", "$0.WriteLine($*)"},
-            // sharpen's ByteArrayOutputStream is a MemoryStream (iText's own extends it)
+            // sharpen's ByteArrayOutputStream is a MemoryStream (iText's own extends it, and the hand-written
+            // MemoryLimitsAwareOutputStream, which MemoryLimitsAwareFilter returns as one)
+            new String[]{"type java.io.ByteArrayOutputStream", "MemoryStream using System.IO"},
             new String[]{"member java.io.ByteArrayOutputStream.toByteArray/0", "$0.ToArray()"},
             new String[]{"member java.io.ByteArrayOutputStream.write(int)", "$0.WriteByte(unchecked((byte) @1))"},
-            // on iText's own (a MemoryStream; maddi's compatibility class has its own Reset and Size): sharpen's
+            // on iText's own: sharpen's JReset; on any other, a MemoryStream's
             new String[]{"member java.io.ByteArrayOutputStream.reset/0 ?receiverSubtype=com.itextpdf.io.source.ByteArrayOutputStream",
                     "$0.JReset() using iText.Commons.Internal.Runtime"},
-            new String[]{"member java.io.ByteArrayOutputStream.size/0 ?receiverSubtype=com.itextpdf.io.source.ByteArrayOutputStream",
-                    "(int) $0.Length"},
+            new String[]{"member java.io.ByteArrayOutputStream.size/0", "(int) $0.Length"},
+            new String[]{"member java.io.ByteArrayOutputStream.reset/0", "$0.SetLength(0)"},
             // sharpen's Map.keySet() is Keys and entrySet() the dictionary itself, which iText's Properties has too
             new String[]{"member java.util.Properties.keySet/0", "$0.Keys"},
             new String[]{"member java.util.Properties.entrySet/0", "$0"},
@@ -171,9 +173,10 @@ final class SharpenDirectives {
             new String[]{"member java.io.File.exists/0", "$0.Exists"},
             new String[]{"member java.io.File.length/0", "$0.Length"},
             new String[]{"member java.io.File.toURI/0", "new Uri($0.FullName) using System"},
-            // the parent a FileInfo too, as File's is a File; null at the root, as Java's
+            // the parent a FileInfo too, as File's is a File; null at the root, as Java's. No pattern variable: two in one
+            // scope would clash
             new String[]{"member java.io.File.getParentFile/0",
-                    "($0.DirectoryName is { } parent ? new FileInfo(parent) : null)"},
+                    "($0.DirectoryName == null ? null : new FileInfo($0.DirectoryName))"},
             new String[]{"member java.io.File.getParent/0", "$0.DirectoryName"},
             // X509Certificate is iText's hand-written IX509Certificate, whose name for it is GetTbsCertificate; no
             // directive says so
