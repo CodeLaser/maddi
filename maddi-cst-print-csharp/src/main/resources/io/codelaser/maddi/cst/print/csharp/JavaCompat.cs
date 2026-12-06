@@ -589,6 +589,24 @@ public static class JavaNavigable
         return copy;
     }
 
+    /// <summary>NavigableSet.pollFirst: the least element, removed; none when empty.</summary>
+    public static T? PollFirst<T>(this SortedSet<T> s)
+    {
+        if (s.Count == 0) return default;
+        var first = s.Min!;
+        s.Remove(first);
+        return first;
+    }
+
+    /// <summary>NavigableSet.pollLast: the greatest element, removed; none when empty.</summary>
+    public static T? PollLast<T>(this SortedSet<T> s)
+    {
+        if (s.Count == 0) return default;
+        var last = s.Max!;
+        s.Remove(last);
+        return last;
+    }
+
     public static T? Floor<T>(this SortedSet<T> s, T x) =>
         s.Count == 0 || s.Comparer.Compare(s.Min, x) > 0 ? default : s.GetViewBetween(s.Min, x).Max;
 

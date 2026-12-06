@@ -31,6 +31,26 @@ import io.codelaser.maddi.cst.api.type.NullableState;
  */
 public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
 
+    /** TreeSet.pollFirst and pollLast: the least and greatest, removed. */
+    @Test
+    public void treeSetPoll() {
+        behaves("Polls", """
+                package a;
+                import java.util.TreeSet;
+                class Polls {
+                    public static void main(String[] args) {
+                        TreeSet<Integer> s = new TreeSet<>();
+                        s.add(5);
+                        s.add(1);
+                        s.add(9);
+                        int first = s.pollFirst();
+                        int last = s.pollLast();
+                        System.out.println(first + " " + last + " " + s.size() + " " + s.first());
+                    }
+                }
+                """);
+    }
+
     /** ByteArrayOutputStream.reset: empty again, and written anew. */
     @Test
     public void byteArrayOutputStreamReset() {

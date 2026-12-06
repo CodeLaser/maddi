@@ -517,6 +517,8 @@ member java.util.SortedSet.first/0 -> $0.Min
 member java.util.SortedSet.last/0 -> $0.Max
 # a Comparator is a Comparison: the comparer's method group
 member java.util.SortedSet.comparator/0 -> new Comparison<{T0}>($0.Comparer.Compare) using System
+member java.util.NavigableSet.pollFirst/0 ->? $0.PollFirst() using Maddi.JavaCompat
+member java.util.NavigableSet.pollLast/0 ->? $0.PollLast() using Maddi.JavaCompat
 member java.util.NavigableSet.floor/1 ->? $0.Floor($1) using Maddi.JavaCompat
 member java.util.NavigableSet.lower/1 ->? $0.Lower($1) using Maddi.JavaCompat
 member java.util.NavigableSet.ceiling/1 ->? $0.Ceiling($1) using Maddi.JavaCompat
