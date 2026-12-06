@@ -16,10 +16,11 @@
 # 2026-12-06, getMessage() as Message, JDK rows (UTF_16BE, Double.valueOf(String), Character surrogates,
 # StringBuilder.getChars): 169 compile, errors 287, unmapped uses 265.
 # 2026-12-06, RandomAccessFile as a FileStream, StringBuilder.getChars: 171 compile, errors 284, unmapped uses 254.
+# 2026-12-06, InflaterInputStream as a ZLibStream: 172 compile, errors 281, unmapped uses 252.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
-compilingFiles	171
-unmappedJdkUses	254
-errors	284
+compilingFiles	172
+unmappedJdkUses	252
+errors	281

@@ -22,10 +22,12 @@
 # errors 19, unmapped uses 19.
 # 2026-12-06, RandomAccessFile as a FileStream, ignoreSuperInterface (DataInput), File as sharpen's FileInfo,
 # StringBuilder.getChars: 185 compile, errors 15, unmapped uses 9.
+# 2026-12-06, a JDK method maddi maps keeps maddi's rule unless it returns a compatibility type (Arrays.asList a
+# List, Pattern.matcher iText's Matcher), InflaterInputStream: 189 compile, errors 10, unmapped uses 8.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	194
-compilingFiles	185
-unmappedJdkUses	9
-errors	15
+compilingFiles	189
+unmappedJdkUses	8
+errors	10
