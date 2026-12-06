@@ -27,10 +27,14 @@
 # and Paths as sharpen's List types, nested types' directives (LongPoint.getX is X), Reader's close() as Close(),
 # ByteArrayOutputStream as sharpen's MemoryStream, an override's getter of a written field computed: 506 compile,
 # errors 5, unmapped uses 45.
+# 2026-12-07, 85eeb4de6: the boxing constructors as the value, LinkedHashMap.get (iText's LinkedDictionary) as
+# JavaCollections.Get: 508 compile, errors 3. Left: itext-dotnet's hand-written IEnumerator iterators
+# (PdfArrayDirectIterator, ActualTextIterator) where maddi has IJavaIterator (2), PdfDictionaryEntrySet an ICollection
+# where maddi's Set is an ISet (1).
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	512
-compilingFiles	506
+compilingFiles	508
 unmappedJdkUses	45
-errors	5
+errors	3

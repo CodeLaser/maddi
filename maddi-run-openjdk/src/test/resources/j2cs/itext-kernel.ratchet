@@ -15,10 +15,11 @@
 # errors 572, unmapped uses 397.
 # 2026-12-07, 7044a33c2: Reader's close() as Close() and read(char[], int, int), an override's getter of a written
 # field computed: 463 compile, errors 569, unmapped uses 395.
+# 2026-12-07, d000e426b: the boxing constructors (new Integer(int), ...) as the value: 464 compile, errors 568.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	463
+compilingFiles	464
 unmappedJdkUses	395
-errors	569
+errors	568
