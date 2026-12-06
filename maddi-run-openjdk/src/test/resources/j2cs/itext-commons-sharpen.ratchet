@@ -14,10 +14,11 @@
 # as Close(), write(int) of its operand: 157 compile, errors 17.
 # 2026-12-06, mapMethod on a left-out iText type (from its Java source), getMessage() as Message, Properties'
 # keySet/entrySet as sharpen has them: 159 compile, errors 15.
+# 2026-12-06, WeakReference mapped; translated types sharpen renames (rename): 160 compile, errors 13, unmapped uses 16.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	167
-compilingFiles	159
-unmappedJdkUses	18
-errors	15
+compilingFiles	160
+unmappedJdkUses	16
+errors	13

@@ -10,10 +10,11 @@
 # 2026-12-06, an override of getMessage() as the property Message, JDK rows (UTF_16BE, Double.valueOf(String), ...):
 # 204 compile, errors 301.
 # 2026-12-06, RandomAccessFile as a FileStream: errors 299, unmapped uses 243.
+# 2026-12-06, java.lang.ref.WeakReference mapped: 205 compile, errors 297, unmapped uses 241.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	243
-compilingFiles	204
-unmappedJdkUses	243
-errors	299
+compilingFiles	205
+unmappedJdkUses	241
+errors	297

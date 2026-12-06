@@ -13,10 +13,13 @@
 # 2026-12-06, every module's sharpenconfig, as sharpen applies them (sign's MessageDigest is IMessageDigest), a JDK
 # type sharpen gives iText's counterpart keeps it (not a utility class: Collections), java.util.Stack: 446 compile,
 # errors 244, unmapped uses 118.
+# 2026-12-06, ClipperLib found through sharpen's namespace; rename (IAsn1Encodable); interface names as declared;
+# a left-out file's second class; mapMethodParametersOrder and removeField; WeakReference: 460 compile, errors 100,
+# unmapped uses 87.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	512
-compilingFiles	446
-unmappedJdkUses	118
-errors	244
+compilingFiles	460
+unmappedJdkUses	87
+errors	100
