@@ -12,10 +12,12 @@
 # that: 131 CS0266 char to sbyte, one family.
 # 2026-11-05, maddi b13471627..a06af96cb: declaration-site variance and the first slices of the wildcard design's
 # part (b): 113 -> 114 compiling files, 1,077 -> 1,075 errors.
+# 2026-12-06, maddi f325179df (CodeLaser/maddi#245's JDK rows: MessageFormat, Collections.min/max, Integer.parseInt
+# with a radix, ...): 117 compiling files, errors 937, unmapped uses 591.
 types	212
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	212
-compilingFiles	114
-unmappedJdkUses	594
-errors	1075
+compilingFiles	117
+unmappedJdkUses	591
+errors	937

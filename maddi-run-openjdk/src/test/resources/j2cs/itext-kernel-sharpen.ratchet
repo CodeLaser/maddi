@@ -16,10 +16,14 @@
 # 2026-12-06, ClipperLib found through sharpen's namespace; rename (IAsn1Encodable); interface names as declared;
 # a left-out file's second class; mapMethodParametersOrder and removeField; WeakReference: 460 compile, errors 100,
 # unmapped uses 87.
+# 2026-12-06, f325179df: a static mapMemberToInvocationsChain (MessageDigest.getInstance), mapMethod renames of
+# translated methods, ?receiverSubtype (iText's ByteArrayOutputStream, Stack's Vector members), a mapType target
+# nested in a left-out type (FileUtil.IFileFilter), SecureRandom, MessageFormat, charset names: 494 compile, errors 33,
+# unmapped uses 61.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	512
-compilingFiles	460
-unmappedJdkUses	87
-errors	100
+compilingFiles	494
+unmappedJdkUses	61
+errors	33

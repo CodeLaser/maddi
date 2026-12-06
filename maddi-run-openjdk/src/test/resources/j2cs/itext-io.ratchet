@@ -19,10 +19,11 @@
 # 2026-12-06, InflaterInputStream as a ZLibStream: 172 compile, errors 281, unmapped uses 252.
 # 2026-12-06, the bases of an exposed nested type public, a typed lambda's parameter as the type argument:
 # 174 compile, errors 277.
+# 2026-12-06, f325179df: the JDK rows of the kernel work (charset names, parseInt with a radix, ...): errors 275.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
 compilingFiles	174
 unmappedJdkUses	252
-errors	277
+errors	275

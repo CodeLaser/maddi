@@ -8,10 +8,13 @@
 # 438 of 558 files compile; 658 errors; unmapped uses 470.
 # 2026-12-06, java.util.Stack mapped (push, pop, peek): 444 compile, errors 622, unmapped uses 434.
 # 2026-12-06, java.lang.ref.WeakReference mapped: 447 compile, errors 610, unmapped uses 425.
+# 2026-12-06, f325179df: SecureRandom, MessageFormat, Collections.min/max, Stack's clone and Vector members,
+# NavigableSet.pollFirst/pollLast, charset names, parseInt/parseLong with a radix: 460 compile, errors 574,
+# unmapped uses 398.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	447
-unmappedJdkUses	425
-errors	610
+compilingFiles	460
+unmappedJdkUses	398
+errors	574
