@@ -20,10 +20,12 @@
 # 2026-12-06, io and commons one program (a call of commons' accessor is its property: Tuple2.Second,
 # ProcessInfo.ExitCode), mapMethod on a left-out iText type, getMessage() as Message, JDK rows: 184 compile,
 # errors 19, unmapped uses 19.
+# 2026-12-06, RandomAccessFile as a FileStream, ignoreSuperInterface (DataInput), File as sharpen's FileInfo,
+# StringBuilder.getChars: 185 compile, errors 15, unmapped uses 9.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	194
-compilingFiles	184
-unmappedJdkUses	19
-errors	19
+compilingFiles	185
+unmappedJdkUses	9
+errors	15

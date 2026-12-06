@@ -9,10 +9,11 @@
 # Jackson's pretty printer, java.security, Process.
 # 2026-12-06, an override of getMessage() as the property Message, JDK rows (UTF_16BE, Double.valueOf(String), ...):
 # 204 compile, errors 301.
+# 2026-12-06, RandomAccessFile as a FileStream: errors 299, unmapped uses 243.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	243
 compilingFiles	204
-unmappedJdkUses	244
-errors	301
+unmappedJdkUses	243
+errors	299
