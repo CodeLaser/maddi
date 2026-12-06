@@ -168,6 +168,11 @@ public final class CSharpLibraries implements LibraryMapping {
     }
 
     @Override
+    public String condition(MethodInfo method) {
+        return first(m -> m.condition(method));
+    }
+
+    @Override
     public boolean removes(MethodInfo method) {
         for (LibraryMapping m : mappings) {
             if (m.removes(method)) return true;

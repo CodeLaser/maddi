@@ -6,7 +6,8 @@
 //
 // The argument file has one C# file per line, one line -r:<assembly> per referenced assembly beyond the BCL
 // (the packages of the translation's library mappings), and the line -nullable to compile with C#'s nullable
-// reference types enabled. Output, tab-separated, one diagnostic per line:
+// reference types enabled; a line -define:<symbol> defines a preprocessor symbol (NETSTANDARD2_0: the build an #if
+// chooses). Output, tab-separated, one diagnostic per line:
 //
 //   S <file> <line> <column> <code> <message>   a syntax error, from parsing the file alone
 //   E <file> <line> <column> <code> <message>   an error of the compilation of all syntax-clean files together
@@ -57,7 +58,8 @@ static class Checker
         var files = lines.Where(l => !l.StartsWith("-")).ToList();
         var assemblies = lines.Where(l => l.StartsWith("-r:")).Select(l => l.Substring(3)).ToList();
         var run = lines.Where(l => l.StartsWith("-run:")).Select(l => l.Substring(5)).FirstOrDefault();
-        var parseOptions = new CSharpParseOptions(LanguageVersion.Latest);
+        var defines = lines.Where(l => l.StartsWith("-define:")).Select(l => l.Substring(8)).ToList();
+        var parseOptions = new CSharpParseOptions(LanguageVersion.Latest, preprocessorSymbols: defines);
         var clean = new List<SyntaxTree>();
         foreach (var file in files)
         {

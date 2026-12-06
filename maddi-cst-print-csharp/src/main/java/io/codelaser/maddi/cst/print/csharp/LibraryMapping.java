@@ -208,6 +208,15 @@ public interface LibraryMapping {
     }
 
     /**
+     * The preprocessor condition a method of the program is compiled under, {@code !NETSTANDARD2_0}: printed between
+     * {@code #if} and {@code #endif} (sharpen's {@code addIfPreprocessorDirectiveCondition}); null: always. The first
+     * mapping's.
+     */
+    default String condition(MethodInfo method) {
+        return null;
+    }
+
+    /**
      * The namespace of the program's package {@code packageName}, when this mapping decides it ({@code namespace} in a
      * {@code .csmap} file); null for the default, the package's segments in PascalCase.
      */

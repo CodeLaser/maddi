@@ -95,6 +95,8 @@ public class TestJavaToCSharpItext {
                 .withMappingText(sharpen.mapping(), "itext-sharpen.csmap")
                 .withHandWritten(sharpen.handWritten())
                 .withBytes(sharpen.bytes())
+                // net10's counterpart is itext-dotnet's netstandard2.0 build, without System.Drawing's overloads
+                .withDefines("NETSTANDARD2_0")
                 .run(corpus);
     }
 

@@ -250,6 +250,24 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "var zip = new ZLibStream(@in, CompressionMode.Decompress);");
     }
 
+    /** A method under a mapping's condition is printed between #if and #endif; its overloads are not. */
+    @Test
+    public void conditionalMethod() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:condition
+                condition com.example.img.Images.create(String,int) -> !NETSTANDARD2_0
+                """, "condition.csmap")));
+        String cs = translate("ConditionalMethod", """
+                package com.example.img;
+                public class Images {
+                    public static int create(String name) { return name.length(); }
+                    public static int create(String name, int scale) { return name.length() * scale; }
+                }
+                """);
+        contains(cs, "    public static int Create(string name) => name.Length;\n");
+        contains(cs, "#if !NETSTANDARD2_0\n    public static int Create(string name, int scale) => name.Length * scale;\n#endif");
+    }
+
     /** A method a mapping removes is not printed, any overload of it. */
     @Test
     public void removedMethod() {

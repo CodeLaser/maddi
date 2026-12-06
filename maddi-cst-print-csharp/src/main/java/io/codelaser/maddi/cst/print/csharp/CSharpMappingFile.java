@@ -80,6 +80,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * exclude com.example.gizmo                                   or a package, and the packages in it
  * ignore java.io.DataInput                                    an interface left out of a base list, as a marker is
  * remove com.example.io.Reader.readUTF                        a method of the program left out, every overload
+ * condition com.example.Images.create(Image,Color) -> !NETSTANDARD2_0   a method of the program under #if
  * namespace com.example -> Example                          the namespace of a translated package and the ones in it
  * </pre>
  * A {@code namespace} line decides the namespace of the program's packages it covers: the longest matching package
@@ -193,6 +194,7 @@ public final class CSharpMappingFile implements LibraryMapping {
     private final List<String> excluded = new ArrayList<>();
     private final Set<String> ignoredInterfaces = new HashSet<>();
     private final Set<String> removed = new HashSet<>();
+    private final Map<String, String> conditions = new HashMap<>();
     private final Map<String, String> packageNamespaces = new HashMap<>();
     /** Where the file's {@code compat} sources are: the file's directory, or null for a resource beside this class. */
     private final Path directory;
@@ -245,6 +247,18 @@ public final class CSharpMappingFile implements LibraryMapping {
             else if (c == '#' && !inString && (i == 0 || line.charAt(i - 1) == ' ')) return line.substring(0, i).strip();
         }
         return line;
+    }
+
+    @Override
+    public String condition(MethodInfo method) {
+        if (conditions.isEmpty()) return null;
+        String base = method.typeInfo().fullyQualifiedName() + "." + (method.isConstructor() ? "new" : method.name());
+        for (String key : List.of(base + "(" + CSharpBcl.signature(method) + ")", base + "/" + method.parameters().size(),
+                base)) {
+            String condition = conditions.get(key);
+            if (condition != null) return condition;
+        }
+        return null;
     }
 
     @Override
@@ -392,6 +406,7 @@ public final class CSharpMappingFile implements LibraryMapping {
             }
             case "override" -> unique(overrides.put(key, value), directive, key);
             case "property" -> unique(propertyOverrides.put(key, value), directive, key);
+            case "condition" -> unique(conditions.put(key, value), directive, key);
             case "namespace" -> unique(packageNamespaces.put(key, value), directive, key);
             default -> throw new IllegalArgumentException("unknown directive " + directive);
         }

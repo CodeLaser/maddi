@@ -61,7 +61,12 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         CSharpContext.pushMethod(methodInfo);
         CSharpContext.enterScope(Set.of()); // the parameters'
         try {
-            return printMethod(q);
+            OutputBuilder method = printMethod(q);
+            // compiled under a preprocessor condition (sharpen's addIfPreprocessorDirectiveCondition)
+            String condition = method.isEmpty() ? null : CSharpContext.libraries().condition(methodInfo);
+            if (condition == null) return method;
+            return new OutputBuilderImpl().add(new TextImpl("#if " + condition)).add(SpaceEnum.NEWLINE).add(method)
+                    .add(SpaceEnum.NEWLINE).add(new TextImpl("#endif"));
         } finally {
             CSharpContext.exitScope();
             CSharpContext.popMethod();

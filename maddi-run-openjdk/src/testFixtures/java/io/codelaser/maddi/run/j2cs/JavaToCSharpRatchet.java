@@ -83,11 +83,11 @@ import io.codelaser.maddi.run.j2k.JavaToKotlinRatchet;
  * The output lands in {@code build/j2cs/<name>/}: the translated sources, the judge's output and {@code report.txt}.
  */
 public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.Policy policy, boolean upstream,
-                                  List<Path> handWritten) {
+                                  List<Path> handWritten, List<String> defines) {
     private static final Logger LOGGER = LoggerFactory.getLogger(JavaToCSharpRatchet.class);
 
     public JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.Policy policy) {
-        this(name, ratchetFile, policy, false, List.of());
+        this(name, ratchetFile, policy, false, List.of(), List.of());
     }
 
     /** The translation as the default policy has it: the libraries the printer maps by default. */
@@ -112,22 +112,31 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
     public JavaToCSharpRatchet withMappingText(String text, String name) {
         var mapping = CSharpMappingFile.parse(text, name);
         return new JavaToCSharpRatchet(this.name, ratchetFile, policy.withLibraries(policy.libraries().withFirst(mapping)),
-                upstream, handWritten);
+                upstream, handWritten, defines);
     }
 
     /** This ratchet with Java's byte printed as {@code bytes} says ({@link CSharpProgram.Bytes}). */
     public JavaToCSharpRatchet withBytes(CSharpProgram.Bytes bytes) {
-        return new JavaToCSharpRatchet(name, ratchetFile, policy.withBytes(bytes), upstream, handWritten);
+        return new JavaToCSharpRatchet(name, ratchetFile, policy.withBytes(bytes), upstream, handWritten, defines);
     }
 
     /** This ratchet with C# written by hand compiled with the translation, not counted; see the class's javadoc. */
     public JavaToCSharpRatchet withHandWritten(List<Path> files) {
-        return new JavaToCSharpRatchet(name, ratchetFile, policy, upstream, List.copyOf(files));
+        return new JavaToCSharpRatchet(name, ratchetFile, policy, upstream, List.copyOf(files), defines);
     }
 
     /** This ratchet with the upstream modules translated and compiled with the module; see the class's javadoc. */
     public JavaToCSharpRatchet withUpstream() {
-        return new JavaToCSharpRatchet(name, ratchetFile, policy, true, handWritten);
+        return new JavaToCSharpRatchet(name, ratchetFile, policy, true, handWritten, defines);
+    }
+
+    /**
+     * This ratchet with C# preprocessor symbols defined for the judge: the build of the project it stands for
+     * ({@code NETSTANDARD2_0}: itext-dotnet's netstandard2.0 build, which net10's is the counterpart of, where
+     * {@code #if !NETSTANDARD2_0} leaves System.Drawing's overloads out).
+     */
+    public JavaToCSharpRatchet withDefines(String... symbols) {
+        return new JavaToCSharpRatchet(name, ratchetFile, policy, upstream, handWritten, List.of(symbols));
     }
 
     /** name -> direction. "=" must not move, "<=" may only go down, ">=" may only go up. */
@@ -165,7 +174,7 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
         all.addAll(upstreamPrinted.files);
         List<Path> handWrittenFiles = handWritten.stream().map(p -> p.toAbsolutePath().normalize()).toList();
         all.addAll(handWrittenFiles);
-        Judged judgedAll = judge(all, libraries.requirements().packages(), nullable(), out);
+        Judged judgedAll = judge(all, libraries.requirements().packages(), nullable(), defines, out);
         // the upstream modules' and the hand-written files' own diagnostics are theirs: reported, not counted
         Set<Path> upstreamFiles = new HashSet<>(upstreamPrinted.files);
         Set<Path> handWrittenSet = new HashSet<>(handWrittenFiles);
@@ -279,6 +288,7 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
     private static final String TARGET_FRAMEWORK = CSharpTranslator.TARGET_FRAMEWORK;
 
     private static Judged judge(List<Path> files, List<LibraryMapping.NuGetPackage> packages, boolean nullable,
+                                List<String> defines,
                                 Path out)
             throws Exception {
         String tool = System.getProperty("maddi.test.csharpCheck");
@@ -293,6 +303,7 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
         List<String> arguments = new ArrayList<>(files.stream().map(Path::toString).toList());
         restore(packages, out).forEach(dll -> arguments.add("-r:" + dll));
         if (nullable) arguments.add("-nullable");
+        defines.forEach(d -> arguments.add("-define:" + d));
         Files.write(argFile, arguments);
         Path log = out.resolve("csharp-check.out");
         Path dll = toolDir.resolve("build/bin/Release/net10.0/csharp-check.dll");

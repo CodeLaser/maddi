@@ -50,6 +50,8 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  *   (an extension method's, such as {@code JRead});</li>
  *   <li>{@code removeMethod(method)} of the program's: {@code remove}, the method left out (of a JDK method, whose
  *   calls sharpen leaves out, not yet);</li>
+ *   <li>{@code addIfPreprocessorDirectiveCondition(method, condition)} of the program's: {@code condition}, the
+ *   method under {@code #if};</li>
  *   <li>{@code ignoreSuperInterface(interface)}: {@code ignore}, the interface left out of every base list (the
  *   form with a type, the interface left out of that type's alone, not yet);</li>
  *   <li>{@code mapByteToSbyte(false)}: not a mapping but the printer's policy, Java's byte as C#'s unsigned byte
@@ -156,7 +158,10 @@ final class SharpenDirectives {
             new String[]{"member java.io.File.getName/0", "$0.Name"},
             new String[]{"member java.io.File.exists/0", "$0.Exists"},
             new String[]{"member java.io.File.length/0", "$0.Length"},
-            new String[]{"member java.io.File.toURI/0", "new Uri($0.FullName) using System"});
+            new String[]{"member java.io.File.toURI/0", "new Uri($0.FullName) using System"},
+            // sharpen's AWT is System.Drawing, in methods compiled under #if !NETSTANDARD2_0
+            new String[]{"type java.awt.Image", "Image using System.Drawing"},
+            new String[]{"type java.awt.Color", "Color using System.Drawing"});
 
     /** @param excluded the iText types left out of the translation, by fully qualified name */
     SharpenDirectives(Predicate<String> excluded) {
@@ -193,6 +198,7 @@ final class SharpenDirectives {
                 case "mapField" -> mapField(c.arguments());
                 case "mapMemberToInvocationsChain" -> mapChain(c.arguments());
                 case "removeMethod" -> removeMethod(c.arguments());
+                case "addIfPreprocessorDirectiveCondition" -> condition(c.arguments());
                 case "ignoreSuperInterface" -> c.arguments().size() == 1 && keys.add("ignore " + c.arguments().getFirst())
                                                && line("ignore " + c.arguments().getFirst());
                 case "mapByteToSbyte" -> {
@@ -339,6 +345,25 @@ final class SharpenDirectives {
         return line("remove " + spec);
     }
 
+    /**
+     * {@code addIfPreprocessorDirectiveCondition(method, condition)} of a method of the program: {@code condition},
+     * the method printed between {@code #if condition} and {@code #endif}.
+     */
+    private boolean condition(List<String> a) {
+        if (a.size() != 2) return false;
+        String spec = a.getFirst();
+        int paren = spec.indexOf('(');
+        String path = paren < 0 ? spec : spec.substring(0, paren);
+        int dot = path.lastIndexOf('.');
+        if (dot < 0 || jdkClass(path.substring(0, dot)) != null) return false;
+        String owner = path.substring(0, dot);
+        String name = path.substring(dot + 1);
+        String key = (owner.endsWith("." + name) ? owner + ".new" : path)
+                     + (paren < 0 ? "" : "(" + Member.simpleSignature(spec.substring(paren + 1, spec.lastIndexOf(')'))) + ")");
+        if (!keys.add("condition " + key)) return false;
+        return line("condition " + key + " -> " + a.get(1));
+    }
+
     /** The method a directive names: a JDK one, or a left-out iText type's (from its Java source). */
     private Member member(String spec) {
         return Member.of(spec, owner -> excluded.test(owner) ? sources.apply(owner) : null);
@@ -431,7 +456,7 @@ final class SharpenDirectives {
             return arity < 0 ? base : base + "/" + arity;
         }
 
-        private static String simpleSignature(String javaSignature) {
+        static String simpleSignature(String javaSignature) {
             StringBuilder sb = new StringBuilder();
             for (String p : javaSignature.replace(" ", "").split(",")) {
                 if (p.isEmpty()) continue;

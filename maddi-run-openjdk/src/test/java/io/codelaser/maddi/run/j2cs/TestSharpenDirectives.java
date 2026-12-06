@@ -118,6 +118,9 @@ public class TestSharpenDirectives {
         // Matcher where maddi's gives its own JavaMatcher
         assertTrue(!sharpen.mapping().contains("member java.util.Arrays.asList"), sharpen.mapping());
         assertTrue(sharpen.mapping().contains("member java.util.regex.Pattern.matcher"), sharpen.mapping());
+        // the AWT overloads: under #if, as sharpen has them
+        assertTrue(sharpen.mapping().contains(
+                "condition com.itextpdf.io.image.ImageDataFactory.create(Image,Color) -> !NETSTANDARD2_0\n"), sharpen.mapping());
         System.out.println(sharpen.summary());
         System.out.println(sharpen.notFound().size() + " not found: " + sharpen.notFound());
         System.out.println(sharpen.mapping().lines().count() + " lines");
