@@ -159,6 +159,9 @@ public class TestSharpenDirectives {
         assertTrue(kernel.mapping().contains("remove com.itextpdf.kernel.colors.DeviceRgb.new(Color)\n"), kernel.mapping());
         assertTrue(kernel.mapping().contains("remove com.itextpdf.kernel.pdf.annot.PdfSoundAnnotation.correctWavFile\n"));
         assertTrue(kernel.handWritten().stream().anyMatch(p -> p.endsWith("clipperlib/Clipper.cs")));
+        // LinkedHashMap is iText's LinkedDictionary: get is maddi's Get, not ambiguous with iText's extension
+        assertTrue(kernel.mapping().contains("member java.util.LinkedHashMap.get/1 -> JavaCollections.Get($0, $1)"
+                                             + " using Maddi.JavaCompat\n"), kernel.mapping());
         // a left-out type sharpen gives a generic .NET type, by mapType or by a using alias
         assertTrue(kernel.mapping().contains("type com.itextpdf.kernel.pdf.canvas.parser.clipper.Path -> List<iText.Kernel.Pdf"
                 + ".Canvas.Parser.ClipperLib.IntPoint> using System.Collections.Generic\n"), kernel.mapping());

@@ -162,6 +162,9 @@ final class SharpenDirectives {
                     "$0.JReset() using iText.Commons.Internal.Runtime"},
             new String[]{"member java.io.ByteArrayOutputStream.size/0", "(int) $0.Length"},
             new String[]{"member java.io.ByteArrayOutputStream.reset/0", "$0.SetLength(0)"},
+            // sharpen's LinkedHashMap is iText's LinkedDictionary, whose members are Java's in PascalCase: get is maddi's
+            // Get, called as a static method, since iText.Commons.Internal.Runtime's Get would be ambiguous with it
+            new String[]{"member java.util.LinkedHashMap.get/1", "JavaCollections.Get($0, $1) using Maddi.JavaCompat"},
             // sharpen's Map.keySet() is Keys and entrySet() the dictionary itself, which iText's Properties has too
             new String[]{"member java.util.Properties.keySet/0", "$0.Keys"},
             new String[]{"member java.util.Properties.entrySet/0", "$0"},
