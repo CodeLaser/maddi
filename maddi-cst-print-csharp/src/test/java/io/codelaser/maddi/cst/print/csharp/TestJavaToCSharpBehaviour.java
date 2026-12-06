@@ -137,6 +137,26 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
         contains(cs, "JavaCollections.Min(xs)");
     }
 
+    /** IntStream/LongStream/DoubleStream.reduce with an identity is Aggregate with a seed; an empty stream gives it. */
+    @Test
+    public void primitiveReduce() {
+        String cs = behaves("Products", """
+                package a;
+                import java.util.Arrays;
+                import java.util.stream.*;
+                class Products {
+                    public static void main(String[] args) {
+                        int[] size = {2, 3, 4};
+                        System.out.println((Arrays.stream(size).reduce(8, (x, y) -> x * y) + 7) / 8);
+                        System.out.println(Arrays.stream(new int[0]).reduce(5, (x, y) -> x * y));
+                        System.out.println(Arrays.stream(new long[]{1L, 2L, 40L}).reduce(0L, Long::sum));
+                        System.out.println(Arrays.stream(new double[]{0.5, 0.25}).reduce(1.0, (x, y) -> x - y));
+                    }
+                }
+                """);
+        contains(cs, ".Aggregate(8, (x, y) => x * y)");
+    }
+
     /** MessageFormat.format: arguments by index, Java's grouping of whole numbers, quotes. */
     @Test
     public void messageFormat() {

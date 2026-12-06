@@ -837,6 +837,9 @@ member java.util.stream.IntStream.mapToObj/1 -> $0.Select($1) using System.Linq
 member java.util.stream.IntStream.filter/1 -> $0.Where($1) using System.Linq
 member java.util.stream.IntStream.anyMatch/1 -> $0.Any($1) using System.Linq
 member java.util.stream.IntStream.toArray/0 -> $0.ToArray() using System.Linq
+member java.util.stream.IntStream.reduce/2 -> $0.Aggregate($1, $2) using System.Linq
+member java.util.stream.LongStream.reduce/2 -> $0.Aggregate($1, $2) using System.Linq
+member java.util.stream.DoubleStream.reduce/2 -> $0.Aggregate($1, $2) using System.Linq
 # Optional is the value itself, or null
 member java.util.Optional.isPresent/0 -> $0 != null
 member java.util.Optional.isEmpty/0 -> $0 == null
