@@ -20,10 +20,13 @@
 # translated methods, ?receiverSubtype (iText's ByteArrayOutputStream, Stack's Vector members), a mapType target
 # nested in a left-out type (FileUtil.IFileFilter), SecureRandom, MessageFormat, charset names: 494 compile, errors 33,
 # unmapped uses 61.
+# 2026-12-07, 9135548c7: HashCode qualified (System's too), IntStream.reduce, File.getParentFile, Calendar as
+# DateTime, removeMethod of one overload (DeviceRgb's AWT constructor) or with a mapMethod (correctWavFile is
+# JavaUtil.CorrectWavFile): 500 compile, errors 20, unmapped uses 52.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	512
-compilingFiles	494
-unmappedJdkUses	61
-errors	33
+compilingFiles	500
+unmappedJdkUses	52
+errors	20

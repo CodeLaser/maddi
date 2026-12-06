@@ -11,10 +11,12 @@
 # 2026-12-06, f325179df: SecureRandom, MessageFormat, Collections.min/max, Stack's clone and Vector members,
 # NavigableSet.pollFirst/pollLast, charset names, parseInt/parseLong with a radix: 460 compile, errors 574,
 # unmapped uses 398.
+# 2026-12-07, 9135548c7: a program type named as System's (HashCode) qualified, IntStream.reduce: 462 compile,
+# errors 572, unmapped uses 397.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	460
-unmappedJdkUses	398
-errors	574
+compilingFiles	462
+unmappedJdkUses	397
+errors	572
