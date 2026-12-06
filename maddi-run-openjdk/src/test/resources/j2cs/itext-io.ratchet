@@ -13,10 +13,12 @@
 # 2026-12-06, char constants narrowed to byte and ByteArrayInputStream's reads: errors 388.
 # 2026-12-06, a library type whose name is ambiguous written with its namespace (System.IO.IOException): 165 compile, errors 306.
 # 2026-12-06, a stream's close() as Close(), write(int) of its operand: 166 compile, errors 297.
+# 2026-12-06, getMessage() as Message, JDK rows (UTF_16BE, Double.valueOf(String), Character surrogates,
+# StringBuilder.getChars): 169 compile, errors 287, unmapped uses 265.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
-compilingFiles	166
-unmappedJdkUses	272
-errors	297
+compilingFiles	169
+unmappedJdkUses	265
+errors	287

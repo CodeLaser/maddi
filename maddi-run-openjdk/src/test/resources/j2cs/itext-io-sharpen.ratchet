@@ -17,10 +17,13 @@
 # ByteArrayOutputStreams): no CS0104 left; 153 compile, errors 79.
 # 2026-12-06, maddi's own mapping for the JDK types it has a BCL type or rules for (Collections), a stream's close()
 # as Close(), write(int) of its operand: 177 compile, errors 37.
+# 2026-12-06, io and commons one program (a call of commons' accessor is its property: Tuple2.Second,
+# ProcessInfo.ExitCode), mapMethod on a left-out iText type, getMessage() as Message, JDK rows: 184 compile,
+# errors 19, unmapped uses 19.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	194
-compilingFiles	177
-unmappedJdkUses	29
-errors	37
+compilingFiles	184
+unmappedJdkUses	19
+errors	19

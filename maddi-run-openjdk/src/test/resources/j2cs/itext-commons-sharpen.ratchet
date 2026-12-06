@@ -12,10 +12,12 @@
 # 2026-12-06, Java's byte as C#'s byte (Bytes.UNSIGNED, sharpen's mapByteToSbyte(false)): errors 20.
 # 2026-12-06, maddi's own mapping for the JDK types it has a BCL type or rules for (Collections), a stream's close()
 # as Close(), write(int) of its operand: 157 compile, errors 17.
+# 2026-12-06, mapMethod on a left-out iText type (from its Java source), getMessage() as Message, Properties'
+# keySet/entrySet as sharpen has them: 159 compile, errors 15.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	167
-compilingFiles	157
+compilingFiles	159
 unmappedJdkUses	18
-errors	17
+errors	15
