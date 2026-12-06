@@ -31,6 +31,27 @@ import io.codelaser.maddi.cst.api.type.NullableState;
  */
 public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
 
+    /** A WeakReference is C#'s generic one: get() is the referent while it is reachable, null after clear(). */
+    @Test
+    public void weakReference() {
+        String cs = behaves("Weak", """
+                package a;
+                import java.lang.ref.WeakReference;
+                class Weak {
+                    public static void main(String[] args) {
+                        String s = new StringBuilder("ab").append('c').toString();
+                        WeakReference<String> ref = new WeakReference<>(s);
+                        System.out.println(ref.get());
+                        ref.clear();
+                        System.out.println(ref.get() == null);
+                        System.out.println(s);
+                    }
+                }
+                """);
+        contains(cs, "var @ref = new WeakReference<string>(s);");
+        contains(cs, "Console.Out.WriteLine(@ref.Get());");
+    }
+
     @Test
     public void stringConcatenation() {
         behaves("Concat", """

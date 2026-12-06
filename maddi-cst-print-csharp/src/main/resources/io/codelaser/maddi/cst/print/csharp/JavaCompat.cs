@@ -2863,6 +2863,14 @@ public class JavaArrayList<E> : List<E>
     public virtual JavaArrayList<E> Clone() => new JavaArrayList<E>(this);
 }
 
+/// <summary>Java's WeakReference, on C#'s generic one: get() is the referent or null, clear() lets it go.</summary>
+public static class JavaReferences
+{
+    public static T? Get<T>(this WeakReference<T> r) where T : class => r.TryGetTarget(out var t) ? t : null;
+
+    public static void Clear<T>(this WeakReference<T> r) where T : class => r.SetTarget(null!);
+}
+
 /// <summary>
 /// CompletableFuture's continuations, on tasks. A failed task's exception reaches the continuation's task as it is,
 /// as Java wraps it once (GetResult, where Result would wrap it in a second AggregateException).

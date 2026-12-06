@@ -176,6 +176,10 @@ type java.lang.Comparable -> IComparable using System
 type java.lang.AutoCloseable -> IDisposable using System
 type java.io.Closeable -> IDisposable using System
 type java.lang.Thread -> Thread using System.Threading
+# a weak reference: C#'s generic one, whose referent is a class; Java's get() is the referent or null
+type java.lang.ref.WeakReference -> WeakReference using System
+member java.lang.ref.Reference.get/0 -> $0.Get() using Maddi.JavaCompat
+member java.lang.ref.Reference.clear/0 -> $0.Clear() using Maddi.JavaCompat
 type java.util.Locale -> CultureInfo using System.Globalization
 # Void is a type argument only: a CompletableFuture<Void> has no value
 type java.lang.Void -> object
