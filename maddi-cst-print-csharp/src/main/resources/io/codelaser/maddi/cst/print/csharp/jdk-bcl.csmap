@@ -701,6 +701,15 @@ member java.lang.Double.parseDouble/1 -> double.Parse($1, CultureInfo.InvariantC
 member java.lang.Float.parseFloat/1 -> float.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
 member java.lang.Boolean.parseBoolean/1 -> string.Equals($1, "true", StringComparison.OrdinalIgnoreCase) using System
 member java.lang.Integer.valueOf(int) -> $1
+# the boxing constructors (deprecated, for removal): the value, as valueOf's
+member java.lang.Integer.new(int) -> $1
+member java.lang.Long.new(long) -> $1
+member java.lang.Short.new(short) -> $1
+member java.lang.Byte.new(byte) -> $1
+member java.lang.Double.new(double) -> $1
+member java.lang.Float.new(float) -> $1
+member java.lang.Boolean.new(boolean) -> $1
+member java.lang.Character.new(char) -> $1
 member java.lang.Integer.valueOf(String) -> int.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
 member java.lang.Long.valueOf(long) -> $1
 member java.lang.Boolean.valueOf(boolean) -> $1

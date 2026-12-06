@@ -193,6 +193,28 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
         contains(cs, "public override void Close()");
     }
 
+    /** The deprecated boxing constructors are the value, as valueOf is: a map keyed by new Integer(k). */
+    @Test
+    public void boxingConstructors() {
+        String cs = behaves("Boxes", """
+                package a;
+                import java.util.*;
+                class Boxes {
+                    @SuppressWarnings("removal")
+                    public static void main(String[] args) {
+                        Map<Integer, String> items = new HashMap<>();
+                        items.put(new Integer(3), "three");
+                        Long l = new Long(4L);
+                        Double d = new Double(0.5);
+                        Boolean b = new Boolean(true);
+                        Character c = new Character('x');
+                        System.out.println(items.get(3) + " " + (l + d) + " " + b + " " + c);
+                    }
+                }
+                """);
+        contains(cs, "items[3] = \"three\"");
+    }
+
     /** MessageFormat.format: arguments by index, Java's grouping of whole numbers, quotes. */
     @Test
     public void messageFormat() {
