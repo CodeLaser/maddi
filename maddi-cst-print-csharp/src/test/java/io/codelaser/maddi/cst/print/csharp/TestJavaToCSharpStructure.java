@@ -1437,6 +1437,47 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
     }
 
     @Language("java")
+    private static final String EXPOSED_BASE = """
+            package org.example.fonts;
+            public class Font {
+                protected static abstract class Item { int offset; }
+                protected static final class RangeItem extends Item { }
+                public RangeItem range() { return new RangeItem(); }
+            }
+            """;
+
+    /** A nested type a public method exposes is public, and so is its base class (CS0060). */
+    @Test
+    public void exposedBase() {
+        String cs = translate("Font", EXPOSED_BASE);
+        contains(cs, "public sealed class RangeItem : Item { }");
+        contains(cs, "public abstract class Item {");
+    }
+
+    @Language("java")
+    private static final String TYPED_LAMBDA = """
+            package org.example.fonts;
+            import java.util.Set;
+            import java.util.stream.Collectors;
+            public class Gids {
+                static int gid(int code) { return code + 1; }
+                public static Set<Integer> map(Set<Integer> codes) {
+                    return codes.stream().map((Integer i) -> {
+                        if (i < 0) return i;
+                        return gid(i);
+                    }).collect(Collectors.toSet());
+                }
+            }
+            """;
+
+    /** A typed lambda's parameter of a type variable is the type argument: Func<int, int>'s (int i), not int?. */
+    @Test
+    public void typedLambdaOfTypeVariable() {
+        String cs = translate("Gids", TYPED_LAMBDA);
+        contains(cs, "Select((int i) => {");
+    }
+
+    @Language("java")
     private static final String SUPPLIERS = """
             package org.example.supply;
             import java.util.ArrayList;

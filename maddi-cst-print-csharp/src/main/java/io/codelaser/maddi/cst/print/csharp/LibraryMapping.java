@@ -200,6 +200,14 @@ public interface LibraryMapping {
     }
 
     /**
+     * Whether a method of the program is left out of its type ({@code remove com.example.Reader.readUTF}, every
+     * overload: sharpen's {@code removeMethod}); a call of it is the program's to avoid. Any mapping's.
+     */
+    default boolean removes(MethodInfo method) {
+        return false;
+    }
+
+    /**
      * The namespace of the program's package {@code packageName}, when this mapping decides it ({@code namespace} in a
      * {@code .csmap} file); null for the default, the package's segments in PascalCase.
      */

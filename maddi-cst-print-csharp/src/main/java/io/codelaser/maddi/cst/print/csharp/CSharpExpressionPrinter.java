@@ -2711,7 +2711,7 @@ public final class CSharpExpressionPrinter {
         return lambda(lambda.methodInfo(), () -> params.size() == 1 && !typed && !byReference
                 ? CSharpContext.declare(params.getFirst().name())
                 : params.stream().map(p -> CSharpMethodPrinter.passing(p) + (typed ? asDelegateHasIt(functional, p.index(), p.parameterizedType(),
-                                                    CSharpTypeName.of(p.parameterizedType(), q)) + " " : "")
+                                                    typedParameter(functional, p, q)) + " " : "")
                                            + CSharpContext.declare(p.name()))
                         .collect(Collectors.joining(", ", "(", ")")), true, q);
     }
@@ -2778,6 +2778,18 @@ public final class CSharpExpressionPrinter {
     }
 
     /** {@code type}, a lambda's typed parameter {@code i}, {@code T?} where the delegate's parameter is nullable. */
+    /**
+     * A lambda's typed parameter: as its functional interface has it, a type argument where the interface's method
+     * takes a type variable ({@code (Integer i) -> …} for a {@code Function<Integer, R>} is {@code (int i) => …}, as
+     * {@code Func<int, R>} takes it, not {@code int?}).
+     */
+    private static String typedParameter(TypeInfo functional, ParameterInfo p, Qualification q) {
+        MethodInfo sam = functional == null ? null : functional.singleAbstractMethod();
+        boolean variable = sam != null && p.index() < sam.parameters().size()
+                           && sam.parameters().get(p.index()).parameterizedType().isTypeParameter();
+        return variable ? CSharpTypeName.argument(p.parameterizedType(), q) : CSharpTypeName.of(p.parameterizedType(), q);
+    }
+
     private static String asDelegateHasIt(TypeInfo functional, int i, ParameterizedType pt, String type) {
         if (functional == null || !CSharpContext.program().delegate(functional)) return type;
         MethodInfo sam = CSharpProgram.invoked(functional);

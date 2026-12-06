@@ -100,7 +100,8 @@ public class TestSharpenDirectives {
         assertTrue(lines.contains("field java.nio.charset.StandardCharsets.ISO_8859_1 -> EncodingUtil.ISO_8859_1 using iText.Commons.Utils\n"), lines);
         assertTrue(!lines.contains("TIFFField") && !lines.contains("Translated"), lines);
         assertEquals("iText.A.IAsn1Object", d.counterparts().get("com.itextpdf.a.IASN1Primitive"));
-        assertTrue(d.summary().contains("removeMethod 0 converted, 1 not"), d.summary());
+        assertTrue(d.summary().contains("removeMethod 1 converted, 0 not"), d.summary());
+        assertTrue(lines.contains("remove com.itextpdf.io.source.RandomAccessFileOrArray.readUTF\n"), lines);
         CSharpMappingFile.parse("mapping t:t\n" + lines, "t.csmap");
     }
 

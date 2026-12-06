@@ -79,6 +79,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * exclude com.example.gizmo.GizmoClassLoader                a program's primary type left out, used through the rules;
  * exclude com.example.gizmo                                   or a package, and the packages in it
  * ignore java.io.DataInput                                    an interface left out of a base list, as a marker is
+ * remove com.example.io.Reader.readUTF                        a method of the program left out, every overload
  * namespace com.example -> Example                          the namespace of a translated package and the ones in it
  * </pre>
  * A {@code namespace} line decides the namespace of the program's packages it covers: the longest matching package
@@ -191,6 +192,7 @@ public final class CSharpMappingFile implements LibraryMapping {
     private final List<Source> sources = new ArrayList<>();
     private final List<String> excluded = new ArrayList<>();
     private final Set<String> ignoredInterfaces = new HashSet<>();
+    private final Set<String> removed = new HashSet<>();
     private final Map<String, String> packageNamespaces = new HashMap<>();
     /** Where the file's {@code compat} sources are: the file's directory, or null for a resource beside this class. */
     private final Path directory;
@@ -243,6 +245,12 @@ public final class CSharpMappingFile implements LibraryMapping {
             else if (c == '#' && !inString && (i == 0 || line.charAt(i - 1) == ' ')) return line.substring(0, i).strip();
         }
         return line;
+    }
+
+    @Override
+    public boolean removes(MethodInfo method) {
+        return !removed.isEmpty() && !method.isConstructor()
+               && removed.contains(method.typeInfo().fullyQualifiedName() + "." + method.name());
     }
 
     @Override
@@ -303,6 +311,11 @@ public final class CSharpMappingFile implements LibraryMapping {
             String[] parts = rest.split("\\s+");
             if (parts.length != 2) throw new IllegalArgumentException("expected: nuget <package> <version>");
             packages.add(new NuGetPackage(parts[0], parts[1]));
+            return;
+        }
+        if ("remove".equals(directive)) {
+            if (rest.isEmpty() || rest.contains(" ")) throw new IllegalArgumentException("expected: remove <type>.<method>");
+            removed.add(rest);
             return;
         }
         if ("ignore".equals(directive)) {

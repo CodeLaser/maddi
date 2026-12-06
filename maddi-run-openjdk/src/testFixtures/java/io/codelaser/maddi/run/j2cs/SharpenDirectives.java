@@ -48,6 +48,8 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  *   maddi's rule fits maddi's types;</li>
  *   <li>{@code addCustomUsingForMethodInvocation(method, [namespace])}: the namespace a mapped call's template uses
  *   (an extension method's, such as {@code JRead});</li>
+ *   <li>{@code removeMethod(method)} of the program's: {@code remove}, the method left out (of a JDK method, whose
+ *   calls sharpen leaves out, not yet);</li>
  *   <li>{@code ignoreSuperInterface(interface)}: {@code ignore}, the interface left out of every base list (the
  *   form with a type, the interface left out of that type's alone, not yet);</li>
  *   <li>{@code mapByteToSbyte(false)}: not a mapping but the printer's policy, Java's byte as C#'s unsigned byte
@@ -190,6 +192,7 @@ final class SharpenDirectives {
                 case "mapProperty" -> mapProperty(c.arguments());
                 case "mapField" -> mapField(c.arguments());
                 case "mapMemberToInvocationsChain" -> mapChain(c.arguments());
+                case "removeMethod" -> removeMethod(c.arguments());
                 case "ignoreSuperInterface" -> c.arguments().size() == 1 && keys.add("ignore " + c.arguments().getFirst())
                                                && line("ignore " + c.arguments().getFirst());
                 case "mapByteToSbyte" -> {
@@ -322,6 +325,18 @@ final class SharpenDirectives {
     private static boolean maddiMaps(Member m) {
         return MADDI_JDK_MEMBERS.contains(m.owner() + "." + (m.constructor() ? "new" : m.name()))
                && m.overloads().stream().noneMatch(o -> MADDI_COMPAT_TYPES.contains(o.returnType()));
+    }
+
+    /**
+     * {@code removeMethod} of a method of the program: {@code remove}, the method left out, every overload. Not of a
+     * JDK method, whose calls sharpen leaves out.
+     */
+    private boolean removeMethod(List<String> a) {
+        if (a.size() != 1) return false;
+        String spec = a.getFirst().replaceAll("\\(.*", "");
+        int dot = spec.lastIndexOf('.');
+        if (dot < 0 || jdkClass(spec.substring(0, dot)) != null || !keys.add("remove " + spec)) return false;
+        return line("remove " + spec);
     }
 
     /** The method a directive names: a JDK one, or a left-out iText type's (from its Java source). */
