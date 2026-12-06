@@ -157,6 +157,42 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
         contains(cs, ".Aggregate(8, (x, y) => x * y)");
     }
 
+    /**
+     * A Reader of the program over another: its close() overrides TextReader's Close() (Dispose() is not virtual),
+     * read(char[], int, int) is -1 at the end, as Java's.
+     */
+    @Test
+    public void readerSubclass() {
+        String cs = behaves("Readers", """
+                package a;
+                import java.io.*;
+                class Readers {
+                    static final class Upper extends Reader {
+                        private final Reader in;
+                        boolean closed;
+                        Upper(Reader in) { this.in = in; }
+                        @Override public int read(char[] buf, int off, int len) throws IOException {
+                            int n = in.read(buf, off, len);
+                            for (int i = 0; i < n; i++) buf[off + i] = Character.toUpperCase(buf[off + i]);
+                            return n;
+                        }
+                        @Override public void close() throws IOException { closed = true; in.close(); }
+                    }
+                    public static void main(String[] args) throws IOException {
+                        Upper r = new Upper(new StringReader("abc"));
+                        char[] buf = new char[2];
+                        StringBuilder sb = new StringBuilder();
+                        int n;
+                        while ((n = r.read(buf, 0, 2)) != -1) { sb.append(buf, 0, n); }
+                        System.out.println(sb + " " + n);
+                        r.close();
+                        System.out.println(r.closed);
+                    }
+                }
+                """);
+        contains(cs, "public override void Close()");
+    }
+
     /** MessageFormat.format: arguments by index, Java's grouping of whole numbers, quotes. */
     @Test
     public void messageFormat() {

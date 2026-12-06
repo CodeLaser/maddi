@@ -2917,6 +2917,16 @@ public static class JavaReferences
     public static void Clear<T>(this WeakReference<T> r) where T : class => r.SetTarget(null!);
 }
 
+/// <summary>Java's Reader.read(char[], int, int) on a TextReader: -1 at the end, where C#'s Read gives 0.</summary>
+public static class JavaReaders
+{
+    public static int Read(TextReader reader, char[] buffer, int offset, int length)
+    {
+        int n = reader.Read(buffer, offset, length);
+        return n == 0 && length > 0 ? -1 : n;
+    }
+}
+
 /// <summary>
 /// CompletableFuture's continuations, on tasks. A failed task's exception reaches the continuation's task as it is,
 /// as Java wraps it once (GetResult, where Result would wrap it in a second AggregateException).

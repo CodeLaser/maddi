@@ -269,6 +269,7 @@ type java.io.PrintStream -> TextWriter using System.IO
 type java.io.PrintWriter -> TextWriter using System.IO
 type java.io.Writer -> TextWriter using System.IO
 type java.io.StringWriter -> StringWriter using System.IO
+type java.io.StringReader -> StringReader using System.IO
 pascal java.io.DataInputStream -> DataInputStream using Maddi.JavaCompat
 pascal java.io.ByteArrayInputStream -> ByteArrayInputStream using Maddi.JavaCompat
 pascal java.io.ByteArrayOutputStream -> ByteArrayOutputStream using Maddi.JavaCompat
@@ -1030,8 +1031,13 @@ member java.io.InputStream.readAllBytes/0 -> JavaStreams.ReadAllBytes($0) using 
 member java.io.InputStream.skip/1 -> JavaStreams.Skip($0, $1) using Maddi.JavaCompat
 member java.io.Writer.write/1 -> $0.Write($1)
 member java.io.Writer.flush/0 -> $0.Flush()
+member java.io.Writer.close/0 ?superReceiver -> $0.Close()
+member java.io.Reader.close/0 ?superReceiver -> $0.Close()
 member java.io.Writer.close/0 -> $0.Dispose()
 member java.io.Reader.close/0 -> $0.Dispose()
+# C#'s Read gives 0 at the end where Java's gives -1, but for a len of 0
+member java.io.Reader.read/0 -> $0.Read()
+member java.io.Reader.read(char[],int,int) -> JavaReaders.Read($0, $1, $2, $3) using Maddi.JavaCompat
 member java.io.BufferedReader.readLine/0 -> $0.ReadLine()
 # file streams: a java.io.File or a path
 # an EnumMap orders by its keys, as a SortedDictionary does; its Class argument is the key type's
@@ -1627,6 +1633,9 @@ override java.io.Closeable.close/0 -> Dispose
 # a stream's: Stream.Dispose() is not virtual, Close() is (and Dispose() calls it)
 override java.io.InputStream.close/0 -> Close
 override java.io.OutputStream.close/0 -> Close
+# a reader's and a writer's: TextReader.Dispose() and TextWriter.Dispose() are not virtual, Close() is
+override java.io.Reader.close/0 -> Close
+override java.io.Writer.close/0 -> Close
 # a translated method that overrides getMessage() of a Throwable is the property: public override string Message
 property java.lang.Throwable.getMessage/0 -> Message
 
