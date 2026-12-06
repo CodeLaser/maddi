@@ -107,7 +107,11 @@ public final class CSharpMappingFile implements LibraryMapping {
     private static final Map<String, Guard> GUARDS = Map.of(
             "lastArgumentThrowable", (method, call) -> call != null && !call.parameterExpressions().isEmpty()
                                                        && throwable(call.parameterExpressions().getLast()),
-            "methodReference", (method, call) -> call == null);
+            "methodReference", (method, call) -> call == null,
+            // super.close(): base, whose Close() a Stream's Dispose() would call back
+            "superReceiver", (method, call) -> call != null
+                    && call.object() instanceof io.codelaser.maddi.cst.api.expression.VariableExpression ve
+                    && ve.variable() instanceof io.codelaser.maddi.cst.api.variable.This t && t.writeSuper());
 
     private static Guard resolveGuard(String name) {
         if (name.startsWith("arguments=")) {
@@ -426,6 +430,9 @@ public final class CSharpMappingFile implements LibraryMapping {
             Rule rule = rule(List.of(base + "(" + CSharpBcl.signature(candidate) + ")",
                     base + "/" + candidate.parameters().size(), base), method, call);
             if (rule != null) return rule;
+            // a pascal type's guess is for its own methods: a supertype's would name a member the receiver's C# type
+            // may not have (DeflaterOutputStream.write(int) is no FilterOutputStream's Write(int))
+            if (candidate != method) continue;
             TypeMapping mapping = types.get(candidate.typeInfo().fullyQualifiedName());
             if (mapping != null && mapping.compat()) {
                 String name = CSharpNames.pascal(candidate.name());
@@ -517,7 +524,8 @@ public final class CSharpMappingFile implements LibraryMapping {
 
     @Override
     public String overrideName(MethodInfo method) {
-        for (MethodInfo overridden : method.overrides()) {
+        // the most specific first: OutputStream.close() is Close, before Closeable's Dispose
+        for (MethodInfo overridden : CSharpBcl.candidates(method)) {
             if (overridden == method) continue;
             String base = overridden.typeInfo().fullyQualifiedName() + "." + overridden.name();
             for (String key : List.of(base + "(" + CSharpBcl.signature(overridden) + ")",

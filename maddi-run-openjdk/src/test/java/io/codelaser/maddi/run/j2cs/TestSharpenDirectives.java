@@ -85,7 +85,8 @@ public class TestSharpenDirectives {
         d.read(SharpenDirectives.parse(CONFIG));
         String lines = d.lines();
         assertTrue(lines.contains("pascal java.util.StringTokenizer -> StringTokenizer using iText.Commons.Utils\n"), lines);
-        assertTrue(lines.contains("pascal java.util.LinkedHashMap -> LinkedDictionary using iText.Commons.Utils\n"), lines);
+        // a JDK type maddi's own mapping knows stays maddi's
+        assertTrue(!lines.contains("java.util.LinkedHashMap ->"), lines);
         assertTrue(lines.contains("type java.util.Timer -> Timer using System.Threading\n"), lines);
         assertTrue(lines.contains("member java.lang.Integer.toOctalString -> JavaUtil.IntegerToOctalString($*) using iText.Commons.Utils\n"), lines);
         // an instance method: the receiver is the first argument, one line per arity

@@ -29,7 +29,8 @@ import java.util.regex.Pattern;
  * code; the directives are calls with string literal arguments, which is what is read: a call whose arguments are
  * not literals ({@code addCustomUsingForMethodInvocation(..., Collections.singletonList(...))}) keeps its literals.
  * <ul>
- *   <li>{@code mapType(from, to)}: a library type is {@code pascal} when {@code to} is iText's or Bouncy Castle's (a
+ *   <li>{@code mapType(from, to)}: not for a JDK type maddi's own mapping knows (its rules know the C# type: sharpen's
+ *   {@code JavaCollectionsUtil.EmptyList()} needs the type argument they write); otherwise a library type is {@code pascal} when {@code to} is iText's or Bouncy Castle's (a
  *   hand-written class whose members are the Java ones in PascalCase), {@code type} otherwise; a left-out iText type's
  *   {@code to} names its hand-written counterpart ({@link #counterparts});</li>
  *   <li>{@code mapMethod(from, to)}: {@code to} qualified, a static method the call becomes, the receiver of an
@@ -53,6 +54,26 @@ final class SharpenDirectives {
     record Call(String directive, List<String> arguments) {
     }
 
+    /** The JDK types maddi's own mapping, {@code jdk-bcl.csmap}, has a type line or member rules for. */
+    private static final Set<String> MADDI_JDK_TYPES = maddiJdkTypes();
+
+    private static Set<String> maddiJdkTypes() {
+        try (var in = io.codelaser.maddi.cst.print.csharp.CSharpMappingFile.class.getResourceAsStream("jdk-bcl.csmap")) {
+            if (in == null) throw new IllegalStateException("no jdk-bcl.csmap");
+            Set<String> types = new HashSet<>();
+            Matcher m = Pattern.compile("(?m)^(type|plain|pascal|member|statement|field)\\s+([\\w.$]+)").matcher(
+                    new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            while (m.find()) {
+                String key = m.group(2);
+                boolean isType = Set.of("type", "plain", "pascal").contains(m.group(1));
+                types.add(isType ? key : key.substring(0, Math.max(0, key.lastIndexOf('.'))));
+            }
+            return Set.copyOf(types);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
     private final Predicate<String> excluded;
     private final Map<String, String> typeTargets = new LinkedHashMap<>();
     private final Map<String, List<String>> customUsings = new HashMap<>();
@@ -64,14 +85,18 @@ final class SharpenDirectives {
     /**
      * sharpen's own mapping, which the configuration relies on and does not repeat: those the judge asked for.
      * {@code mapType} makes a {@code PrintStream} iText's {@code FormattingStreamWriter}, a {@code TextWriter}, on
-     * which {@code print} is {@code Write}; itext-dotnet's hand-written code throws {@code EndOfStreamException}.
+     * which {@code print} is {@code Write}; itext-dotnet's hand-written code throws {@code EndOfStreamException};
+     * sharpen's {@code ByteArrayOutputStream} is a {@code MemoryStream}, which iText's own extends.
      */
     private static final List<String[]> BUILT_INS = List.of(
             new String[]{"type java.io.EOFException", "EndOfStreamException using System.IO"},
             new String[]{"member java.io.PrintStream.print", "$0.Write($*)"},
             new String[]{"member java.io.PrintStream.println", "$0.WriteLine($*)"},
             new String[]{"member java.io.PrintWriter.print", "$0.Write($*)"},
-            new String[]{"member java.io.PrintWriter.println", "$0.WriteLine($*)"});
+            new String[]{"member java.io.PrintWriter.println", "$0.WriteLine($*)"},
+            // sharpen's ByteArrayOutputStream is a MemoryStream (iText's own extends it)
+            new String[]{"member java.io.ByteArrayOutputStream.toByteArray/0", "$0.ToArray()"},
+            new String[]{"member java.io.ByteArrayOutputStream.write(int)", "$0.WriteByte(unchecked((byte) @1))"});
 
     /** @param excluded the iText types left out of the translation, by fully qualified name */
     SharpenDirectives(Predicate<String> excluded) {
@@ -148,7 +173,9 @@ final class SharpenDirectives {
             typeTargets.put(from, to);
             return true;
         }
-        if (jdkClass(from) == null || !keys.add("type " + from)) return false;
+        // a JDK type maddi's own mapping knows (a type line, or member rules: Collections) stays maddi's, whose rules
+        // know its C# type: sharpen's JavaCollectionsUtil.EmptyList() needs the type argument maddi's rules write
+        if (jdkClass(from) == null || MADDI_JDK_TYPES.contains(from) || !keys.add("type " + from)) return false;
         typeTargets.put(from, to);
         int dot = to.lastIndexOf('.');
         boolean pascal = to.startsWith("iText.") || to.startsWith("Org.BouncyCastle.");

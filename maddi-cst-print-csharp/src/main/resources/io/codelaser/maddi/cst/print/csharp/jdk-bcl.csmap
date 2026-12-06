@@ -988,9 +988,12 @@ member java.lang.Runtime.availableProcessors/0 -> Environment.ProcessorCount usi
 member java.lang.Thread.sleep(long) -> Thread.Sleep(TimeSpan.FromMilliseconds($1)) using System.Threading, System
 member java.lang.AutoCloseable.close/0 -> $0.Dispose()
 member java.io.Closeable.close/0 -> $0.Dispose()
+# super.close() in a stream's Close(): base.Close(), not the Dispose() that calls Close() back
+member java.io.InputStream.close/0 ?superReceiver -> $0.Close()
+member java.io.OutputStream.close/0 ?superReceiver -> $0.Close()
 member java.io.InputStream.close/0 -> $0.Dispose()
 member java.io.OutputStream.close/0 -> $0.Dispose()
-member java.io.OutputStream.write(int) -> $0.WriteByte(unchecked((byte) $1))      # Java writes the low 8 bits
+member java.io.OutputStream.write(int) -> $0.WriteByte(unchecked((byte) @1))      # Java writes the low 8 bits
 member java.io.OutputStream.write(byte[]) -> $0.Write((byte[]) (object) $1)
 member java.io.OutputStream.write/3 -> $0.Write((byte[]) (object) $1, $2, $3)
 member java.io.OutputStream.flush/0 -> $0.Flush()
@@ -1565,6 +1568,9 @@ field java.lang.Character.SPACE_SEPARATOR -> JavaCharacter.SpaceSeparator using 
 # a translated method that overrides close() of an AutoCloseable is Dispose()
 override java.lang.AutoCloseable.close/0 -> Dispose
 override java.io.Closeable.close/0 -> Dispose
+# a stream's: Stream.Dispose() is not virtual, Close() is (and Dispose() calls it)
+override java.io.InputStream.close/0 -> Close
+override java.io.OutputStream.close/0 -> Close
 
 # ---------------------------------------------------------------- names
 # the System types any C# code may name, which a type of the program must not hide
