@@ -792,6 +792,15 @@ public final class CSharpProgram {
     }
 
     /**
+     * Types of {@code System}, which nearly every file has a using of, that no mapping names but a program may declare
+     * too: iText's {@code HashCode}. The printer writes {@code HashCode.Combine} itself.
+     */
+    private static final Set<String> SYSTEM_TYPES = Set.of("Action", "Activator", "Array", "Attribute",
+            "BitConverter", "Buffer", "Console", "Convert", "DateTime", "Delegate", "Enum", "Environment", "Func",
+            "GC", "Guid", "HashCode", "Index", "Lazy", "Math", "MathF", "Memory", "Nullable", "Predicate", "Random",
+            "Range", "Span", "TimeSpan", "Tuple", "Type", "Uri", "ValueTuple", "Version");
+
+    /**
      * The simple names of the program's top-level types that two namespaces declare, or the BCL does: where usings
      * bring both into scope, C# finds the name ambiguous.
      */
@@ -811,7 +820,7 @@ public final class CSharpProgram {
         Set<String> bcl = libraries.typeNames();
         Set<String> ambiguous = new HashSet<>();
         namespaces.forEach((name, packages) -> {
-            if (packages.size() > 1 || bcl.contains(name)) ambiguous.add(name);
+            if (packages.size() > 1 || bcl.contains(name) || SYSTEM_TYPES.contains(name)) ambiguous.add(name);
         });
         return Set.copyOf(ambiguous);
     }

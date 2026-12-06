@@ -456,8 +456,9 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
 
     /** {@code HashCode.Combine(a, b)}, nested beyond its eight arguments. */
     private static String combined(List<String> values) {
-        if (values.size() <= 8) return "HashCode.Combine(" + String.join(", ", values) + ")";
-        return "HashCode.Combine(" + combined(values.subList(0, 7)) + ", " + combined(values.subList(7, values.size()))
+        String hashCode = CSharpContext.program().ambiguous("HashCode") ? "System.HashCode" : "HashCode";
+        if (values.size() <= 8) return hashCode + ".Combine(" + String.join(", ", values) + ")";
+        return hashCode + ".Combine(" + combined(values.subList(0, 7)) + ", " + combined(values.subList(7, values.size()))
                + ")";
     }
 

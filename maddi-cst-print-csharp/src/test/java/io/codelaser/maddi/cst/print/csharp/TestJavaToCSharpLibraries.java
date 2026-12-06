@@ -142,12 +142,12 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         for (String java : java.util.stream.Stream.concat(java.util.stream.Stream.of(first),
                 java.util.Arrays.stream(others)).toList()) {
             String pkg = java.replaceAll("(?s)^.*?package\\s+([\\w.]+)\\s*;.*$", "$1");
-            String type = java.replaceAll("(?s)^.*?(?:class|interface)\\s+(\\w+).*$", "$1");
+            String type = java.replaceAll("(?s)^.*?(?:class|interface|record)\\s+(\\w+).*$", "$1");
             sources.put(pkg + "." + type, java);
         }
         List<TypeInfo> types = javaInspector.parse(sources, new io.codelaser.maddi.inspection.api.integration.JavaInspector
                 .ParseOptions.Builder().build()).parseResult().primaryTypes().stream().toList();
-        String firstName = first.replaceAll("(?s)^.*?(?:class|interface)\\s+(\\w+).*$", "$1");
+        String firstName = first.replaceAll("(?s)^.*?(?:class|interface|record)\\s+(\\w+).*$", "$1");
         return java.util.stream.Stream.concat(types.stream().filter(t -> t.simpleName().equals(firstName)),
                 types.stream().filter(t -> !t.simpleName().equals(firstName))).toList();
     }
@@ -175,6 +175,32 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                 """));
         contains(cs, "catch (System.IO.IOException e) { return 1; }");
         contains(cs, "internal Exception Fail() => new Com.Example.Errors.IOException();");
+    }
+
+    /**
+     * A type of the program named as a type of System, HashCode, is written qualified outside its namespace: the
+     * using of System brings both into scope (CS0104). A record that declares equals has System's HashCode.Combine for its hash.
+     */
+    @Test
+    public void systemNameOfTheProgram() {
+        compile = false; // the program's own HashCode is another file
+        String cs = translate("SystemNameOfTheProgram", parseAll("""
+                package com.example.geom;
+                import com.example.hash.HashCode;
+                public record Spot(int x, int y) {
+                    int hash() { HashCode h = new HashCode(); return h.append(x).append(y).hashCode(); }
+                    @Override public boolean equals(Object o) { return o instanceof Spot s && s.x == x; }
+                }
+                """, """
+                package com.example.hash;
+                public final class HashCode {
+                    private int value = 17;
+                    public HashCode append(int i) { value = value * 31 + i; return this; }
+                    @Override public int hashCode() { return value; }
+                }
+                """));
+        contains(cs, "new Com.Example.Hash.HashCode()");
+        contains(cs, "System.HashCode.Combine(");
     }
 
     /**
