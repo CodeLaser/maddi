@@ -39,11 +39,15 @@ import java.util.stream.Stream;
  *   <li>the hand-written C# of the modules: in each itext-dotnet project, the files that are not the translation of
  *   a translated Java file (the counterparts of the left-out files, and the .NET-only helpers sharpen's mapping
  *   targets, such as {@code JavaUtil}), without {@code Properties/};</li>
- *   <li>the NuGet packages those projects reference.</li>
+ *   <li>the NuGet packages those projects reference;</li>
+ *   <li>the directives of the modules' {@code src/sharpenconfig} ({@code mapType}, {@code mapMethod}, ...), those a
+ *   library mapping can carry ({@link SharpenDirectives}); a left-out type that {@code mapType} renames
+ *   ({@code IASN1Primitive} is {@code IAsn1Object}) is used through the counterpart it names.</li>
  * </ul>
- * Not yet: the directives of each module's {@code src/sharpenconfig} ({@code mapType}, {@code mapMethod}, ...).
+ *
+ * @param summary per sharpen directive, how many were converted and how many not
  */
-public record ItextSharpen(String mapping, List<Path> handWritten, List<String> notFound) {
+public record ItextSharpen(String mapping, List<Path> handWritten, List<String> notFound, String summary) {
 
     /** The segments sharpen spells otherwise than maddi's PascalCase, under {@code com.itextpdf}. */
     private static final Map<String, String> NAMESPACES = new LinkedHashMap<>();
@@ -77,6 +81,18 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
             Matcher m = IGNORED_FILE.matcher(configuration);
             while (m.find()) ignored.add(m.group(1));
 
+            SharpenDirectives directives = new SharpenDirectives(fqn -> ignored.contains(fqn.replace('.', '/')));
+            for (String module : modules) {
+                Path config = itextCore.resolve(module).resolve("src/sharpenconfig");
+                if (!Files.isDirectory(config)) continue;
+                try (Stream<Path> walk = Files.walk(config)) {
+                    for (Path java : walk.filter(p -> p.toString().endsWith(".java")).sorted().toList()) {
+                        directives.read(SharpenDirectives.parse(Files.readString(java)));
+                    }
+                }
+            }
+            Map<String, String> counterparts = directives.counterparts();
+
             StringBuilder sb = new StringBuilder("mapping itext:sharpen\n");
             NAMESPACES.forEach((p, n) -> sb.append("namespace ").append(p).append(" -> ").append(n).append('\n'));
             Set<String> packages = new TreeSet<>();
@@ -98,7 +114,12 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                     if (!ignored.contains(file)) continue;
                     String fqn = file.replace('/', '.');
                     sb.append("exclude ").append(fqn).append('\n');
-                    if (csFiles.containsKey(file.toLowerCase(Locale.ROOT))) {
+                    String target = counterparts.get(fqn);
+                    if (target != null) {
+                        int dot = target.lastIndexOf('.');
+                        sb.append("pascal ").append(fqn).append(" -> ").append(target.substring(dot + 1))
+                                .append(" using ").append(target, 0, dot).append('\n');
+                    } else if (csFiles.containsKey(file.toLowerCase(Locale.ROOT))) {
                         int dot = fqn.lastIndexOf('.');
                         sb.append("pascal ").append(fqn).append(" -> ").append(fqn.substring(dot + 1)).append(" using ")
                                 .append(namespace(fqn.substring(0, dot))).append('\n');
@@ -120,8 +141,9 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                 }
             }
             packages.forEach(p -> sb.append("nuget ").append(p).append('\n'));
+            sb.append(directives.lines());
             Collections.sort(handWritten);
-            return new ItextSharpen(sb.toString(), List.copyOf(handWritten), List.copyOf(notFound));
+            return new ItextSharpen(sb.toString(), List.copyOf(handWritten), List.copyOf(notFound), directives.summary());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -84,6 +84,7 @@ public class TestJavaToCSharpItext {
         ItextSharpen sharpen = ItextSharpen.of(Corpora.oss("itext-core").require(),
                 Corpora.oss("itext-dotnet").require(), modules);
         sharpen.notFound().forEach(n -> LOGGER.info("sharpen: {}", n));
+        LOGGER.info("sharpen directives:\n{}", sharpen.summary());
         new JavaToCSharpRatchet(name, Path.of("src/test/resources/j2cs/" + name + ".ratchet")).withUpstream()
                 .withMappingText(sharpen.mapping(), "itext-sharpen.csmap")
                 .withHandWritten(sharpen.handWritten())

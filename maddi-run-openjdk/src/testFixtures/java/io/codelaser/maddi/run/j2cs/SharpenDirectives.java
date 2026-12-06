@@ -1,0 +1,356 @@
+/*
+ * maddi: a modification analyzer for duplication detection and immutability.
+ * Copyright 2020-2026, CodeLaser BV, https://github.com/CodeLaser/maddi
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.codelaser.maddi.run.j2cs;
+
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.*;
+import java.util.function.Predicate;
+
+/**
+ * The directives of an itext-core module's {@code src/sharpenconfig} ({@code configurator.mapType(...)}, ...), read
+ * from its Java source, and written as {@code .csmap} lines (CodeLaser/maddi#245). sharpen's configurator is Java
+ * code; the directives are calls with string literal arguments, which is what is read: a call whose arguments are
+ * not literals ({@code addCustomUsingForMethodInvocation(..., Collections.singletonList(...))}) keeps its literals.
+ * <ul>
+ *   <li>{@code mapType(from, to)}: a library type is {@code pascal} when {@code to} is iText's or Bouncy Castle's (a
+ *   hand-written class whose members are the Java ones in PascalCase), {@code type} otherwise; a left-out iText type's
+ *   {@code to} names its hand-written counterpart ({@link #counterparts});</li>
+ *   <li>{@code mapMethod(from, to)}: {@code to} qualified, a static method the call becomes, the receiver of an
+ *   instance method its first argument; {@code to} a name, the method renamed; a constructor is
+ *   {@code Owner.Owner(...)};</li>
+ *   <li>{@code mapProperty(getter, Name)}, {@code mapField(from, to)}, {@code mapMemberToInvocationsChain(from,
+ *   chain, kind)};</li>
+ *   <li>{@code addCustomUsingForMethodInvocation(method, [namespace])}: the namespace a mapped call's template uses
+ *   (an extension method's, such as {@code JRead}).</li>
+ * </ul>
+ * Whether a JDK method is static, and its arities, come from the JDK by reflection: a member key is the method's
+ * arity ({@code /N}) or the directive's signature. A directive about a translated iText type (a member renamed or
+ * removed, a type renamed) is not one a library mapping can carry, nor are the delegates, the preprocessor
+ * conditions and the naming options: they are counted, by directive, as not converted.
+ */
+final class SharpenDirectives {
+
+    /** One configurator call: the directive and its arguments, a string literal's value or the argument's text. */
+    record Call(String directive, List<String> arguments) {
+    }
+
+    private final Predicate<String> excluded;
+    private final Map<String, String> typeTargets = new LinkedHashMap<>();
+    private final Map<String, List<String>> customUsings = new HashMap<>();
+    private final Set<String> keys = new HashSet<>();
+    private final StringBuilder lines = new StringBuilder();
+    private final Map<String, int[]> counts = new TreeMap<>();
+
+    /** @param excluded the iText types left out of the translation, by fully qualified name */
+    SharpenDirectives(Predicate<String> excluded) {
+        this.excluded = excluded;
+    }
+
+    /** Reads one module's configuration: the calls of all its {@code SharpenConfig*.java} sources, in order. */
+    void read(List<Call> calls) {
+        for (Call c : calls) {
+            if ("addCustomUsingForMethodInvocation".equals(c.directive()) && c.arguments().size() == 2) {
+                String ns = c.arguments().get(1).replaceAll(".*\"(.*)\".*", "$1");
+                customUsings.computeIfAbsent(c.arguments().getFirst(), k -> new ArrayList<>()).add(ns);
+            }
+        }
+        for (Call c : calls) {
+            boolean converted = switch (c.directive()) {
+                case "mapType" -> mapType(c.arguments());
+                case "mapMethod" -> mapMethod(c.arguments());
+                case "mapProperty" -> mapProperty(c.arguments());
+                case "mapField" -> mapField(c.arguments());
+                case "mapMemberToInvocationsChain" -> mapChain(c.arguments());
+                default -> false;
+            };
+            counts.computeIfAbsent(c.directive(), k -> new int[2])[converted ? 0 : 1]++;
+        }
+    }
+
+    /** The {@code mapType} targets of iText types, from without generic markers to the C# type's full name. */
+    Map<String, String> counterparts() {
+        Map<String, String> m = new LinkedHashMap<>();
+        typeTargets.forEach((from, to) -> {
+            if (from.startsWith("com.itextpdf.")) m.put(from, to);
+        });
+        return m;
+    }
+
+    /** The {@code .csmap} lines. */
+    String lines() {
+        return lines.toString();
+    }
+
+    /** Per directive, how many were converted and how many not. */
+    String summary() {
+        StringBuilder sb = new StringBuilder();
+        counts.forEach((d, n) -> sb.append(d).append(' ').append(n[0]).append(" converted, ").append(n[1])
+                .append(" not\n"));
+        return sb.toString();
+    }
+
+    // ---------------------------------------------------------------- the directives
+
+    private boolean mapType(List<String> a) {
+        if (a.size() < 2) return false;
+        String from = a.get(0).replaceAll("<[,\\s]*>", "");
+        String to = a.get(1).endsWith("?") ? a.get(1).substring(0, a.get(1).length() - 1) : a.get(1);
+        if (to.contains("<") || !to.contains(".")) return false;
+        if (from.startsWith("com.itextpdf.")) {
+            // a left-out type: its counterpart, written by ItextSharpen with the exclusion; a translated one: renamed
+            if (!excluded.test(from) || typeTargets.containsKey(from)) return false;
+            typeTargets.put(from, to);
+            return true;
+        }
+        if (jdkClass(from) == null || !keys.add("type " + from)) return false;
+        typeTargets.put(from, to);
+        int dot = to.lastIndexOf('.');
+        boolean pascal = to.startsWith("iText.") || to.startsWith("Org.BouncyCastle.");
+        line((pascal ? "pascal " : "type ") + from + " -> " + to.substring(dot + 1) + " using " + to.substring(0, dot));
+        return true;
+    }
+
+    private boolean mapMethod(List<String> a) {
+        if (a.size() < 2) return false;
+        Member m = Member.of(a.get(0));
+        if (m == null) return false;
+        String to = a.get(1);
+        int dot = to.lastIndexOf('.');
+        List<String> usings = new ArrayList<>(customUsings.getOrDefault(a.get(0), List.of()));
+        if (dot < 0) {
+            // renamed: an instance method's; a static one's owner is whatever type maps the owner, not known here
+            Boolean isStatic = m.isStatic();
+            if (isStatic == null || isStatic || m.constructor()) return false;
+            return member(m.key(-1), "$0." + to + "($*)", usings);
+        }
+        String owner = to.substring(0, dot);
+        int ownerDot = owner.lastIndexOf('.');
+        if (ownerDot < 0 || !Character.isUpperCase(owner.charAt(ownerDot + 1))) return false;
+        String call = owner.substring(ownerDot + 1) + "." + pascal(to.substring(dot + 1));
+        usings.addFirst(owner.substring(0, ownerDot));
+        if (m.constructor() || Boolean.TRUE.equals(m.isStatic())) return member(m.key(-1), call + "($*)", usings);
+        if (m.isStatic() == null) return false;
+        boolean any = false;
+        for (int n : m.arities()) {
+            StringBuilder args = new StringBuilder("$0");
+            for (int i = 1; i <= n; i++) args.append(", $").append(i);
+            any |= member(m.key(n), call + "(" + args + ")", usings);
+        }
+        return any;
+    }
+
+    private boolean mapProperty(List<String> a) {
+        if (a.size() < 2) return false;
+        Member m = Member.of(a.get(0));
+        if (m == null || m.constructor() || !Boolean.FALSE.equals(m.isStatic()) || !m.arities().contains(0)) {
+            return false;
+        }
+        return member(m.key(0), "$0." + a.get(1), List.of());
+    }
+
+    private boolean mapChain(List<String> a) {
+        if (a.size() < 3 || a.get(1).isEmpty()) return false;
+        Member m = Member.of(a.get(0));
+        if (m == null || m.constructor() || !Boolean.FALSE.equals(m.isStatic())) return false;
+        boolean property = a.get(2).endsWith("Property");
+        return member(m.key(-1), "$0." + a.get(1) + (property ? "" : "($*)"), List.of());
+    }
+
+    private boolean mapField(List<String> a) {
+        if (a.size() < 2) return false;
+        String from = a.get(0);
+        int dot = from.lastIndexOf('.');
+        String owner = from.substring(0, Math.max(dot, 0));
+        if (dot < 0 || !(jdkClass(owner) != null || excluded.test(owner))) return false;
+        String to = a.get(1);
+        int fieldDot = to.lastIndexOf('.');
+        int ownerDot = fieldDot < 0 ? -1 : to.lastIndexOf('.', fieldDot - 1);
+        if (ownerDot < 0 || !keys.add("field " + from)) return false;
+        line("field " + from + " -> " + to.substring(ownerDot + 1) + " using " + to.substring(0, ownerDot));
+        return true;
+    }
+
+    private boolean member(String key, String template, List<String> usings) {
+        if (!keys.add("member " + key)) return false;
+        line("member " + key + " -> " + template + (usings.isEmpty() ? "" : " using "
+                + String.join(", ", new LinkedHashSet<>(usings))));
+        return true;
+    }
+
+    /** sharpen's naming: the method name starts upper case ({@code getStringForBytes} is {@code GetStringForBytes}). */
+    private static String pascal(String name) {
+        return name.isEmpty() ? name : Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    }
+
+    private void line(String s) {
+        lines.append(s).append('\n');
+    }
+
+    // ---------------------------------------------------------------- the method a directive names
+
+    /**
+     * A method a directive names, {@code java.lang.String.valueOf(char[],int,int)} or {@code java.util.Arrays.fill}:
+     * its owner, name and signature (simple type names, null without one), the JDK's overloads by that name, and
+     * whether it is a constructor ({@code java.lang.String.String(byte[])}). An owner outside the JDK: null (not
+     * yet the left-out iText types, whose members need their counterpart's static-ness).
+     */
+    private record Member(String owner, String name, String signature, List<Method> overloads, boolean constructor) {
+
+        static Member of(String spec) {
+            int paren = spec.indexOf('(');
+            String path = (paren < 0 ? spec : spec.substring(0, paren)).replace("<>", "");
+            String signature = paren < 0 ? null : simpleSignature(spec.substring(paren + 1, spec.lastIndexOf(')')));
+            int dot = path.lastIndexOf('.');
+            if (dot < 0) return null;
+            String owner = path.substring(0, dot);
+            String name = path.substring(dot + 1);
+            boolean constructor = owner.endsWith("." + name);
+            Class<?> cls = jdkClass(owner);
+            if (cls == null) return null;
+            List<Method> overloads = new ArrayList<>();
+            for (Method method : cls.getMethods()) {
+                if (method.getName().equals(name)
+                    && (signature == null || signature.equals(simpleSignature(method)))) overloads.add(method);
+            }
+            return new Member(owner, name, signature, overloads, constructor);
+        }
+
+        /** true, false, or null: no overload, or static and instance ones by this name and signature. */
+        Boolean isStatic() {
+            if (overloads.isEmpty()) return null;
+            boolean first = Modifier.isStatic(overloads.getFirst().getModifiers());
+            for (Method m : overloads) if (Modifier.isStatic(m.getModifiers()) != first) return null;
+            return first;
+        }
+
+        SortedSet<Integer> arities() {
+            SortedSet<Integer> s = new TreeSet<>();
+            if (signature != null) s.add(signature.isEmpty() ? 0 : signature.split(",").length);
+            else overloads.forEach(m -> s.add(m.getParameterCount()));
+            return s;
+        }
+
+        /** The {@code .csmap} member key: with the signature, else with {@code arity} (-1: the name alone). */
+        String key(int arity) {
+            String base = owner + "." + (constructor ? "new" : name);
+            if (signature != null) return base + "(" + signature + ")";
+            return arity < 0 ? base : base + "/" + arity;
+        }
+
+        private static String simpleSignature(String javaSignature) {
+            StringBuilder sb = new StringBuilder();
+            for (String p : javaSignature.replace(" ", "").split(",")) {
+                if (p.isEmpty()) continue;
+                if (!sb.isEmpty()) sb.append(',');
+                sb.append(p.substring(p.lastIndexOf('.') + 1));
+            }
+            return sb.toString();
+        }
+
+        private static String simpleSignature(Method m) {
+            StringBuilder sb = new StringBuilder();
+            for (Class<?> p : m.getParameterTypes()) {
+                if (!sb.isEmpty()) sb.append(',');
+                int arrays = 0;
+                while (p.isArray()) {
+                    p = p.getComponentType();
+                    arrays++;
+                }
+                sb.append(p.getSimpleName()).append("[]".repeat(arrays));
+            }
+            return sb.toString();
+        }
+    }
+
+    /** A JDK class by its canonical name ({@code java.lang.Character.UnicodeScript}), or null. */
+    static Class<?> jdkClass(String fqn) {
+        if (!fqn.startsWith("java.") && !fqn.startsWith("javax.")) return null;
+        String name = fqn;
+        while (true) {
+            try {
+                return Class.forName(name, false, ClassLoader.getPlatformClassLoader());
+            } catch (ClassNotFoundException | LinkageError e) {
+                int dot = name.lastIndexOf('.');
+                if (dot < 0 || name.lastIndexOf('$') > dot) return null;
+                name = name.substring(0, dot) + "$" + name.substring(dot + 1);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- reading the Java source
+
+    /** The {@code configurator.x(...)} calls of a Java source, in order. */
+    static List<Call> parse(String source) {
+        List<Call> calls = new ArrayList<>();
+        String marker = "configurator.";
+        int i = 0;
+        while ((i = source.indexOf(marker, i)) >= 0) {
+            int start = i + marker.length();
+            int open = start;
+            while (open < source.length() && Character.isJavaIdentifierPart(source.charAt(open))) open++;
+            i = open;
+            if (open >= source.length() || source.charAt(open) != '(') continue;
+            List<String> arguments = new ArrayList<>();
+            int end = arguments(source, open + 1, arguments);
+            if (end < 0) break;
+            calls.add(new Call(source.substring(start, open), arguments));
+            i = end;
+        }
+        return calls;
+    }
+
+    /**
+     * Reads the arguments from {@code from} up to the matching {@code )}: a string literal (or literals joined by
+     * {@code +}) as its value, anything else as its text. Returns the index after the parenthesis, -1 at the end.
+     */
+    private static int arguments(String s, int from, List<String> out) {
+        int depth = 0;
+        StringBuilder literal = new StringBuilder();
+        StringBuilder text = new StringBuilder();
+        boolean onlyLiterals = true;
+        for (int i = from; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"') {
+                int j = i + 1;
+                StringBuilder value = new StringBuilder();
+                while (j < s.length() && s.charAt(j) != '"') {
+                    if (s.charAt(j) == '\\' && j + 1 < s.length()) j++;
+                    value.append(s.charAt(j++));
+                }
+                if (depth == 0) literal.append(value);
+                text.append(s, i, Math.min(j + 1, s.length()));
+                i = j;
+                continue;
+            }
+            if (depth == 0 && (c == ',' || c == ')')) {
+                String t = text.toString().strip();
+                if (!t.isEmpty()) out.add(onlyLiterals ? literal.toString() : t);
+                literal.setLength(0);
+                text.setLength(0);
+                onlyLiterals = true;
+                if (c == ')') return i + 1;
+                continue;
+            }
+            if (c == '(') depth++;
+            else if (c == ')') depth--;
+            text.append(c);
+            if (depth > 0 || !(Character.isWhitespace(c) || c == '+')) onlyLiterals = false;
+        }
+        return -1;
+    }
+}

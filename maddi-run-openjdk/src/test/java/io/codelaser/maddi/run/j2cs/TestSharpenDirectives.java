@@ -1,0 +1,109 @@
+/*
+ * maddi: a modification analyzer for duplication detection and immutability.
+ * Copyright 2020-2026, CodeLaser BV, https://github.com/CodeLaser/maddi
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.codelaser.maddi.run.j2cs;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+
+import io.codelaser.maddi.cst.print.csharp.CSharpMappingFile;
+import io.codelaser.maddi.util.corpus.Corpora;
+
+/** sharpen's configurator directives as {@code .csmap} lines (CodeLaser/maddi#245). */
+public class TestSharpenDirectives {
+
+    private static final String CONFIG = """
+            public class SharpenConfigMapping implements MappingConfiguration {
+                public void applyMappingConfiguration(MappingConfigurator configurator) {
+                    configurator.mapType("java.util.StringTokenizer", "iText.Commons.Utils.StringTokenizer");
+                    configurator.mapType("java.util.LinkedHashMap<,>", "iText.Commons.Utils.LinkedDictionary");
+                    configurator.mapType("java.util.Timer", "System.Threading.Timer");
+                    configurator.mapType("com.itextpdf.a.IASN1Primitive", "iText.A.IAsn1Object");
+                    configurator.mapType("com.itextpdf.a.Translated", "iText.A.Other");
+                    configurator.mapMethod("java.lang.Integer.toOctalString", "iText.Commons.Utils.JavaUtil.IntegerToOctalString", false);
+                    configurator.mapMethod("java.lang.String.replaceAll", "iText.Commons.Utils.StringUtil.ReplaceAll");
+                    configurator.mapMethod("java.lang.String.String(byte[], java.nio.charset.Charset)", "iText.Commons.Utils.JavaUtil.getStringForBytes", false);
+                    configurator.mapMethod("java.util.Arrays.binarySearch", "iText.Commons.Utils.JavaUtil.ArraysBinarySearch",
+                            false);
+                    configurator.mapMethod("java.io.InputStream.read(byte[])", "JRead");
+                    configurator.mapMethod("com.itextpdf.io.codec.TIFFField.getType", "GetFieldType");
+                    configurator.mapField("java.nio.charset.StandardCharsets.ISO_8859_1", "iText.Commons.Utils.EncodingUtil.ISO_8859_1");
+                    configurator.mapProperty("java.util.Map.Entry.getKey", "Key");
+                    configurator.mapMemberToInvocationsChain("java.util.Map.containsValue", "Values.Contains", MemberKind.Method);
+                    configurator.addCustomUsingForMethodInvocation("java.io.InputStream.read(byte[])", Collections.singletonList("iText.Commons.Internal.Runtime"));
+                    configurator.removeMethod("com.itextpdf.io.source.RandomAccessFileOrArray.readUTF");
+                    configurator.mapStringLiteral("a" + "b", "c");
+                }
+            }
+            """;
+
+    @Test
+    public void parse() {
+        List<SharpenDirectives.Call> calls = SharpenDirectives.parse(CONFIG);
+        assertEquals(17, calls.size());
+        assertEquals(new SharpenDirectives.Call("mapMethod", List.of("java.util.Arrays.binarySearch",
+                "iText.Commons.Utils.JavaUtil.ArraysBinarySearch", "false")), calls.get(8));
+        assertEquals(new SharpenDirectives.Call("addCustomUsingForMethodInvocation", List.of(
+                "java.io.InputStream.read(byte[])", "Collections.singletonList(\"iText.Commons.Internal.Runtime\")")),
+                calls.get(14));
+        assertEquals(List.of("ab", "c"), calls.get(16).arguments());
+    }
+
+    @Test
+    public void lines() {
+        SharpenDirectives d = new SharpenDirectives(Set.of("com.itextpdf.a.IASN1Primitive")::contains);
+        d.read(SharpenDirectives.parse(CONFIG));
+        String lines = d.lines();
+        assertTrue(lines.contains("pascal java.util.StringTokenizer -> StringTokenizer using iText.Commons.Utils\n"), lines);
+        assertTrue(lines.contains("pascal java.util.LinkedHashMap -> LinkedDictionary using iText.Commons.Utils\n"), lines);
+        assertTrue(lines.contains("type java.util.Timer -> Timer using System.Threading\n"), lines);
+        assertTrue(lines.contains("member java.lang.Integer.toOctalString -> JavaUtil.IntegerToOctalString($*) using iText.Commons.Utils\n"), lines);
+        // an instance method: the receiver is the first argument, one line per arity
+        assertTrue(lines.contains("member java.lang.String.replaceAll/2 -> StringUtil.ReplaceAll($0, $1, $2) using iText.Commons.Utils\n"), lines);
+        assertTrue(lines.contains("member java.lang.String.new(byte[],Charset) -> JavaUtil.GetStringForBytes($*) using iText.Commons.Utils\n"), lines);
+        // a static method: all its arities in one line
+        assertTrue(lines.contains("member java.util.Arrays.binarySearch -> JavaUtil.ArraysBinarySearch($*) using iText.Commons.Utils\n"), lines);
+        assertTrue(lines.contains("member java.io.InputStream.read(byte[]) -> $0.JRead($*) using iText.Commons.Internal.Runtime\n"), lines);
+        assertTrue(lines.contains("field java.nio.charset.StandardCharsets.ISO_8859_1 -> EncodingUtil.ISO_8859_1 using iText.Commons.Utils\n"), lines);
+        assertTrue(lines.contains("member java.util.Map.Entry.getKey/0 -> $0.Key\n"), lines);
+        assertTrue(lines.contains("member java.util.Map.containsValue -> $0.Values.Contains($*)\n"), lines);
+        assertTrue(!lines.contains("TIFFField") && !lines.contains("Translated"), lines);
+        assertEquals("iText.A.IAsn1Object", d.counterparts().get("com.itextpdf.a.IASN1Primitive"));
+        assertTrue(d.summary().contains("removeMethod 0 converted, 1 not"), d.summary());
+        CSharpMappingFile.parse("mapping t:t\n" + lines, "t.csmap");
+    }
+
+    /** The whole mapping of commons and io, where the checkouts are: a valid {@code .csmap}. */
+    @Test
+    public void itext() {
+        Path core = Corpora.oss("itext-core").dir();
+        Path dotnet = Corpora.oss("itext-dotnet").dir();
+        Assumptions.assumeTrue(Files.isDirectory(core) && Files.isDirectory(dotnet), "no itext checkouts");
+        ItextSharpen sharpen = ItextSharpen.of(core, dotnet, List.of("commons", "io"));
+        CSharpMappingFile.parse(sharpen.mapping(), "itext-sharpen.csmap");
+        System.out.println(sharpen.summary());
+        System.out.println(sharpen.notFound().size() + " not found: " + sharpen.notFound());
+        System.out.println(sharpen.mapping().lines().count() + " lines");
+    }
+}
