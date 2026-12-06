@@ -15,10 +15,12 @@
 # 2026-12-06, char constants narrowed to byte and ByteArrayInputStream's reads: errors 123.
 # 2026-12-06, a library type whose name is ambiguous written with its namespace (System.IO.IOException, the two
 # ByteArrayOutputStreams): no CS0104 left; 153 compile, errors 79.
+# 2026-12-06, maddi's own mapping for the JDK types it has a BCL type or rules for (Collections), a stream's close()
+# as Close(), write(int) of its operand: 177 compile, errors 37.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	194
-compilingFiles	153
+compilingFiles	177
 unmappedJdkUses	29
-errors	79
+errors	37

@@ -10,10 +10,12 @@
 #
 # 2026-12-06, the src/sharpenconfig directives (SharpenDirectives): 156 compile, errors 22, unmapped uses 18.
 # 2026-12-06, Java's byte as C#'s byte (Bytes.UNSIGNED, sharpen's mapByteToSbyte(false)): errors 20.
+# 2026-12-06, maddi's own mapping for the JDK types it has a BCL type or rules for (Collections), a stream's close()
+# as Close(), write(int) of its operand: 157 compile, errors 17.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	167
-compilingFiles	156
+compilingFiles	157
 unmappedJdkUses	18
-errors	20
+errors	17
