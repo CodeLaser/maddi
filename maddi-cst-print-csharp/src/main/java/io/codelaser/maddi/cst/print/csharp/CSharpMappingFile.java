@@ -80,6 +80,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * exclude com.example.gizmo                                   or a package, and the packages in it
  * ignore java.io.DataInput                                    an interface left out of a base list, as a marker is
  * remove com.example.io.Reader.readUTF                        a method of the program left out, every overload
+ * rename com.example.asn1.IASN1Set -> IAsn1Set                a type of the program with another name, same namespace
  * condition com.example.Images.create(Image,Color) -> !NETSTANDARD2_0   a method of the program under #if
  * namespace com.example -> Example                          the namespace of a translated package and the ones in it
  * </pre>
@@ -194,6 +195,7 @@ public final class CSharpMappingFile implements LibraryMapping {
     private final List<String> excluded = new ArrayList<>();
     private final Set<String> ignoredInterfaces = new HashSet<>();
     private final Set<String> removed = new HashSet<>();
+    private final Map<String, String> renames = new HashMap<>();
     private final Map<String, String> conditions = new HashMap<>();
     private final Map<String, String> packageNamespaces = new HashMap<>();
     /** Where the file's {@code compat} sources are: the file's directory, or null for a resource beside this class. */
@@ -259,6 +261,11 @@ public final class CSharpMappingFile implements LibraryMapping {
             if (condition != null) return condition;
         }
         return null;
+    }
+
+    @Override
+    public String renamed(TypeInfo typeInfo) {
+        return renames.isEmpty() ? null : renames.get(typeInfo.fullyQualifiedName());
     }
 
     @Override
@@ -330,6 +337,14 @@ public final class CSharpMappingFile implements LibraryMapping {
         if ("remove".equals(directive)) {
             if (rest.isEmpty() || rest.contains(" ")) throw new IllegalArgumentException("expected: remove <type>.<method>");
             removed.add(rest);
+            return;
+        }
+        if ("rename".equals(directive)) {
+            String[] parts = rest.split("\\s*->\\s*");
+            if (parts.length != 2 || parts[0].contains(" ") || !parts[1].matches("\\w+")) {
+                throw new IllegalArgumentException("expected: rename <type> -> <simple name>");
+            }
+            renames.put(parts[0], parts[1]);
             return;
         }
         if ("ignore".equals(directive)) {

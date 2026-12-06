@@ -287,6 +287,25 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         assertFalse(cs.contains("ReadUTF"), cs);
     }
 
+    /** A type a mapping renames is declared and used under its new name, in its own namespace. */
+    @Test
+    public void renamedType() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:rename
+                rename com.example.asn1.Codec.IASN1Set -> IAsn1Set
+                """, "rename.csmap")));
+        String cs = translate("RenamedType", """
+                package com.example.asn1;
+                public class Codec {
+                    public interface IASN1Set { int size(); boolean isEmpty(); }
+                    public static int count(IASN1Set set) { return set.size(); }
+                }
+                """);
+        contains(cs, "public interface IAsn1Set {");
+        contains(cs, "public static int Count(IAsn1Set set) => set.Size();");
+        assertFalse(cs.contains("IASN1Set"), cs);
+    }
+
     /** An interface a mapping ignores is left out of the base list, as a marker interface is. */
     @Test
     public void ignoredInterface() {

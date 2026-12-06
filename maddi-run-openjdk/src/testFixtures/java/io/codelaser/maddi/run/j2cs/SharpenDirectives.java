@@ -272,9 +272,24 @@ final class SharpenDirectives {
         String to = a.get(1).endsWith("?") ? a.get(1).substring(0, a.get(1).length() - 1) : a.get(1);
         if (to.contains("<") || !to.contains(".")) return false;
         if (from.startsWith("com.itextpdf.")) {
-            // a left-out type: its counterpart, written by ItextSharpen with the exclusion; a translated one: renamed
-            if (!excluded.test(from) || typeTargets.containsKey(from)) return false;
+            if (typeTargets.containsKey(from)) return false;
+            // a left-out type: its counterpart, written by ItextSharpen with the exclusion
+            if (excluded.test(from)) {
+                typeTargets.put(from, to);
+                return true;
+            }
+            // a translated one, renamed in its own namespace (IASN1Encodable is IAsn1Encodable); a top-level type only
+            String file = ItextSharpen.file(from);
+            int slash = file.lastIndexOf('/'), dot = to.lastIndexOf('.');
+            if (!file.equals(from.replace('.', '/'))
+                || !to.substring(0, dot).equals(ItextSharpen.namespace(from.substring(0, slash)))
+                || !keys.add("rename " + from)) {
+                return false;
+            }
             typeTargets.put(from, to);
+            if (!to.substring(dot + 1).equals(from.substring(slash + 1))) {
+                line("rename " + from + " -> " + to.substring(dot + 1));
+            }
             return true;
         }
         // a JDK type maddi's own mapping knows stays maddi's (see sharpenKeeps)

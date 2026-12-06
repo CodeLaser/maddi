@@ -173,6 +173,11 @@ public final class CSharpLibraries implements LibraryMapping {
     }
 
     @Override
+    public String renamed(TypeInfo typeInfo) {
+        return first(m -> m.renamed(typeInfo));
+    }
+
+    @Override
     public boolean removes(MethodInfo method) {
         for (LibraryMapping m : mappings) {
             if (m.removes(method)) return true;

@@ -208,6 +208,14 @@ public interface LibraryMapping {
     }
 
     /**
+     * The C# name of a type of the program, when this mapping renames it ({@code rename com.example.IASN1Set -> IAsn1Set},
+     * sharpen's {@code mapType} of a translated type); its namespace stays. Null: the type's own. The first mapping's.
+     */
+    default String renamed(TypeInfo typeInfo) {
+        return null;
+    }
+
+    /**
      * The preprocessor condition a method of the program is compiled under, {@code !NETSTANDARD2_0}: printed between
      * {@code #if} and {@code #endif} (sharpen's {@code addIfPreprocessorDirectiveCondition}); null: always. The first
      * mapping's.

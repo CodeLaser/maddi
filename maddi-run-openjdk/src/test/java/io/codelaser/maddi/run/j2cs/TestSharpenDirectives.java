@@ -101,7 +101,9 @@ public class TestSharpenDirectives {
         assertTrue(lines.contains("member java.util.Arrays.binarySearch -> JavaUtil.ArraysBinarySearch($*) using iText.Commons.Utils\n"), lines);
         assertTrue(lines.contains("member java.io.PrintStream.print -> $0.Write($*)\n"), lines);
         assertTrue(lines.contains("field java.nio.charset.StandardCharsets.ISO_8859_1 -> EncodingUtil.ISO_8859_1 using iText.Commons.Utils\n"), lines);
-        assertTrue(!lines.contains("TIFFField") && !lines.contains("Translated"), lines);
+        assertTrue(!lines.contains("TIFFField"), lines);
+        // a translated type's mapType renames it, in its own namespace
+        assertTrue(lines.contains("rename com.itextpdf.a.Translated -> Other\n"), lines);
         assertEquals("iText.A.IAsn1Object", d.counterparts().get("com.itextpdf.a.IASN1Primitive"));
         assertTrue(d.summary().contains("removeMethod 1 converted, 0 not"), d.summary());
         assertTrue(lines.contains("remove com.itextpdf.io.source.RandomAccessFileOrArray.readUTF\n"), lines);
@@ -124,6 +126,11 @@ public class TestSharpenDirectives {
         // the AWT overloads: under #if, as sharpen has them
         assertTrue(sharpen.mapping().contains(
                 "condition com.itextpdf.io.image.ImageDataFactory.create(Image,Color) -> !NETSTANDARD2_0\n"), sharpen.mapping());
+        // a translated type sharpen renames, as the hand-written IBouncyCastleFactory names it
+        assertTrue(sharpen.mapping().contains(
+                "rename com.itextpdf.commons.bouncycastle.asn1.IASN1Encodable -> IAsn1Encodable\n"), sharpen.mapping());
+        assertTrue(sharpen.mapping().contains(
+                "rename com.itextpdf.commons.bouncycastle.asn1.IASN1Primitive -> IAsn1Object\n"), sharpen.mapping());
         // kernel: sharpen's namespace for the clipper package is ClipperLib; ClipperBridge is translated, not
         // itext-dotnet's (which is sharpen's translation of it); the left-out IClipper's nested types are counterparts
         ItextSharpen kernel = ItextSharpen.of(core, dotnet, List.of("commons", "io", "kernel"));
