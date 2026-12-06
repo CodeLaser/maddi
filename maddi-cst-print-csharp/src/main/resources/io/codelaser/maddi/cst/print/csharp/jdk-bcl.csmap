@@ -1036,6 +1036,7 @@ member java.util.TreeSet.new(Comparator) -> new {R}(Comparer<{R0}>.Create($1)) u
 member java.io.FileOutputStream.new/1 -> new FileStream($1.ToString(), FileMode.Create) using System.IO
 member java.io.FileOutputStream.new/2 -> new FileStream($1.ToString(), $2 ? FileMode.Append : FileMode.Create) using System.IO
 member java.io.FileInputStream.new/1 -> File.OpenRead($1.ToString()) using System.IO
+member java.util.Vector.clone/0 ?receiverSubtype=java.util.Stack -> JavaCollections.CloneStack($0) using Maddi.JavaCompat
 member java.util.Stack.push/1 -> $0.Push($1)
 member java.util.Stack.pop/0 -> $0.Pop()
 member java.util.Stack.peek/0 -> $0.Peek()

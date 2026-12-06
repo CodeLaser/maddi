@@ -360,6 +360,9 @@ public static class JavaCollections
 
     public static void Sort<T>(this IList<T> l) => l.Sort(null);
 
+    /// <summary>Stack.clone: a shallow copy, the same top.</summary>
+    public static Stack<T> CloneStack<T>(Stack<T> s) => new Stack<T>(s.Reverse());
+
     /// <summary>Collections.max: the greatest element, in natural order (ordinal for strings) or the comparator's; the first of equals; empty: NoSuchElementException.</summary>
     public static T Max<T>(IEnumerable<T> c, Comparison<T>? comparison = null) => Extreme(c, comparison, 1);
 

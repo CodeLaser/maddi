@@ -31,6 +31,28 @@ import io.codelaser.maddi.cst.api.type.NullableState;
  */
 public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
 
+    /** A Stack's clone is a copy with the same top, independent of the original. */
+    @Test
+    @SuppressWarnings("unchecked")
+    public void stackClone() {
+        String cs = behaves("Stacks", """
+                package a;
+                import java.util.Stack;
+                class Stacks {
+                    @SuppressWarnings("unchecked")
+                    public static void main(String[] args) {
+                        Stack<String> s = new Stack<>();
+                        s.push("a");
+                        s.push("b");
+                        Stack<String> c = (Stack<String>) s.clone();
+                        s.pop();
+                        System.out.println(c.peek() + " " + c.size() + " " + s.peek());
+                    }
+                }
+                """);
+        contains(cs, "JavaCollections.CloneStack(s)");
+    }
+
     /** Collections.min and max: natural order (ordinal for strings), or the comparator's. */
     @Test
     public void collectionsMinMax() {
