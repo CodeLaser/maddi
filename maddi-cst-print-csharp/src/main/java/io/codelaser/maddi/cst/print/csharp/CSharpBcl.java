@@ -172,6 +172,12 @@ final class CSharpBcl implements LibraryMapping {
         return ROWS.overrideName(method);
     }
 
+    /** The BCL property a translated method that overrides a JDK one is: {@code getMessage()} is {@code Message}. */
+    @Override
+    public String overrideProperty(MethodInfo method) {
+        return ROWS.overrideProperty(method);
+    }
+
     /** The names of the BCL types the translation uses, and the System types any C# code may name. */
     @Override
     public Set<String> typeNames() {

@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -59,18 +60,28 @@ public final class CSharpTranslator {
      */
     public static Result translate(Runtime runtime, List<TypeInfo> types, CSharpProgram.Policy policy, Path src)
             throws IOException {
+        return translate(runtime, types, types, policy, src);
+    }
+
+    /**
+     * Each compilation unit of {@code types} as a C# file under {@code src}, where the program is {@code program}:
+     * {@code types} and the modules translated beside them, compiled together. A call of an upstream module's
+     * accessor is then its C# property, as the upstream module's own translation declares it.
+     */
+    public static Result translate(Runtime runtime, List<TypeInfo> types, Collection<TypeInfo> program,
+                                   CSharpProgram.Policy policy, Path src) throws IOException {
         List<Path> files = new ArrayList<>();
         List<String> crashes = new ArrayList<>();
         List<PrintMessage<CSharpPrintCode>> messages = new ArrayList<>();
         Formatter2Impl formatter = new Formatter2Impl(runtime, new FormattingOptionsImpl.Builder().build());
         Set<Object> done = new HashSet<>();
-        CSharpProgram program = CSharpProgram.analyze(types, policy);
+        CSharpProgram analysed = CSharpProgram.analyze(program, policy);
         for (TypeInfo type : types) {
             if (policy.libraries().excludes(type)) continue; // left out by a mapping, used through its rules
             if (!done.add(type.compilationUnit())) continue; // a file with two primary types prints once
             try {
                 CSharpCompilationUnitPrinter.Result result = new CSharpCompilationUnitPrinter(type.compilationUnit(),
-                        true, program).printWithMessages(new ImportComputerImpl(), runtime.qualificationQualifyFromPrimaryType());
+                        true, analysed).printWithMessages(new ImportComputerImpl(), runtime.qualificationQualifyFromPrimaryType());
                 messages.addAll(result.messages());
                 Path file = src.resolve(type.packageName().replace('.', '/')).resolve(type.simpleName() + ".cs");
                 Files.createDirectories(file.getParent());

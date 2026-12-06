@@ -265,6 +265,14 @@ public interface LibraryMapping {
         return null;
     }
 
+    /**
+     * The C# property a translated method is, when it overrides a library method that C# has as a property:
+     * {@code getMessage()} of a {@code Throwable} is {@code public override string Message}.
+     */
+    default String overrideProperty(MethodInfo method) {
+        return null;
+    }
+
     /** The simple names of the C# types the mapping writes, which a type of the program must not hide. Combined. */
     default Set<String> typeNames() {
         return Set.of();

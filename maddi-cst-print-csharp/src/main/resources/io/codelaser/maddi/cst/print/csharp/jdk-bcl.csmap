@@ -600,6 +600,8 @@ member java.lang.AbstractStringBuilder.append/1 -> $0.Append($1)
 member java.lang.StringBuilder.append(CharSequence,int,int) -> $0.Append($1, @2, @3 - @2)
 member java.lang.AbstractStringBuilder.append(CharSequence,int,int) -> $0.Append($1, @2, @3 - @2)
 member java.lang.StringBuilder.append(char[],int,int) -> $0.Append($1, $2, $3)
+# getChars(srcBegin, srcEnd, dst, dstBegin): CopyTo(sourceIndex, destination, destinationIndex, count)
+member java.lang.StringBuilder.getChars/4 -> $0.CopyTo($1, $3, $4, @2 - @1)
 member java.lang.AbstractStringBuilder.append(char[],int,int) -> $0.Append($1, $2, $3)
 member java.lang.StringBuilder.length/0 -> $0.Length
 member java.lang.AbstractStringBuilder.length/0 -> $0.Length
@@ -636,6 +638,8 @@ member java.nio.charset.Charset.defaultCharset/0 -> Encoding.UTF8 using System.T
 member java.lang.Enum.compareTo/1 -> $0.CompareTo($1)
 member java.lang.Character.isDigit/1 -> char.IsDigit((char) $1)
 member java.lang.Character.isLetter/1 -> char.IsLetter((char) $1)
+member java.lang.Character.isHighSurrogate/1 -> char.IsHighSurrogate($1)
+member java.lang.Character.isLowSurrogate/1 -> char.IsLowSurrogate($1)
 member java.lang.Character.isLetterOrDigit/1 -> char.IsLetterOrDigit((char) $1)
 member java.lang.Character.isWhitespace/1 -> char.IsWhiteSpace((char) $1)
 member java.lang.Character.isUpperCase/1 -> char.IsUpper((char) $1)
@@ -686,6 +690,7 @@ member java.lang.Long.valueOf(long) -> $1
 member java.lang.Boolean.valueOf(boolean) -> $1
 member java.lang.Boolean.toString/1 -> JavaString.ValueOf($1) using Maddi.JavaCompat
 member java.lang.Double.valueOf(double) -> $1
+member java.lang.Double.valueOf(String) -> double.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
 member java.lang.Float.valueOf(float) -> $1
 member java.lang.Integer.toHexString/1 -> Convert.ToString($1, 16) using System
 member java.lang.Integer.toBinaryString/1 -> Convert.ToString($1, 2) using System
@@ -1550,6 +1555,9 @@ field java.util.Locale.US -> CultureInfo.InvariantCulture using System.Globaliza
 field java.nio.charset.StandardCharsets.UTF_8 -> Encoding.UTF8 using System.Text
 field java.nio.charset.StandardCharsets.US_ASCII -> Encoding.ASCII using System.Text
 field java.nio.charset.StandardCharsets.ISO_8859_1 -> Encoding.Latin1 using System.Text
+# UTF-16 of one byte order, without a byte order mark, as Java's
+field java.nio.charset.StandardCharsets.UTF_16BE -> Encoding.BigEndianUnicode using System.Text
+field java.nio.charset.StandardCharsets.UTF_16LE -> Encoding.Unicode using System.Text
 field java.io.File.separator -> Path.DirectorySeparatorChar.ToString() using System.IO
 field java.io.File.separatorChar -> Path.DirectorySeparatorChar using System.IO
 field java.io.File.pathSeparator -> Path.PathSeparator.ToString() using System.IO
@@ -1571,6 +1579,8 @@ override java.io.Closeable.close/0 -> Dispose
 # a stream's: Stream.Dispose() is not virtual, Close() is (and Dispose() calls it)
 override java.io.InputStream.close/0 -> Close
 override java.io.OutputStream.close/0 -> Close
+# a translated method that overrides getMessage() of a Throwable is the property: public override string Message
+property java.lang.Throwable.getMessage/0 -> Message
 
 # ---------------------------------------------------------------- names
 # the System types any C# code may name, which a type of the program must not hide

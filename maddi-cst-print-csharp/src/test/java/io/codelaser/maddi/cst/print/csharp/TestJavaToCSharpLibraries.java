@@ -175,6 +175,35 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "internal Exception Fail() => new Com.Example.Errors.IOException();");
     }
 
+    /**
+     * An override of Throwable's getMessage() is C#'s property Message, whatever the accessor policy: a method
+     * GetMessage() overrides nothing (CS0115). super.getMessage() is base.Message, a call of the override's the
+     * property.
+     */
+    @Test
+    public void messageProperty() {
+        for (CSharpProgram.Accessors accessors : CSharpProgram.Accessors.values()) {
+            policy = CSharpProgram.Policy.DEFAULT.withAccessors(accessors);
+            // each policy its own package: a type is parsed once
+            String cs = translate("MessageProperty" + accessors, """
+                    package com.example.errors.%s;
+                    public class Failure extends RuntimeException {
+                        private final String detail;
+                        public Failure(String message, String detail) { super(message); this.detail = detail; }
+                        @Override
+                        public String getMessage() {
+                            if (detail == null) return super.getMessage();
+                            return super.getMessage() + ": " + detail;
+                        }
+                        static String describe(Failure f) { return f.getMessage(); }
+                    }
+                    """.formatted(accessors.name().toLowerCase()));
+            contains(cs, "public override string Message { get {");
+            contains(cs, "if (detail == null) { return base.Message; }");
+            contains(cs, "internal static string Describe(Failure f) => f.Message;");
+        }
+    }
+
     /** Two mappings write a ByteArrayOutputStream, the compatibility library's and the project's: both qualified. */
     @Test
     public void twoLibrariesOneName() {

@@ -344,6 +344,21 @@ public final class CSharpProgram {
             });
             b.properties = new CSharpProperties.Analysis(Map.copyOf(fields), Map.copyOf(computed));
         }
+        // whatever the accessors, a method that overrides a library's property is that property: getMessage() of a
+        // Throwable is Message (a method GetMessage() would override nothing)
+        Map<MethodInfo, String> libraryProperties = new HashMap<>();
+        for (TypeInfo t : all) {
+            for (MethodInfo m : t.methods()) {
+                if (m.isStatic() || !m.parameters().isEmpty() || m.isVoid()) continue;
+                String name = policy.libraries().overrideProperty(m);
+                if (name != null) libraryProperties.put(m, name);
+            }
+        }
+        if (!libraryProperties.isEmpty()) {
+            Map<MethodInfo, String> computed = new HashMap<>(b.properties.computed());
+            computed.putAll(libraryProperties);
+            b.properties = new CSharpProperties.Analysis(b.properties.fields(), Map.copyOf(computed));
+        }
         b.readOnly = CSharpReadOnly.analyze(index, policy.facts(), delegates);
         b.referencedAs = index.referencedAs();
         b.erasedGenerics = erasedGenerics(index);

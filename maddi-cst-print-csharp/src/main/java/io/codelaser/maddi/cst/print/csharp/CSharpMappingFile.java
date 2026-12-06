@@ -68,6 +68,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * member java.util.UUID.new/2 -> new Guid(...)              a constructor: owner.new
  * field java.lang.System.out -> Console.Out using System
  * override java.lang.AutoCloseable.close/0 -> Dispose       the name of a translated method that overrides it
+ * property java.lang.Throwable.getMessage/0 -> Message     a translated method that overrides it is that property
  * annotation com.fasterxml.jackson.annotation.JsonProperty ?has=value -> JsonPropertyName($value)
  * annotation com.fasterxml.jackson.annotation.JsonInclude ?on=field ?value=NON_NULL -> JsonIgnore(Condition = ...)
  * annotation com.fasterxml.jackson.annotation.JsonCreator -> JsonConstructor ][ Obsolete    two attributes; - drops it
@@ -182,6 +183,7 @@ public final class CSharpMappingFile implements LibraryMapping {
     private final Map<String, CodeMapping> fields = new HashMap<>();
     private final Map<String, List<AnnotationEntry>> annotations = new HashMap<>();
     private final Map<String, String> overrides = new HashMap<>();
+    private final Map<String, String> propertyOverrides = new HashMap<>();
     private final Set<String> typeNames = new HashSet<>();
     private final Map<String, Set<String>> typeNamespaces = new HashMap<>();
     private final List<NuGetPackage> packages = new ArrayList<>();
@@ -364,6 +366,7 @@ public final class CSharpMappingFile implements LibraryMapping {
                         .add(new AnnotationEntry(target, List.copyOf(elements), attributes, namespaces));
             }
             case "override" -> unique(overrides.put(key, value), directive, key);
+            case "property" -> unique(propertyOverrides.put(key, value), directive, key);
             case "namespace" -> unique(packageNamespaces.put(key, value), directive, key);
             default -> throw new IllegalArgumentException("unknown directive " + directive);
         }
@@ -524,13 +527,23 @@ public final class CSharpMappingFile implements LibraryMapping {
 
     @Override
     public String overrideName(MethodInfo method) {
+        return overridden(method, overrides);
+    }
+
+    @Override
+    public String overrideProperty(MethodInfo method) {
+        return overridden(method, propertyOverrides);
+    }
+
+    /** The value {@code map} has for a library method {@code method} overrides, by its member key. */
+    private static String overridden(MethodInfo method, Map<String, String> map) {
         // the most specific first: OutputStream.close() is Close, before Closeable's Dispose
         for (MethodInfo overridden : CSharpBcl.candidates(method)) {
             if (overridden == method) continue;
             String base = overridden.typeInfo().fullyQualifiedName() + "." + overridden.name();
             for (String key : List.of(base + "(" + CSharpBcl.signature(overridden) + ")",
                     base + "/" + overridden.parameters().size(), base)) {
-                String name = overrides.get(key);
+                String name = map.get(key);
                 if (name != null) return name;
             }
         }

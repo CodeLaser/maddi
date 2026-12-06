@@ -257,6 +257,11 @@ public final class CSharpLibraries implements LibraryMapping {
         return first(m -> m.overrideName(method));
     }
 
+    @Override
+    public String overrideProperty(MethodInfo method) {
+        return first(m -> m.overrideProperty(method));
+    }
+
     /** The union of the mappings' requirements: each package and each source once, the first mapping's first. */
     @Override
     public Requirements requirements() {
