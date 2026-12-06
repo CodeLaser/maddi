@@ -140,6 +140,8 @@ public class TestSharpenDirectives {
         Files.createDirectories(Path.of("build/j2cs"));
         Files.writeString(Path.of("build/j2cs/itext-kernel-sharpen.csmap"), kernel.mapping());
         assertTrue(kernel.handWritten().stream().noneMatch(p -> p.endsWith("clipperlib/ClipperBridge.cs")));
+        // a nested target: FileUtil is a type, not a namespace
+        assertTrue(kernel.mapping().contains("pascal java.io.FileFilter -> FileUtil.IFileFilter using iText.Commons.Utils\n"));
         // a translated method sharpen renames: PdfObject.getType() would hide object's GetType()
         assertTrue(kernel.mapping().contains("rename com.itextpdf.kernel.pdf.PdfObject.getType -> GetObjectType\n"));
         // a static method's invocation chain: MessageDigest.getInstance is the factory's CreateIDigest

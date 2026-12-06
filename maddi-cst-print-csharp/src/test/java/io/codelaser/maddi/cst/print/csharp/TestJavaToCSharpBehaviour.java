@@ -31,6 +31,25 @@ import io.codelaser.maddi.cst.api.type.NullableState;
  */
 public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
 
+    /** ByteArrayOutputStream.reset: empty again, and written anew. */
+    @Test
+    public void byteArrayOutputStreamReset() {
+        behaves("Baos", """
+                package a;
+                import java.io.ByteArrayOutputStream;
+                class Baos {
+                    public static void main(String[] args) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        out.write(1);
+                        out.write(2);
+                        out.reset();
+                        out.write(3);
+                        System.out.println(out.size() + " " + out.toByteArray()[0]);
+                    }
+                }
+                """);
+    }
+
     /** A Stack's clone is a copy with the same top, independent of the original. */
     @Test
     @SuppressWarnings("unchecked")

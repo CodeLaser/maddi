@@ -1738,6 +1738,9 @@ public class ByteArrayOutputStream : MemoryStream
 #endif
 
     public int Size() => (int)Length;
+
+    /// <summary>ByteArrayOutputStream.reset: empty again, the buffer kept.</summary>
+    public void Reset() => SetLength(0);
 }
 
 /// <summary>java.io.DataInputStream: big-endian reads, Java's modified UTF-8.</summary>

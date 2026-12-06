@@ -307,10 +307,30 @@ final class SharpenDirectives {
             return false;
         }
         typeTargets.put(from, to);
-        int dot = to.lastIndexOf('.');
+        int dot = namespaceEnd(to);
         boolean pascal = to.startsWith("iText.") || to.startsWith("Org.BouncyCastle.");
         line((pascal ? "pascal " : "type ") + from + " -> " + to.substring(dot + 1) + " using " + to.substring(0, dot));
         return true;
+    }
+
+    /**
+     * Where an iText C# type name's namespace ends: before its outer types, which are Java types, left out or known to
+     * the sources ({@code iText.Commons.Utils.FileUtil.IFileFilter} is {@code FileUtil.IFileFilter} in
+     * {@code iText.Commons.Utils}).
+     */
+    private int namespaceEnd(String csharpType) {
+        int dot = csharpType.lastIndexOf('.');
+        if (!csharpType.startsWith("iText.")) return dot;
+        while (dot > 0) {
+            int previous = csharpType.lastIndexOf('.', dot - 1);
+            if (previous < 0) break;
+            String owner = csharpType.substring(previous + 1, dot);
+            String javaPackage = "com.itextpdf." + csharpType.substring("iText.".length(), previous).toLowerCase(Locale.ROOT);
+            String javaType = javaPackage + "." + owner;
+            if (!excluded.test(javaType) && sources.apply(javaType) == null) break;
+            dot = previous;
+        }
+        return dot;
     }
 
     private boolean mapMethod(List<String> a) {
