@@ -48,8 +48,9 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  *   maddi's rule fits maddi's types;</li>
  *   <li>{@code addCustomUsingForMethodInvocation(method, [namespace])}: the namespace a mapped call's template uses
  *   (an extension method's, such as {@code JRead});</li>
- *   <li>{@code removeMethod(method)} of the program's: {@code remove}, the method left out (of a JDK method, whose
- *   calls sharpen leaves out, not yet);</li>
+ *   <li>{@code removeMethod(method)} of the program's: {@code remove}, the method left out, one overload where the
+ *   directive has a signature (of a JDK method, whose calls sharpen leaves out, not yet); with a {@code mapMethod}
+ *   to another type's method, its calls are that method's;</li>
  *   <li>{@code addIfPreprocessorDirectiveCondition(method, condition)} of the program's: {@code condition}, the
  *   method under {@code #if};</li>
  *   <li>{@code mapMethodParametersOrder(method, "1, 2")} of the program's: {@code parameters}, the parameters kept;</li>
@@ -172,6 +173,11 @@ final class SharpenDirectives {
             new String[]{"member java.io.File.getParentFile/0",
                     "($0.DirectoryName is { } parent ? new FileInfo(parent) : null)"},
             new String[]{"member java.io.File.getParent/0", "$0.DirectoryName"},
+            // X509Certificate is iText's hand-written IX509Certificate, whose name for it is GetTbsCertificate; no
+            // directive says so
+            new String[]{"member java.security.cert.X509Certificate.getTBSCertificate/0", "$0.GetTbsCertificate()"},
+            // sharpen's Calendar is DateTime, which iText's hand-written XMP takes and gives (XMPMetaImpl)
+            new String[]{"type java.util.Calendar", "DateTime using System"},
             // sharpen's AWT is System.Drawing, in methods compiled under #if !NETSTANDARD2_0
             new String[]{"type java.awt.Image", "Image using System.Drawing"},
             new String[]{"type java.awt.Color", "Color using System.Drawing"});
@@ -354,7 +360,10 @@ final class SharpenDirectives {
             if (key == null || key.contains(".new") || !keys.add("rename " + key)) return false;
             return line("rename " + key + " -> " + a.get(1));
         }
-        Member m = member(a.get(0));
+        // a translated iText method's calls written as another type's method (correctWavFile is
+        // JavaUtil.CorrectWavFile): the printer follows the rule where a removeMethod leaves the method out
+        Member m = spec.startsWith("com.itextpdf.") && lastDot > 0 && !excluded.test(path.substring(0, lastDot))
+                ? Member.of(spec, sources) : member(spec);
         if (m == null || maddiMaps(m)) return false;
         String to = a.get(1);
         int dot = to.lastIndexOf('.');
@@ -445,11 +454,11 @@ final class SharpenDirectives {
      * JDK method, whose calls sharpen leaves out.
      */
     private boolean removeMethod(List<String> a) {
-        if (a.size() != 1) return false;
-        String spec = a.getFirst().replaceAll("\\(.*", "");
-        int dot = spec.lastIndexOf('.');
-        if (dot < 0 || jdkClass(spec.substring(0, dot)) != null || !keys.add("remove " + spec)) return false;
-        return line("remove " + spec);
+        // the second argument, true: sharpen's flag for a method whose calls stay, written by a mapMethod
+        if (a.isEmpty() || a.size() > 2) return false;
+        String key = programMethodKey(a.getFirst());
+        if (key == null || !keys.add("remove " + key)) return false;
+        return line("remove " + key);
     }
 
     /**

@@ -154,6 +154,10 @@ public class TestSharpenDirectives {
         assertTrue(kernel.mapping().contains(
                 "parameters com.itextpdf.kernel.crypto.securityhandler.EncryptionUtils.fetchEnvelopedData -> 1, 2, 5\n"));
         assertTrue(kernel.mapping().contains("remove com.itextpdf.kernel.pdf.ReaderProperties.externalDecryptionProcess\n"));
+        // removeMethod with a signature: the AWT constructor alone. correctWavFile's calls are JavaUtil.CorrectWavFile
+        // (mapMethod) where the Java sources say it is static: the ratchet's, not this test's
+        assertTrue(kernel.mapping().contains("remove com.itextpdf.kernel.colors.DeviceRgb.new(Color)\n"), kernel.mapping());
+        assertTrue(kernel.mapping().contains("remove com.itextpdf.kernel.pdf.annot.PdfSoundAnnotation.correctWavFile\n"));
         assertTrue(kernel.handWritten().stream().anyMatch(p -> p.endsWith("clipperlib/Clipper.cs")));
         assertTrue(kernel.mapping().contains("pascal com.itextpdf.kernel.pdf.canvas.parser.clipper.IClipper.PolyType"
                                              + " -> PolyType using iText.Kernel.Pdf.Canvas.Parser.ClipperLib\n"));

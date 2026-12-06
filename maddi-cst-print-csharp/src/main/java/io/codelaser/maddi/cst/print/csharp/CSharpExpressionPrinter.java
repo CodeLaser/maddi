@@ -581,7 +581,9 @@ public final class CSharpExpressionPrinter {
                     return new LibraryMapping.Rule("Enum.Parse<" + self + ">($1)", null, List.of("System"));
                 }
             }
-            return null;
+            // a method a mapping removes, whose calls a member rule writes (sharpen's removeMethod with mapMethod:
+            // PdfSoundAnnotation.correctWavFile is JavaUtil.CorrectWavFile)
+            return CSharpContext.libraries().removes(method) ? CSharpContext.rule(mc) : null;
         }
         return CSharpContext.rule(mc);
     }

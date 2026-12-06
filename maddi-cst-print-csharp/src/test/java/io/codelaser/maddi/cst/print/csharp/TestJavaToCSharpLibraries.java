@@ -315,6 +315,35 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         assertFalse(cs.contains("ReadUTF"), cs);
     }
 
+    /**
+     * remove of one overload, a constructor's, by its signature; and a removed method whose calls a member rule writes
+     * (sharpen's removeMethod with mapMethod: PdfSoundAnnotation.correctWavFile is JavaUtil.CorrectWavFile).
+     */
+    @Test
+    public void removedOverloadAndCall() {
+        compile = false; // Util is the mapping's
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:removeOverload
+                remove com.example.colors.Rgb.new(Shade)
+                remove com.example.colors.Rgb.fix
+                member com.example.colors.Rgb.fix/1 -> Util.Fix($1) using Com.Example.Utils
+                """, "removeOverload.csmap")));
+        String cs = translate("RemovedOverloadAndCall", """
+                package com.example.colors;
+                public class Rgb {
+                    public static class Shade { int r; }
+                    private final int r;
+                    public Rgb(int r) { this.r = fix(r); }
+                    public Rgb(Shade shade) { this(shade.r); }
+                    private static int fix(int r) { return r & 255; }
+                }
+                """);
+        contains(cs, "public Rgb(int r) { this.r = Util.Fix(r); }");
+        contains(cs, "using Com.Example.Utils;");
+        assertFalse(cs.contains("Shade shade"), cs);
+        assertFalse(cs.contains("int Fix("), cs);
+    }
+
     /** A type a mapping renames is declared and used under its new name, in its own namespace. */
     @Test
     public void renamedType() {

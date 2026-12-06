@@ -80,7 +80,9 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * exclude com.example.gizmo.GizmoClassLoader                a program's primary type left out, used through the rules;
  * exclude com.example.gizmo                                   or a package, and the packages in it
  * ignore java.io.DataInput                                    an interface left out of a base list, as a marker is
- * remove com.example.io.Reader.readUTF                        a method of the program left out, every overload
+ * remove com.example.io.Reader.readUTF                        a method of the program left out, every overload; a
+ *                                                             member rule of it writes its calls
+ * remove com.example.Rgb.new(Color)                           or one overload, a constructor too (/N, (Sig))
  * rename com.example.asn1.IASN1Set -> IAsn1Set                a type of the program with another name, same namespace
  * rename com.example.Node.getType/0 -> GetNodeType            or a method of the program, its overrides and calls
  * condition com.example.Images.create(Image,Color) -> !NETSTANDARD2_0   a method of the program under #if
@@ -322,8 +324,10 @@ public final class CSharpMappingFile implements LibraryMapping {
 
     @Override
     public boolean removes(MethodInfo method) {
-        return !removed.isEmpty() && !method.isConstructor()
-               && removed.contains(method.typeInfo().fullyQualifiedName() + "." + method.name());
+        if (removed.isEmpty()) return false;
+        String base = method.typeInfo().fullyQualifiedName() + "." + (method.isConstructor() ? "new" : method.name());
+        return removed.contains(base + "(" + CSharpBcl.signature(method) + ")")
+               || removed.contains(base + "/" + method.parameters().size()) || removed.contains(base);
     }
 
     @Override
@@ -403,7 +407,7 @@ public final class CSharpMappingFile implements LibraryMapping {
             return;
         }
         if ("remove".equals(directive)) {
-            if (rest.isEmpty() || rest.contains(" ")) throw new IllegalArgumentException("expected: remove <type>.<method>");
+            if (rest.isEmpty() || rest.contains(" ")) throw new IllegalArgumentException("expected: remove <type>.<member>[/N|(Sig)]");
             removed.add(rest);
             return;
         }
