@@ -13,10 +13,12 @@
 # unmapped uses 398.
 # 2026-12-07, 9135548c7: a program type named as System's (HashCode) qualified, IntStream.reduce: 462 compile,
 # errors 572, unmapped uses 397.
+# 2026-12-07, 7044a33c2: Reader's close() as Close() and read(char[], int, int), an override's getter of a written
+# field computed: 463 compile, errors 569, unmapped uses 395.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	462
-unmappedJdkUses	397
-errors	572
+compilingFiles	463
+unmappedJdkUses	395
+errors	569

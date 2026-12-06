@@ -23,10 +23,14 @@
 # 2026-12-07, 9135548c7: HashCode qualified (System's too), IntStream.reduce, File.getParentFile, Calendar as
 # DateTime, removeMethod of one overload (DeviceRgb's AWT constructor) or with a mapMethod (correctWavFile is
 # JavaUtil.CorrectWavFile): 500 compile, errors 20, unmapped uses 52.
+# 2026-12-07, 7044a33c2: left-out clipper types found in itext-dotnet's Clipper.cs (PolyNode, ClipperOffset), Path
+# and Paths as sharpen's List types, nested types' directives (LongPoint.getX is X), Reader's close() as Close(),
+# ByteArrayOutputStream as sharpen's MemoryStream, an override's getter of a written field computed: 506 compile,
+# errors 5, unmapped uses 45.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	512
-compilingFiles	500
-unmappedJdkUses	52
-errors	20
+compilingFiles	506
+unmappedJdkUses	45
+errors	5
