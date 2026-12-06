@@ -388,14 +388,19 @@ final class CSharpBcl implements LibraryMapping {
     /** The rule of a call of {@code method} (null: the call of a method reference, or none); null when there is none. */
     @Override
     public Rule call(MethodInfo method, MethodCall call) {
-        for (MethodInfo candidate : candidates(method)) {
-            TypeInfo owner = candidate.typeInfo();
-            String base = owner.fullyQualifiedName() + "." + candidate.name();
+        // the rules of the method and of those it overrides first, then a compatibility class's PascalCase:
+        // ByteArrayInputStream.read() is InputStream.read()'s ReadByte(), not a Read() the class does not have
+        List<MethodInfo> candidates = candidates(method);
+        for (MethodInfo candidate : candidates) {
+            String base = candidate.typeInfo().fullyQualifiedName() + "." + candidate.name();
             for (String key : List.of(base + "(" + signature(candidate) + ")",
                     base + "/" + candidate.parameters().size(), base)) {
                 Rule rule = rule(key, method, call);
                 if (rule != null) return rule;
             }
+        }
+        for (MethodInfo candidate : candidates) {
+            TypeInfo owner = candidate.typeInfo();
             TypeMapping mapping = ROWS.type(owner);
             if (mapping != null && mapping.compat()) {
                 // a compatibility class has the Java members, in PascalCase

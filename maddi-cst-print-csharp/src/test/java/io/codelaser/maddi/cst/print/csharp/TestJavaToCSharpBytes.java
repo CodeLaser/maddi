@@ -29,9 +29,11 @@ public class TestJavaToCSharpBytes extends CommonJavaToCSharp {
     private static final String BYTES = """
             package com.example;
             import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
                         public class Bytes {
                 static final byte FLAG = -1;
-                static final byte[] MAGIC = {(byte) 0x89, 0x50, -1, 0x7f};
+                static final byte[] MAGIC = {(byte) 0x89, 'P', 'N', 'G', -1, 0x7f};
+                static final short LETTER = 'a';
                 byte last = (byte) 0xff;
                 Byte boxed = 3;
                 static int unsigned(byte b) { return b & 0xff; }
@@ -45,6 +47,9 @@ public class TestJavaToCSharpBytes extends CommonJavaToCSharp {
                     out.write(in, 0, in.length);
                     out.write(FLAG);
                     byte[] result = out.toByteArray();
+                    ByteArrayInputStream back = new ByteArrayInputStream(result);
+                    int first = back.read();
+                    int n = back.read(result, 0, result.length);
                     return result;
                 }
                 static byte of(Number n) { return n.byteValue(); }
@@ -58,6 +63,10 @@ public class TestJavaToCSharpBytes extends CommonJavaToCSharp {
         contains(cs, "internal const sbyte FLAG = -1;");
         contains(cs, "internal static int Unsigned(sbyte b) => b & 255;");
         contains(cs, "internal static sbyte[] Copy(sbyte[] @in) {");
+        // a char constant narrowed: cast; ByteArrayInputStream's reads are InputStream's
+        contains(cs, "{ unchecked((sbyte) 137), (sbyte) 'P', (sbyte) 'N', (sbyte) 'G', -1, 127 }");
+        contains(cs, "internal const short LETTER = (short) 'a';");
+        contains(cs, "int first = back.ReadByte();");
     }
 
     /** UNSIGNED: C#'s byte, a constant as its bits; the compatibility library's streams take and give byte[]. */
@@ -71,7 +80,7 @@ public class TestJavaToCSharpBytes extends CommonJavaToCSharp {
         contains(cs, "byte[] result = @out.ToByteArray();");
         // a constant is its bits
         contains(cs, "internal const byte FLAG = 255;");
-        contains(cs, "{ (byte) 137, 80, 255, 127 }");
+        contains(cs, "{ (byte) 137, (byte) 'P', (byte) 'N', (byte) 'G', 255, 127 }");
         contains(cs, "internal byte last = (byte) 255;");
     }
 }

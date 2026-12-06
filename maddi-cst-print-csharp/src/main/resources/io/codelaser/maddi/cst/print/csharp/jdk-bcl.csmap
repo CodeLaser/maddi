@@ -990,7 +990,7 @@ member java.lang.AutoCloseable.close/0 -> $0.Dispose()
 member java.io.Closeable.close/0 -> $0.Dispose()
 member java.io.InputStream.close/0 -> $0.Dispose()
 member java.io.OutputStream.close/0 -> $0.Dispose()
-member java.io.OutputStream.write(int) -> $0.WriteByte((byte) $1)
+member java.io.OutputStream.write(int) -> $0.WriteByte(unchecked((byte) $1))      # Java writes the low 8 bits
 member java.io.OutputStream.write(byte[]) -> $0.Write((byte[]) (object) $1)
 member java.io.OutputStream.write/3 -> $0.Write((byte[]) (object) $1, $2, $3)
 member java.io.OutputStream.flush/0 -> $0.Flush()

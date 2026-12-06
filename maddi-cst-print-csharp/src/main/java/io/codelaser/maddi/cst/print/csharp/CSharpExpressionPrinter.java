@@ -1641,6 +1641,24 @@ public final class CSharpExpressionPrinter {
     }
 
     /**
+     * A char constant where a byte or a short is expected: cast, {@code (sbyte) 'P'}, and unchecked where its value
+     * does not fit C#'s type (Java narrows only a constant that fits Java's). Null otherwise.
+     */
+    private static OutputBuilder narrowedCharConstant(Expression inner, ParameterizedType target, Qualification q) {
+        if (!(inner instanceof CharConstant cc) || target.arrays() != 0 || target.typeInfo() == null) return null;
+        TypeInfo t = target.typeInfo();
+        boolean isByte = t.isByte() || "java.lang.Byte".equals(t.fullyQualifiedName());
+        boolean isShort = t.isShort() || "java.lang.Short".equals(t.fullyQualifiedName());
+        if (!isByte && !isShort) return null;
+        int v = cc.constant();
+        String type = isByte ? CSharpTypeName.byteName() : "short";
+        OutputBuilder cast = new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(type))
+                .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(print(inner, q));
+        boolean fits = isByte ? CSharpTypeName.fitsByte(v) : v <= Short.MAX_VALUE;
+        return fits ? cast : unchecked(cast);
+    }
+
+    /**
      * Under {@link CSharpProgram.Bytes#UNSIGNED}, a negative constant of Java's byte range where a {@code byte} is
      * expected: the literal of its bits, {@code -1} is {@code 255}. Null otherwise.
      */
@@ -1690,6 +1708,10 @@ public final class CSharpExpressionPrinter {
         // 255 (CSharpProgram.Bytes.UNSIGNED)
         String bits = unsignedByteConstant(value, target);
         if (bits != null) return text(bits);
+        // byte[] magic = {'P', 'N', 'G'}: Java narrows a char constant that fits implicitly, C# converts a char to
+        // no byte nor short without a cast
+        OutputBuilder narrowedChar = narrowedCharConstant(inner, target, q);
+        if (narrowedChar != null) return narrowedChar;
         if (inner instanceof InlineConditional ic && nullSafe(ic) == null && !coalescing(ic)
             && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target))) {
             // the branches: C#'s conditional takes its type from them; a?.b and a ?? b as written
