@@ -111,6 +111,7 @@ type java.util.regex.Pattern -> Regex using System.Text.RegularExpressions
 pascal java.util.regex.Matcher -> JavaMatcher using Maddi.JavaCompat
 type java.io.FileInputStream -> FileStream using System.IO
 type java.io.RandomAccessFile -> FileStream using System.IO
+type java.util.zip.InflaterInputStream -> ZLibStream using System.IO.Compression
 type java.io.FileOutputStream -> FileStream using System.IO
 type java.io.BufferedInputStream -> BufferedStream using System.IO
 type java.io.BufferedOutputStream -> BufferedStream using System.IO
@@ -1026,6 +1027,8 @@ member java.io.FileOutputStream.new/1 -> new FileStream($1.ToString(), FileMode.
 member java.io.FileOutputStream.new/2 -> new FileStream($1.ToString(), $2 ? FileMode.Append : FileMode.Create) using System.IO
 member java.io.FileInputStream.new/1 -> File.OpenRead($1.ToString()) using System.IO
 # a RandomAccessFile is a FileStream: its file pointer the Position
+# an InflaterInputStream of its default Inflater reads zlib's format, as ZLibStream does
+member java.util.zip.InflaterInputStream.new/1 -> new ZLibStream($1, CompressionMode.Decompress) using System.IO.Compression
 member java.io.RandomAccessFile.new(String,String) -> JavaStreams.RandomAccessFile($1, $2) using Maddi.JavaCompat
 member java.io.RandomAccessFile.new(File,String) -> JavaStreams.RandomAccessFile($1.ToString(), $2) using Maddi.JavaCompat
 member java.io.RandomAccessFile.length/0 -> $0.Length

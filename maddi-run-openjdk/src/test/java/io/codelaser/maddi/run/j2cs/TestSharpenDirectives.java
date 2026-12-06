@@ -89,17 +89,15 @@ public class TestSharpenDirectives {
         assertTrue(!lines.contains("java.util.LinkedHashMap ->"), lines);
         assertTrue(lines.contains("type java.util.Timer -> Timer using System.Threading\n"), lines);
         assertTrue(lines.contains("member java.lang.Integer.toOctalString -> JavaUtil.IntegerToOctalString($*) using iText.Commons.Utils\n"), lines);
-        // an instance method: the receiver is the first argument, one line per arity
-        assertTrue(lines.contains("member java.lang.String.replaceAll/2 -> StringUtil.ReplaceAll($0, $1, $2) using iText.Commons.Utils\n"), lines);
+        // a JDK method maddi's own mapping has rules for stays maddi's: String.replaceAll, InputStream.read, Map's
+        assertTrue(!lines.contains("member java.lang.String.replaceAll"), lines);
+        assertTrue(!lines.contains("member java.io.InputStream.read"), lines);
+        assertTrue(!lines.contains("member java.util.Map.Entry.getKey") && !lines.contains("member java.util.Map.containsValue"), lines);
         assertTrue(lines.contains("member java.lang.String.new(byte[],Charset) -> JavaUtil.GetStringForBytes($*) using iText.Commons.Utils\n"), lines);
         // a static method: all its arities in one line
         assertTrue(lines.contains("member java.util.Arrays.binarySearch -> JavaUtil.ArraysBinarySearch($*) using iText.Commons.Utils\n"), lines);
-        assertTrue(lines.contains("member java.io.InputStream.read(byte[]) -> $0.JRead($*) using iText.Commons.Internal.Runtime\n"), lines);
-        assertTrue(lines.contains("member java.io.InputStream.read(byte[],int,int) -> $0.JRead($*) using iText.Commons.Internal.Runtime\n"), lines);
         assertTrue(lines.contains("member java.io.PrintStream.print -> $0.Write($*)\n"), lines);
         assertTrue(lines.contains("field java.nio.charset.StandardCharsets.ISO_8859_1 -> EncodingUtil.ISO_8859_1 using iText.Commons.Utils\n"), lines);
-        assertTrue(lines.contains("member java.util.Map.Entry.getKey/0 -> $0.Key\n"), lines);
-        assertTrue(lines.contains("member java.util.Map.containsValue -> $0.Values.Contains($*)\n"), lines);
         assertTrue(!lines.contains("TIFFField") && !lines.contains("Translated"), lines);
         assertEquals("iText.A.IAsn1Object", d.counterparts().get("com.itextpdf.a.IASN1Primitive"));
         assertTrue(d.summary().contains("removeMethod 0 converted, 1 not"), d.summary());

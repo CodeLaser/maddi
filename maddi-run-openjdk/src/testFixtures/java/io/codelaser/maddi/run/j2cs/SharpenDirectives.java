@@ -44,7 +44,8 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  *   instance method its first argument; {@code to} a name, the method renamed; a constructor is
  *   {@code Owner.Owner(...)};</li>
  *   <li>{@code mapProperty(getter, Name)}, {@code mapField(from, to)}, {@code mapMemberToInvocationsChain(from,
- *   chain, kind)};</li>
+ *   chain, kind)}; none of these for a JDK method maddi's own mapping has rules for, on a type it maps to the BCL:
+ *   maddi's rule fits maddi's types;</li>
  *   <li>{@code addCustomUsingForMethodInvocation(method, [namespace])}: the namespace a mapped call's template uses
  *   (an extension method's, such as {@code JRead});</li>
  *   <li>{@code ignoreSuperInterface(interface)}: {@code ignore}, the interface left out of every base list (the
@@ -68,12 +69,19 @@ final class SharpenDirectives {
      * to a compatibility class of its own ({@code pascal}: AtomicLong, Matcher): there iText's hand-written class is
      * the counterpart, and sharpen's directives return it ({@code Pattern.matcher} is iText's {@code Matcher}).
      */
-    private static final Set<String> MADDI_JDK_TYPES = maddiJdkTypes();
+    private static final Set<String> MADDI_JDK_TYPES = maddiJdk(false);
 
-    private static Set<String> maddiJdkTypes() {
+    /**
+     * The methods of those types maddi's own mapping has member rules for, {@code java.util.Arrays.asList}: maddi's
+     * rule fits maddi's types, where sharpen's target ({@code JavaUtil.ArraysAsList}, an {@code IList}) need not.
+     */
+    private static final Set<String> MADDI_JDK_MEMBERS = maddiJdk(true);
+
+    private static Set<String> maddiJdk(boolean members) {
         try (var in = io.codelaser.maddi.cst.print.csharp.CSharpMappingFile.class.getResourceAsStream("jdk-bcl.csmap")) {
             if (in == null) throw new IllegalStateException("no jdk-bcl.csmap");
             Set<String> types = new HashSet<>();
+            Set<String> memberKeys = new HashSet<>();
             Set<String> compat = new HashSet<>();
             Matcher m = Pattern.compile("(?m)^(type|plain|pascal|member|statement|field)\\s+([\\w.$]+)").matcher(
                     new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
@@ -82,9 +90,12 @@ final class SharpenDirectives {
                 boolean isType = Set.of("type", "plain", "pascal").contains(m.group(1));
                 types.add(isType ? key : key.substring(0, Math.max(0, key.lastIndexOf('.'))));
                 if ("pascal".equals(m.group(1))) compat.add(key);
+                if ("member".equals(m.group(1)) || "statement".equals(m.group(1))) memberKeys.add(key);
             }
             types.removeAll(compat);
-            return Set.copyOf(types);
+            if (!members) return Set.copyOf(types);
+            memberKeys.removeIf(k -> !types.contains(k.substring(0, Math.max(0, k.lastIndexOf('.')))));
+            return Set.copyOf(memberKeys);
         } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
@@ -119,7 +130,7 @@ final class SharpenDirectives {
             new String[]{"member java.util.Properties.entrySet/0", "$0"},
             // sharpen's File is FileInfo, which iText's hand-written C# takes and gives (FileUtil.CreateTempFile)
             new String[]{"type java.io.File", "FileInfo using System.IO"},
-            new String[]{"member java.io.File.new(String)", "new FileInfo($1)"},
+            new String[]{"member java.io.File.new(String)", "new FileInfo($1) using System.IO"},
             new String[]{"member java.io.File.getAbsolutePath/0", "$0.FullName"},
             new String[]{"member java.io.File.getName/0", "$0.Name"},
             new String[]{"member java.io.File.exists/0", "$0.Exists"},
@@ -226,7 +237,7 @@ final class SharpenDirectives {
     private boolean mapMethod(List<String> a) {
         if (a.size() < 2) return false;
         Member m = member(a.get(0));
-        if (m == null) return false;
+        if (m == null || maddiMaps(m)) return false;
         String to = a.get(1);
         int dot = to.lastIndexOf('.');
         List<String> usings = new ArrayList<>(customUsings.getOrDefault(a.get(0), List.of()));
@@ -255,7 +266,8 @@ final class SharpenDirectives {
     private boolean mapProperty(List<String> a) {
         if (a.size() < 2) return false;
         Member m = member(a.get(0));
-        if (m == null || m.constructor() || !Boolean.FALSE.equals(m.isStatic()) || !m.arities().contains(0)) {
+        if (m == null || maddiMaps(m) || m.constructor() || !Boolean.FALSE.equals(m.isStatic())
+            || !m.arities().contains(0)) {
             return false;
         }
         return member(m.key(0), "$0." + a.get(1), List.of());
@@ -264,7 +276,7 @@ final class SharpenDirectives {
     private boolean mapChain(List<String> a) {
         if (a.size() < 3 || a.get(1).isEmpty()) return false;
         Member m = member(a.get(0));
-        if (m == null || m.constructor() || !Boolean.FALSE.equals(m.isStatic())) return false;
+        if (m == null || maddiMaps(m) || m.constructor() || !Boolean.FALSE.equals(m.isStatic())) return false;
         boolean property = a.get(2).endsWith("Property");
         return member(m.key(-1), "$0." + a.get(1) + (property ? "" : "($*)"), List.of());
     }
@@ -281,6 +293,11 @@ final class SharpenDirectives {
         if (ownerDot < 0 || !keys.add("field " + from)) return false;
         line("field " + from + " -> " + to.substring(ownerDot + 1) + " using " + to.substring(0, ownerDot));
         return true;
+    }
+
+    /** A JDK method maddi's own mapping has rules for: those, not sharpen's (see {@link #MADDI_JDK_MEMBERS}). */
+    private static boolean maddiMaps(Member m) {
+        return MADDI_JDK_MEMBERS.contains(m.owner() + "." + (m.constructor() ? "new" : m.name()));
     }
 
     /** The method a directive names: a JDK one, or a left-out iText type's (from its Java source). */

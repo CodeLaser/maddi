@@ -230,6 +230,26 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "return position < raf.Length ? raf.ReadByte() : -1;");
     }
 
+    /** An InflaterInputStream reads zlib's format: a ZLibStream that decompresses. */
+    @Test
+    public void inflater() {
+        String cs = translate("Inflater", """
+                package com.example.io;
+                import java.io.IOException;
+                import java.io.InputStream;
+                import java.util.zip.InflaterInputStream;
+                public class Unzip {
+                    static int first(InputStream in) throws IOException {
+                        InflaterInputStream zip = new InflaterInputStream(in);
+                        byte[] buffer = new byte[16];
+                        int n = zip.read(buffer, 0, buffer.length);
+                        return n > 0 ? buffer[0] : zip.read();
+                    }
+                }
+                """);
+        contains(cs, "var zip = new ZLibStream(@in, CompressionMode.Decompress);");
+    }
+
     /** An interface a mapping ignores is left out of the base list, as a marker interface is. */
     @Test
     public void ignoredInterface() {
