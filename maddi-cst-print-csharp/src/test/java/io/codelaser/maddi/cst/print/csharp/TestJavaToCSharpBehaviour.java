@@ -31,6 +31,30 @@ import io.codelaser.maddi.cst.api.type.NullableState;
  */
 public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
 
+    /** String.getBytes(charsetName) with Java's names; Long.parseLong with a radix. */
+    @Test
+    public void charsetNames() throws Exception {
+        behaves("Charsets", """
+                package a;
+                class Charsets {
+                    public static void main(String[] args) throws Exception {
+                        byte[] be = "Ab".getBytes("UTF-16BE");
+                        System.out.println(be.length + " " + be[0] + " " + be[1] + " " + be[3]);
+                        byte[] w = "\\u20ac".getBytes("cp1252");
+                        System.out.println(w.length + " " + w[0]);
+                        System.out.println(Long.parseLong("ff", 16) + " " + Long.parseLong("-101", 2));
+                        System.out.println(Integer.parseInt("-80000000", 16) + " " + Integer.parseInt("z", 36)
+                                           + " " + Long.parseLong("7fffffffffffffff", 16));
+                        try {
+                            System.out.println(Integer.parseInt("80000000", 16));
+                        } catch (NumberFormatException e) {
+                            System.out.println("overflow");
+                        }
+                    }
+                }
+                """);
+    }
+
     /** TreeSet.pollFirst and pollLast: the least and greatest, removed. */
     @Test
     public void treeSetPoll() {

@@ -960,6 +960,9 @@ public static class JavaString
 
     public static JavaByte[] GetBytes(string s, Encoding encoding) => encoding.GetBytes(s).AsSigned();
 
+    /// <summary>String.getBytes(charsetName): the charset Java names (UTF-16BE, cp1252, ...).</summary>
+    public static JavaByte[] GetBytes(string s, string charsetName) => GetBytes(s, JavaCharsets.ForName(charsetName));
+
     /// <summary>String.compareToIgnoreCase: each char's upper case, then its lower case, compared; the difference.</summary>
     public static int CompareToIgnoreCase(string a, string b)
     {
@@ -4241,6 +4244,65 @@ public static class JavaSecureRandoms
 
     public static void NextBytes(this RandomNumberGenerator rng, JavaByte[] bytes) =>
         rng.GetBytes(MemoryMarshal.Cast<JavaByte, byte>(bytes.AsSpan()));
+}
+
+/// <summary>
+/// Integer.parseInt and Long.parseLong with a radix, as Java: an optional sign, digits of radix 2 to 36 (either case),
+/// a value in range; anything else NumberFormatException's FormatException.
+/// </summary>
+public static class JavaNumbers
+{
+    public static int ParseInt(string s, int radix) => (int) Parse(s, radix, int.MinValue, int.MaxValue);
+
+    public static long ParseLong(string s, int radix) => Parse(s, radix, long.MinValue, long.MaxValue);
+
+    private static long Parse(string s, int radix, long min, long max)
+    {
+        if (s == null) throw new FormatException("Cannot parse null string: null");
+        if (radix < 2 || radix > 36) throw new FormatException("radix " + radix + " out of range");
+        int i = 0;
+        bool negative = false;
+        if (s.Length > 0 && (s[0] == '-' || s[0] == '+')) { negative = s[0] == '-'; i = 1; }
+        if (i >= s.Length) throw new FormatException("For input string: \"" + s + "\"");
+        // accumulated negatively, as Java does, so that the minimum fits
+        long limit = negative ? min : -max;
+        long multmin = limit / radix;
+        long result = 0;
+        for (; i < s.Length; i++)
+        {
+            int d = Digit(s[i]);
+            if (d < 0 || d >= radix || result < multmin) throw new FormatException("For input string: \"" + s + "\"");
+            result *= radix;
+            if (result < limit + d) throw new FormatException("For input string: \"" + s + "\"");
+            result -= d;
+        }
+        return negative ? result : -result;
+    }
+
+    private static int Digit(char c) =>
+        c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'z' ? c - 'a' + 10 : c >= 'A' && c <= 'Z' ? c - 'A' + 10 : -1;
+}
+
+/// <summary>
+/// Java's charset names as .NET encodings: .NET knows the IANA names (UTF-16BE, ISO-8859-1), and with its code pages
+/// registered the Windows ones (cp1252 is windows-1252). An unknown name: UnsupportedEncodingException's ArgumentException.
+/// </summary>
+public static class JavaCharsets
+{
+    static JavaCharsets() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
+    public static Encoding ForName(string name)
+    {
+        string n = name.StartsWith("cp", StringComparison.OrdinalIgnoreCase) && int.TryParse(name.AsSpan(2), out var page)
+            ? "windows-" + page : name;
+        return n.ToUpperInvariant() switch
+        {
+            "UTF-8" or "UTF8" => new UTF8Encoding(false),
+            "UTF-16BE" => new UnicodeEncoding(true, false),
+            "UTF-16LE" => new UnicodeEncoding(false, false),
+            _ => Encoding.GetEncoding(n),
+        };
+    }
 }
 
 /// <summary>

@@ -693,8 +693,9 @@ member java.lang.Double.hashCode/1 -> $1.GetHashCode()
 member java.lang.Float.hashCode/1 -> $1.GetHashCode()
 member java.lang.Boolean.booleanValue/0 -> (bool) @0
 member java.lang.Integer.parseInt/1 -> int.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
-member java.lang.Integer.parseInt/2 -> Convert.ToInt32($1, $2) using System
+member java.lang.Integer.parseInt/2 -> JavaNumbers.ParseInt($1, $2) using Maddi.JavaCompat
 member java.lang.Long.parseLong/1 -> long.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
+member java.lang.Long.parseLong/2 -> JavaNumbers.ParseLong($1, $2) using Maddi.JavaCompat
 member java.lang.Double.parseDouble/1 -> double.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
 member java.lang.Float.parseFloat/1 -> float.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
 member java.lang.Boolean.parseBoolean/1 -> string.Equals($1, "true", StringComparison.OrdinalIgnoreCase) using System
