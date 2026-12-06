@@ -31,6 +31,43 @@ import io.codelaser.maddi.cst.api.type.NullableState;
  */
 public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
 
+    /** MessageFormat.format: arguments by index, Java's grouping of whole numbers, quotes. */
+    @Test
+    public void messageFormat() {
+        String cs = behaves("Formats", """
+                package a;
+                import java.text.MessageFormat;
+                class Formats {
+                    public static void main(String[] args) {
+                        System.out.println(MessageFormat.format("{1} then {0}", "a", "b"));
+                        System.out.println(MessageFormat.format("n={0}, null={1}", 1234567, null));
+                        System.out.println(MessageFormat.format("it''s '{0}' {0}", "x"));
+                    }
+                }
+                """);
+        contains(cs, "JavaMessageFormat.Format(\"{1} then {0}\", \"a\", \"b\")");
+    }
+
+    /** A SecureRandom is .NET's RandomNumberGenerator, with java.util.Random's members. */
+    @Test
+    public void secureRandom() {
+        String cs = behaves("Secure", """
+                package a;
+                import java.security.SecureRandom;
+                class Secure {
+                    public static void main(String[] args) {
+                        SecureRandom random = new SecureRandom();
+                        byte[] bytes = new byte[16];
+                        random.nextBytes(bytes);
+                        int i = random.nextInt(10);
+                        double d = random.nextDouble();
+                        System.out.println(bytes.length + " " + (i >= 0 && i < 10) + " " + (d >= 0 && d < 1));
+                    }
+                }
+                """);
+        contains(cs, "var random = RandomNumberGenerator.Create();");
+    }
+
     /** A WeakReference is C#'s generic one: get() is the referent while it is reachable, null after clear(). */
     @Test
     public void weakReference() {

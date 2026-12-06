@@ -4169,6 +4169,81 @@ public static class JavaDecimals
     }
 }
 
+/// <summary>
+/// Java's SecureRandom is .NET's RandomNumberGenerator: the members java.util.Random's mapping writes (Next,
+/// NextInt64, NextDouble, NextSingle, NextBytes), from the cryptographic generator.
+/// </summary>
+public static class JavaSecureRandoms
+{
+    public static int Next(this RandomNumberGenerator rng) => RandomNumberGenerator.GetInt32(int.MaxValue);
+
+    public static int Next(this RandomNumberGenerator rng, int bound) => RandomNumberGenerator.GetInt32(bound);
+
+    public static int Next(this RandomNumberGenerator rng, int origin, int bound) =>
+        RandomNumberGenerator.GetInt32(origin, bound);
+
+    public static long NextInt64(this RandomNumberGenerator rng)
+    {
+        Span<byte> bytes = stackalloc byte[8];
+        rng.GetBytes(bytes);
+        return BitConverter.ToInt64(bytes);
+    }
+
+    /// <summary>53 random bits, as Java's nextDouble: in [0, 1).</summary>
+    public static double NextDouble(this RandomNumberGenerator rng) => ((ulong) rng.NextInt64() >> 11) * (1.0 / (1UL << 53));
+
+    /// <summary>24 random bits, as Java's nextFloat: in [0, 1).</summary>
+    public static float NextSingle(this RandomNumberGenerator rng) =>
+        RandomNumberGenerator.GetInt32(1 << 24) * (1.0f / (1 << 24));
+
+    public static void NextBytes(this RandomNumberGenerator rng, JavaByte[] bytes) =>
+        rng.GetBytes(MemoryMarshal.Cast<JavaByte, byte>(bytes.AsSpan()));
+}
+
+/// <summary>
+/// java.text.MessageFormat.format: {n} is argument n, as String.valueOf writes it, a whole number with Java's
+/// grouping (1,234); text between single quotes is literal, and '' is a quote.
+/// </summary>
+public static class JavaMessageFormat
+{
+    public static string Format(string pattern, params object?[] args)
+    {
+        var sb = new StringBuilder();
+        bool quoted = false;
+        for (int i = 0; i < pattern.Length; i++)
+        {
+            char c = pattern[i];
+            if (c == '\'')
+            {
+                if (i + 1 < pattern.Length && pattern[i + 1] == '\'') { sb.Append('\''); i++; }
+                else quoted = !quoted;
+            }
+            else if (c == '{' && !quoted)
+            {
+                int close = pattern.IndexOf('}', i);
+                if (close < 0) throw new ArgumentException("Unmatched braces in the pattern.");
+                string spec = pattern.Substring(i + 1, close - i - 1);
+                int comma = spec.IndexOf(',');
+                int n = int.Parse(comma < 0 ? spec : spec.Substring(0, comma), CultureInfo.InvariantCulture);
+                sb.Append(n < args.Length ? Arg(args[n]) : "{" + n + "}");
+                i = close;
+            }
+            else sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    private static string Arg(object? o) => o switch
+    {
+        null => "null",
+        sbyte or byte or short or ushort or int or uint or long or ulong =>
+            Convert.ToInt64(o, CultureInfo.InvariantCulture).ToString("#,##0", CultureInfo.InvariantCulture),
+        float or double or decimal =>
+            Convert.ToDouble(o, CultureInfo.InvariantCulture).ToString("#,##0.###", CultureInfo.InvariantCulture),
+        _ => JavaString.ValueOf(o),
+    };
+}
+
 /// <summary>Java's seeded and split random generators as .NET's Random.</summary>
 public static class JavaRandoms
 {

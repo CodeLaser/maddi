@@ -350,6 +350,30 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         assertFalse(cs.contains("process"), cs);
     }
 
+    /** A rule for a subtype's receivers ({@code ?receiverSubtype=}): other receivers keep the next rule. */
+    @Test
+    public void receiverSubtype() {
+        compile = false; // Example.IO is the project's hand-written C#
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:subtype
+                exclude com.example.io.Buffer
+                pascal com.example.io.Buffer -> Buffer using Example.IO
+                member java.io.ByteArrayOutputStream.reset/0 ?receiverSubtype=com.example.io.Buffer -> $0.SetLength(0)
+                """, "subtype.csmap")));
+        String cs = translate("ReceiverSubtype", parseAll("""
+                package com.example.app;
+                import com.example.io.Buffer;
+                public class User {
+                    void clear(Buffer b, java.io.ByteArrayOutputStream o) { b.reset(); o.reset(); }
+                }
+                """, """
+                package com.example.io;
+                public class Buffer extends java.io.ByteArrayOutputStream { }
+                """));
+        contains(cs, "b.SetLength(0);");
+        contains(cs, "o.Reset();");
+    }
+
     /** An interface a mapping ignores is left out of the base list, as a marker interface is. */
     @Test
     public void ignoredInterface() {

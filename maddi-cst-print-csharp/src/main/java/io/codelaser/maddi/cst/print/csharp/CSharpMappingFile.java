@@ -97,7 +97,8 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * most specific type first. Templates are those of {@link LibraryMapping.Rule}, and {@code $#1} writes argument 1, an
  * slf4j message, as a .NET message template whose holes are named after their arguments. A rule with guards,
  * {@code ?name ?other}, applies only when they all hold; the rules of one key are tried in their order. The guards are
- * named predicates of a call: {@code arguments=N}, {@code lastArgumentThrowable}, {@code receiver=fqn},
+ * named predicates of a call: {@code arguments=N}, {@code lastArgumentThrowable}, {@code receiver=fqn} (that
+ * type), {@code receiverSubtype=fqn} (that type or a subtype),
  * {@code methodReference}. An annotation's rule applies when its guards all hold, {@code ?on=target},
  * {@code ?element} (the use has it) and {@code ?element=value}, and the use has every element its attributes write
  * ({@code $value}); the rules of one annotation are tried in their order.
@@ -131,6 +132,17 @@ public final class CSharpMappingFile implements LibraryMapping {
             return (method, call) -> call != null && call.object() != null && call.object().parameterizedType() != null
                                      && call.object().parameterizedType().typeInfo() != null
                                      && fqn.equals(call.object().parameterizedType().typeInfo().fullyQualifiedName());
+        }
+        if (name.startsWith("receiverSubtype=")) {
+            // the receiver is of that type or of a subtype: iText's MemoryStream-based ByteArrayOutputStream, whose
+            // calls of java.io.ByteArrayOutputStream's methods are the MemoryStream's
+            String fqn = name.substring("receiverSubtype=".length());
+            return (method, call) -> {
+                if (call == null || call.object() == null || call.object().parameterizedType() == null) return false;
+                TypeInfo t = call.object().parameterizedType().typeInfo();
+                return t != null && (fqn.equals(t.fullyQualifiedName()) || t.superTypesExcludingJavaLangObject()
+                        .stream().anyMatch(st -> fqn.equals(st.fullyQualifiedName())));
+            };
         }
         Guard guard = GUARDS.get(name);
         if (guard == null) throw new IllegalArgumentException("no guard ?" + name);

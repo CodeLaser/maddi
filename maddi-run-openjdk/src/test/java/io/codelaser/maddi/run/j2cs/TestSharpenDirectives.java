@@ -112,7 +112,7 @@ public class TestSharpenDirectives {
 
     /** The whole mapping of commons and io, where the checkouts are: a valid {@code .csmap}. */
     @Test
-    public void itext() {
+    public void itext() throws java.io.IOException {
         Path core = Corpora.oss("itext-core").dir();
         Path dotnet = Corpora.oss("itext-dotnet").dir();
         Assumptions.assumeTrue(Files.isDirectory(core) && Files.isDirectory(dotnet), "no itext checkouts");
@@ -135,7 +135,14 @@ public class TestSharpenDirectives {
         // itext-dotnet's (which is sharpen's translation of it); the left-out IClipper's nested types are counterparts
         ItextSharpen kernel = ItextSharpen.of(core, dotnet, List.of("commons", "io", "kernel"));
         CSharpMappingFile.parse(kernel.mapping(), "itext-kernel-sharpen.csmap");
+        // to read: what the kernel ratchet's translation is given
+        Files.createDirectories(Path.of("build/j2cs"));
+        Files.writeString(Path.of("build/j2cs/itext-kernel-sharpen.csmap"), kernel.mapping());
         assertTrue(kernel.handWritten().stream().noneMatch(p -> p.endsWith("clipperlib/ClipperBridge.cs")));
+        // a static method's invocation chain: MessageDigest.getInstance is the factory's CreateIDigest
+        assertTrue(kernel.mapping().contains("member java.security.MessageDigest.getInstance(String) -> "
+                + "BouncyCastleFactoryCreator.GetFactory().CreateIDigest($*) using iText.Bouncycastleconnector\n"),
+                kernel.mapping());
         // IExternalDecryptionProcess is not in iText's C#: the parameters and fields of it are left out
         assertTrue(kernel.mapping().contains("parameters com.itextpdf.kernel.pdf.PdfEncryption.new(PdfDictionary,Key,"
                                              + "Certificate,String,IExternalDecryptionProcess) -> 1, 2, 3\n"), kernel.mapping());

@@ -152,6 +152,11 @@ final class SharpenDirectives {
             // sharpen's ByteArrayOutputStream is a MemoryStream (iText's own extends it)
             new String[]{"member java.io.ByteArrayOutputStream.toByteArray/0", "$0.ToArray()"},
             new String[]{"member java.io.ByteArrayOutputStream.write(int)", "$0.WriteByte(unchecked((byte) @1))"},
+            // on iText's own (a MemoryStream; maddi's compatibility class has its own Reset and Size): sharpen's
+            new String[]{"member java.io.ByteArrayOutputStream.reset/0 ?receiverSubtype=com.itextpdf.io.source.ByteArrayOutputStream",
+                    "$0.JReset() using iText.Commons.Internal.Runtime"},
+            new String[]{"member java.io.ByteArrayOutputStream.size/0 ?receiverSubtype=com.itextpdf.io.source.ByteArrayOutputStream",
+                    "(int) $0.Length"},
             // sharpen's Map.keySet() is Keys and entrySet() the dictionary itself, which iText's Properties has too
             new String[]{"member java.util.Properties.keySet/0", "$0.Keys"},
             new String[]{"member java.util.Properties.entrySet/0", "$0"},
@@ -350,9 +355,25 @@ final class SharpenDirectives {
     private boolean mapChain(List<String> a) {
         if (a.size() < 3 || a.get(1).isEmpty()) return false;
         Member m = member(a.get(0));
-        if (m == null || maddiMaps(m) || m.constructor() || !Boolean.FALSE.equals(m.isStatic())) return false;
+        if (m == null || maddiMaps(m) || m.constructor() || m.isStatic() == null) return false;
         boolean property = a.get(2).endsWith("Property");
-        return member(m.key(-1), "$0." + a.get(1) + (property ? "" : "($*)"), List.of());
+        if (!m.isStatic()) return member(m.key(-1), "$0." + a.get(1) + (property ? "" : "($*)"), List.of());
+        // a static method's call is the chain, from its namespace's first type:
+        // iText.Bouncycastleconnector.BouncyCastleFactoryCreator.GetFactory().CreateIDigest(...)
+        // iText's namespaces start upper case too: the type is the first segment a call follows
+        String[] parts = a.get(1).split("\\.");
+        int type = -1;
+        for (int i = 1; i < parts.length - 1; i++) {
+            if (!parts[i].isEmpty() && Character.isUpperCase(parts[i].charAt(0)) && !parts[i].contains("(")
+                && (parts[i + 1].contains("(") || i == parts.length - 2)) {
+                type = i;
+                break;
+            }
+        }
+        if (type < 1) return false;
+        String namespace = String.join(".", Arrays.copyOfRange(parts, 0, type));
+        String call = String.join(".", Arrays.copyOfRange(parts, type, parts.length));
+        return member(m.key(-1), call + (property ? "" : "($*)"), List.of(namespace));
     }
 
     private boolean mapField(List<String> a) {

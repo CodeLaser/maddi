@@ -95,6 +95,8 @@ type java.math.BigInteger -> BigInteger using System.Numerics
 # a Java Number is not)
 type java.lang.Number -> IConvertible using System
 type java.util.Random -> Random using System
+# SecureRandom is the cryptographic generator; java.util.Random's members are its extensions (JavaSecureRandoms)
+type java.security.SecureRandom -> RandomNumberGenerator using System.Security.Cryptography
 type java.util.random.RandomGenerator -> Random using System
 type java.util.random.RandomGenerator.SplittableGenerator -> Random using System
 type java.util.SplittableRandom -> Random using System
@@ -1261,6 +1263,9 @@ member java.util.Random.nextFloat/2 -> $0.NextSingle($1, $2) using Maddi.JavaCom
 member java.util.Random.nextGaussian/0 -> $0.NextGaussian() using Maddi.JavaCompat
 member java.util.Random.nextGaussian/2 -> $0.NextGaussian($1, $2) using Maddi.JavaCompat
 member java.util.Random.nextBytes/1 -> $0.NextBytes($1) using Maddi.JavaCompat
+member java.security.SecureRandom.new/0 -> RandomNumberGenerator.Create() using System.Security.Cryptography
+member java.security.SecureRandom.nextBytes/1 -> $0.NextBytes($1) using Maddi.JavaCompat
+member java.text.MessageFormat.format -> JavaMessageFormat.Format($*) using Maddi.JavaCompat
 member java.util.random.RandomGenerator.nextDouble/2 -> $0.NextDouble($1, $2) using Maddi.JavaCompat
 member java.util.random.RandomGenerator.nextFloat/1 -> $0.NextSingle($1) using Maddi.JavaCompat
 member java.util.random.RandomGenerator.nextFloat/2 -> $0.NextSingle($1, $2) using Maddi.JavaCompat
