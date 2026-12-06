@@ -10,10 +10,13 @@
 # groups: MessageDigest as HashAlgorithm without its update/digest/reset (48), the Clipper library (32), Stack's
 # push/pop/peek (about 20), WeakReference (12), IExternalDecryptionProcess (11). Iterators: 2 errors only, where a
 # hand-written IEnumerator (PdfArrayDirectIterator, ActualTextIterator) meets maddi's IJavaIterator.
+# 2026-12-06, every module's sharpenconfig, as sharpen applies them (sign's MessageDigest is IMessageDigest), a JDK
+# type sharpen gives iText's counterpart keeps it (not a utility class: Collections), java.util.Stack: 446 compile,
+# errors 244, unmapped uses 118.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	512
-compilingFiles	440
-unmappedJdkUses	202
-errors	321
+compilingFiles	446
+unmappedJdkUses	118
+errors	244

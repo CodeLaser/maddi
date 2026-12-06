@@ -38,6 +38,7 @@ public class TestSharpenDirectives {
                 public void applyMappingConfiguration(MappingConfigurator configurator) {
                     configurator.mapType("java.util.StringTokenizer", "iText.Commons.Utils.StringTokenizer");
                     configurator.mapType("java.util.LinkedHashMap<,>", "iText.Commons.Utils.LinkedDictionary");
+                    configurator.mapType("java.util.Collections", "iText.Commons.Utils.JavaCollectionsUtil");
                     configurator.mapType("java.util.Timer", "System.Threading.Timer");
                     configurator.mapType("com.itextpdf.a.IASN1Primitive", "iText.A.IAsn1Object");
                     configurator.mapType("com.itextpdf.a.Translated", "iText.A.Other");
@@ -68,15 +69,15 @@ public class TestSharpenDirectives {
     @Test
     public void parse() {
         List<SharpenDirectives.Call> calls = SharpenDirectives.parse(CONFIG);
-        assertEquals(20, calls.size());
+        assertEquals(21, calls.size());
         assertEquals(new SharpenDirectives.Call("addCustomUsingForMethodInvocation", List.of("java.util.Map.get",
                 "Collections.singletonList(\"iText.Commons.Internal.Runtime\")")), calls.get(1));
         assertEquals(new SharpenDirectives.Call("mapMethod", List.of("java.util.Arrays.binarySearch",
-                "iText.Commons.Utils.JavaUtil.ArraysBinarySearch", "false")), calls.get(10));
+                "iText.Commons.Utils.JavaUtil.ArraysBinarySearch", "false")), calls.get(11));
         assertEquals(new SharpenDirectives.Call("addCustomUsingForMethodInvocation", List.of(
                 "java.io.InputStream.read(byte[])", "Collections.singletonList(\"iText.Commons.Internal.Runtime\")")),
-                calls.get(16));
-        assertEquals(List.of("ab", "c"), calls.get(18).arguments());
+                calls.get(17));
+        assertEquals(List.of("ab", "c"), calls.get(19).arguments());
     }
 
     @Test
@@ -85,8 +86,10 @@ public class TestSharpenDirectives {
         d.read(SharpenDirectives.parse(CONFIG));
         String lines = d.lines();
         assertTrue(lines.contains("pascal java.util.StringTokenizer -> StringTokenizer using iText.Commons.Utils\n"), lines);
-        // a JDK type maddi's own mapping knows stays maddi's
-        assertTrue(!lines.contains("java.util.LinkedHashMap ->"), lines);
+        // a JDK type maddi's own mapping knows, which sharpen gives iText's own counterpart: sharpen's, as iText's
+        // hand-written C# takes it; but a utility class of static methods stays maddi's
+        assertTrue(lines.contains("pascal java.util.LinkedHashMap -> LinkedDictionary using iText.Commons.Utils\n"), lines);
+        assertTrue(!lines.contains("java.util.Collections ->"), lines);
         assertTrue(lines.contains("type java.util.Timer -> Timer using System.Threading\n"), lines);
         assertTrue(lines.contains("member java.lang.Integer.toOctalString -> JavaUtil.IntegerToOctalString($*) using iText.Commons.Utils\n"), lines);
         // a JDK method maddi's own mapping has rules for stays maddi's: String.replaceAll, InputStream.read, Map's
