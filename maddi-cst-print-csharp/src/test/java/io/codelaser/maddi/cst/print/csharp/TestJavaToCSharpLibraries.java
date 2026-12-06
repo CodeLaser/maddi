@@ -334,12 +334,19 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                     public Reader(String key) { this(key, null, 1); }
                     static String open(String a, int b) { return a + b; }
                     String use() { return open(key, n); }
+                    public static class Strict extends Reader {
+                        public Strict(String key, Object process, int n) { super(key, process, n); }
+                    }
+                    static Reader make() { return new Strict("k", null, 2); }
                 }
                 """);
         contains(cs, "public Reader(string key, int n) {");
         contains(cs, "public Reader(string key) : this(key, 1) { }");
         contains(cs, "internal static string Open(int b, string a) => a + b;");
         contains(cs, "internal string Use() => Open(n, key);");
+        // a subclass's constructor with the same parameters keeps the same ones
+        contains(cs, "public Strict(string key, int n) : base(key, n) { }");
+        contains(cs, "internal static Reader Make() => new Strict(\"k\", 2);");
         assertFalse(cs.contains("process"), cs);
     }
 

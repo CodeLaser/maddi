@@ -262,7 +262,22 @@ public final class CSharpMappingFile implements LibraryMapping {
 
     @Override
     public int[] parameterOrder(MethodInfo method) {
-        return byMethod(parameterOrders, method);
+        if (parameterOrders.isEmpty()) return null;
+        int[] order = byMethod(parameterOrders, method);
+        if (order != null || !method.isConstructor()) return order;
+        // a subclass's constructor with the same parameters as its superclass's keeps the same ones, as sharpen does
+        String signature = CSharpBcl.signature(method);
+        Set<TypeInfo> seen = new HashSet<>();
+        for (TypeInfo t = method.typeInfo(); seen.add(t) && t.parentClass() != null && t.parentClass().typeInfo() != null
+                                             && !t.parentClass().isJavaLangObject(); ) {
+            t = t.parentClass().typeInfo();
+            MethodInfo same = t.constructors().stream().filter(c -> signature.equals(CSharpBcl.signature(c)))
+                    .findFirst().orElse(null);
+            if (same == null) return null;
+            order = byMethod(parameterOrders, same);
+            if (order != null) return order;
+        }
+        return null;
     }
 
     @Override
