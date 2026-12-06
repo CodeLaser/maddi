@@ -19,9 +19,15 @@ package io.codelaser.maddi.run.j2cs;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import io.codelaser.maddi.cst.api.info.MethodInfo;
+import io.codelaser.maddi.cst.api.info.ParameterInfo;
+import io.codelaser.maddi.cst.api.info.TypeInfo;
+import io.codelaser.maddi.cst.api.type.ParameterizedType;
 
 /**
  * The directives of an itext-core module's {@code src/sharpenconfig} ({@code configurator.mapType(...)}, ...), read
@@ -83,6 +89,7 @@ final class SharpenDirectives {
     }
 
     private final Predicate<String> excluded;
+    private final Function<String, TypeInfo> sources;
     private final Map<String, String> typeTargets = new LinkedHashMap<>();
     private final Map<String, List<String>> customUsings = new HashMap<>();
     private final Set<String> keys = new HashSet<>();
@@ -104,11 +111,24 @@ final class SharpenDirectives {
             new String[]{"member java.io.PrintWriter.println", "$0.WriteLine($*)"},
             // sharpen's ByteArrayOutputStream is a MemoryStream (iText's own extends it)
             new String[]{"member java.io.ByteArrayOutputStream.toByteArray/0", "$0.ToArray()"},
-            new String[]{"member java.io.ByteArrayOutputStream.write(int)", "$0.WriteByte(unchecked((byte) @1))"});
+            new String[]{"member java.io.ByteArrayOutputStream.write(int)", "$0.WriteByte(unchecked((byte) @1))"},
+            // sharpen's Map.keySet() is Keys and entrySet() the dictionary itself, which iText's Properties has too
+            new String[]{"member java.util.Properties.keySet/0", "$0.Keys"},
+            new String[]{"member java.util.Properties.entrySet/0", "$0"});
 
     /** @param excluded the iText types left out of the translation, by fully qualified name */
     SharpenDirectives(Predicate<String> excluded) {
+        this(excluded, fqn -> null);
+    }
+
+    /**
+     * @param excluded the iText types left out of the translation, by fully qualified name
+     * @param sources  the Java source's type by fully qualified name (null: not known): a left-out type's methods,
+     *                 whose static-ness and arities a directive on them needs
+     */
+    SharpenDirectives(Predicate<String> excluded, Function<String, TypeInfo> sources) {
         this.excluded = excluded;
+        this.sources = sources;
         for (String[] b : BUILT_INS) {
             keys.add(b[0]);
             line(b[0] + " -> " + b[1]);
@@ -193,7 +213,7 @@ final class SharpenDirectives {
 
     private boolean mapMethod(List<String> a) {
         if (a.size() < 2) return false;
-        Member m = Member.of(a.get(0));
+        Member m = member(a.get(0));
         if (m == null) return false;
         String to = a.get(1);
         int dot = to.lastIndexOf('.');
@@ -222,7 +242,7 @@ final class SharpenDirectives {
 
     private boolean mapProperty(List<String> a) {
         if (a.size() < 2) return false;
-        Member m = Member.of(a.get(0));
+        Member m = member(a.get(0));
         if (m == null || m.constructor() || !Boolean.FALSE.equals(m.isStatic()) || !m.arities().contains(0)) {
             return false;
         }
@@ -231,7 +251,7 @@ final class SharpenDirectives {
 
     private boolean mapChain(List<String> a) {
         if (a.size() < 3 || a.get(1).isEmpty()) return false;
-        Member m = Member.of(a.get(0));
+        Member m = member(a.get(0));
         if (m == null || m.constructor() || !Boolean.FALSE.equals(m.isStatic())) return false;
         boolean property = a.get(2).endsWith("Property");
         return member(m.key(-1), "$0." + a.get(1) + (property ? "" : "($*)"), List.of());
@@ -249,6 +269,11 @@ final class SharpenDirectives {
         if (ownerDot < 0 || !keys.add("field " + from)) return false;
         line("field " + from + " -> " + to.substring(ownerDot + 1) + " using " + to.substring(0, ownerDot));
         return true;
+    }
+
+    /** The method a directive names: a JDK one, or a left-out iText type's (from its Java source). */
+    private Member member(String spec) {
+        return Member.of(spec, owner -> excluded.test(owner) ? sources.apply(owner) : null);
     }
 
     private boolean member(String key, String template, List<String> usings) {
@@ -271,13 +296,18 @@ final class SharpenDirectives {
 
     /**
      * A method a directive names, {@code java.lang.String.valueOf(char[],int,int)} or {@code java.util.Arrays.fill}:
-     * its owner, name and signature (simple type names, null without one), the JDK's overloads by that name, and
-     * whether it is a constructor ({@code java.lang.String.String(byte[])}). An owner outside the JDK: null (not
-     * yet the left-out iText types, whose members need their counterpart's static-ness).
+     * its owner, name and signature (simple type names, null without one), the overloads by that name, and whether
+     * it is a constructor ({@code java.lang.String.String(byte[])}). The owner is a JDK type, whose overloads come
+     * by reflection, or a left-out iText type, whose overloads come from its Java source (the hand-written
+     * counterpart keeps their static-ness); otherwise null.
      */
-    private record Member(String owner, String name, String signature, List<Method> overloads, boolean constructor) {
+    private record Member(String owner, String name, String signature, List<Overload> overloads, boolean constructor) {
 
-        static Member of(String spec) {
+        /** One overload: static or not, its arity, its signature in simple type names. */
+        record Overload(boolean isStatic, int arity, String signature) {
+        }
+
+        static Member of(String spec, Function<String, TypeInfo> iTextType) {
             int paren = spec.indexOf('(');
             String path = (paren < 0 ? spec : spec.substring(0, paren)).replace("<>", "");
             String signature = paren < 0 ? null : simpleSignature(spec.substring(paren + 1, spec.lastIndexOf(')')));
@@ -286,28 +316,41 @@ final class SharpenDirectives {
             String owner = path.substring(0, dot);
             String name = path.substring(dot + 1);
             boolean constructor = owner.endsWith("." + name);
+            List<Overload> overloads = new ArrayList<>();
             Class<?> cls = jdkClass(owner);
-            if (cls == null) return null;
-            List<Method> overloads = new ArrayList<>();
-            for (Method method : cls.getMethods()) {
-                if (method.getName().equals(name)
-                    && (signature == null || signature.equals(simpleSignature(method)))) overloads.add(method);
+            if (cls != null) {
+                for (Method method : cls.getMethods()) {
+                    if (method.getName().equals(name)) {
+                        overloads.add(new Overload(Modifier.isStatic(method.getModifiers()), method.getParameterCount(),
+                                simpleSignature(method)));
+                    }
+                }
+            } else {
+                TypeInfo type = iTextType.apply(owner);
+                if (type == null) return null;
+                for (MethodInfo method : constructor ? type.constructors() : type.methods()) {
+                    if (constructor || method.name().equals(name)) {
+                        overloads.add(new Overload(method.isStatic(), method.parameters().size(),
+                                simpleSignature(method)));
+                    }
+                }
             }
+            if (signature != null) overloads.removeIf(o -> !signature.equals(o.signature()));
             return new Member(owner, name, signature, overloads, constructor);
         }
 
         /** true, false, or null: no overload, or static and instance ones by this name and signature. */
         Boolean isStatic() {
             if (overloads.isEmpty()) return null;
-            boolean first = Modifier.isStatic(overloads.getFirst().getModifiers());
-            for (Method m : overloads) if (Modifier.isStatic(m.getModifiers()) != first) return null;
+            boolean first = overloads.getFirst().isStatic();
+            for (Overload o : overloads) if (o.isStatic() != first) return null;
             return first;
         }
 
         SortedSet<Integer> arities() {
             SortedSet<Integer> s = new TreeSet<>();
             if (signature != null) s.add(signature.isEmpty() ? 0 : signature.split(",").length);
-            else overloads.forEach(m -> s.add(m.getParameterCount()));
+            else overloads.forEach(o -> s.add(o.arity()));
             return s;
         }
 
@@ -324,6 +367,17 @@ final class SharpenDirectives {
                 if (p.isEmpty()) continue;
                 if (!sb.isEmpty()) sb.append(',');
                 sb.append(p.substring(p.lastIndexOf('.') + 1));
+            }
+            return sb.toString();
+        }
+
+        private static String simpleSignature(MethodInfo m) {
+            StringBuilder sb = new StringBuilder();
+            for (ParameterInfo p : m.parameters()) {
+                if (!sb.isEmpty()) sb.append(',');
+                ParameterizedType t = p.parameterizedType();
+                String simple = t.typeInfo() != null ? t.typeInfo().simpleName() : t.simpleString().replace("[]", "");
+                sb.append(simple).append("[]".repeat(t.arrays()));
             }
             return sb.toString();
         }

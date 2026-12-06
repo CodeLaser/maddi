@@ -148,10 +148,14 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
     public void run(JavaToKotlinRatchet.Corpus corpus) throws Exception {
         Path out = Path.of("build/j2cs", name);
         deleteRecursively(out);
-        Printed printed = print(corpus, corpus.types(), out.resolve("src"), policy);
         List<TypeInfo> upstreamTypes = upstream ? upstreamTypes(corpus) : List.of();
+        // compiled together, the module and its upstream modules are one program: a call of an upstream accessor is
+        // the property the upstream translation declares
+        List<TypeInfo> program = new ArrayList<>(corpus.types());
+        program.addAll(upstreamTypes);
+        Printed printed = print(corpus, corpus.types(), program, out.resolve("src"), policy);
         Printed upstreamPrinted = upstreamTypes.isEmpty() ? new Printed(List.of(), List.of(), List.of())
-                : print(corpus, upstreamTypes, out.resolve("upstream-src"), policy);
+                : print(corpus, upstreamTypes, program, out.resolve("upstream-src"), policy);
         // the sources the libraries' mappings need, the compatibility library first, go with the translation; they
         // are compiled with it, and not counted. A project file beside them references the mappings' packages.
         CSharpLibraries libraries = policy.libraries();
@@ -202,7 +206,7 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
      * The primary types of the main source sets {@code corpus.main()} depends on, transitively, in the configuration:
      * the reactor's own modules, not the jars.
      */
-    private static List<TypeInfo> upstreamTypes(JavaToKotlinRatchet.Corpus corpus) {
+    public static List<TypeInfo> upstreamTypes(JavaToKotlinRatchet.Corpus corpus) {
         Set<String> names = upstreamSourceSets(corpus);
         return corpus.summary().parseResult().primaryTypes().stream()
                 .filter(t -> names.contains(t.compilationUnit().sourceSet().name()))
@@ -252,9 +256,10 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
     }
 
     /** Each compilation unit of {@code types} as a C# file under {@code src}: what the CLI's translation writes. */
-    private static Printed print(JavaToKotlinRatchet.Corpus corpus, List<TypeInfo> types, Path src,
-                                 CSharpProgram.Policy policy) throws IOException {
-        CSharpTranslator.Result result = CSharpTranslator.translate(corpus.javaInspector().runtime(), types, policy, src);
+    private static Printed print(JavaToKotlinRatchet.Corpus corpus, List<TypeInfo> types, List<TypeInfo> program,
+                                 Path src, CSharpProgram.Policy policy) throws IOException {
+        CSharpTranslator.Result result = CSharpTranslator.translate(corpus.javaInspector().runtime(), types, program,
+                policy, src);
         return new Printed(result.files(), result.crashes(), result.messages());
     }
 

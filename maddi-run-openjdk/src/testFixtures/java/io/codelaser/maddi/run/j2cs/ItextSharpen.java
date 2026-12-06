@@ -21,10 +21,12 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.print.csharp.CSharpProgram;
 
 /**
@@ -79,13 +81,23 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
      *                    {@code io}); their hand-written C# goes with the translation
      */
     public static ItextSharpen of(Path itextCore, Path itextDotnet, Collection<String> modules) {
+        return of(itextCore, itextDotnet, modules, fqn -> null);
+    }
+
+    /**
+     * @param sources the Java source's types by fully qualified name: a directive on a left-out type's method
+     *                ({@code SystemUtil.getPropertyOrEnvironmentVariable}) needs its static-ness and arities
+     */
+    public static ItextSharpen of(Path itextCore, Path itextDotnet, Collection<String> modules,
+                                  Function<String, TypeInfo> sources) {
         try {
             String configuration = Files.readString(itextCore.resolve("sharpenConfiguration.xml"));
             Set<String> ignored = new HashSet<>();
             Matcher m = IGNORED_FILE.matcher(configuration);
             while (m.find()) ignored.add(m.group(1));
 
-            SharpenDirectives directives = new SharpenDirectives(fqn -> ignored.contains(fqn.replace('.', '/')));
+            SharpenDirectives directives = new SharpenDirectives(fqn -> ignored.contains(fqn.replace('.', '/')),
+                    sources);
             for (String module : modules) {
                 Path config = itextCore.resolve(module).resolve("src/sharpenconfig");
                 if (!Files.isDirectory(config)) continue;

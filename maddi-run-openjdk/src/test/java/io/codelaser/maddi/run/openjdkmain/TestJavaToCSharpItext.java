@@ -19,6 +19,8 @@ package io.codelaser.maddi.run.openjdkmain;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -27,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.run.j2cs.ItextSharpen;
 import io.codelaser.maddi.run.j2cs.JavaToCSharpRatchet;
 import io.codelaser.maddi.run.j2k.JavaToKotlinRatchet;
@@ -81,8 +84,11 @@ public class TestJavaToCSharpItext {
         Set<String> modules = new TreeSet<>();
         modules.add(main.substring(0, main.indexOf('/')));
         JavaToCSharpRatchet.upstreamSourceSets(corpus).forEach(s -> modules.add(s.substring(0, s.indexOf('/'))));
+        Map<String, TypeInfo> sources = new HashMap<>();
+        corpus.types().forEach(t -> sources.put(t.fullyQualifiedName(), t));
+        JavaToCSharpRatchet.upstreamTypes(corpus).forEach(t -> sources.put(t.fullyQualifiedName(), t));
         ItextSharpen sharpen = ItextSharpen.of(Corpora.oss("itext-core").require(),
-                Corpora.oss("itext-dotnet").require(), modules);
+                Corpora.oss("itext-dotnet").require(), modules, sources::get);
         sharpen.notFound().forEach(n -> LOGGER.info("sharpen: {}", n));
         LOGGER.info("sharpen directives:\n{}", sharpen.summary());
         new JavaToCSharpRatchet(name, Path.of("src/test/resources/j2cs/" + name + ".ratchet")).withUpstream()
