@@ -249,6 +249,27 @@ final class SharpenDirectives {
         }
     }
 
+    /**
+     * A JDK type sharpen gives iText's counterpart ({@code LinkedHashMap} is {@code LinkedDictionary}): its members are
+     * Java's in PascalCase, and a call of one that a supertype's {@code addCustomUsingForMethodInvocation} names has
+     * that using ({@code Map.get} is the extension {@code Get} of {@code iText.Commons.Internal.Runtime}).
+     */
+    private void inheritedUsings(String type) {
+        Class<?> cls = jdkClass(type);
+        if (cls == null) return;
+        customUsings.forEach((method, usings) -> {
+            int dot = method.lastIndexOf('.');
+            if (dot < 0 || method.contains("(")) return;
+            Class<?> owner = jdkClass(method.substring(0, dot));
+            String name = method.substring(dot + 1);
+            if (owner == null || owner == cls || !owner.isAssignableFrom(cls)
+                || Arrays.stream(cls.getMethods()).noneMatch(m -> m.getName().equals(name))) {
+                return;
+            }
+            member(type + "." + name, "$0." + pascal(name) + "($*)", usings);
+        });
+    }
+
     /** {@code addCustomUsingDeclaration}'s aliases: {@code Paths} to {@code System.Collections.Generic.List<...>}. */
     Map<String, String> aliases() {
         return aliases;
@@ -340,6 +361,7 @@ final class SharpenDirectives {
         int dot = namespaceEnd(to);
         boolean pascal = to.startsWith("iText.") || to.startsWith("Org.BouncyCastle.");
         line((pascal ? "pascal " : "type ") + from + " -> " + to.substring(dot + 1) + " using " + to.substring(0, dot));
+        if (pascal) inheritedUsings(from);
         return true;
     }
 
