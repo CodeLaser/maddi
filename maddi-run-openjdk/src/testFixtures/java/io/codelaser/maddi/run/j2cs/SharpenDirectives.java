@@ -71,11 +71,27 @@ final class SharpenDirectives {
      */
     private static final Set<String> MADDI_JDK_TYPES = maddiJdk(false);
 
+    /** The JDK types maddi maps to a compatibility class of its own ({@code pascal}: AtomicLong, Matcher). */
+    private static final Set<String> MADDI_COMPAT_TYPES = maddiCompat();
+
     /**
      * The methods of those types maddi's own mapping has member rules for, {@code java.util.Arrays.asList}: maddi's
      * rule fits maddi's types, where sharpen's target ({@code JavaUtil.ArraysAsList}, an {@code IList}) need not.
      */
     private static final Set<String> MADDI_JDK_MEMBERS = maddiJdk(true);
+
+    private static Set<String> maddiCompat() {
+        try (var in = io.codelaser.maddi.cst.print.csharp.CSharpMappingFile.class.getResourceAsStream("jdk-bcl.csmap")) {
+            if (in == null) throw new IllegalStateException("no jdk-bcl.csmap");
+            Set<String> compat = new HashSet<>();
+            Matcher m = Pattern.compile("(?m)^pascal\\s+([\\w.$]+)").matcher(
+                    new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            while (m.find()) compat.add(m.group(1));
+            return Set.copyOf(compat);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
 
     private static Set<String> maddiJdk(boolean members) {
         try (var in = io.codelaser.maddi.cst.print.csharp.CSharpMappingFile.class.getResourceAsStream("jdk-bcl.csmap")) {
@@ -92,6 +108,9 @@ final class SharpenDirectives {
                 if ("pascal".equals(m.group(1))) compat.add(key);
                 if ("member".equals(m.group(1)) || "statement".equals(m.group(1))) memberKeys.add(key);
             }
+            // the rules maddi chooses per call, Arrays.asList's
+            io.codelaser.maddi.cst.print.csharp.CSharpLibraries.jdkChooserKeys()
+                    .forEach(k -> memberKeys.add(k.replaceAll("[/(].*", "")));
             types.removeAll(compat);
             if (!members) return Set.copyOf(types);
             memberKeys.removeIf(k -> !types.contains(k.substring(0, Math.max(0, k.lastIndexOf('.')))));
@@ -295,9 +314,14 @@ final class SharpenDirectives {
         return true;
     }
 
-    /** A JDK method maddi's own mapping has rules for: those, not sharpen's (see {@link #MADDI_JDK_MEMBERS}). */
+    /**
+     * A JDK method maddi's own mapping has rules for: those, not sharpen's (see {@link #MADDI_JDK_MEMBERS}). Not one
+     * that returns a type maddi has a compatibility class for: sharpen's gives iText's counterpart, which the
+     * hand-written C# expects ({@code Pattern.matcher} is iText's {@code Matcher}, not maddi's {@code JavaMatcher}).
+     */
     private static boolean maddiMaps(Member m) {
-        return MADDI_JDK_MEMBERS.contains(m.owner() + "." + (m.constructor() ? "new" : m.name()));
+        return MADDI_JDK_MEMBERS.contains(m.owner() + "." + (m.constructor() ? "new" : m.name()))
+               && m.overloads().stream().noneMatch(o -> MADDI_COMPAT_TYPES.contains(o.returnType()));
     }
 
     /** The method a directive names: a JDK one, or a left-out iText type's (from its Java source). */
@@ -334,7 +358,7 @@ final class SharpenDirectives {
     private record Member(String owner, String name, String signature, List<Overload> overloads, boolean constructor) {
 
         /** One overload: static or not, its arity, its signature in simple type names. */
-        record Overload(boolean isStatic, int arity, String signature) {
+        record Overload(boolean isStatic, int arity, String signature, String returnType) {
         }
 
         static Member of(String spec, Function<String, TypeInfo> iTextType) {
@@ -352,7 +376,7 @@ final class SharpenDirectives {
                 for (Method method : cls.getMethods()) {
                     if (method.getName().equals(name)) {
                         overloads.add(new Overload(Modifier.isStatic(method.getModifiers()), method.getParameterCount(),
-                                simpleSignature(method)));
+                                simpleSignature(method), method.getReturnType().getName().replace('$', '.')));
                     }
                 }
             } else {
@@ -361,7 +385,8 @@ final class SharpenDirectives {
                 for (MethodInfo method : constructor ? type.constructors() : type.methods()) {
                     if (constructor || method.name().equals(name)) {
                         overloads.add(new Overload(method.isStatic(), method.parameters().size(),
-                                simpleSignature(method)));
+                                simpleSignature(method), method.isConstructor() || method.returnType().typeInfo() == null
+                                        ? "" : method.returnType().typeInfo().fullyQualifiedName()));
                     }
                 }
             }

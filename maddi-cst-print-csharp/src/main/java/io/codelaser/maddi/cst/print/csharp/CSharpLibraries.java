@@ -159,6 +159,14 @@ public final class CSharpLibraries implements LibraryMapping {
         return false;
     }
 
+    /**
+     * The JDK member keys whose C# rule maddi chooses per call, in code rather than in {@code jdk-bcl.csmap}
+     * ({@code java.util.Arrays.asList/1}): mapped by maddi as much as that file's rows are.
+     */
+    public static Set<String> jdkChooserKeys() {
+        return CSharpBcl.chooserKeys();
+    }
+
     @Override
     public boolean ignoresInterface(TypeInfo libraryInterface) {
         for (LibraryMapping m : mappings) {

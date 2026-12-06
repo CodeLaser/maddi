@@ -232,6 +232,11 @@ final class CSharpBcl implements LibraryMapping {
 
     private static final Map<String, Chooser> CHOOSERS = new HashMap<>();
 
+    /** The member keys whose rule is chosen per call ({@link CSharpLibraries#jdkChooserKeys}). */
+    static Set<String> chooserKeys() {
+        return Set.copyOf(CHOOSERS.keySet());
+    }
+
     private static void chooser(String key, Chooser chooser) {
         CHOOSERS.put(key, chooser);
     }

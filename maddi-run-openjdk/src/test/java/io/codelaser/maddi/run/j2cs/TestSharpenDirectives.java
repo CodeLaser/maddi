@@ -113,6 +113,10 @@ public class TestSharpenDirectives {
         ItextSharpen sharpen = ItextSharpen.of(core, dotnet, List.of("commons", "io"));
         CSharpMappingFile.parse(sharpen.mapping(), "itext-sharpen.csmap");
         assertEquals(io.codelaser.maddi.cst.print.csharp.CSharpProgram.Bytes.UNSIGNED, sharpen.bytes());
+        // maddi's Arrays.asList (a List, as maddi has java.util.List); sharpen's Pattern.matcher, which gives iText's
+        // Matcher where maddi's gives its own JavaMatcher
+        assertTrue(!sharpen.mapping().contains("member java.util.Arrays.asList"), sharpen.mapping());
+        assertTrue(sharpen.mapping().contains("member java.util.regex.Pattern.matcher"), sharpen.mapping());
         System.out.println(sharpen.summary());
         System.out.println(sharpen.notFound().size() + " not found: " + sharpen.notFound());
         System.out.println(sharpen.mapping().lines().count() + " lines");
