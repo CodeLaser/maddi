@@ -399,7 +399,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         // delegate is sealed, and an instance becomes its method group where one is expected (implementationGroup)
         typeInfo.interfacesImplemented().stream()
                 .filter(i -> i.typeInfo() == null || !CSharpBcl.MARKERS.contains(i.typeInfo().fullyQualifiedName())
-                             && !CSharpTypeName.libraryDelegate(i.typeInfo()))
+                             && !CSharpTypeName.libraryDelegate(i.typeInfo())
+                             && !CSharpContext.libraries().ignoresInterface(i.typeInfo()))
                 .forEach(i -> {
                     if (directSet && "java.util.Set".equals(i.typeInfo().fullyQualifiedName())) {
                         CSharpContext.using(CSharpCompat.NAMESPACE);

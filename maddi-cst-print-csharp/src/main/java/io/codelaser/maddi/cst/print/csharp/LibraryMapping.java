@@ -192,6 +192,14 @@ public interface LibraryMapping {
     }
 
     /**
+     * Whether a library interface is left out of the base list of the program's types that implement it, as a
+     * marker interface is ({@code ignore java.io.DataInput}: sharpen's {@code ignoreSuperInterface}). Any mapping's.
+     */
+    default boolean ignoresInterface(TypeInfo libraryInterface) {
+        return false;
+    }
+
+    /**
      * The namespace of the program's package {@code packageName}, when this mapping decides it ({@code namespace} in a
      * {@code .csmap} file); null for the default, the package's segments in PascalCase.
      */

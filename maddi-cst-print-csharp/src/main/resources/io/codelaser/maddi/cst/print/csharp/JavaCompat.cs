@@ -2259,6 +2259,12 @@ public static class JavaStreams
         while (skipped < n && s.ReadByte() >= 0) skipped++;
         return skipped;
     }
+
+    /// <summary>java.io.RandomAccessFile's constructor: "r" opens to read, "rw" (and "rws", "rwd") to read and write,
+    /// creating the file.</summary>
+    public static FileStream RandomAccessFile(string path, string mode) => mode == "r"
+        ? new FileStream(path, FileMode.Open, FileAccess.Read)
+        : new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite);
 }
 
 /// <summary>java.util.regex.Matcher: a Regex applied to an input, step by step.</summary>

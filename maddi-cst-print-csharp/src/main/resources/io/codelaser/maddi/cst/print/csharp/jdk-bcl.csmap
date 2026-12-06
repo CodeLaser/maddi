@@ -110,6 +110,7 @@ type java.lang.ThreadLocal -> ThreadLocal using System.Threading
 type java.util.regex.Pattern -> Regex using System.Text.RegularExpressions
 pascal java.util.regex.Matcher -> JavaMatcher using Maddi.JavaCompat
 type java.io.FileInputStream -> FileStream using System.IO
+type java.io.RandomAccessFile -> FileStream using System.IO
 type java.io.FileOutputStream -> FileStream using System.IO
 type java.io.BufferedInputStream -> BufferedStream using System.IO
 type java.io.BufferedOutputStream -> BufferedStream using System.IO
@@ -1024,6 +1025,21 @@ member java.util.TreeSet.new(Comparator) -> new {R}(Comparer<{R0}>.Create($1)) u
 member java.io.FileOutputStream.new/1 -> new FileStream($1.ToString(), FileMode.Create) using System.IO
 member java.io.FileOutputStream.new/2 -> new FileStream($1.ToString(), $2 ? FileMode.Append : FileMode.Create) using System.IO
 member java.io.FileInputStream.new/1 -> File.OpenRead($1.ToString()) using System.IO
+# a RandomAccessFile is a FileStream: its file pointer the Position
+member java.io.RandomAccessFile.new(String,String) -> JavaStreams.RandomAccessFile($1, $2) using Maddi.JavaCompat
+member java.io.RandomAccessFile.new(File,String) -> JavaStreams.RandomAccessFile($1.ToString(), $2) using Maddi.JavaCompat
+member java.io.RandomAccessFile.length/0 -> $0.Length
+member java.io.RandomAccessFile.setLength/1 -> $0.SetLength($1)
+member java.io.RandomAccessFile.getFilePointer/0 -> $0.Position
+member java.io.RandomAccessFile.seek/1 -> $0.Position = $1
+member java.io.RandomAccessFile.read/0 -> $0.ReadByte()
+member java.io.RandomAccessFile.read/1 -> $0.Read((byte[]) (object) $1)
+member java.io.RandomAccessFile.read/3 -> $0.Read((byte[]) (object) $1, $2, $3)
+member java.io.RandomAccessFile.readFully/1 -> $0.ReadExactly((byte[]) (object) $1)
+member java.io.RandomAccessFile.write(int) -> $0.WriteByte(unchecked((byte) @1))
+member java.io.RandomAccessFile.write(byte[]) -> $0.Write((byte[]) (object) $1)
+member java.io.RandomAccessFile.write(byte[],int,int) -> $0.Write((byte[]) (object) $1, $2, $3)
+member java.io.RandomAccessFile.close/0 -> $0.Close()
 member java.io.BufferedOutputStream.new/1 -> new BufferedStream($1) using System.IO
 member java.io.BufferedOutputStream.new/2 -> new BufferedStream($1, $2) using System.IO
 member java.io.BufferedInputStream.new/1 -> new BufferedStream($1) using System.IO

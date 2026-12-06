@@ -78,6 +78,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * compat JavaLogging.cs                                     a source that goes with it, beside the file
  * exclude com.example.gizmo.GizmoClassLoader                a program's primary type left out, used through the rules;
  * exclude com.example.gizmo                                   or a package, and the packages in it
+ * ignore java.io.DataInput                                    an interface left out of a base list, as a marker is
  * namespace com.example -> Example                          the namespace of a translated package and the ones in it
  * </pre>
  * A {@code namespace} line decides the namespace of the program's packages it covers: the longest matching package
@@ -189,6 +190,7 @@ public final class CSharpMappingFile implements LibraryMapping {
     private final List<NuGetPackage> packages = new ArrayList<>();
     private final List<Source> sources = new ArrayList<>();
     private final List<String> excluded = new ArrayList<>();
+    private final Set<String> ignoredInterfaces = new HashSet<>();
     private final Map<String, String> packageNamespaces = new HashMap<>();
     /** Where the file's {@code compat} sources are: the file's directory, or null for a resource beside this class. */
     private final Path directory;
@@ -244,6 +246,11 @@ public final class CSharpMappingFile implements LibraryMapping {
     }
 
     @Override
+    public boolean ignoresInterface(TypeInfo libraryInterface) {
+        return ignoredInterfaces.contains(libraryInterface.fullyQualifiedName());
+    }
+
+    @Override
     public boolean excludes(TypeInfo primaryType) {
         if (excluded.isEmpty()) return false;
         String fqn = primaryType.fullyQualifiedName();
@@ -296,6 +303,11 @@ public final class CSharpMappingFile implements LibraryMapping {
             String[] parts = rest.split("\\s+");
             if (parts.length != 2) throw new IllegalArgumentException("expected: nuget <package> <version>");
             packages.add(new NuGetPackage(parts[0], parts[1]));
+            return;
+        }
+        if ("ignore".equals(directive)) {
+            if (rest.isEmpty() || rest.contains(" ")) throw new IllegalArgumentException("expected: ignore <interface>");
+            ignoredInterfaces.add(rest);
             return;
         }
         if ("exclude".equals(directive)) {

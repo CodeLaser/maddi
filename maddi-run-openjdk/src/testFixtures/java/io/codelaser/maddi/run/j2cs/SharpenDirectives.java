@@ -47,6 +47,8 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  *   chain, kind)};</li>
  *   <li>{@code addCustomUsingForMethodInvocation(method, [namespace])}: the namespace a mapped call's template uses
  *   (an extension method's, such as {@code JRead});</li>
+ *   <li>{@code ignoreSuperInterface(interface)}: {@code ignore}, the interface left out of every base list (the
+ *   form with a type, the interface left out of that type's alone, not yet);</li>
  *   <li>{@code mapByteToSbyte(false)}: not a mapping but the printer's policy, Java's byte as C#'s unsigned byte
  *   ({@link #unsignedBytes}).</li>
  * </ul>
@@ -114,7 +116,15 @@ final class SharpenDirectives {
             new String[]{"member java.io.ByteArrayOutputStream.write(int)", "$0.WriteByte(unchecked((byte) @1))"},
             // sharpen's Map.keySet() is Keys and entrySet() the dictionary itself, which iText's Properties has too
             new String[]{"member java.util.Properties.keySet/0", "$0.Keys"},
-            new String[]{"member java.util.Properties.entrySet/0", "$0"});
+            new String[]{"member java.util.Properties.entrySet/0", "$0"},
+            // sharpen's File is FileInfo, which iText's hand-written C# takes and gives (FileUtil.CreateTempFile)
+            new String[]{"type java.io.File", "FileInfo using System.IO"},
+            new String[]{"member java.io.File.new(String)", "new FileInfo($1)"},
+            new String[]{"member java.io.File.getAbsolutePath/0", "$0.FullName"},
+            new String[]{"member java.io.File.getName/0", "$0.Name"},
+            new String[]{"member java.io.File.exists/0", "$0.Exists"},
+            new String[]{"member java.io.File.length/0", "$0.Length"},
+            new String[]{"member java.io.File.toURI/0", "new Uri($0.FullName) using System"});
 
     /** @param excluded the iText types left out of the translation, by fully qualified name */
     SharpenDirectives(Predicate<String> excluded) {
@@ -150,6 +160,8 @@ final class SharpenDirectives {
                 case "mapProperty" -> mapProperty(c.arguments());
                 case "mapField" -> mapField(c.arguments());
                 case "mapMemberToInvocationsChain" -> mapChain(c.arguments());
+                case "ignoreSuperInterface" -> c.arguments().size() == 1 && keys.add("ignore " + c.arguments().getFirst())
+                                               && line("ignore " + c.arguments().getFirst());
                 case "mapByteToSbyte" -> {
                     // false: Java's byte is C#'s byte (CSharpProgram.Bytes.UNSIGNED), the translation's policy
                     unsignedBytes = c.arguments().size() == 1 && "false".equals(c.arguments().getFirst());
@@ -288,8 +300,9 @@ final class SharpenDirectives {
         return name.isEmpty() ? name : Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }
 
-    private void line(String s) {
+    private boolean line(String s) {
         lines.append(s).append('\n');
+        return true;
     }
 
     // ---------------------------------------------------------------- the method a directive names

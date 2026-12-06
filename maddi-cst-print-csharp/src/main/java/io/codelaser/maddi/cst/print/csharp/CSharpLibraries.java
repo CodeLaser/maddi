@@ -160,6 +160,14 @@ public final class CSharpLibraries implements LibraryMapping {
     }
 
     @Override
+    public boolean ignoresInterface(TypeInfo libraryInterface) {
+        for (LibraryMapping m : mappings) {
+            if (m.ignoresInterface(libraryInterface)) return true;
+        }
+        return false;
+    }
+
+    @Override
     public String id() {
         return String.join(",", mappings.stream().map(LibraryMapping::id).distinct().toList());
     }

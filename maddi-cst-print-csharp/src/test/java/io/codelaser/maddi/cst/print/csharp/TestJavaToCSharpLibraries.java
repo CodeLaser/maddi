@@ -204,6 +204,48 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         }
     }
 
+    /** A RandomAccessFile is a FileStream, its file pointer the Position; "r" opens to read. */
+    @Test
+    public void randomAccessFile() {
+        String cs = translate("RandomAccessFile", """
+                package com.example.io;
+                import java.io.IOException;
+                import java.io.RandomAccessFile;
+                public class Source {
+                    static int at(String path, long position) throws IOException {
+                        RandomAccessFile raf = new RandomAccessFile(path, "r");
+                        try {
+                            if (raf.getFilePointer() != position) raf.seek(position);
+                            byte[] bytes = new byte[4];
+                            raf.read(bytes, 0, bytes.length);
+                            return position < raf.length() ? raf.read() : -1;
+                        } finally {
+                            raf.close();
+                        }
+                    }
+                }
+                """);
+        contains(cs, "var raf = JavaStreams.RandomAccessFile(path, \"r\");");
+        contains(cs, "if (raf.Position != position) { raf.Position = position; }");
+        contains(cs, "return position < raf.Length ? raf.ReadByte() : -1;");
+    }
+
+    /** An interface a mapping ignores is left out of the base list, as a marker interface is. */
+    @Test
+    public void ignoredInterface() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:ignore
+                ignore java.io.DataInput
+                """, "ignore.csmap")));
+        String cs = translate("IgnoredInterface", """
+                package com.example.io;
+                public abstract class Input implements java.io.DataInput, Comparable<Input> {
+                    public int compareTo(Input other) { return 0; }
+                }
+                """);
+        contains(cs, "public abstract class Input : IComparable<Input> {");
+    }
+
     /** Two mappings write a ByteArrayOutputStream, the compatibility library's and the project's: both qualified. */
     @Test
     public void twoLibrariesOneName() {
