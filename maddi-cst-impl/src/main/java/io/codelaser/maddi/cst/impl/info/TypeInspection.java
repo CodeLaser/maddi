@@ -62,6 +62,10 @@ public interface TypeInspection extends Inspection {
         return false;
     }
 
+    default int inlineArrayLength() {
+        return 0;
+    }
+
     /**
      * only returns null for JLO, primitives.
      *

@@ -367,6 +367,12 @@ implements the interface.
 - **Iterators and async.** The CST's iterator (`MethodInfo.isIterator()`) prints its `YieldReturnStatement`s and
   `YieldBreakStatement`s as `yield return e;` and `yield break;`; an asynchronous method (`isAsync()`) is `async`,
   its `AwaitExpression`s `await e` (maddi#239).
+- **Unsafe code and inline arrays.** A pointer type (`ParameterizedType.pointers()`) prints as `int*`, `AddressOf` as
+  `&x`, a `FixedStatement` as `fixed (int* p = &a[0]) { ... }`, and an element of a pointer (a `DependentVariable` of
+  it) as `p[i]`, `*p` being `p[0]`. A type whose fields, signatures or bodies use a pointer is declared `unsafe`
+  (`CSharpUnsafe`), the context C# requires. An inline array (`TypeInfo.inlineArrayLength()`) gets its
+  `[System.Runtime.CompilerServices.InlineArray(N)]` unless an attribute of its own says it; its element `s[i]` is a
+  `DependentVariable` of the struct's variable (maddi#239).
 - **Member names** are under Naming above.
 
 ### Kinds of types

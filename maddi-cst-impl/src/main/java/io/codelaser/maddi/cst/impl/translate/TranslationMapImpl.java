@@ -229,7 +229,8 @@ public class TranslationMapImpl implements TranslationMap {
         if (typeParameter != null) {
             TypeParameter tTypeParameter = typeParameterMap.get(typeParameter);
             if (tTypeParameter != null) {
-                return new ParameterizedTypeImpl(null, tTypeParameter, List.of(), parameterizedType.arrays(), parameterizedType.wildcard());
+                return new ParameterizedTypeImpl(null, tTypeParameter, List.of(), parameterizedType.arrays(), parameterizedType.wildcard())
+                        .withPointers(parameterizedType.pointers());
             }
         }
         List<ParameterizedType> params = parameterizedType.parameters();
@@ -237,7 +238,7 @@ public class TranslationMapImpl implements TranslationMap {
                 params.stream().map(this::translateType).collect(toList(params));
         if (params == translatedTypes) return parameterizedType;
         return new ParameterizedTypeImpl(parameterizedType.typeInfo(), null, translatedTypes,
-                parameterizedType.arrays(), parameterizedType.wildcard());
+                parameterizedType.arrays(), parameterizedType.wildcard()).withPointers(parameterizedType.pointers());
     }
 
     @Override

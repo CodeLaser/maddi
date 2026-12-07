@@ -150,6 +150,8 @@ public final class CSharpStatementPrinter {
                     ? new OutputBuilderImpl().add(KeywordImpl.CONTINUE).add(SymbolEnum.SEMICOLON)
                     : jump(continueLabel(cs.goToLabel()));
             case EmptyStatement es -> new OutputBuilderImpl().add(SymbolEnum.SEMICOLON);
+            // fixed (int* p = &a[0]) { ... }, in an unsafe context (maddi#239)
+            case FixedStatement fx -> fixedStatement(fx, q);
             case SynchronizedStatement ss -> new OutputBuilderImpl().add(CSharpKeyword.LOCK).add(SpaceEnum.ONE)
                     .add(parenthesized(ss.expression(), q)).add(SpaceEnum.ONE).add(block(ss.block(), q));
             case AssertStatement as -> assertStatement(as, q);
@@ -581,6 +583,18 @@ public final class CSharpStatementPrinter {
         String name = CSharpContext.declare(lv.simpleName());
         CSharpNullability.declared(fe, lv);
         return text(type + " " + name);
+    }
+
+    // its pointer variables in scope in its body only, as a for statement's
+    private static OutputBuilder fixedStatement(FixedStatement fx, Qualification q) {
+        CSharpContext.enterScope(Set.of());
+        try {
+            return new OutputBuilderImpl().add(text("fixed")).add(SpaceEnum.ONE).add(SymbolEnum.LEFT_PARENTHESIS)
+                    .add(declaration(fx.declaration(), q)).add(SymbolEnum.RIGHT_PARENTHESIS).add(SpaceEnum.ONE)
+                    .add(block(fx.block(), q));
+        } finally {
+            CSharpContext.exitScope();
+        }
     }
 
     private static OutputBuilder forStatement(ForStatement fs, String continueLabel, Qualification q) {

@@ -359,6 +359,8 @@ public final class CSharpTypeName {
         // a front end's value type: S? where it was written so (Nullable<S>), whatever the analysis says (maddi#239)
         if (frontEndValue(pt)) return pt.nullable() == NullableState.NULLABLE && !type.endsWith("?") ? type + "?" : type;
         // a method's own type parameter only where its method's signature allows (CSharpMethodPrinter)
+        // a pointer is never null-annotated: int* is a value
+        if (pt.pointers() > 0 && pt.arrays() == 0) return type;
         boolean reference = pt.arrays() > 0 || !pt.isPrimitiveExcludingVoid() && !type.endsWith("?") && !pt.isVoid()
                                                && !(pt.isTypeParameter() && pt.typeParameter().isMethodTypeParameter());
         return nullable == NullableState.NULLABLE && reference && valueTypeFree(pt, type)
@@ -430,6 +432,8 @@ public final class CSharpTypeName {
     }
 
     private static String of(ParameterizedType pt, Qualification q, boolean typeArgument) {
+        // an unmanaged pointer (maddi#239): its pointee's name and a star per level, int*, Point**
+        if (pt.isPointer()) return of(pt.withPointers(0), q, true) + "*".repeat(pt.pointers());
         if (pt.arrays() > 0 || multiRank(pt) > 0) {
             ArrayParts parts = arrayParts(pt, q);
             return parts.element() + String.join("", parts.specifiers());

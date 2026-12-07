@@ -142,6 +142,9 @@ public final class CSharpExpressionPrinter {
     public static OutputBuilder print(Expression e, Qualification q) {
         return switch (e) {
             case ConstructorCall cc -> constructorCall(cc, q);
+            // &x, a pointer to a variable, in an unsafe context (maddi#239)
+            case AddressOf ao -> new OutputBuilderImpl().add(text("&")).add(SpaceEnum.NONE)
+                    .add(operand(ao.precedence(), ao.expression(), q));
             // await e, in an async method (maddi#239)
             case AwaitExpression ae -> new OutputBuilderImpl().add(text("await")).add(SpaceEnum.ONE)
                     .add(operand(ae.precedence(), ae.expression(), q));

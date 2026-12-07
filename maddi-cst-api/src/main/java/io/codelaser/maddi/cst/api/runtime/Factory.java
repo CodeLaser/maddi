@@ -273,6 +273,9 @@ public interface Factory {
     /** {@code await e} (maddi#239). */
     AwaitExpression.Builder newAwaitBuilder();
 
+    /** {@code &x}, C#'s address of a variable (maddi#239). */
+    AddressOf.Builder newAddressOfBuilder();
+
     Equals newEquals(Expression lhs, Expression rhs);
 
     ExplicitConstructorInvocation.Builder newExplicitConstructorInvocationBuilder();
@@ -457,6 +460,9 @@ public interface Factory {
     SwitchStatementOldStyle.Builder newSwitchStatementOldStyleBuilder();
 
     SynchronizedStatement.Builder newSynchronizedBuilder();
+
+    /** C#'s {@code fixed (T* p = ...) body} (maddi#239). */
+    FixedStatement.Builder newFixedBuilder();
 
     OutputElement newText(String text);
 

@@ -25,6 +25,16 @@ import io.codelaser.maddi.cst.api.expression.Expression;
  * The variable is modelled as a pair of an array variable and an index expression.
  * Nested accesses (e.g. {@code a[i][j]}) are represented as a {@code DependentVariable}
  * whose {@link #arrayVariable()} is itself a {@code DependentVariable}.
+ * <p>
+ * Representing C# (CodeLaser/maddi#239) requires two more kinds of "array", each the variable's type explicitly the
+ * element's:
+ * <ul>
+ *   <li>an unmanaged pointer ({@code ParameterizedType#isPointer()}): {@code p[i]}, {@code *p} as {@code p[0]}, and
+ *   {@code p->f} as the field {@code f} of {@code p[0]}. The element is what the pointer points at, possibly a
+ *   variable whose address was taken ({@code AddressOf});</li>
+ *   <li>a value of an inline array type ({@code TypeInfo#inlineArrayLength()}): {@code s[i]}. The element is part
+ *   of the value held by the array variable, a local or a field: writing it writes that variable.</li>
+ * </ul>
  */
 public interface DependentVariable extends Variable {
 

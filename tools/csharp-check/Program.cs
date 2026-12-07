@@ -83,7 +83,9 @@ static class Checker
             .Concat(assemblies.Where(p => !platformNames.Contains(Path.GetFileName(p))).Select(Reference));
         var compilation = CSharpCompilation.Create("translated", clean, references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
-                nullableContextOptions: nullable ? NullableContextOptions.Enable : NullableContextOptions.Disable));
+                nullableContextOptions: nullable ? NullableContextOptions.Enable : NullableContextOptions.Disable,
+                // a front end's unsafe code (pointers, fixed, maddi#239) is printed in an unsafe context
+                allowUnsafe: true));
         var failed = clean.Count < files.Count;
         foreach (var d in compilation.GetDiagnostics())
         {
