@@ -1177,6 +1177,48 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A DataOutputStream's big-endian numbers and modified UTF-8 (iText sign's SignatureIdentifier), read back by a
+     * DataInputStream: the bytes and the values. Java's run and .NET's print the same.
+     */
+    @Test
+    public void dataOutputStream() {
+        String cs = behaves("dataOutputStream", """
+                package org.example.data;
+                import java.io.ByteArrayInputStream;
+                import java.io.ByteArrayOutputStream;
+                import java.io.DataInputStream;
+                import java.io.DataOutputStream;
+                import java.io.IOException;
+                public class Data {
+                    public static void main(String[] args) throws IOException {
+                        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                        try (DataOutputStream dos = new DataOutputStream(bos)) {
+                            dos.writeLong(-2L);
+                            dos.writeInt(258);
+                            dos.writeShort(-1);
+                            dos.writeBoolean(true);
+                            dos.writeUTF("h\\u00e9\\u20ac\\u0000");
+                            dos.write(new byte[] { 7, -7 });
+                            dos.writeDouble(1.5);
+                            dos.flush();
+                            System.out.println(dos.size());
+                        }
+                        byte[] bytes = bos.toByteArray();
+                        StringBuilder sb = new StringBuilder();
+                        for (byte b : bytes) sb.append(b & 0xFF).append(' ');
+                        System.out.println(sb.toString().trim());
+                        DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
+                        System.out.println(in.readLong() + " " + in.readInt() + " " + in.readShort() + " "
+                                           + in.readBoolean() + " " + in.readUTF().length() + " " + in.readByte() + " "
+                                           + in.readByte() + " " + in.readDouble());
+                    }
+                }
+                """);
+        contains(cs, "new DataOutputStream(");
+        contains(cs, ".WriteUTF(");
+    }
+
+    /**
      * A String of bytes, decoded by a charset, a named one or UTF-8; a static method called through this
      * (iText pdfua's AbstractResultMatrix, this.<T>createFixedSizedList). Java's run and .NET's print the same.
      */

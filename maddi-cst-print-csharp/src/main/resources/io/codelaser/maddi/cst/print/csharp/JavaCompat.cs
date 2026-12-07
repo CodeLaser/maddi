@@ -1918,6 +1918,126 @@ public class DataInputStream : IDisposable
     }
 }
 
+/// <summary>
+/// java.io.DataOutputStream: big-endian writes, Java's modified UTF-8; Size() counts the bytes written. A Stream, as
+/// Java's is an OutputStream: OutputStream's write, flush and close are the Stream's.
+/// </summary>
+public class DataOutputStream : Stream
+{
+    private readonly Stream output;
+    private int written;
+
+    public DataOutputStream(Stream output)
+    {
+        this.output = output;
+    }
+
+    public override void Write(byte[] buffer, int offset, int count)
+    {
+        output.Write(buffer, offset, count);
+        written += count;
+    }
+
+    // C# prefers WriteByte(int), declared here, to the override, which counts as Stream's: both call Put
+    public override void WriteByte(byte value) => Put(value);
+
+    private void Put(byte value)
+    {
+        output.WriteByte(value);
+        written++;
+    }
+
+    public void WriteBoolean(bool v) => Put((byte)(v ? 1 : 0));
+
+    public void WriteByte(int v) => Put(unchecked((byte)v));
+
+    public void WriteShort(int v)
+    {
+        Put(unchecked((byte)(v >> 8)));
+        Put(unchecked((byte)v));
+    }
+
+    public void WriteChar(int v) => WriteShort(v);
+
+    public void WriteInt(int v)
+    {
+        WriteShort(v >> 16);
+        WriteShort(v);
+    }
+
+    public void WriteLong(long v)
+    {
+        WriteInt((int)(v >> 32));
+        WriteInt((int)v);
+    }
+
+    public void WriteFloat(float v) => WriteInt(BitConverter.SingleToInt32Bits(v));
+
+    public void WriteDouble(double v) => WriteLong(BitConverter.DoubleToInt64Bits(v));
+
+    public void WriteBytes(string s)
+    {
+        foreach (var c in s) Put(unchecked((byte)c));
+    }
+
+    public void WriteChars(string s)
+    {
+        foreach (var c in s) WriteChar(c);
+    }
+
+    public void WriteUTF(string s)
+    {
+        var bytes = new List<byte>(s.Length);
+        foreach (var c in s)
+        {
+            if (c >= 0x01 && c < 0x80) bytes.Add((byte)c);
+            else if (c < 0x800)
+            {
+                bytes.Add((byte)(0xC0 | (c >> 6)));
+                bytes.Add((byte)(0x80 | (c & 0x3F)));
+            }
+            else
+            {
+                bytes.Add((byte)(0xE0 | (c >> 12)));
+                bytes.Add((byte)(0x80 | ((c >> 6) & 0x3F)));
+                bytes.Add((byte)(0x80 | (c & 0x3F)));
+            }
+        }
+        if (bytes.Count > 0xFFFF) throw new IOException("encoded string too long: " + bytes.Count + " bytes");
+        WriteShort(bytes.Count);
+        Write(bytes.ToArray(), 0, bytes.Count);
+    }
+
+    public int Size() => written;
+
+    public override void Flush() => output.Flush();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            output.Flush();
+            output.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    public override bool CanRead => false;
+    public override bool CanSeek => false;
+    public override bool CanWrite => true;
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+}
+
 /// <summary>java.util.BitSet: a growable set of bits.</summary>
 public class BitSet : ICloneable
 {

@@ -73,6 +73,9 @@ public class TestSharpenDirectives {
                             "java.security.GeneralSecurityException.GeneralSecurityException(java.lang.String)",
                             "iText.Bouncycastleconnector.BouncyCastleFactoryCreator.GetFactory().CreateGeneralSecurityException",
                             MemberKind.Method);
+                    configurator.unwrapInvocation("com.itextpdf.a.Factory.createHolder");
+                    configurator.unwrapInvocation("com.itextpdf.a.Factory.createResp"
+                            + "(com.itextpdf.a.IResponse)");
                 }
             }
             """;
@@ -80,7 +83,7 @@ public class TestSharpenDirectives {
     @Test
     public void parse() {
         List<SharpenDirectives.Call> calls = SharpenDirectives.parse(CONFIG);
-        assertEquals(29, calls.size());
+        assertEquals(31, calls.size());
         assertEquals(new SharpenDirectives.Call("addCustomUsingForMethodInvocation", List.of("java.util.Map.get",
                 "Collections.singletonList(\"iText.Commons.Internal.Runtime\")")), calls.get(1));
         assertEquals(new SharpenDirectives.Call("mapMethod", List.of("java.util.Arrays.binarySearch",
@@ -117,6 +120,9 @@ public class TestSharpenDirectives {
         // a constructor's chain, as a static method's: the call from its namespace's first type
         assertTrue(lines.contains("member java.security.GeneralSecurityException.new(String) -> "
                 + "BouncyCastleFactoryCreator.GetFactory().CreateGeneralSecurityException($*) using iText.Bouncycastleconnector\n"), lines);
+        // an unwrapped call is its one argument: by its signature, else by arity 1
+        assertTrue(lines.contains("member com.itextpdf.a.Factory.createHolder/1 -> $1\n"), lines);
+        assertTrue(lines.contains("member com.itextpdf.a.Factory.createResp(IResponse) -> $1\n"), lines);
         // sharpen's KeyStore, a list of iText's certificates: maddi's own line, the type argument qualified
         assertTrue(lines.contains("type java.security.KeyStore -> List<iText.Commons.Bouncycastle.Cert.IX509Certificate> "
                 + "using System.Collections.Generic\n"), lines);

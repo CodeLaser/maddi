@@ -282,6 +282,7 @@ type java.io.Writer -> TextWriter using System.IO
 type java.io.StringWriter -> StringWriter using System.IO
 type java.io.StringReader -> StringReader using System.IO
 pascal java.io.DataInputStream -> DataInputStream using Maddi.JavaCompat
+pascal java.io.DataOutputStream -> DataOutputStream using Maddi.JavaCompat
 pascal java.io.ByteArrayInputStream -> ByteArrayInputStream using Maddi.JavaCompat
 pascal java.io.ByteArrayOutputStream -> ByteArrayOutputStream using Maddi.JavaCompat
 pascal java.util.BitSet -> BitSet using Maddi.JavaCompat

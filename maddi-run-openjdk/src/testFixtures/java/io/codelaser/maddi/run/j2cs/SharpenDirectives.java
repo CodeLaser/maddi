@@ -224,6 +224,10 @@ final class SharpenDirectives {
             // VerifySignature (itext-dotnet's PrivateKeySignature, PdfPKCS7); no directive says so
             new String[]{"member java.security.Signature.sign/0", "$0.GenerateSignature()"},
             new String[]{"member java.security.Signature.verify/1", "$0.VerifySignature($1)"},
+            // iText's hand-written IX509Certificate gives the extended key usages as a non-generic IList of strings, or
+            // null as Java's: the list of strings Java's List<String> is
+            new String[]{"member java.security.cert.X509Certificate.getExtendedKeyUsage/0",
+                    "$0.GetExtendedKeyUsage()?.Cast<string>().ToList() using System.Linq"},
             // iText's hand-written EnumUtil takes the enum as its type argument, not as a Class (sign's KeyUsageExtension)
             new String[]{"member com.itextpdf.io.util.EnumUtil.getAllValuesOfEnum/1",
                     "EnumUtil.GetAllValuesOfEnum<{R0}>() using iText.IO.Util"},
@@ -286,6 +290,7 @@ final class SharpenDirectives {
                 case "mapProperty" -> mapProperty(c.arguments());
                 case "mapField" -> mapField(c.arguments());
                 case "mapMemberToInvocationsChain" -> mapChain(c.arguments());
+                case "unwrapInvocation" -> unwrap(c.arguments());
                 case "removeMethod" -> removeMethod(c.arguments());
                 case "addIfPreprocessorDirectiveCondition" -> condition(c.arguments());
                 case "mapMethodParametersOrder" -> parameters(c.arguments());
@@ -528,6 +533,23 @@ final class SharpenDirectives {
         String namespace = String.join(".", Arrays.copyOfRange(parts, 0, type));
         String call = String.join(".", Arrays.copyOfRange(parts, type, parts.length));
         return member(m.key(-1), call + (property ? "" : "($*)"), List.of(namespace));
+    }
+
+    /**
+     * {@code unwrapInvocation(method)}: the call is its one argument, the receiver dropped (iText's factory's
+     * {@code createOCSPResp(response)} is the response, whose C# counterpart has the wrapper's members). The key from
+     * the spec: its signature if it has one, else the arity 1 an unwrapped call has.
+     */
+    private boolean unwrap(List<String> a) {
+        if (a.size() != 1) return false;
+        String spec = a.getFirst().replace(" ", "");
+        int paren = spec.indexOf('(');
+        String path = paren < 0 ? spec : spec.substring(0, paren);
+        if (path.lastIndexOf('.') < 0) return false;
+        if (paren < 0) return member(path + "/1", "$1", List.of());
+        String signature = Member.simpleSignature(spec.substring(paren + 1, spec.lastIndexOf(')')));
+        if (signature.isEmpty() || signature.contains(",")) return false;
+        return member(path + "(" + signature + ")", "$1", List.of());
     }
 
     private boolean mapField(List<String> a) {
