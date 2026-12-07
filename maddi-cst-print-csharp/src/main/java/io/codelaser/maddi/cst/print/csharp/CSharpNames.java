@@ -290,14 +290,15 @@ public final class CSharpNames {
     /**
      * A static nested type of a generic type. C# makes a nested type generic in its enclosing types' parameters,
      * {@code Outer<E>.Inner}, which Java's static nested type is not: it is printed beside its primary type, in the
-     * namespace, and named without its enclosing types.
+     * namespace, and named without its enclosing types. Or one a mapping hoists ({@code hoist}, sharpen's
+     * {@code mapType} of a nested type to a namespace-level name).
      */
     static boolean hoisted(TypeInfo typeInfo) {
         TypeInfo enclosing = CstQueries.enclosing(typeInfo);
         return enclosing != null && typeInfo.enclosingMethod() == null && translated(typeInfo)
                && (typeInfo.isStatic() || typeInfo.isInterface() || typeInfo.typeNature().isEnum()
                    || typeInfo.typeNature().isRecord())
-               && genericScope(enclosing);
+               && (genericScope(enclosing) || CSharpContext.libraries().hoists(typeInfo));
     }
 
     /**

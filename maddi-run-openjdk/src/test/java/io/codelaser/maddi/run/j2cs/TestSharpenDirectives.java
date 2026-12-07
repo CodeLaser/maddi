@@ -42,6 +42,9 @@ public class TestSharpenDirectives {
                     configurator.mapType("java.util.Timer", "System.Threading.Timer");
                     configurator.mapType("com.itextpdf.a.IASN1Primitive", "iText.A.IAsn1Object");
                     configurator.mapType("com.itextpdf.a.Translated", "iText.A.Other");
+                    configurator.mapType("com.itextpdf.a.nodes.Document.OutputSettings", "iText.A.Nodes.OutputSettings");
+                    configurator.mapType("com.itextpdf.a.Evaluator.Matches", "MatchesElement");
+                    configurator.mapType("java.lang.Character.UnicodeScript", "iText.Commons.Utils.UnicodeScript?");
                     configurator.mapMethod("java.lang.Integer.toOctalString", "iText.Commons.Utils.JavaUtil.IntegerToOctalString", false);
                     configurator.mapMethod("java.lang.String.replaceAll", "iText.Commons.Utils.StringUtil.ReplaceAll");
                     configurator.mapMethod("java.lang.String.String(byte[], java.nio.charset.Charset)", "iText.Commons.Utils.JavaUtil.getStringForBytes", false);
@@ -69,15 +72,15 @@ public class TestSharpenDirectives {
     @Test
     public void parse() {
         List<SharpenDirectives.Call> calls = SharpenDirectives.parse(CONFIG);
-        assertEquals(21, calls.size());
+        assertEquals(24, calls.size());
         assertEquals(new SharpenDirectives.Call("addCustomUsingForMethodInvocation", List.of("java.util.Map.get",
                 "Collections.singletonList(\"iText.Commons.Internal.Runtime\")")), calls.get(1));
         assertEquals(new SharpenDirectives.Call("mapMethod", List.of("java.util.Arrays.binarySearch",
-                "iText.Commons.Utils.JavaUtil.ArraysBinarySearch", "false")), calls.get(11));
+                "iText.Commons.Utils.JavaUtil.ArraysBinarySearch", "false")), calls.get(14));
         assertEquals(new SharpenDirectives.Call("addCustomUsingForMethodInvocation", List.of(
                 "java.io.InputStream.read(byte[])", "Collections.singletonList(\"iText.Commons.Internal.Runtime\")")),
-                calls.get(17));
-        assertEquals(List.of("ab", "c"), calls.get(19).arguments());
+                calls.get(20));
+        assertEquals(List.of("ab", "c"), calls.get(22).arguments());
     }
 
     @Test
@@ -105,6 +108,11 @@ public class TestSharpenDirectives {
         assertTrue(lines.contains("rename com.itextpdf.io.codec.TIFFField.getType -> GetFieldType\n"), lines);
         // a translated type's mapType renames it, in its own namespace
         assertTrue(lines.contains("rename com.itextpdf.a.Translated -> Other\n"), lines);
+        // a nested one's to its namespace hoists it; to a simple name renames it where it is
+        assertTrue(lines.contains("hoist com.itextpdf.a.nodes.Document.OutputSettings -> OutputSettings\n"), lines);
+        assertTrue(lines.contains("rename com.itextpdf.a.Evaluator.Matches -> MatchesElement\n"), lines);
+        // a JDK enum maddi knows, which sharpen gives iText's counterpart: sharpen's (no utility class)
+        assertTrue(lines.contains("pascal java.lang.Character.UnicodeScript -> UnicodeScript using iText.Commons.Utils\n"), lines);
         assertEquals("iText.A.IAsn1Object", d.counterparts().get("com.itextpdf.a.IASN1Primitive"));
         assertTrue(d.summary().contains("removeMethod 1 converted, 0 not"), d.summary());
         assertTrue(lines.contains("remove com.itextpdf.io.source.RandomAccessFileOrArray.readUTF\n"), lines);

@@ -11,10 +11,14 @@
 # errors 150, unmapped uses 111 (Character.UnicodeScript still unmapped).
 # 2026-12-07, 14623bfe6: a null reaching an enum or a struct (CSharpValueNulls), KeyValuePair? of a JavaEntry:
 # 257 compile, errors 148.
+# 2026-12-07, 67bd7add0: Character.UnicodeScript as the compatibility library's JavaUnicodeScript (54bface29), the
+# DOM's NamedNodeMap and StringTokenizer: 265 compile, errors 29, unmapped uses 98. Most of the drop is likely
+# UnicodeScript's (the first record's 120 unknown names were Character). Left: SAX (XMLReader, DefaultHandler,
+# Attributes), CS0535 x9, CS0176 x4.
 types	271
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	271
-compilingFiles	257
-unmappedJdkUses	111
-errors	148
+compilingFiles	265
+unmappedJdkUses	98
+errors	29

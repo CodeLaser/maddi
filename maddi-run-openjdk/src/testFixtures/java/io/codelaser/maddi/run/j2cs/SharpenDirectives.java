@@ -298,7 +298,8 @@ final class SharpenDirectives {
     private static boolean sharpenKeeps(String from, String to) {
         Class<?> cls = jdkClass(from);
         if (cls == null || !MADDI_JDK_TYPES.contains(from) || !to.startsWith("iText.")) return false;
-        boolean utility = !cls.isInterface() && cls.getConstructors().length == 0
+        // an enum's public methods are static too (values, of): no utility class (Character.UnicodeScript)
+        boolean utility = !cls.isInterface() && !cls.isEnum() && cls.getConstructors().length == 0
                           && Arrays.stream(cls.getDeclaredMethods()).filter(m -> Modifier.isPublic(m.getModifiers()))
                                   .allMatch(m -> Modifier.isStatic(m.getModifiers()));
         return !utility;
@@ -314,6 +315,12 @@ final class SharpenDirectives {
             typeTargets.put(from, to);
             return true;
         }
+        // a nested type renamed where it is (Evaluator.Matches is Evaluator.MatchesElement)
+        if (from.startsWith("com.itextpdf.") && to.matches("\\w+") && !ItextSharpen.file(from).equals(from.replace('.', '/'))
+            && !excluded.test(from) && !typeTargets.containsKey(from) && keys.add("rename " + from)) {
+            line("rename " + from + " -> " + to);
+            return true;
+        }
         if (to.contains("<") || !to.contains(".")) return false;
         if (from.startsWith("com.itextpdf.")) {
             if (typeTargets.containsKey(from)) return false;
@@ -322,16 +329,19 @@ final class SharpenDirectives {
                 typeTargets.put(from, to);
                 return true;
             }
-            // a translated one, renamed in its own namespace (IASN1Encodable is IAsn1Encodable); a top-level type only
+            // a translated one, renamed in its own namespace (IASN1Encodable is IAsn1Encodable); or a nested one,
+            // declared there (Document.OutputSettings is OutputSettings)
             String file = ItextSharpen.file(from);
             int slash = file.lastIndexOf('/'), dot = to.lastIndexOf('.');
-            if (!file.equals(from.replace('.', '/'))
-                || !to.substring(0, dot).equals(ItextSharpen.namespace(from.substring(0, slash)))
+            boolean nested = !file.equals(from.replace('.', '/'));
+            if (!to.substring(0, dot).equals(ItextSharpen.namespace(from.substring(0, slash)))
                 || !keys.add("rename " + from)) {
                 return false;
             }
             typeTargets.put(from, to);
-            if (!to.substring(dot + 1).equals(from.substring(slash + 1))) {
+            if (nested) {
+                line("hoist " + from + " -> " + to.substring(dot + 1));
+            } else if (!to.substring(dot + 1).equals(from.substring(slash + 1))) {
                 line("rename " + from + " -> " + to.substring(dot + 1));
             }
             return true;

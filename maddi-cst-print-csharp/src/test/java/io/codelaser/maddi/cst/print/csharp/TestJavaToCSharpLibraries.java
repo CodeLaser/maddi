@@ -391,6 +391,44 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A static nested type a mapping hoists (sharpen's mapType of Document.OutputSettings to a namespace-level name):
+     * declared beside its primary type, used by its new name everywhere, while a method of the enclosing type may have
+     * the nested type's name; a nested type renamed in its enclosing type stays there.
+     */
+    @Test
+    public void hoistedType() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:hoist
+                hoist com.example.nodes.Document.OutputSettings -> OutputSettings
+                hoist com.example.nodes.Document.OutputSettings.Syntax -> Syntax
+                rename com.example.nodes.Document.Matches -> MatchesElement
+                """, "hoist.csmap")));
+        String cs = translate("Hoisted", """
+                package com.example.nodes;
+                public class Document {
+                    public static class OutputSettings {
+                        public enum Syntax { html, xml }
+                        private Syntax kind = Syntax.html;
+                        public Syntax syntax() { return kind; }
+                        public OutputSettings syntax(Syntax s) { kind = s; return this; }
+                    }
+                    public static class Matches { boolean matches(String s) { return s.isEmpty(); } }
+                    private OutputSettings settings = new OutputSettings();
+                    public OutputSettings outputSettings() { return settings; }
+                    public boolean xml() { return settings.syntax() == OutputSettings.Syntax.xml; }
+                    public boolean empty() { return new Matches().matches(""); }
+                }
+                """);
+        contains(cs, "public sealed class OutputSettings {");
+        contains(cs, "public enum Syntax {");
+        contains(cs, "public OutputSettings outputSettings()");
+        contains(cs, "== Syntax.Xml");
+        contains(cs, "public sealed class MatchesElement {");
+        assertFalse(cs.contains("Document.OutputSettings"), cs);
+        assertFalse(cs.contains("OutputSettings.Syntax"), cs);
+    }
+
+    /**
      * A method that keeps some of its parameters (sharpen's mapMethodParametersOrder), declared and called with them;
      * a field left out (removeField), with its assignments.
      */

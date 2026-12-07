@@ -1,0 +1,17 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=forms/main: itext-core's forms module printed as C# by
+# maddi-cst-print-csharp and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc), the modules it
+# depends on translated and compiled with it, not counted. Lower is better for printerCrashes, syntaxErrors,
+# unmappedJdkUses and errors, higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better
+# value here in the commit that earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at 67bd7add0: the default translation, none of iText's sharpen
+# configuration. 93 of 101 files compile; 25 errors (CS1503 x17, Stack<string>.Add x2); unmapped uses 1
+# (java.util.Calendar). The first run, at d03353924, before the DOM's NamedNodeMap and StringTokenizer: 92 compile,
+# errors 51.
+types	101
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	101
+compilingFiles	93
+unmappedJdkUses	1
+errors	25

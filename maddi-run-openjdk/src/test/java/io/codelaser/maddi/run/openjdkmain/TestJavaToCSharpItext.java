@@ -59,7 +59,8 @@ public class TestJavaToCSharpItext {
 
     private static JavaToKotlinRatchet.Corpus corpus(String main) throws Exception {
         JavaToKotlinRatchet.Corpus corpus = JavaToKotlinRatchet.parse("itext-core", main, null, false, true);
-        assertTrue(corpus.types().size() > 100, "only " + corpus.types().size() + " primary types");
+        // a guard against a parse that lost most of the module: barcodes, the smallest, has 38
+        assertTrue(corpus.types().size() > 30, "only " + corpus.types().size() + " primary types");
         return corpus;
     }
 

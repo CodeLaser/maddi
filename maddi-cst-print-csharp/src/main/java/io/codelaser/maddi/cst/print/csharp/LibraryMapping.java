@@ -216,6 +216,15 @@ public interface LibraryMapping {
     }
 
     /**
+     * A static nested type of the program that this mapping declares in its namespace, beside its primary type
+     * ({@code hoist com.example.Document.OutputSettings -> OutputSettings}, sharpen's {@code mapType} of a nested type
+     * to a namespace-level name); {@link #renamed(TypeInfo)} gives its name.
+     */
+    default boolean hoists(TypeInfo typeInfo) {
+        return false;
+    }
+
+    /**
      * The C# name of a method of the program, when this mapping renames it ({@code rename
      * com.example.Node.getType/0 -> GetNodeType}, sharpen's {@code mapMethod} to a name: a {@code GetType()} would
      * hide object's); its overrides and calls follow. Null: the usual name. The first mapping's.

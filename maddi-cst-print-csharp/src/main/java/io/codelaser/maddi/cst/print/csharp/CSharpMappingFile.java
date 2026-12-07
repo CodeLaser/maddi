@@ -85,6 +85,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * remove com.example.Rgb.new(Color)                           or one overload, a constructor too (/N, (Sig))
  * rename com.example.asn1.IASN1Set -> IAsn1Set                a type of the program with another name, same namespace
  * rename com.example.Node.getType/0 -> GetNodeType            or a method of the program, its overrides and calls
+ * hoist com.example.Document.OutputSettings -> OutputSettings  a static nested type, declared in its namespace
  * condition com.example.Images.create(Image,Color) -> !NETSTANDARD2_0   a method of the program under #if
  * parameters com.example.Crypto.new(Key,String,Process) -> 1, 2   the parameters a method keeps, in C#'s order
  * remove com.example.io.Reader.process                       or a field of the program left out, and its assignments
@@ -214,6 +215,7 @@ public final class CSharpMappingFile implements LibraryMapping {
     private final Set<String> ignoredInterfaces = new HashSet<>();
     private final Set<String> removed = new HashSet<>();
     private final Map<String, String> renames = new HashMap<>();
+    private final Set<String> hoists = new HashSet<>();
     private final Map<String, String> conditions = new HashMap<>();
     private final Map<String, int[]> parameterOrders = new HashMap<>();
     private final Map<String, String> packageNamespaces = new HashMap<>();
@@ -318,6 +320,11 @@ public final class CSharpMappingFile implements LibraryMapping {
     }
 
     @Override
+    public boolean hoists(TypeInfo typeInfo) {
+        return !hoists.isEmpty() && hoists.contains(typeInfo.fullyQualifiedName());
+    }
+
+    @Override
     public String renamed(MethodInfo method) {
         return method.isConstructor() ? null : byMethod(renames, method);
     }
@@ -409,6 +416,15 @@ public final class CSharpMappingFile implements LibraryMapping {
         if ("remove".equals(directive)) {
             if (rest.isEmpty() || rest.contains(" ")) throw new IllegalArgumentException("expected: remove <type>.<member>[/N|(Sig)]");
             removed.add(rest);
+            return;
+        }
+        if ("hoist".equals(directive)) {
+            String[] parts = rest.split("\\s*->\\s*");
+            if (parts.length != 2 || parts[0].contains(" ") || !parts[1].matches("\\w+")) {
+                throw new IllegalArgumentException("expected: hoist <nested type> -> <simple name>");
+            }
+            renames.put(parts[0], parts[1]);
+            hoists.add(parts[0]);
             return;
         }
         if ("rename".equals(directive)) {

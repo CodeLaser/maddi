@@ -215,6 +215,14 @@ public final class CSharpLibraries implements LibraryMapping {
     }
 
     @Override
+    public boolean hoists(TypeInfo typeInfo) {
+        for (LibraryMapping m : mappings) {
+            if (m.hoists(typeInfo)) return true;
+        }
+        return false;
+    }
+
+    @Override
     public boolean removes(MethodInfo method) {
         for (LibraryMapping m : mappings) {
             if (m.removes(method)) return true;
