@@ -773,11 +773,13 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         // as the parameters (signature): the interface's own method returns string? when the analysis says so
         NullableState resultState = verdictInAdapter(sam, sam.returnType())
                 ? CSharpContext.program().facts().nullable(sam) : NullableState.UNSPECIFIED;
-        String result = CSharpTypeName.withNullable(signature.result(), CSharpTypeName.of(signature.result(), q),
-                resultState);
+        // an enum's or a struct's result that may be null is the interface's X? (CSharpValueNulls), the delegate's too
+        boolean valueNull = !isVoid && CSharpValueNulls.nullable(sam);
+        String result = CSharpValueNulls.declared(valueNull, signature.result(),
+                CSharpTypeName.withNullable(signature.result(), CSharpTypeName.of(signature.result(), q), resultState));
         List<String> delegateArguments = new ArrayList<>(parameterTypes);
-        if (!isVoid) delegateArguments.add(CSharpTypeName.withNullable(signature.result(),
-                CSharpTypeName.argument(signature.result(), q), resultState));
+        if (!isVoid) delegateArguments.add(CSharpValueNulls.declared(valueNull, signature.result(),
+                CSharpTypeName.withNullable(signature.result(), CSharpTypeName.argument(signature.result(), q), resultState)));
         String delegate = (isVoid ? "Action" : "Func")
                           + (delegateArguments.isEmpty() ? "" : "<" + String.join(", ", delegateArguments) + ">");
         String self = CSharpNames.type(typeInfo) + CSharpNames.typeParameters(typeInfo.typeParameters());
@@ -1042,8 +1044,11 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             if (property != null) {
                 // the interface's property, left to the subclasses
                 if (declared.add(property)) {
-                    out.add(new OutputBuilderImpl().add(new TextImpl("public abstract "
-                            + CSharpTypeName.of(CstSupertypes.substituteDroppingWildcards(m.returnType(), left.typeArguments()), q) + " " + property
+                    ParameterizedType returned = CstSupertypes.substituteDroppingWildcards(m.returnType(), left.typeArguments());
+                    // an enum's or a struct's result that may be null is the family's X? (CSharpValueNulls)
+                    String type = CSharpValueNulls.declared(CSharpNames.translated(m.typeInfo())
+                                                            && CSharpValueNulls.nullable(m), returned, CSharpTypeName.of(returned, q));
+                    out.add(new OutputBuilderImpl().add(new TextImpl("public abstract " + type + " " + property
                             + " { get; }")));
                 }
                 continue;
@@ -1057,6 +1062,10 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             ParameterizedType returned = CstSupertypes.substituteDroppingWildcards(m.returnType(), left.typeArguments());
             String returnType = CSharpTypeName.withNullable(returned, CSharpTypeName.of(returned, q),
                     CSharpContext.program().facts().nullable(m));
+            // an enum's or a struct's result that may be null is the family's X? (CSharpValueNulls)
+            if (CSharpNames.translated(m.typeInfo())) {
+                returnType = CSharpValueNulls.declared(CSharpValueNulls.nullable(m), returned, returnType);
+            }
             StringBuilder sb = new StringBuilder("public abstract ").append(returnType).append(' ')
                     .append(name).append('(');
             StringBuilder signature = new StringBuilder(name);

@@ -207,6 +207,43 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         contains(cs, "list.Add((Script) s)");
     }
 
+    /**
+     * ValueReferences.VALUE: an interface method's enum result that may be null is X? in the whole family, the
+     * abstract redeclaration a class that leaves it to its subclasses makes, and the lambda adapter's result and
+     * delegate too (iText sign's IValidationEvent.getEventType, AbstractCertificateChainEvent). Java's run and .NET's
+     * print the same.
+     */
+    @Test
+    public void valueNullsInSynthesizedMembers() {
+        policy = CSharpProgram.Policy.DEFAULT.withValueReferences(CSharpProgram.ValueReferences.VALUE)
+                .withEnumConstants(CSharpProgram.EnumConstants.AS_DECLARED);
+        String cs = behaves("valueNullsInSynthesizedMembers", """
+                package org.example.policies;
+                public class Events {
+                    enum Kind { DSS, OCSP }
+                    interface Event { Kind kind(); }
+                    abstract static class ChainEvent implements Event {
+                        String name() { return "chain"; }
+                    }
+                    static class Dss extends ChainEvent {
+                        @Override
+                        public Kind kind() { return Kind.DSS; }
+                    }
+                    static class Unknown implements Event {
+                        @Override
+                        public Kind kind() { return null; }
+                    }
+                    static String describe(Event e) { return e.kind() == null ? "none" : e.kind().name(); }
+                    public static void main(String[] args) {
+                        Event lambda = () -> Kind.OCSP;
+                        System.out.println(describe(new Dss()) + " " + describe(new Unknown()) + " " + describe(lambda));
+                    }
+                }
+                """);
+        contains(cs, "public abstract Kind? Kind { get; }");
+        contains(cs, "Func<Kind?> f");
+    }
+
     /** AS_DECLARED keeps Java's name, as sharpen does. */
     @Test
     public void enumConstantsAsDeclared() {

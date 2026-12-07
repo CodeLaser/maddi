@@ -133,6 +133,35 @@ final class SharpenDirectives {
     /** The JDK types whose iText counterpart sharpen's mapType names, and which keep it ({@link #sharpenKeeps}). */
     private final Set<String> sharpenTypes = new HashSet<>();
     private final Map<String, List<String>> customUsings = new HashMap<>();
+    /** The directives of which a later one, of the same member or type, replaces an earlier one. */
+    private static final Set<String> REPLACED = Set.of("mapType", "mapMethod", "mapProperty", "mapField",
+            "mapMethodParametersOrder", "mapMemberToInvocationsChain");
+
+    /**
+     * The calls, a directive that a later one of the same member or type replaces left out: the configurator is a map,
+     * the last directive is the one sharpen applies (sign's BouncyCastleDigest, mapped to DigestUtilities and then to
+     * iText's own BouncyCastleDigest; PdfPKCS7's constructor, its parameters "1, 2, 3, 6" and then "1, 2, 3, 5, 6").
+     */
+    static List<Call> lastWins(List<Call> calls) {
+        Map<String, Integer> last = new HashMap<>();
+        for (int i = 0; i < calls.size(); i++) {
+            Call c = calls.get(i);
+            if (REPLACED.contains(c.directive()) && !c.arguments().isEmpty()) {
+                last.put(c.directive() + " " + c.arguments().getFirst().replaceAll("\\s+", ""), i);
+            }
+        }
+        List<Call> kept = new ArrayList<>();
+        for (int i = 0; i < calls.size(); i++) {
+            Call c = calls.get(i);
+            if (REPLACED.contains(c.directive()) && !c.arguments().isEmpty()
+                && last.get(c.directive() + " " + c.arguments().getFirst().replaceAll("\\s+", "")) != i) {
+                continue;
+            }
+            kept.add(c);
+        }
+        return kept;
+    }
+
     /** {@code addCustomUsingDeclaration}'s aliases, {@code Paths = List<List<IntPoint>>}: the name to the type. */
     private final Map<String, String> aliases = new HashMap<>();
     private final Set<String> keys = new HashSet<>();
@@ -186,6 +215,9 @@ final class SharpenDirectives {
             // X509Certificate is iText's hand-written IX509Certificate, whose name for it is GetTbsCertificate; no
             // directive says so
             new String[]{"member java.security.cert.X509Certificate.getTBSCertificate/0", "$0.GetTbsCertificate()"},
+            // iText's hand-written EnumUtil takes the enum as its type argument, not as a Class (sign's KeyUsageExtension)
+            new String[]{"member com.itextpdf.io.util.EnumUtil.getAllValuesOfEnum/1",
+                    "EnumUtil.GetAllValuesOfEnum<{R0}>() using iText.IO.Util"},
             // sharpen's Calendar is DateTime, which iText's hand-written XMP takes and gives (XMPMetaImpl)
             new String[]{"type java.util.Calendar", "DateTime using System"},
             // and its Date, which iText's hand-written DateTimeUtil takes and gives
@@ -219,7 +251,8 @@ final class SharpenDirectives {
     }
 
     /** Reads one module's configuration: the calls of all its {@code SharpenConfig*.java} sources, in order. */
-    void read(List<Call> calls) {
+    void read(List<Call> all) {
+        List<Call> calls = lastWins(all);
         for (Call c : calls) {
             if ("addCustomUsingForMethodInvocation".equals(c.directive()) && c.arguments().size() == 2) {
                 String ns = c.arguments().get(1).replaceAll(".*\"(.*)\".*", "$1");

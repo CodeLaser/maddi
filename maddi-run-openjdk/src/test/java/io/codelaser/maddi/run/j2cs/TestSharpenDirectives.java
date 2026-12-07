@@ -205,4 +205,26 @@ public class TestSharpenDirectives {
         System.out.println(sharpen.notFound().size() + " not found: " + sharpen.notFound());
         System.out.println(sharpen.mapping().lines().count() + " lines");
     }
+
+    /** A later directive of the same type or member replaces an earlier one, as in sharpen's configurator. */
+    @Test
+    public void lastWins() {
+        List<SharpenDirectives.Call> calls = SharpenDirectives.lastWins(SharpenDirectives.parse("""
+                public class SharpenConfigMapping implements MappingConfiguration {
+                    public void applyMappingConfiguration(MappingConfigurator configurator) {
+                        configurator.mapType("com.itextpdf.a.Digest", "Org.BouncyCastle.Security.DigestUtilities");
+                        configurator.mapMethodParametersOrder("com.itextpdf.a.Pkcs.Pkcs(java.lang.String,"
+                                + "java.lang.String,boolean)", "1, 3");
+                        configurator.mapType("com.itextpdf.a.Digest", "iText.A.Digest");
+                        configurator.mapMethodParametersOrder("com.itextpdf.a.Pkcs.Pkcs(java.lang.String,java.lang.String,"
+                                + "boolean)", "1, 2, 3");
+                        configurator.mapType("com.itextpdf.a.Other", "iText.A.Other");
+                    }
+                }
+                """));
+        assertEquals(3, calls.size(), calls.toString());
+        assertEquals(List.of("com.itextpdf.a.Digest", "iText.A.Digest"), calls.get(0).arguments());
+        assertEquals("1, 2, 3", calls.get(1).arguments().get(1));
+        assertEquals("com.itextpdf.a.Other", calls.get(2).arguments().getFirst());
+    }
 }
