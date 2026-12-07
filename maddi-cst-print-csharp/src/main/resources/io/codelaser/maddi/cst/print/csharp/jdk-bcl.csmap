@@ -245,8 +245,6 @@ type java.nio.charset.Charset -> Encoding using System.Text
 type java.nio.charset.CharsetEncoder -> Encoding using System.Text
 type java.nio.charset.CharsetDecoder -> Encoding using System.Text
 type java.nio.charset.CharacterCodingException -> DecoderFallbackException using System.Text
-type java.nio.ByteBuffer -> ArraySegment<byte> using System
-type java.nio.CharBuffer -> string
 type java.lang.Throwable -> Exception using System
 type java.lang.Exception -> Exception using System
 type java.lang.RuntimeException -> Exception using System
@@ -686,7 +684,8 @@ member java.nio.charset.Charset.newEncoder/0 -> $0
 member java.nio.charset.CharsetEncoder.charset/0 -> $0
 member java.nio.charset.CharsetEncoder.canEncode/1 -> JavaCharsets.CanEncode($0, $1) using Maddi.JavaCompat
 # a CharsetDecoder is its Encoding, strict: malformed input throws DecoderFallbackException, Java's
-# CharacterCodingException. A ByteBuffer only as an array wrapped for it (PdfAXMPUtil's UTF-8 check), an ArraySegment
+# CharacterCodingException. ByteBuffer.wrap only as decode's argument (PdfAXMPUtil's UTF-8 check), an ArraySegment; the type
+# itself is not mapped: its other members (array, get, remaining) have no ArraySegment counterpart
 member java.nio.charset.Charset.newDecoder/0 -> JavaCharsets.NewDecoder($0) using Maddi.JavaCompat
 member java.nio.charset.CharsetDecoder.decode/1 -> JavaCharsets.Decode($0, $1) using Maddi.JavaCompat
 member java.nio.ByteBuffer.wrap/1 -> new ArraySegment<byte>((byte[]) (object) $1) using System
