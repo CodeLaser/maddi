@@ -7,10 +7,12 @@
 # a Spring service's api module, whose wildcards bound concrete types where timefold's bound type parameters. The
 # unmapped uses are mostly third-party libraries no mapping file covers yet (api: 309 com.google, 115 io.grpc, 49
 # of the JDK itself); the errors are their types (CS0246, CS0103) before anything of the translation's own.
+# 2026-12-07, maddi 5a24d8eaf: Pattern.compile with flags, String.regionMatches (1 unmapped use; the rest of the gain
+# likely from the Charset or Appendable rows since 7574abf4e): 242 compile, errors 494, unmapped uses 477.
 types	274
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	274
-compilingFiles	241
-unmappedJdkUses	478
-errors	495
+compilingFiles	242
+unmappedJdkUses	477
+errors	494
