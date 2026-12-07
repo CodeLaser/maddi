@@ -105,6 +105,87 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         assertFalse(cs.contains("OffsetType?"), cs);
     }
 
+    /**
+     * ValueReferences.VALUE: an enum's or a struct's variable is X? only where a null reaches it (CSharpValueNulls),
+     * as iText's code has them: a local assigned null, a field compared with null and its constructor's parameter
+     * that a null is passed to, a generic property read into one (X? as its type argument), Map.Entry's
+     * KeyValuePair; where X is expected the value is cast. What no null reaches stays X. Java's run and .NET's print
+     * the same.
+     */
+    @Test
+    public void valueNulls() {
+        policy = CSharpProgram.Policy.DEFAULT.withValueReferences(CSharpProgram.ValueReferences.VALUE)
+                .withEnumConstants(CSharpProgram.EnumConstants.AS_DECLARED);
+        String cs = behaves("valueNulls", """
+                package org.example.policies;
+                import java.util.HashMap;
+                import java.util.Map;
+                import java.util.TreeMap;
+                public class Scripts {
+                    enum Script { LATIN, GREEK }
+                    enum Overflow { FIT, VISIBLE }
+                    static class Range {
+                        Script script;
+                        int end;
+                        Range(Script script, int end) { this.script = script; this.end = end; }
+                    }
+                    private final Map<Integer, Object> properties = new HashMap<>();
+                    @SuppressWarnings("unchecked")
+                    <T> T getProperty(int key) { return (T) properties.get(key); }
+                    static Script of(char c) { return c < 'm' ? Script.LATIN : Script.GREEK; }
+                    static Script plain(Script s) { return s; }
+                    static String first(String text) {
+                        Script first = null;
+                        for (char c : text.toCharArray()) {
+                            Script s = of(c);
+                            if (first == null) first = s;
+                            else if (first != s) break;
+                        }
+                        return first == null ? "none" : plain(first).name();
+                    }
+                    static int ranges(String text) {
+                        Range current = new Range(null, text.length());
+                        for (char c : text.toCharArray()) {
+                            if (current.script == null) current.script = of(c);
+                        }
+                        return current.script == Script.LATIN ? 1 : 0;
+                    }
+                    String overflow(boolean set) {
+                        Overflow old = null;
+                        if (set) properties.put(1, Overflow.FIT);
+                        old = this.<Overflow>getProperty(1);
+                        properties.put(2, old);
+                        return old == Overflow.FIT ? "fit" : "none";
+                    }
+                    static String entry(TreeMap<Float, String> stops, float x) {
+                        Map.Entry<Float, String> e = null;
+                        if (stops != null) e = stops.higherEntry(x);
+                        String v = null;
+                        if (e != null) v = ((Map.Entry<Float, String>) e).getValue();
+                        return v;
+                    }
+                    public static void main(String[] args) {
+                        TreeMap<Float, String> stops = new TreeMap<>();
+                        stops.put(1f, "one");
+                        stops.put(5f, "five");
+                        Scripts p = new Scripts();
+                        System.out.println(first("abz") + " " + first("") + " " + ranges("ab") + " " + ranges("")
+                                           + " " + p.overflow(false) + " " + p.overflow(true) + " " + entry(stops, 2f)
+                                           + " " + (entry(stops, 6f) == null));
+                    }
+                }
+                """);
+        contains(cs, "Script? first = null;");
+        contains(cs, "Script s = Of(c);");
+        contains(cs, "internal Script? script;");
+        contains(cs, "Overflow? old = null;");
+        contains(cs, "GetProperty<Overflow?>(1)");
+        contains(cs, "internal static Script Plain(Script s)");
+        contains(cs, "Plain((Script) first)");
+        contains(cs, "internal Range(Script? script, int end)");
+        contains(cs, "KeyValuePair<float, string>? e = null;");
+    }
+
     /** AS_DECLARED keeps Java's name, as sharpen does. */
     @Test
     public void enumConstantsAsDeclared() {

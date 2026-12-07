@@ -39,8 +39,9 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
 
     @Override
     public OutputBuilder print(Qualification q, boolean asParameterInRecordDeclaration) {
-        String type = CSharpTypeName.declared(fieldInfo.type(), CSharpContext.program().readOnly(fieldInfo),
-                CSharpContext.program().facts().nullable(fieldInfo), q);
+        String type = CSharpValueNulls.declared(CSharpValueNulls.nullable(fieldInfo), fieldInfo.type(),
+                CSharpTypeName.declared(fieldInfo.type(), CSharpContext.program().readOnly(fieldInfo),
+                        CSharpContext.program().facts().nullable(fieldInfo), q));
         String name = CSharpNames.field(fieldInfo);
         if (asParameterInRecordDeclaration) return new OutputBuilderImpl().add(new TextImpl(type + " " + name));
 
@@ -66,7 +67,7 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
                                                           || CSharpInner.initializedInConstructor(fieldInfo.owner()));
         if (fieldInfo.initializer() != null && !fieldInfo.initializer().isEmpty() && !inConstructor) {
             b.add(SymbolEnum.assignment("=")).add(CSharpExpressionPrinter.initializer(fieldInfo.initializer(),
-                    fieldInfo.type(), q));
+                    CSharpValueNulls.target(fieldInfo.type(), CSharpValueNulls.nullable(fieldInfo)), q));
         }
         return b.add(SymbolEnum.SEMICOLON);
     }
@@ -111,11 +112,13 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
         // a getter that code outside the program may override, as the policy has it: a virtual property
         String inheritance = CSharpModifiers.inheritance(property.getter(), f.owner());
         String modifiers = inheritance == null ? access : access + " " + inheritance;
-        b.add(new TextImpl(modifiers + " " + CSharpTypeName.declared(f.type(), CSharpContext.program().readOnly(f),
-                        CSharpContext.program().facts().nullable(f), q))).add(SpaceEnum.ONE)
+        b.add(new TextImpl(modifiers + " " + CSharpValueNulls.declared(CSharpValueNulls.nullable(f), f.type(),
+                        CSharpTypeName.declared(f.type(), CSharpContext.program().readOnly(f),
+                        CSharpContext.program().facts().nullable(f), q)))).add(SpaceEnum.ONE)
                 .add(new TextImpl(property.name() + " " + accessors));
         if (f.initializer() != null && !f.initializer().isEmpty() && (f.isStatic() || !CSharpInner.initializedInConstructor(f.owner()))) {
-            b.add(SymbolEnum.assignment("=")).add(CSharpExpressionPrinter.initializer(f.initializer(), f.type(), q))
+            b.add(SymbolEnum.assignment("=")).add(CSharpExpressionPrinter.initializer(f.initializer(),
+                    CSharpValueNulls.target(f.type(), CSharpValueNulls.nullable(f)), q))
                     .add(SymbolEnum.SEMICOLON);
         }
         return b;

@@ -2728,6 +2728,10 @@ public class JavaEntry<K, V>
 
     public static implicit operator KeyValuePair<K, V>(JavaEntry<K, V> e) => new KeyValuePair<K, V>(e.Key, e.Value);
 
+    /// <summary>Into a KeyValuePair? that a null reaches (higherEntry of none): null stays null.</summary>
+    public static implicit operator KeyValuePair<K, V>?(JavaEntry<K, V>? e) =>
+        e == null ? null : new KeyValuePair<K, V>(e.Key, e.Value);
+
     public override bool Equals(object? o) =>
         o is JavaEntry<K, V> e && Equals(Key, e.Key) && Equals(Value, e.Value);
 

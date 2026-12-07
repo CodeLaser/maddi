@@ -156,8 +156,9 @@ public class TestJavaToCSharpFacts extends CommonJavaToCSharp {
     /**
      * A superclass's method that implements a subclass's interface method is of its override family: the interface's
      * parameter is read-only only when the superclass's is ({@code Scoring.Collect} keeps the {@code ISet} that
-     * {@code Base.Collect} adds to, CS0535 otherwise). A nullable {@code BigInteger} is C#'s struct, without {@code ?}:
-     * {@code BigInteger?} is {@code Nullable<BigInteger>}, which no longer overrides.
+     * {@code Base.Collect} adds to, CS0535 otherwise). A nullable {@code BigInteger}, C#'s struct, is
+     * {@code BigInteger?} in its whole override family ({@link CSharpValueNulls}): {@code Nullable<BigInteger>} on one
+     * side only would no longer override; and its {@code big != null} would always be true.
      */
     @Test
     public void inheritedFamilyAndStructs() {
@@ -188,8 +189,8 @@ public class TestJavaToCSharpFacts extends CommonJavaToCSharp {
         contains(cs, "void Collect(ISet<string> set);");
         contains(cs, "public override void Collect(ISet<string> set) { set.Add(\"leaf\"); }");
         assertFalse(cs.contains("IReadOnlySet"), cs);
-        contains(cs, "override bool Contains(BigInteger big)");
-        assertFalse(cs.contains("BigInteger?"), cs);
+        contains(cs, "internal abstract bool Contains(BigInteger? big);");
+        contains(cs, "internal override bool Contains(BigInteger? big) => big != null;");
     }
 
     /**

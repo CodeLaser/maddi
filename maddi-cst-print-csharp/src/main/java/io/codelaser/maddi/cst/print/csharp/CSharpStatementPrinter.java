@@ -270,7 +270,10 @@ public final class CSharpStatementPrinter {
             case IN -> "ref readonly ";
             default -> "";
         };
-        b.add(text(ref + (implicitlyTyped(lvc) ? "var" : local(type, q)))).add(SpaceEnum.ONE);
+        // an enum's or a struct's local that a null reaches: X? (CSharpValueNulls), never var, which would be X
+        boolean nullValue = lvc.localVariableStream().anyMatch(CSharpValueNulls::nullable);
+        b.add(text(ref + (implicitlyTyped(lvc) && !nullValue ? "var"
+                : CSharpValueNulls.declared(nullValue, type, local(type, q))))).add(SpaceEnum.ONE);
         return b.add(lvc.localVariableStream().map(v -> {
             OutputBuilder d = new OutputBuilderImpl().add(text(CSharpContext.declare(v.simpleName())));
             CSharpNullability.declared(lvc, v);
@@ -281,7 +284,8 @@ public final class CSharpStatementPrinter {
             }
             if (init != null && !init.isEmpty()) {
                 d.add(SymbolEnum.assignment("=")).add(CSharpNullability.initializer(lvc, v, init,
-                        CSharpExpressionPrinter.initializer(init, v == lv ? type : v.parameterizedType(), q)));
+                        CSharpExpressionPrinter.initializer(init, CSharpValueNulls.target(v == lv ? type
+                                : v.parameterizedType(), nullValue), q)));
             }
             return d;
         }).collect(OutputBuilderImpl.joining(SymbolEnum.COMMA)));
@@ -506,7 +510,7 @@ public final class CSharpStatementPrinter {
         }
     }
 
-    private static boolean implicitlyTyped(LocalVariableCreation lvc) {
+    static boolean implicitlyTyped(LocalVariableCreation lvc) {
         if (!lvc.otherLocalVariables().isEmpty()) return false;
         LocalVariable lv = lvc.localVariable();
         Expression init = lv.assignmentExpression();

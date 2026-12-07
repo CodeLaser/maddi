@@ -215,6 +215,8 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         NullableState nullable = CSharpContext.program().facts().nullable(methodInfo);
         String type = CSharpTypeName.declared(methodInfo.returnType(), CSharpContext.program().readOnly(methodInfo),
                 nullable, q);
+        // an enum's or a struct's result that may be null: X? (CSharpValueNulls)
+        type = CSharpValueNulls.declared(CSharpValueNulls.nullable(methodInfo), methodInfo.returnType(), type);
         return nullableTypeParameter(methodInfo.returnType(), methodInfo, nullable) ? type + "?" : type;
     }
 
@@ -396,6 +398,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             type = CSharpTypeName.argument(p.parameterizedType(), q);
         } else {
             type = CSharpTypeName.declared(p.parameterizedType(), program.readOnly(p), program.facts().nullable(p), q);
+            type = CSharpValueNulls.declared(CSharpValueNulls.nullable(p), p.parameterizedType(), type);
             if (program.facts().preconditionNonNull(p) && program.facts().nullable(p) != NullableState.NULLABLE) {
                 CSharpContext.message(CSharpPrintCode.PRECONDITION_NON_NULL, p, p.methodInfo().name() + "(" + p.name()
                         + "): non-nullable, the method's precondition");

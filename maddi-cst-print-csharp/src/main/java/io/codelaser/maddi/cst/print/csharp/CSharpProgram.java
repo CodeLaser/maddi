@@ -800,6 +800,8 @@ public final class CSharpProgram {
      * files. {@link CSharpContext#memo} has a file's own for {@link #NONE}, which knows no program.
      */
     static final class Memo {
+        /** Where nulls reach C#'s value types ({@link CSharpValueNulls}), computed on first use. */
+        volatile CSharpValueNulls valueNulls;
         /** The self-bounded type parameters of a program type ({@link CSharpWildcardInterfaces#removed}). */
         final Map<TypeInfo, List<TypeParameter>> wildcardInterfaces = new ConcurrentHashMap<>();
         /** Whether an inner class takes its enclosing instance ({@link CSharpInner#withOuter}). */

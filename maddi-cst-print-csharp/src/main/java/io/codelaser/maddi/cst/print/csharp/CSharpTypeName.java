@@ -97,6 +97,11 @@ public final class CSharpTypeName {
             "KeyValuePair", "ValueTuple", "JavaChronoUnit", "JavaPeriod", "JavaTimeUnit", "BigInteger",
             "MidpointRounding");
 
+    /** A C# value type's name, as a mapping writes it: {@code KeyValuePair}, {@code DateTime}. */
+    static boolean valueTypeName(String name) {
+        return VALUE_TYPES.contains(name);
+    }
+
     /** The structs a Java reference type maps to, {@link #valueReference}. */
     private static final Set<String> STRUCTS = Set.of("decimal", "Guid", "DateOnly", "TimeOnly", "DateTime",
             "DateTimeOffset", "TimeSpan", "JavaChronoUnit", "JavaPeriod", "JavaTimeUnit");

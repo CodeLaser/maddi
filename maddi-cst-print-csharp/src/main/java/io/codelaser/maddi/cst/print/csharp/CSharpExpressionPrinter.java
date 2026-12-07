@@ -951,10 +951,25 @@ public final class CSharpExpressionPrinter {
     /** A call's type arguments: a dropped type token's, Java's explicit ones, or those C# cannot infer. */
     private static String typeArguments(MethodCall mc, Qualification q) {
         String tokenArgument = typeTokenArgument(mc, q);
-        return tokenArgument != null ? tokenArgument
-                : CSharpContext.program().erasedGeneric(mc.methodInfo()) ? ""
-                : mc.typeArguments().isEmpty() ? inferredTypeArguments(mc, q) : mc.typeArguments().stream()
-                .map(t -> CSharpTypeName.argument(t, q)).collect(Collectors.joining(", ", "<", ">"));
+        if (tokenArgument != null) return tokenArgument;
+        if (CSharpContext.program().erasedGeneric(mc.methodInfo())) return "";
+        // this.<OverflowPropertyValue>getProperty(…) into a variable a null reaches: GetProperty<OverflowPropertyValue?>,
+        // whose (T) of a null is null, not an exception (CSharpValueNulls)
+        boolean nullable = CSharpValueNulls.nullableTypeArgument(mc);
+        if (mc.typeArguments().isEmpty()) {
+            String inferred = inferredTypeArguments(mc, q);
+            return nullable && !inferred.isEmpty() && mc.methodInfo().typeParameters().size() == 1
+                    ? inferred.substring(0, inferred.length() - 1) + "?>" : inferred;
+        }
+        TypeParameter result = mc.methodInfo().returnType().typeParameter();
+        List<TypeParameter> typeParameters = mc.methodInfo().typeParameters();
+        List<String> printed = new ArrayList<>();
+        for (int k = 0; k < mc.typeArguments().size(); k++) {
+            String argument = CSharpTypeName.argument(mc.typeArguments().get(k), q);
+            boolean ofResult = nullable && k < typeParameters.size() && typeParameters.get(k).equals(result);
+            printed.add(ofResult && !argument.endsWith("?") ? argument + "?" : argument);
+        }
+        return "<" + String.join(", ", printed) + ">";
     }
 
     /**
@@ -1766,6 +1781,9 @@ public final class CSharpExpressionPrinter {
         // char c = 0, sc[p] = 0xFFFF: Java narrows an int constant that fits a char implicitly, C# narrows none to char
         OutputBuilder charFromInt = charFromIntConstant(value, target);
         if (charFromInt != null) return charFromInt;
+        // an enum's or a struct's value that a null may reach, X?, where X is expected: cast, which throws on a null
+        // as Java's use would (CSharpValueNulls)
+        if (CSharpValueNulls.unboxes(inner, target)) return unboxCast(CSharpTypeName.of(target, q), value, q);
         if (inner instanceof InlineConditional ic && nullSafe(ic) == null && !coalescing(ic)
             && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target))) {
             // the branches: C#'s conditional takes its type from them; a?.b and a ?? b as written
@@ -2256,6 +2274,9 @@ public final class CSharpExpressionPrinter {
                     list.add(SymbolEnum.DOT).add(text("AsReadOnlyList()")));
         }
         boolean captured = method != null && i < method.parameters().size() && CSharpWildcards.capturedParameter(method, i);
+        if (method != null && i < method.parameters().size()) {
+            target = CSharpValueNulls.target(target, CSharpValueNulls.nullable(method.parameters().get(i)));
+        }
         return CSharpNullability.intoParameter(value, method, i, converted(value, target, q, !captured));
     }
 
@@ -2394,7 +2415,7 @@ public final class CSharpExpressionPrinter {
                || constantLambda(inner, target) != null || implementation(inner, target) != null
                || covariantArray(inner, target) || rawCastInto(inner, target) || keySetAsSet(inner, target)
                || wildcardIntoGeneric(inner, target) || rawIntoGeneric(inner, target)
-               || charFromIntConstant(value, target) != null
+               || charFromIntConstant(value, target) != null || CSharpValueNulls.unboxes(inner, target)
                || inner instanceof InlineConditional ic
                   && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target));
     }
@@ -2572,7 +2593,8 @@ public final class CSharpExpressionPrinter {
                                || CSharpMethodPrinter.plainResult(method) && unboxed(unwrap(value)))) {
             return unboxCast(CSharpTypeName.argument(value.parameterizedType(), q), value, q);
         }
-        return CSharpNullability.intoReturn(value, converted(value, method == null ? null : method.returnType(), q));
+        return CSharpNullability.intoReturn(value, converted(value, method == null ? null
+                : CSharpValueNulls.target(method.returnType(), CSharpValueNulls.nullable(method)), q));
     }
 
     /**
@@ -3094,7 +3116,8 @@ public final class CSharpExpressionPrinter {
             OutputBuilder value = unboxCast(CSharpTypeName.argument(a.value().parameterizedType(), q), a.value(), q);
             return new OutputBuilderImpl().add(target).add(SymbolEnum.assignment(operator)).add(value);
         }
-        ParameterizedType targetType = a.variableTarget().parameterizedType();
+        ParameterizedType targetType = CSharpValueNulls.target(a.variableTarget().parameterizedType(),
+                a.assignmentOperator() == null && CSharpValueNulls.nullable(a.variableTarget()));
         OutputBuilder value = "+=".equals(operator) && targetType != null && targetType.isJavaLangString()
                               && targetType.arrays() == 0 ? stringOperand(a.precedence(), a.value(), q)
                 : converts(a.value(), targetType) ? converted(a.value(), targetType, q) : operand(a.precedence(), a.value(), q);
