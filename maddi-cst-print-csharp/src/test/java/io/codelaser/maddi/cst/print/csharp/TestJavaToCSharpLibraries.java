@@ -658,7 +658,7 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         assertEquals(List.of(
                 new LibraryMapping.NuGetPackage("Microsoft.Extensions.Logging.Abstractions", "10.0.0")),
                 libraries.requirements().packages());
-        assertEquals(List.of(CSharpCompat.FILE_NAME),
+        assertEquals(List.of(CSharpCompat.FILE_NAME, CSharpCompat.UNICODE_SCRIPT_FILE_NAME),
                 libraries.requirements().sources().stream().map(LibraryMapping.Source::fileName).toList());
         String project = libraries.projectFile("net10.0", false);
         contains(project, "<PackageReference Include=\"Microsoft.Extensions.Logging.Abstractions\" Version=\"10.0.0\" />");

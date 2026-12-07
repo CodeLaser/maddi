@@ -96,7 +96,9 @@ final class CSharpBcl implements LibraryMapping {
     }
 
     private static final Requirements REQUIREMENTS = new Requirements(List.of(),
-            List.of(new Source(CSharpCompat.FILE_NAME, CSharpCompat::source)));
+            List.of(new Source(CSharpCompat.FILE_NAME, CSharpCompat::source),
+                    new Source(CSharpCompat.UNICODE_SCRIPT_FILE_NAME,
+                            () -> CSharpCompat.source(CSharpCompat.UNICODE_SCRIPT_FILE_NAME))));
 
     /** The compatibility library, which the translation calls where it needs Java's behaviour. */
     @Override

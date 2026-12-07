@@ -670,6 +670,10 @@ member java.lang.Character.isIdentifierIgnorable/1 -> JavaCharacter.IsIdentifier
 member java.lang.Character.charValue/0 -> (char) @0
 member java.lang.Character.valueOf/1 -> $1
 member java.lang.Character.getType/1 -> JavaCharacter.GetType($1) using Maddi.JavaCompat
+# Character.UnicodeScript: the compatibility library's (JavaUnicodeScript.cs, JavaUnicodeScriptTable), Java's constants
+type java.lang.Character.UnicodeScript -> JavaUnicodeScript using Maddi.JavaCompat
+member java.lang.Character.UnicodeScript.of/1 -> JavaUnicodeScripts.Of($1) using Maddi.JavaCompat
+member java.lang.Character.UnicodeScript.forName/1 -> JavaUnicodeScripts.ForName($1) using Maddi.JavaCompat
 member java.lang.Character.charCount/1 -> (@1 >= 0x10000 ? 2 : 1)
 member java.lang.Character.toChars/1 -> char.ConvertFromUtf32($1).ToCharArray()
 
