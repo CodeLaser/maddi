@@ -4464,6 +4464,47 @@ public static class JavaCharsets
             _ => Encoding.GetEncoding(n),
         };
     }
+
+    /// <summary>Charset.isSupported: a name ForName knows.</summary>
+    public static bool IsSupported(string name)
+    {
+        try { ForName(name); return true; }
+        catch (ArgumentException) { return false; }
+        catch (NotSupportedException) { return false; }
+    }
+
+    /// <summary>Charset.name and displayName: Java's canonical name (UTF-8, ISO-8859-1), where .NET's WebName is lower case.</summary>
+    public static string Name(Encoding encoding)
+    {
+        string web = encoding.WebName;
+        return web.ToLowerInvariant() switch
+        {
+            "utf-8" => "UTF-8",
+            "us-ascii" => "US-ASCII",
+            "utf-16be" => "UTF-16BE",
+            "utf-16" => "UTF-16LE", // Encoding.Unicode, ForName's UTF-16LE
+            "utf-32" => "UTF-32LE",
+            "utf-32be" => "UTF-32BE",
+            "shift_jis" => "Shift_JIS",
+            "big5" => "Big5",
+            var w when w.StartsWith("iso-", StringComparison.Ordinal) || w.StartsWith("euc-", StringComparison.Ordinal)
+                       || w.StartsWith("koi8-", StringComparison.Ordinal) || w.StartsWith("gb", StringComparison.Ordinal)
+                => web.ToUpperInvariant(),
+            _ => web, // windows-1252, as Java's
+        };
+    }
+
+    /// <summary>CharsetEncoder.canEncode: the encoding writes the text without a replacement.</summary>
+    public static bool CanEncode(Encoding encoding, string text)
+    {
+        var strict = (Encoding) encoding.Clone();
+        strict.EncoderFallback = EncoderFallback.ExceptionFallback;
+        try { strict.GetByteCount(text); return true; }
+        catch (EncoderFallbackException) { return false; }
+    }
+
+    /// <summary>CharsetEncoder.canEncode of a char: a lone surrogate cannot be.</summary>
+    public static bool CanEncode(Encoding encoding, char c) => !char.IsSurrogate(c) && CanEncode(encoding, c.ToString());
 }
 
 /// <summary>

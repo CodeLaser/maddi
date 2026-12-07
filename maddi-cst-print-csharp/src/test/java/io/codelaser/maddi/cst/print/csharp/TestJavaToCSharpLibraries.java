@@ -994,6 +994,37 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "m.GetNamedItem(\"b\", \"urn:x\" ?? \"\")");
     }
 
+    /**
+     * A Charset by name, its canonical name, and its encoder's canEncode (jsoup's Document and Entities): Java's run and
+     * .NET's print the same.
+     */
+    @Test
+    public void charsetEncoder() {
+        String cs = behaves("charsetEncoder", """
+                package org.example.enc;
+                import java.nio.charset.Charset;
+                import java.nio.charset.CharsetEncoder;
+                import java.nio.charset.StandardCharsets;
+                public class Enc {
+                    public static void main(String[] args) {
+                        StringBuilder sb = new StringBuilder();
+                        for (String n : new String[] { "utf-8", "US-ASCII", "iso-8859-1", "UTF-16BE", "windows-1252" }) {
+                            Charset c = Charset.forName(n);
+                            CharsetEncoder e = c.newEncoder();
+                            sb.append(c.name()).append('/').append(c.displayName()).append(':')
+                              .append(e.canEncode('\u00e9')).append(e.canEncode("\u20ac")).append(e.canEncode('a'))
+                              .append(e.charset().name().equals(c.name())).append(' ');
+                        }
+                        sb.append(StandardCharsets.UTF_8.name()).append(' ')
+                          .append(Charset.isSupported("UTF-8")).append(Charset.isSupported("no-such-charset"));
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "Encoding e = c;");
+        contains(cs, "JavaCharsets.CanEncode(e, \"€\")");
+    }
+
     /** Appendable as StringBuilder (sharpen's choice): append of a CharSequence, a char, a range; Java's run and .NET's print the same. */
     @Test
     public void appendable() {

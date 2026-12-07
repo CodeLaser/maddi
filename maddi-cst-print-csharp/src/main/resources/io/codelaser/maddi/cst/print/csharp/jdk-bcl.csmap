@@ -242,6 +242,7 @@ pascal java.util.concurrent.atomic.AtomicInteger -> AtomicInteger using Maddi.Ja
 pascal java.util.concurrent.atomic.AtomicLong -> AtomicLong using Maddi.JavaCompat
 pascal java.util.concurrent.atomic.AtomicReference -> AtomicReference using Maddi.JavaCompat
 type java.nio.charset.Charset -> Encoding using System.Text
+type java.nio.charset.CharsetEncoder -> Encoding using System.Text
 type java.lang.Throwable -> Exception using System
 type java.lang.Exception -> Exception using System
 type java.lang.RuntimeException -> Exception using System
@@ -659,6 +660,14 @@ member java.lang.CharSequence.charAt/1 -> $0[$1]
 member java.lang.CharSequence.isEmpty/0 -> $0.Length == 0
 member java.lang.CharSequence.subSequence/2 -> $0[@1..@2]
 member java.nio.charset.Charset.defaultCharset/0 -> Encoding.UTF8 using System.Text
+member java.nio.charset.Charset.forName/1 -> JavaCharsets.ForName($1) using Maddi.JavaCompat
+member java.nio.charset.Charset.isSupported/1 -> JavaCharsets.IsSupported($1) using Maddi.JavaCompat
+member java.nio.charset.Charset.name/0 -> JavaCharsets.Name($0) using Maddi.JavaCompat
+member java.nio.charset.Charset.displayName/0 -> JavaCharsets.Name($0) using Maddi.JavaCompat
+# a CharsetEncoder is its Encoding: canEncode asks it with an exception fallback
+member java.nio.charset.Charset.newEncoder/0 -> $0
+member java.nio.charset.CharsetEncoder.charset/0 -> $0
+member java.nio.charset.CharsetEncoder.canEncode/1 -> JavaCharsets.CanEncode($0, $1) using Maddi.JavaCompat
 member java.lang.Enum.compareTo/1 -> $0.CompareTo($1)
 member java.lang.Character.isDigit/1 -> char.IsDigit((char) $1)
 member java.lang.Character.isLetter/1 -> char.IsLetter((char) $1)
