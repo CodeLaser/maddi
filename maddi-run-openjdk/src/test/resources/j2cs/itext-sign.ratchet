@@ -10,10 +10,11 @@
 # Calendar; unmapped uses 566. A printer crash in formatter2's Line.carryOutSplit (QualifiedValidator).
 # 2026-12-07, 38fc0c25c: no printer crash: formatter2's split points after a newline (4984c3a6b); 88 compile, errors
 # 1037. (printerCrashes 1 -> 0, syntaxCleanFiles 192 -> 193, compilingFiles 86 -> 88, errors 1043 -> 1037)
+# 2026-12-07, c3529fcef: errors 1036, unmapped uses 565; LocalDateTime.isBefore, java.time's comparisons.
 types	193
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	193
 compilingFiles	88
-unmappedJdkUses	566
-errors	1037
+unmappedJdkUses	565
+errors	1036
