@@ -633,14 +633,16 @@ public final class CSharpTypeName {
             return pt.nullable() == NullableState.NULLABLE
                    && (!typeInfo.typeNature().isEnum() || CSharpNames.simpleEnum(typeInfo));
         }
-        // a translated C# enum: X? unless the policy has it as the value, as sharpen does (EnumReferences.VALUE)
+        // a translated C# enum: X? unless the policy has it as the value, as sharpen does (ValueReferences.VALUE)
         if (typeInfo.typeNature().isEnum()) {
             return CSharpNames.translated(typeInfo) && CSharpNames.simpleEnum(typeInfo)
-                   && CSharpContext.program().enumReferences() == CSharpProgram.EnumReferences.NULLABLE;
+                   && CSharpContext.program().valueReferences() == CSharpProgram.ValueReferences.NULLABLE;
         }
         if (CSharpNames.translated(typeInfo)) return false;
         LibraryMapping.TypeMapping bcl = CSharpContext.libraries().type(typeInfo);
-        return bcl != null && !bcl.ofArgument() && STRUCTS.contains(bcl.name());
+        // a struct the mapping makes of a JDK type, DateTime of a Date: nullable unless the policy has it as the value
+        return bcl != null && !bcl.ofArgument() && STRUCTS.contains(bcl.name())
+               && CSharpContext.program().valueReferences() == CSharpProgram.ValueReferences.NULLABLE;
     }
 
     /**

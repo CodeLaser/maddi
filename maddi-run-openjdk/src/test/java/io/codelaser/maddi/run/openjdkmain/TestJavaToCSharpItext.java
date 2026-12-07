@@ -111,8 +111,8 @@ public class TestJavaToCSharpItext {
                 .withAccessors(CSharpProgram.Accessors.METHODS)
                 // and Java's enum constants: RELATIVE_ON_GRADIENT
                 .withEnumConstants(CSharpProgram.EnumConstants.AS_DECLARED)
-                // and an enum reference the C# enum itself, not nullable
-                .withEnumReferences(CSharpProgram.EnumReferences.VALUE)
+                // and a reference to a C# enum or a struct (Date as DateTime) the value itself, not nullable
+                .withValueReferences(CSharpProgram.ValueReferences.VALUE)
                 // net10's counterpart is itext-dotnet's netstandard2.0 build, without System.Drawing's overloads
                 .withDefines("NETSTANDARD2_0")
                 // step 3: the API against itext-dotnet's, sharpen's translation of the same files

@@ -186,6 +186,8 @@ final class SharpenDirectives {
             new String[]{"member java.security.cert.X509Certificate.getTBSCertificate/0", "$0.GetTbsCertificate()"},
             // sharpen's Calendar is DateTime, which iText's hand-written XMP takes and gives (XMPMetaImpl)
             new String[]{"type java.util.Calendar", "DateTime using System"},
+            // and its Date, which iText's hand-written DateTimeUtil takes and gives
+            new String[]{"type java.util.Date", "DateTime using System"},
             // sharpen's AWT is System.Drawing, in methods compiled under #if !NETSTANDARD2_0
             new String[]{"type java.awt.Image", "Image using System.Drawing"},
             new String[]{"type java.awt.Color", "Color using System.Drawing"});
@@ -392,9 +394,19 @@ final class SharpenDirectives {
         int dot = to.lastIndexOf('.');
         List<String> usings = new ArrayList<>(customUsings.getOrDefault(a.get(0), List.of()));
         if (dot < 0) {
-            // renamed: an instance method's; a static one's owner is whatever type maps the owner, not known here
+            // renamed: an instance method's; a static one's owner is whatever type maps the owner, not known here,
+            // unless it is a left-out iText type, whose hand-written counterpart has its name (DateTimeUtil's
+            // getCurrentTimeDate is GetCurrentUtcTime)
             Boolean isStatic = m.isStatic();
-            if (isStatic == null || isStatic || m.constructor()) return false;
+            if (isStatic == null || m.constructor()) return false;
+            if (isStatic) {
+                if (!spec.startsWith("com.itextpdf.") || lastDot <= 0) return false;
+                String owner = path.substring(0, lastDot);
+                int ownerDot = owner.lastIndexOf('.');
+                if (!excluded.test(owner) || ownerDot < 0 || counterparts().containsKey(owner)) return false;
+                usings.addFirst(ItextSharpen.namespace(owner.substring(0, ownerDot)));
+                return member(m.key(-1), owner.substring(ownerDot + 1) + "." + to + "($*)", usings);
+            }
             return member(m.key(-1), "$0." + to + "($*)", usings);
         }
         String owner = to.substring(0, dot);

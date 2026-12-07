@@ -160,9 +160,9 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
                 defines, apiReference);
     }
 
-    /** This ratchet with enum references as {@code references} says ({@link CSharpProgram.EnumReferences}). */
-    public JavaToCSharpRatchet withEnumReferences(CSharpProgram.EnumReferences references) {
-        return new JavaToCSharpRatchet(name, ratchetFile, policy.withEnumReferences(references), upstream, handWritten,
+    /** This ratchet with value-type references as {@code references} says ({@link CSharpProgram.ValueReferences}). */
+    public JavaToCSharpRatchet withValueReferences(CSharpProgram.ValueReferences references) {
+        return new JavaToCSharpRatchet(name, ratchetFile, policy.withValueReferences(references), upstream, handWritten,
                 defines, apiReference);
     }
 

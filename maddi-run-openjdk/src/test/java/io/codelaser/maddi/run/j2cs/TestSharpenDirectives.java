@@ -132,6 +132,9 @@ public class TestSharpenDirectives {
                 "rename com.itextpdf.commons.bouncycastle.asn1.IASN1Encodable -> IAsn1Encodable\n"), sharpen.mapping());
         assertTrue(sharpen.mapping().contains(
                 "rename com.itextpdf.commons.bouncycastle.asn1.IASN1Primitive -> IAsn1Object\n"), sharpen.mapping());
+        // Date is DateTime (a left-out type's static method renamed, DateTimeUtil.GetCurrentUtcTime, needs the sources'
+        // static-ness, which this test has not: the commons ratchet has it)
+        assertTrue(sharpen.mapping().contains("type java.util.Date -> DateTime using System\n"), sharpen.mapping());
         // and sharpen's file of it, IAsn1Object.cs, is the translation's counterpart, not hand-written beside it
         assertTrue(sharpen.handWritten().stream().noneMatch(p -> p.endsWith("asn1/IAsn1Object.cs")));
         assertTrue(sharpen.counterparts().get("commons").stream().anyMatch(p -> p.endsWith("asn1/IAsn1Object.cs")));

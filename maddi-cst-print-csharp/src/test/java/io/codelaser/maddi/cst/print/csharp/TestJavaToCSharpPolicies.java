@@ -95,10 +95,10 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         contains(pascal, "public static bool Relative(OffsetType? t)");
     }
 
-    /** EnumReferences.VALUE: an enum reference is the C# enum itself, as sharpen has it. */
+    /** ValueReferences.VALUE: an enum reference is the C# enum itself, as sharpen has it. */
     @Test
-    public void enumReferencesValue() {
-        policy = CSharpProgram.Policy.DEFAULT.withEnumReferences(CSharpProgram.EnumReferences.VALUE);
+    public void valueReferencesValue() {
+        policy = CSharpProgram.Policy.DEFAULT.withValueReferences(CSharpProgram.ValueReferences.VALUE);
         String cs = csharp(MODES);
         contains(cs, "public static bool Relative(OffsetType t)");
         contains(cs, "public static string Label(OffsetType t)");
