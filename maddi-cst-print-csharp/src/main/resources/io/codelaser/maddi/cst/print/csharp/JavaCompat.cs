@@ -4028,6 +4028,28 @@ public class JavaArrayList<E> : List<E>
         return items.Count > 0;
     }
 
+    public virtual bool AddAll(int index, ICollection<E> items)
+    {
+        InsertRange(index, items);
+        return items.Count > 0;
+    }
+
+    /// <summary>removeAll and retainAll of a collection: what it contains, by Equals, as Java's contains.</summary>
+    public virtual bool RemoveAll(System.Collections.IEnumerable c)
+    {
+        var those = c.Cast<object?>().ToList();
+        return RemoveAll(e => those.Contains(e)) > 0;
+    }
+
+    public virtual bool RetainAll(System.Collections.IEnumerable c)
+    {
+        var those = c.Cast<object?>().ToList();
+        return RemoveAll(e => !those.Contains(e)) > 0;
+    }
+
+    /// <summary>AbstractList.removeRange(from, to), which C#'s RemoveRange(index, count) is not, virtual as Java's.</summary>
+    protected virtual void RemoveRangeTo(int fromIndex, int toIndex) => RemoveRange(fromIndex, toIndex - fromIndex);
+
     public virtual bool Remove(object? item) => item is E e && base.Remove(e);
 
     public virtual E Remove(int index)
@@ -4056,6 +4078,9 @@ public class JavaArrayList<E> : List<E>
     }
 
     public new virtual void Clear() => base.Clear();
+
+    /// <summary>AbstractCollection.toString: "[a, b]", each element as String.valueOf.</summary>
+    public override string ToString() => "[" + string.Join(", ", this.Select(e => JavaString.ValueOf(e))) + "]";
 
     /// <summary>ArrayList.clone: a shallow copy, an object as Java's is; an override may return its own type (covariant).</summary>
     public virtual object Clone() => new JavaArrayList<E>(this);

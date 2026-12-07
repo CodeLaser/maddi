@@ -336,6 +336,22 @@ member java.lang.Iterable.iterator/0 -> $0.Iterator() using Maddi.JavaCompat
 member java.util.Collection.iterator/0 -> $0.Iterator() using Maddi.JavaCompat
 member java.util.List.listIterator/0 -> $0.Iterator() using Maddi.JavaCompat
 member java.util.List.listIterator/1 -> $0.Iterator($1) using Maddi.JavaCompat
+# a program class that extends ArrayList, or super in one, is a JavaArrayList: its virtual methods, which the
+# class's overrides are, not List's or the compatibility library's extensions
+member java.util.ArrayList.add/1 ?javaArrayList -> $0.Add($1)
+statement java.util.ArrayList.add/1 ?javaArrayList -> $0.Add($1)
+member java.util.ArrayList.add/2 ?javaArrayList -> $0.Add($1, $2)
+member java.util.ArrayList.remove(Object) ?javaArrayList -> $0.Remove((object) $1)
+statement java.util.ArrayList.remove(Object) ?javaArrayList -> $0.Remove((object) $1)
+member java.util.ArrayList.addAll/1 ?javaArrayList -> $0.AddAll($1)
+statement java.util.ArrayList.addAll/1 ?javaArrayList -> $0.AddAll($1)
+member java.util.ArrayList.addAll/2 ?javaArrayList -> $0.AddAll($1, $2)
+statement java.util.ArrayList.addAll/2 ?javaArrayList -> $0.AddAll($1, $2)
+member java.util.ArrayList.removeAll/1 ?javaArrayList -> $0.RemoveAll($1)
+statement java.util.ArrayList.removeAll/1 ?javaArrayList -> $0.RemoveAll($1)
+member java.util.ArrayList.retainAll/1 ?javaArrayList -> $0.RetainAll($1)
+statement java.util.ArrayList.retainAll/1 ?javaArrayList -> $0.RetainAll($1)
+member java.util.ArrayList.removeRange/2 -> $0.RemoveRangeTo($1, $2)
 member java.util.List.add/2 -> $0.Insert($1, $2)
 # a List's SequencedCollection methods, as a Deque's
 member java.util.List.addFirst/1 -> $0.Insert(0, $1)
@@ -1805,6 +1821,9 @@ override java.io.Reader.close/0 -> Close
 override java.io.Writer.close/0 -> Close
 # an AbstractMap subclass extends JavaCompat's JavaMap, whose entries are JavaEntrySet: no clash with a nested EntrySet class
 override java.util.AbstractMap.entrySet/0 -> JavaEntrySet
+# removeRange(from, to): JavaArrayList's RemoveRangeTo, as List's RemoveRange(index, count) is another and not virtual
+override java.util.ArrayList.removeRange/2 -> RemoveRangeTo
+override java.util.AbstractList.removeRange/2 -> RemoveRangeTo
 # a translated method that overrides getMessage() of a Throwable is the property: public override string Message
 property java.lang.Throwable.getMessage/0 -> Message
 

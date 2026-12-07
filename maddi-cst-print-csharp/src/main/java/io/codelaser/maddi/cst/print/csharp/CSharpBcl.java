@@ -609,6 +609,18 @@ final class CSharpBcl implements LibraryMapping {
         return CstQueries.classChain(t).stream().anyMatch(s -> "java.util.ArrayList".equals(s.fullyQualifiedName()));
     }
 
+    /**
+     * The receiver is a JavaArrayList: a program class that extends ArrayList, or super in one, whose calls reach
+     * JavaArrayList's virtual methods rather than List's or the compatibility library's extensions.
+     */
+    static boolean javaArrayListReceiver(MethodCall call) {
+        if (arrayListSubclass(call)) return true;
+        return call != null && call.object() instanceof io.codelaser.maddi.cst.api.expression.VariableExpression ve
+               && ve.variable() instanceof io.codelaser.maddi.cst.api.variable.This t && t.writeSuper()
+               && ve.parameterizedType() != null && ve.parameterizedType().typeInfo() != null
+               && LIST_BASES.contains(ve.parameterizedType().typeInfo().fullyQualifiedName());
+    }
+
     /** The receiver is a collection parameter that is read-only in C# ({@link CSharpReadOnly}). */
     private static boolean readOnlyReceiver(MethodCall call) {
         return call != null && CSharpContext.program().readOnly(call.object());

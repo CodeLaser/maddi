@@ -263,6 +263,62 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * An ArrayList subclass that overrides every change, add, insert, remove of an element and at an index, addAll
+     * at the end and at an index, removeAll, retainAll and removeRange, each calling super's; calls through the
+     * subclass reach the overrides (jsoup's ChangeNotifyingArrayList in iText styled-xml-parser). Java's run and .NET's
+     * print the same.
+     */
+    @Test
+    public void arrayListChangeOverrides() {
+        String cs = behaves("arrayListChangeOverrides", """
+                package org.example.changes;
+                import java.util.ArrayList;
+                import java.util.Arrays;
+                import java.util.Collection;
+                import java.util.List;
+                public class Changes {
+                    static class Notifying<E> extends ArrayList<E> {
+                        int changes;
+                        @Override public boolean add(E e) { changes++; return super.add(e); }
+                        @Override public void add(int index, E e) { changes++; super.add(index, e); }
+                        @Override public E remove(int index) { changes++; return super.remove(index); }
+                        @Override public boolean remove(Object o) { changes++; return super.remove(o); }
+                        @Override public boolean addAll(Collection<? extends E> c) { changes++; return super.addAll(c); }
+                        @Override public boolean addAll(int index, Collection<? extends E> c) {
+                            changes++;
+                            return super.addAll(index, c);
+                        }
+                        @Override public boolean removeAll(Collection<?> c) { changes++; return super.removeAll(c); }
+                        @Override public boolean retainAll(Collection<?> c) { changes++; return super.retainAll(c); }
+                        @Override protected void removeRange(int from, int to) { changes++; super.removeRange(from, to); }
+                        void dropMiddle() { removeRange(1, size() - 1); }
+                    }
+                    public static void main(String[] args) {
+                        Notifying<String> list = new Notifying<>();
+                        boolean added = list.add("a");
+                        list.add("b");
+                        list.add(0, "z");
+                        list.addAll(Arrays.asList("c", "d", "e"));
+                        list.addAll(1, List.of("x", "y"));
+                        System.out.println(added + " " + list + " " + list.changes);
+                        System.out.println(list.remove("x") + " " + list.remove(0) + " " + list.remove("none"));
+                        list.removeAll(List.of("c", "q"));
+                        System.out.println(list + " " + list.changes);
+                        list.retainAll(Arrays.asList("y", "a", "b", "e"));
+                        list.dropMiddle();
+                        System.out.println(list + " " + list.changes);
+                        Notifying<Integer> ints = new Notifying<>();
+                        ints.addAll(List.of(5, 6, 7));
+                        ints.remove(0);
+                        System.out.println(ints + " " + ints.changes);
+                    }
+                }
+                """);
+        contains(cs, "base.AddAll(index, c)");
+        contains(cs, "protected override void RemoveRangeTo(int from, int to)");
+    }
+
+    /**
      * A BufferedInputStream subclass that caps what it reads, marks, reads past a small buffer, resets and reads again,
      * its reset using the protected markpos (jsoup's ConstrainableInputStream in iText styled-xml-parser). Java's run
      * and .NET's print the same.
