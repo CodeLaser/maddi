@@ -347,8 +347,8 @@ public final class CSharpProgram {
             builder.enumConstants = policy.enumConstants();
             builder.valueReferences = policy.valueReferences();
             builder.declaredProperties = policy.accessors() != Accessors.METHODS;
-            return analyzeTranslated(primaryTypes.stream().filter(t -> !policy.libraries().excludes(t)).toList(), policy,
-                    builder);
+            return analyzeTranslated(primaryTypes.stream().filter(t -> !policy.libraries().excludes(t)).toList(),
+                    primaryTypes.stream().filter(t -> policy.libraries().excludes(t)).toList(), policy, builder);
         } finally {
             CSharpContext.program(previous);
         }
@@ -358,7 +358,8 @@ public final class CSharpProgram {
      * The analyses, each in the context of the program as far as the ones before have it: C#'s names of the program's
      * types ({@link CSharpNames#type}) depend on its delegates, ambiguous and prefixed hoisted names.
      */
-    private static CSharpProgram analyzeTranslated(Collection<TypeInfo> primaryTypes, Policy policy, Builder b) {
+    private static CSharpProgram analyzeTranslated(Collection<TypeInfo> primaryTypes, Collection<TypeInfo> leftOut,
+                                                   Policy policy, Builder b) {
         CSharpContext.program(b.build());
         List<TypeInfo> all = new ArrayList<>();
         primaryTypes.forEach(t -> all.addAll(CstQueries.allTypes(t)));
@@ -384,6 +385,10 @@ public final class CSharpProgram {
                 if (i.typeInfo() != null) implemented.add(i.typeInfo());
             }
         }
+        // a type the mappings leave out has a counterpart (iText's hand-written BouncyCastleDigest), which implements
+        // its interfaces: an interface it implements is no delegate (IExternalDigest)
+        leftOut.stream().flatMap(t -> CstQueries.allTypes(t).stream()).flatMap(t -> t.interfacesImplemented().stream())
+                .filter(i -> i.typeInfo() != null).forEach(i -> implemented.add(i.typeInfo()));
         candidates.removeAll(implemented);
         // C# constrains a type parameter by an interface, not by a delegate (CS0701)
         candidates.removeAll(bounds);

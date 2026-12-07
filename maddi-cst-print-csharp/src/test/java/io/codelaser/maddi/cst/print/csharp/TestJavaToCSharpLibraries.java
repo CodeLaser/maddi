@@ -480,6 +480,38 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A functional interface whose one implementation a mapping leaves out stays an interface: the left-out type's
+     * counterpart implements it (iText's hand-written BouncyCastleDigest and IExternalDigest), as no delegate can be.
+     */
+    @Test
+    public void interfaceOfLeftOutImplementation() {
+        compile = false; // the hand-written C# is not here
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:digest
+                exclude com.example.sig.BouncyDigest
+                pascal com.example.sig.BouncyDigest -> BouncyDigest using Com.Example.Sig
+                """, "digest.csmap")));
+        String cs = translate("Digests", parseAll("""
+                package com.example.sig;
+                public interface ExternalDigest {
+                    String digest(String algorithm);
+                }
+                """, """
+                package com.example.sig;
+                public class BouncyDigest implements ExternalDigest {
+                    public String digest(String algorithm) { return algorithm; }
+                }
+                """, """
+                package com.example.sig;
+                public class Signer {
+                    static ExternalDigest standard() { return new BouncyDigest(); }
+                }
+                """));
+        contains(cs, "interface IExternalDigest");
+        assertFalse(cs.contains("delegate"), cs);
+    }
+
+    /**
      * A static nested type a mapping hoists (sharpen's mapType of Document.OutputSettings to a namespace-level name):
      * declared beside its primary type, used by its new name everywhere, while a method of the enclosing type may have
      * the nested type's name; a nested type renamed in its enclosing type stays there.
