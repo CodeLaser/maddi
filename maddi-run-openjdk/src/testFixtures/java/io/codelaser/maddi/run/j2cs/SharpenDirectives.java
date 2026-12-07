@@ -356,7 +356,12 @@ final class SharpenDirectives {
         }
         typeTargets.put(from, to);
         int dot = namespaceEnd(to);
-        boolean pascal = to.startsWith("iText.") || to.startsWith("Org.BouncyCastle.");
+        // iText's own API is PascalCase; a collection (IdentityDictionary is a Dictionary, LinkedDictionary an
+        // IDictionary) keeps maddi's collection rules, but Properties, a Hashtable in Java, is no IDictionary in iText
+        Class<?> jdk = jdkClass(from);
+        boolean collection = java.util.Collection.class.isAssignableFrom(jdk)
+                             || java.util.Map.class.isAssignableFrom(jdk) && !java.util.Properties.class.equals(jdk);
+        boolean pascal = !collection && (to.startsWith("iText.") || to.startsWith("Org.BouncyCastle."));
         line((pascal ? "pascal " : "type ") + from + " -> " + to.substring(dot + 1) + " using " + to.substring(0, dot));
         return true;
     }

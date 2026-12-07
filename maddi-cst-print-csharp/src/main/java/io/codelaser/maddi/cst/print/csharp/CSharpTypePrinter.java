@@ -669,7 +669,15 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         CSharpContext.using(CSharpCompat.NAMESPACE);
         if (typeInfo.isInterface()) {
             // an interface's implementations are enumerable through its default implementations, over its Iterator()
-            String name = iterator == null ? "Iterator" : CSharpNames.method(iterator);
+            String name = iterator == null ? iterableIterator(iterable) : CSharpNames.method(iterator);
+            // iterators=ienumerator: IEnumerable's own GetEnumerator() is its iterator(), which implementations declare;
+            // the non-generic one is the interface's
+            if ("GetEnumerator".equals(name)) {
+                out.add(new OutputBuilderImpl().add(new TextImpl("System.Collections.IEnumerator System.Collections"
+                                                                 + ".IEnumerable.GetEnumerator() => ((IEnumerable<"
+                                                                 + element + ">) this).GetEnumerator();")));
+                return out;
+            }
             String call = name + "()" + (iterator == null ? "" : CSharpNullability.resultForgiven(iterator));
             if (iterator == null) {
                 out.add(new OutputBuilderImpl().add(new TextImpl("IJavaIterator<" + element + "> Iterator();")));
@@ -695,6 +703,14 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 new OutputBuilderImpl().add(new TextImpl(
                         "System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();"))));
         return out;
+    }
+
+    /** The name implementations give Iterable's iterator(): Iterator, or GetEnumerator under iterators=ienumerator. */
+    private static String iterableIterator(ParameterizedType iterable) {
+        MethodInfo libraryIterator = iterable.typeInfo().methods().stream()
+                .filter(m -> "iterator".equals(m.name()) && m.parameters().isEmpty()).findFirst().orElse(null);
+        String name = libraryIterator == null ? null : CSharpContext.libraries().overrideNameOf(libraryIterator);
+        return name == null ? "Iterator" : name;
     }
 
     /**

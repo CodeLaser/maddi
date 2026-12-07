@@ -323,6 +323,51 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
     }
 
     /**
+     * iterators=ienumerator: an interface of the program that extends Iterable declares no Iterator() of its own,
+     * its implementations' iterator() being IEnumerable's GetEnumerator() (iText's IAttributes and AttributesStub).
+     */
+    @Test
+    public void iterableInterfaceAsIEnumerable() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.choose("iterators=ienumerator"));
+        String cs = behaves("iterableInterfaceAsIEnumerable", """
+                package org.example.policies;
+                import java.util.ArrayList;
+                import java.util.Collections;
+                import java.util.Iterator;
+                import java.util.List;
+                public class Holder {
+                    interface Named extends Iterable<String> {
+                        int size();
+                    }
+                    static class Empty implements Named {
+                        @Override
+                        public int size() { return 0; }
+                        @Override
+                        public Iterator<String> iterator() { return Collections.<String>emptyIterator(); }
+                    }
+                    static class Stub implements Named {
+                        private final List<String> list = new ArrayList<>(List.of("x", "yz"));
+                        @Override
+                        public int size() { return list.size(); }
+                        @Override
+                        public Iterator<String> iterator() { return list.iterator(); }
+                    }
+                    public static void main(String[] args) {
+                        Named named = new Stub();
+                        int n = 0;
+                        for (String s : named) n += s.length();
+                        for (String s : new Empty()) n += 10;
+                        System.out.println(named.size() + " " + n);
+                    }
+                }
+                """);
+        contains(cs, "public IEnumerator<string> GetEnumerator() => list.GetEnumerator();");
+        contains(cs, "System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => ((IEnumerable<string>) this).GetEnumerator();");
+        contains(cs, "Enumerable.Empty<string>().GetEnumerator()");
+        assertFalse(cs.contains("IJavaIterator") || cs.contains("AsEnumerator") || cs.contains("Iterator()"), cs);
+    }
+
+    /**
      * iterators=ienumerator: a class of the program that implements Iterator (iText's ReversedCharsIterator) is an
      * IEnumerator over its own hasNext() and next(), as sharpen's hand-written one; used as a Java iterator, through its
      * interface, and by its own methods. Java's run and .NET's print the same.

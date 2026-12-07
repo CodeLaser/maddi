@@ -14,3 +14,6 @@ member java.util.Iterator.forEachRemaining/1 -> $0.ForEachRemaining($1) using Ma
 member java.lang.Iterable.iterator/0 -> $0.GetEnumerator()
 member java.util.Collection.iterator/0 -> $0.GetEnumerator()
 override java.lang.Iterable.iterator/0 -> GetEnumerator
+
+# an empty iterator is an enumerator, not the compatibility library's JavaIterator
+member java.util.Collections.emptyIterator/0 -> Enumerable.Empty<{R0}>().GetEnumerator() using System.Linq

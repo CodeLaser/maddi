@@ -95,7 +95,7 @@ public class TestSharpenDirectives {
         assertTrue(lines.contains("pascal java.util.StringTokenizer -> StringTokenizer using iText.Commons.Utils\n"), lines);
         // a JDK type maddi's own mapping knows, which sharpen gives iText's own counterpart: sharpen's, as iText's
         // hand-written C# takes it; but a utility class of static methods stays maddi's
-        assertTrue(lines.contains("pascal java.util.LinkedHashMap -> LinkedDictionary using iText.Commons.Utils\n"), lines);
+        assertTrue(lines.contains("type java.util.LinkedHashMap -> LinkedDictionary using iText.Commons.Utils\n"), lines);
         assertTrue(!lines.contains("java.util.Collections ->"), lines);
         assertTrue(lines.contains("type java.util.Timer -> Timer using System.Threading\n"), lines);
         assertTrue(lines.contains("member java.lang.Integer.toOctalString -> JavaUtil.IntegerToOctalString($*) using iText.Commons.Utils\n"), lines);
