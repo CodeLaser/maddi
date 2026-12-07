@@ -36,10 +36,14 @@
 # (Inheritance.OPEN, Accessors.METHODS, EnumConstants.AS_DECLARED) 508 compile, errors 3 held; the API against
 # itext-dotnet's: 6397 members same, 140 missing, 149 extra, 141 of another type (List for IList, ISet for ICollection,
 # nullable enums), 38 modifiers.
+# 2026-12-07, 7ca87d13d: sharpen's collections too (lists=ilist, sets=icollection, EnumReferences.VALUE): Set as
+# ICollection is PdfDictionaryEntrySet's type, 509 compile, errors 2 (the IEnumerator iterators, PdfArrayDirectIterator
+# and ActualTextIterator, left). The API against itext-dotnet's: 6649 members same, 24 missing, 33 extra, 5 of
+# another type.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	511
-compilingFiles	508
+compilingFiles	509
 unmappedJdkUses	45
-errors	3
+errors	2
