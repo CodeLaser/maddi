@@ -27,10 +27,11 @@
 # 2026-12-07, 38fc0c25c: compilingFiles 178 -> 184, unmappedJdkUses 171 -> 170, errors 257 -> 231: likely the String
 # constructors of bytes, a static method called through this, Pattern.split and Charset.newDecoder
 # (e7aca441a..38fc0c25c).
+# 2026-12-07, e7227477a: DataOutputStream JavaCompat's: unmapped 169, errors 230.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
 compilingFiles	184
-unmappedJdkUses	170
-errors	231
+unmappedJdkUses	169
+errors	230
