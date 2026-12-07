@@ -148,6 +148,15 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                     if (!ignored.contains(file)) continue;
                     String fqn = file.replace('/', '.');
                     sb.append("exclude ").append(fqn).append('\n');
+                    // sharpen makes a Map.Entry's getKey and getValue the properties Key and Value: the hand-written
+                    // C# has them so (jsoup's Attribute)
+                    TypeInfo source = sources.apply(fqn);
+                    if (source != null && source.interfacesImplemented().stream()
+                            .anyMatch(i -> i.typeInfo() != null
+                                           && "java.util.Map.Entry".equals(i.typeInfo().fullyQualifiedName()))) {
+                        sb.append("member ").append(fqn).append(".getKey/0 -> $0.Key\n");
+                        sb.append("member ").append(fqn).append(".getValue/0 -> $0.Value\n");
+                    }
                     String target = counterparts.get(fqn);
                     String alias = directives.aliases().get(fqn.substring(fqn.lastIndexOf('.') + 1));
                     if (target != null && target.contains("<")) {

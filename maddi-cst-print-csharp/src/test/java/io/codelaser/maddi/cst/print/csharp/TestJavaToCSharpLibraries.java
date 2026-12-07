@@ -994,6 +994,28 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "m.GetNamedItem(\"b\", \"urn:x\" ?? \"\")");
     }
 
+    /** Appendable as StringBuilder (sharpen's choice): append of a CharSequence, a char, a range; Java's run and .NET's print the same. */
+    @Test
+    public void appendable() {
+        String cs = behaves("appendable", """
+                package org.example.html;
+                import java.io.IOException;
+                public class Html {
+                    static void tag(Appendable accum, String name, CharSequence body) throws IOException {
+                        accum.append('<').append(name).append('>').append(body, 1, 3).append("</").append(name).append('>');
+                    }
+                    public static void main(String[] args) throws IOException {
+                        StringBuilder sb = new StringBuilder();
+                        tag(sb, "b", "xyzw");
+                        Appendable a = sb.append(' ');
+                        a.append("end");
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "static void Tag(StringBuilder accum, string name, string body)");
+    }
+
     /** StringTokenizer as the compatibility library's: its delimiters, returnDelims, nextToken(delim), countTokens. */
     @Test
     public void stringTokenizer() {
