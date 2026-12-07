@@ -40,10 +40,13 @@
 # ICollection is PdfDictionaryEntrySet's type, 509 compile, errors 2 (the IEnumerator iterators, PdfArrayDirectIterator
 # and ActualTextIterator, left). The API against itext-dotnet's: 6649 members same, 24 missing, 33 extra, 5 of
 # another type.
+# 2026-12-07, 80100c4dc: Java's Iterator as IEnumerator (iterators=ienumerator), as sharpen has it, which iText's
+# hand-written iterators are (ActualTextIterator, PdfArrayDirectIterator): every file compiles, 511, errors 0.
+# The API against itext-dotnet's: 6654 members same, 21 missing, 29 extra.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	511
-compilingFiles	509
+compilingFiles	511
 unmappedJdkUses	45
-errors	2
+errors	0
