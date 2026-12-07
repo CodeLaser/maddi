@@ -15,10 +15,11 @@
 # 2026-12-07, 38fc0c25c: compilingFiles 238 -> 240, unmappedJdkUses 59 -> 55, errors 94 -> 90: likely the String
 # constructors of bytes, a static method called through this, Pattern.split and Charset.newDecoder
 # (e7aca441a..38fc0c25c).
+# 2026-12-07, a4cd3c014: an AbstractMap subclass extends JavaMap (jsoup's Attributes.Dataset), Stack JavaStack: errors 72.
 types	253
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	253
 compilingFiles	240
 unmappedJdkUses	55
-errors	90
+errors	72

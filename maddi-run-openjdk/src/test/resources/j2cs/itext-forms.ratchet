@@ -11,10 +11,12 @@
 # 2026-12-07, ab6ba881e: new Float(String) as float.Parse, List.lastIndexOf: 94 compile, errors 16.
 # 2026-12-07, 38fc0c25c: compilingFiles 94 -> 96, errors 16 -> 12: likely the String constructors of bytes, a static
 # method called through this, Pattern.split and Charset.newDecoder (e7aca441a..38fc0c25c).
+# 2026-12-07, a4cd3c014: Stack JavaCompat's JavaStack, a List (Xml2Som), SAXException's getMessage the Message: 99 compile,
+# errors 3.
 types	101
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	101
-compilingFiles	96
+compilingFiles	99
 unmappedJdkUses	1
-errors	12
+errors	3

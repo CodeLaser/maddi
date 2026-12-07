@@ -15,10 +15,11 @@
 # DOM's NamedNodeMap and StringTokenizer: 265 compile, errors 29, unmapped uses 98. Most of the drop is likely
 # UnicodeScript's (the first record's 120 unknown names were Character). Left: SAX (XMLReader, DefaultHandler,
 # Attributes), CS0535 x9, CS0176 x4.
+# 2026-12-07, a4cd3c014: likely Stack JavaCompat's JavaStack, a List: errors 26.
 types	271
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	271
 compilingFiles	265
 unmappedJdkUses	98
-errors	29
+errors	26

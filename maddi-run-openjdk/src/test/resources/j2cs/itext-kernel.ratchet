@@ -22,10 +22,11 @@
 # 2026-12-07, 2f0d74a90: 467 compile, errors 540, unmapped uses 363; likely the Charset and Appendable rows.
 # 2026-12-07, 38fc0c25c: compilingFiles 467 -> 473, errors 540 -> 501: likely the String constructors of bytes, a
 # static method called through this, Pattern.split and Charset.newDecoder (e7aca441a..38fc0c25c).
+# 2026-12-07, a4cd3c014: Stack JavaCompat's JavaStack, a List: errors 500.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
 compilingFiles	473
 unmappedJdkUses	363
-errors	501
+errors	500
