@@ -51,10 +51,17 @@ import io.codelaser.maddi.cst.print.csharp.CSharpProgram;
  * </ul>
  *
  * @param summary per sharpen directive, how many were converted and how many not
- * @param bytes   what Java's byte is: UNSIGNED where the configuration says {@code mapByteToSbyte(false)}, as iText's does
+ * @param bytes        what Java's byte is: UNSIGNED where the configuration says {@code mapByteToSbyte(false)}, as
+ *                     iText's does
+ * @param dotnet       per translated module, every C# file of its itext-dotnet project: compiled together, the
+ *                     reference API resolves
+ * @param counterparts per translated module, the files of its itext-dotnet project that are sharpen's translation of
+ *                     a Java file maddi translates too: the reference of the API comparison
+ *                     ({@link JavaToCSharpRatchet#withApiReference})
  */
 public record ItextSharpen(String mapping, List<Path> handWritten, List<String> notFound, String summary,
-                           CSharpProgram.Bytes bytes) {
+                           CSharpProgram.Bytes bytes, Map<String, List<Path>> dotnet,
+                           Map<String, List<Path>> counterparts) {
 
     /** The segments sharpen spells otherwise than maddi's PascalCase, under {@code com.itextpdf}. */
     private static final Map<String, String> NAMESPACES = new LinkedHashMap<>();
@@ -121,6 +128,8 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
             Set<String> packages = new TreeSet<>();
             List<Path> handWritten = new ArrayList<>();
             List<String> notFound = new ArrayList<>();
+            Map<String, List<Path>> dotnet = new TreeMap<>();
+            Map<String, List<Path>> translations = new TreeMap<>();
             List<String> moduleDirs;
             try (Stream<Path> dirs = Files.list(itextCore)) {
                 moduleDirs = dirs.filter(d -> Files.isDirectory(d.resolve("src/main/java")))
@@ -168,9 +177,13 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                 if (!compiled || project == null) continue;
                 Set<String> translated = new HashSet<>();
                 javaFiles.stream().filter(f -> !ignored.contains(f)).forEach(f -> translated.add(csKey(f)));
+                List<Path> moduleCounterparts = new ArrayList<>();
                 csFiles.forEach((key, cs) -> {
-                    if (!translated.contains(key)) handWritten.add(cs);
+                    if (translated.contains(key)) moduleCounterparts.add(cs);
+                    else handWritten.add(cs);
                 });
+                dotnet.put(module, List.copyOf(csFiles.values()));
+                translations.put(module, List.copyOf(moduleCounterparts));
                 try (Stream<Path> projects = Files.list(project)) {
                     for (Path csproj : projects.filter(p -> p.toString().endsWith(".csproj")).toList()) {
                         Matcher pr = PACKAGE_REFERENCE.matcher(Files.readString(csproj));
@@ -191,7 +204,8 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
             sb.append(directives.lines());
             Collections.sort(handWritten);
             return new ItextSharpen(sb.toString(), List.copyOf(handWritten), List.copyOf(notFound), directives.summary(),
-                    directives.unsignedBytes() ? CSharpProgram.Bytes.UNSIGNED : CSharpProgram.Bytes.SIGNED);
+                    directives.unsignedBytes() ? CSharpProgram.Bytes.UNSIGNED : CSharpProgram.Bytes.SIGNED,
+                    Collections.unmodifiableMap(dotnet), Collections.unmodifiableMap(translations));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -79,15 +79,27 @@ import io.codelaser.maddi.run.j2k.JavaToKotlinRatchet;
  * With {@link #withHandWritten}, C# written by hand for the project goes with the translation, as the upstream
  * modules do: compiled with it, not counted, its error total reported. iText's .NET edition has such files for what its
  * own translation leaves out ({@link ItextSharpen}).
+ * <h2>The API against a reference</h2>
+ * With {@link #withApiReference}, the public API of the translated module is compared with that of a reference
+ * translation of the same Java, compiled on its own ({@code api-reference/}): iText's, sharpen's
+ * ({@link CSharpApiComparison}). The report gives the numbers, {@code api-diff.txt} the differences; they are not
+ * ratcheted.
  * <p>
  * The output lands in {@code build/j2cs/<name>/}: the translated sources, the judge's output and {@code report.txt}.
  */
 public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.Policy policy, boolean upstream,
-                                  List<Path> handWritten, List<String> defines) {
+                                  List<Path> handWritten, List<String> defines, ApiReference apiReference) {
     private static final Logger LOGGER = LoggerFactory.getLogger(JavaToCSharpRatchet.class);
 
+    /**
+     * A reference translation: {@code files} compiled together, the API of {@code api}, a part of them, compared with
+     * the translated module's.
+     */
+    public record ApiReference(List<Path> files, List<Path> api) {
+    }
+
     public JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.Policy policy) {
-        this(name, ratchetFile, policy, false, List.of(), List.of());
+        this(name, ratchetFile, policy, false, List.of(), List.of(), null);
     }
 
     /** The translation as the default policy has it: the libraries the printer maps by default. */
@@ -112,28 +124,30 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
     public JavaToCSharpRatchet withMappingText(String text, String name) {
         var mapping = CSharpMappingFile.parse(text, name);
         return new JavaToCSharpRatchet(this.name, ratchetFile, policy.withLibraries(policy.libraries().withFirst(mapping)),
-                upstream, handWritten, defines);
+                upstream, handWritten, defines, apiReference);
     }
 
     /** This ratchet with Java's byte printed as {@code bytes} says ({@link CSharpProgram.Bytes}). */
     public JavaToCSharpRatchet withBytes(CSharpProgram.Bytes bytes) {
-        return new JavaToCSharpRatchet(name, ratchetFile, policy.withBytes(bytes), upstream, handWritten, defines);
+        return new JavaToCSharpRatchet(name, ratchetFile, policy.withBytes(bytes), upstream, handWritten, defines,
+                apiReference);
     }
 
     /** This ratchet with translated interfaces named as {@code names} says ({@link CSharpProgram.InterfaceNames}). */
     public JavaToCSharpRatchet withInterfaceNames(CSharpProgram.InterfaceNames names) {
         return new JavaToCSharpRatchet(name, ratchetFile, policy.withInterfaceNames(names), upstream, handWritten,
-                defines);
+                defines, apiReference);
     }
 
     /** This ratchet with C# written by hand compiled with the translation, not counted; see the class's javadoc. */
     public JavaToCSharpRatchet withHandWritten(List<Path> files) {
-        return new JavaToCSharpRatchet(name, ratchetFile, policy, upstream, List.copyOf(files), defines);
+        return new JavaToCSharpRatchet(name, ratchetFile, policy, upstream, List.copyOf(files), defines,
+                apiReference);
     }
 
     /** This ratchet with the upstream modules translated and compiled with the module; see the class's javadoc. */
     public JavaToCSharpRatchet withUpstream() {
-        return new JavaToCSharpRatchet(name, ratchetFile, policy, true, handWritten, defines);
+        return new JavaToCSharpRatchet(name, ratchetFile, policy, true, handWritten, defines, apiReference);
     }
 
     /**
@@ -142,7 +156,14 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
      * {@code #if !NETSTANDARD2_0} leaves System.Drawing's overloads out).
      */
     public JavaToCSharpRatchet withDefines(String... symbols) {
-        return new JavaToCSharpRatchet(name, ratchetFile, policy, upstream, handWritten, List.of(symbols));
+        return new JavaToCSharpRatchet(name, ratchetFile, policy, upstream, handWritten, List.of(symbols),
+                apiReference);
+    }
+
+    /** This ratchet with the API compared with a reference translation's; see the class's javadoc. */
+    public JavaToCSharpRatchet withApiReference(List<Path> files, List<Path> api) {
+        return new JavaToCSharpRatchet(name, ratchetFile, policy, upstream, handWritten, defines,
+                new ApiReference(List.copyOf(files), List.copyOf(api)));
     }
 
     /** name -> direction. "=" must not move, "<=" may only go down, ">=" may only go up. */
@@ -180,7 +201,8 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
         all.addAll(upstreamPrinted.files);
         List<Path> handWrittenFiles = handWritten.stream().map(p -> p.toAbsolutePath().normalize()).toList();
         all.addAll(handWrittenFiles);
-        Judged judgedAll = judge(all, libraries.requirements().packages(), nullable(), defines, out);
+        Set<Path> api = apiReference == null ? Set.of() : new HashSet<>(printed.files);
+        Judged judgedAll = judge(all, api, libraries.requirements().packages(), nullable(), defines, out);
         // the upstream modules' and the hand-written files' own diagnostics are theirs: reported, not counted
         Set<Path> upstreamFiles = new HashSet<>(upstreamPrinted.files);
         Set<Path> handWrittenSet = new HashSet<>(handWrittenFiles);
@@ -210,7 +232,8 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
         long excluded = corpus.types().stream().filter(policy.libraries()::excludes).count();
         String report = report(measured, printed, judged, unmapped, sources, excluded)
                 + upstreamReport(upstreamTypes, upstreamPrinted, judgedAll, new HashSet<>(upstreamPrinted.files))
-                + handWrittenReport(handWrittenFiles, judgedAll, handWrittenSet);
+                + handWrittenReport(handWrittenFiles, judgedAll, handWrittenSet)
+                + apiReport(libraries, out);
         Files.writeString(out.resolve("report.txt"), report);
         Files.write(out.resolve("messages.txt"), printed.messages.stream().map(PrintMessage::toString).toList());
         LOGGER.info("\n{}", report);
@@ -293,9 +316,26 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
 
     private static final String TARGET_FRAMEWORK = CSharpTranslator.TARGET_FRAMEWORK;
 
-    private static Judged judge(List<Path> files, List<LibraryMapping.NuGetPackage> packages, boolean nullable,
-                                List<String> defines,
-                                Path out)
+    /**
+     * The reference translation compiled on its own, in {@code api-reference/}, its errors not looked at; its API and
+     * the module's compared: the report's lines, and {@code api-diff.txt}. Nothing without a reference.
+     */
+    private String apiReport(CSharpLibraries libraries, Path out) throws Exception {
+        if (apiReference == null) return "";
+        Path referenceOut = out.resolve("api-reference");
+        Files.createDirectories(referenceOut);
+        List<Path> files = apiReference.files.stream().map(p -> p.toAbsolutePath().normalize()).toList();
+        judge(files, apiReference.api.stream().map(p -> p.toAbsolutePath().normalize()).collect(Collectors.toSet()),
+                libraries.requirements().packages(), false, defines, referenceOut);
+        CSharpApiComparison.Result result = CSharpApiComparison.of(out.resolve("csharp-check.out"),
+                referenceOut.resolve("csharp-check.out")).compare();
+        Files.writeString(out.resolve("api-diff.txt"), result.details());
+        return result.report();
+    }
+
+    /** The judge's verdict on {@code files}, with the API of those in {@code api} ({@code -api:} lines). */
+    private static Judged judge(List<Path> files, Set<Path> api, List<LibraryMapping.NuGetPackage> packages,
+                                boolean nullable, List<String> defines, Path out)
             throws Exception {
         String tool = System.getProperty("maddi.test.csharpCheck");
         assertTrue(tool != null && !tool.isBlank(), "no -Dmaddi.test.csharpCheck: run this through Gradle");
@@ -306,7 +346,8 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
         if (built != 0) fail("building " + toolDir + " failed (is a .NET 10+ SDK on the PATH?); see " + buildLog);
 
         Path argFile = out.resolve("csharp-check.args");
-        List<String> arguments = new ArrayList<>(files.stream().map(Path::toString).toList());
+        List<String> arguments = new ArrayList<>(files.stream()
+                .map(f -> (api.contains(f) ? "-api:" : "") + f).toList());
         restore(packages, out).forEach(dll -> arguments.add("-r:" + dll));
         if (nullable) arguments.add("-nullable");
         defines.forEach(d -> arguments.add("-define:" + d));

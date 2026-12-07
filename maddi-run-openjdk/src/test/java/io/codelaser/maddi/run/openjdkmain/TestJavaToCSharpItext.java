@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -103,6 +104,10 @@ public class TestJavaToCSharpItext {
                 .withInterfaceNames(CSharpProgram.InterfaceNames.AS_DECLARED)
                 // net10's counterpart is itext-dotnet's netstandard2.0 build, without System.Drawing's overloads
                 .withDefines("NETSTANDARD2_0")
+                // step 3: the API against itext-dotnet's, sharpen's translation of the same files
+                .withApiReference(modules.stream().flatMap(m -> sharpen.dotnet().getOrDefault(m, List.of()).stream())
+                                .toList(),
+                        sharpen.counterparts().getOrDefault(main.substring(0, main.indexOf('/')), List.of()))
                 .run(corpus);
     }
 
