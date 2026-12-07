@@ -106,7 +106,8 @@ type java.text.DecimalFormat -> JavaDecimalFormat using Maddi.JavaCompat
 type java.text.DecimalFormatSymbols -> CultureInfo using System.Globalization
 type java.math.RoundingMode -> MidpointRounding using System
 type java.lang.StringBuffer -> StringBuilder using System.Text
-type java.security.MessageDigest -> HashAlgorithm using System.Security.Cryptography
+# MessageDigest: JavaCompat's, on an IncrementalHash (Java's updates, digest that resets, isEqual)
+pascal java.security.MessageDigest -> JavaMessageDigest using Maddi.JavaCompat
 type java.security.NoSuchAlgorithmException -> CryptographicException using System.Security.Cryptography
 type java.lang.ThreadLocal -> ThreadLocal using System.Threading
 type java.util.regex.Pattern -> Regex using System.Text.RegularExpressions
@@ -304,6 +305,9 @@ pascal java.util.Calendar -> JavaCalendar using Maddi.JavaCompat
 pascal java.util.GregorianCalendar -> JavaGregorianCalendar using Maddi.JavaCompat
 pascal java.util.TimeZone -> JavaTimeZone using Maddi.JavaCompat
 pascal java.util.SimpleTimeZone -> JavaSimpleTimeZone using Maddi.JavaCompat
+# Deflater and DeflaterOutputStream: JavaCompat's, on .NET's zlib streams (signed bytes only)
+pascal java.util.zip.Deflater -> JavaDeflater using Maddi.JavaCompat
+pascal java.util.zip.DeflaterOutputStream -> JavaDeflaterOutputStream using Maddi.JavaCompat
 pascal java.io.CharArrayWriter -> CharArrayWriter using Maddi.JavaCompat
 pascal java.io.CharArrayReader -> CharArrayReader using Maddi.JavaCompat
 pascal java.io.InterruptedIOException -> InterruptedIOException using Maddi.JavaCompat
@@ -1292,6 +1296,18 @@ field java.util.Calendar.AM -> JavaCalendar.AM using Maddi.JavaCompat
 field java.util.Calendar.PM -> JavaCalendar.PM using Maddi.JavaCompat
 field java.util.GregorianCalendar.BC -> JavaGregorianCalendar.BC using Maddi.JavaCompat
 field java.util.GregorianCalendar.AD -> JavaGregorianCalendar.AD using Maddi.JavaCompat
+# Deflater's constants: Java's numbers
+field java.util.zip.Deflater.DEFLATED -> JavaDeflater.DEFLATED using Maddi.JavaCompat
+field java.util.zip.Deflater.NO_COMPRESSION -> JavaDeflater.NO_COMPRESSION using Maddi.JavaCompat
+field java.util.zip.Deflater.BEST_SPEED -> JavaDeflater.BEST_SPEED using Maddi.JavaCompat
+field java.util.zip.Deflater.BEST_COMPRESSION -> JavaDeflater.BEST_COMPRESSION using Maddi.JavaCompat
+field java.util.zip.Deflater.DEFAULT_COMPRESSION -> JavaDeflater.DEFAULT_COMPRESSION using Maddi.JavaCompat
+field java.util.zip.Deflater.FILTERED -> JavaDeflater.FILTERED using Maddi.JavaCompat
+field java.util.zip.Deflater.HUFFMAN_ONLY -> JavaDeflater.HUFFMAN_ONLY using Maddi.JavaCompat
+field java.util.zip.Deflater.DEFAULT_STRATEGY -> JavaDeflater.DEFAULT_STRATEGY using Maddi.JavaCompat
+field java.util.zip.Deflater.NO_FLUSH -> JavaDeflater.NO_FLUSH using Maddi.JavaCompat
+field java.util.zip.Deflater.SYNC_FLUSH -> JavaDeflater.SYNC_FLUSH using Maddi.JavaCompat
+field java.util.zip.Deflater.FULL_FLUSH -> JavaDeflater.FULL_FLUSH using Maddi.JavaCompat
 field java.util.regex.Pattern.UNIX_LINES -> JavaPatterns.UNIX_LINES using Maddi.JavaCompat
 field java.util.regex.Pattern.CASE_INSENSITIVE -> JavaPatterns.CASE_INSENSITIVE using Maddi.JavaCompat
 field java.util.regex.Pattern.COMMENTS -> JavaPatterns.COMMENTS using Maddi.JavaCompat
@@ -1506,8 +1522,6 @@ member java.util.random.RandomGenerator.nextBoolean/0 -> $0.Next(2) == 1
 member java.util.Base64.Encoder.encodeToString/1 -> Convert.ToBase64String((byte[]) (object) $1) using System
 member java.util.Base64.Decoder.decode(String) -> ({B}[]) (object) Convert.FromBase64String($1) using System
 member java.util.HexFormat.formatHex(byte[]) -> Convert.ToHexStringLower((byte[]) (object) $1) using System
-member java.security.MessageDigest.getInstance/1 -> JavaDigest.GetInstance($1) using Maddi.JavaCompat
-member java.security.MessageDigest.digest(byte[]) -> ({B}[]) (object) $0.ComputeHash((byte[]) (object) $1)
 
 # ---------------------------------------------------------------- services
 # Service loaders, class loaders, paths and files.

@@ -2206,6 +2206,205 @@ public class JavaBufferedInputStream : JavaFilterInputStream
 }
 
 /// <summary>
+/// java.util.zip.Deflater on .NET's zlib streams: zlib's format, or raw deflate with nowrap; Java's levels -1 and 0 to
+/// 9 (ZLibCompressionOptions). Input is compressed as it is given, so it is never needed again (needsInput is true);
+/// deflate gives what is compressed so far, finish the rest and the trailer. The bytes are zlib's as .NET builds it,
+/// which may differ from Java's, and decompress the same. Strategies other than the default are not offered.
+/// </summary>
+public class JavaDeflater
+{
+    public const int DEFLATED = 8, NO_COMPRESSION = 0, BEST_SPEED = 1, BEST_COMPRESSION = 9, DEFAULT_COMPRESSION = -1,
+        FILTERED = 1, HUFFMAN_ONLY = 2, DEFAULT_STRATEGY = 0, NO_FLUSH = 0, SYNC_FLUSH = 2, FULL_FLUSH = 3;
+
+    private int level;
+    private readonly bool nowrap;
+    private MemoryStream sink = new();
+    private Stream? compressor;
+    private int read;
+    private bool finishing;
+    private bool ended;
+    private long totalIn;
+    private long totalOut;
+
+    public JavaDeflater() : this(DEFAULT_COMPRESSION, false) { }
+
+    public JavaDeflater(int level) : this(level, false) { }
+
+    public JavaDeflater(int level, bool nowrap)
+    {
+        if ((level < 0 || level > 9) && level != DEFAULT_COMPRESSION) throw new ArgumentException("invalid compression level");
+        this.level = level;
+        this.nowrap = nowrap;
+    }
+
+    private Stream Compressor()
+    {
+        if (ended) throw new NullReferenceException("Deflater has been closed");
+        if (compressor != null) return compressor;
+        var options = new ZLibCompressionOptions { CompressionLevel = level, CompressionStrategy = ZLibCompressionStrategy.Default };
+        compressor = nowrap ? new DeflateStream(sink, options, true) : new ZLibStream(sink, options, true);
+        return compressor;
+    }
+
+    public void SetLevel(int value)
+    {
+        if ((value < 0 || value > 9) && value != DEFAULT_COMPRESSION) throw new ArgumentException("invalid compression level");
+        // a level takes effect for what is not yet compressed: here, before the first input only
+        if (compressor == null) level = value;
+    }
+
+    public void SetStrategy(int strategy) { }
+
+    public void SetInput(JavaByte[] input) => SetInput(input, 0, input.Length);
+
+    public void SetInput(JavaByte[] input, int off, int len)
+    {
+        if (finishing) throw new InvalidOperationException("finished");
+        Compressor().Write((byte[]) (object) input, off, len);
+        totalIn += len;
+    }
+
+    public bool NeedsInput() => true;
+
+    public void Finish()
+    {
+        if (finishing) return;
+        Compressor().Dispose();
+        finishing = true;
+    }
+
+    public bool Finished() => finishing && read >= sink.Length;
+
+    public int Deflate(JavaByte[] b) => Deflate(b, 0, b.Length, NO_FLUSH);
+
+    public int Deflate(JavaByte[] b, int off, int len) => Deflate(b, off, len, NO_FLUSH);
+
+    /// <summary>deflate: what is compressed so far; SYNC_FLUSH and FULL_FLUSH flush the compressor first.</summary>
+    public int Deflate(JavaByte[] b, int off, int len, int flush)
+    {
+        if (flush != NO_FLUSH && !finishing) Compressor().Flush();
+        int n = (int) Math.Min(len, sink.Length - read);
+        Array.Copy((JavaByte[]) (object) sink.GetBuffer(), read, b, off, n);
+        read += n;
+        totalOut += n;
+        if (read == sink.Length && !finishing)
+        {
+            sink.SetLength(0);
+            read = 0;
+        }
+        return n;
+    }
+
+    public long GetBytesRead() => totalIn;
+
+    public long GetBytesWritten() => totalOut;
+
+    public int GetTotalIn() => (int) totalIn;
+
+    public int GetTotalOut() => (int) totalOut;
+
+    public void Reset()
+    {
+        compressor?.Dispose();
+        compressor = null;
+        sink = new MemoryStream();
+        read = 0;
+        finishing = false;
+        totalIn = totalOut = 0;
+    }
+
+    public void End()
+    {
+        compressor?.Dispose();
+        compressor = null;
+        ended = true;
+    }
+}
+
+/// <summary>
+/// java.util.zip.DeflaterOutputStream: compresses what is written with def, its buffer buf, into the stream in @out;
+/// finish writes the rest and the trailer, close finishes, ends a Deflater it made itself, and closes @out.
+/// </summary>
+public class JavaDeflaterOutputStream : JavaFilterOutputStream
+{
+    protected JavaDeflater def;
+    protected JavaByte[] buf;
+    private readonly bool usesDefaultDeflater;
+    private readonly bool syncFlush;
+    private bool closed;
+
+    public JavaDeflaterOutputStream(Stream @out) : this(@out, new JavaDeflater(), 512, false, true) { }
+
+    public JavaDeflaterOutputStream(Stream @out, bool syncFlush) : this(@out, new JavaDeflater(), 512, syncFlush, true) { }
+
+    public JavaDeflaterOutputStream(Stream @out, JavaDeflater def) : this(@out, def, 512, false, false) { }
+
+    public JavaDeflaterOutputStream(Stream @out, JavaDeflater def, bool syncFlush) : this(@out, def, 512, syncFlush, false) { }
+
+    public JavaDeflaterOutputStream(Stream @out, JavaDeflater def, int size) : this(@out, def, size, false, false) { }
+
+    public JavaDeflaterOutputStream(Stream @out, JavaDeflater def, int size, bool syncFlush)
+        : this(@out, def, size, syncFlush, false) { }
+
+    private JavaDeflaterOutputStream(Stream @out, JavaDeflater def, int size, bool syncFlush, bool usesDefault) : base(@out)
+    {
+        if (size <= 0) throw new ArgumentException("buffer size <= 0");
+        this.def = def;
+        buf = new JavaByte[size];
+        this.syncFlush = syncFlush;
+        usesDefaultDeflater = usesDefault;
+    }
+
+    public override void Write(int b) => Write(new[] { unchecked((JavaByte) b) }, 0, 1);
+
+    public override void Write(JavaByte[] b, int off, int len)
+    {
+        if (off < 0 || len < 0 || len > b.Length - off) throw new ArgumentOutOfRangeException(nameof(off));
+        if (len == 0) return;
+        def.SetInput(b, off, len);
+        Deflate();
+    }
+
+    public virtual void Finish()
+    {
+        def.Finish();
+        while (!def.Finished()) Deflate();
+    }
+
+    protected virtual void Deflate()
+    {
+        int len;
+        while ((len = def.Deflate(buf, 0, buf.Length)) > 0) @out.Write((byte[]) (object) buf, 0, len);
+    }
+
+    public override void Flush()
+    {
+        if (syncFlush)
+        {
+            int len;
+            while ((len = def.Deflate(buf, 0, buf.Length, JavaDeflater.SYNC_FLUSH)) > 0) @out.Write((byte[]) (object) buf, 0, len);
+        }
+        @out.Flush();
+    }
+
+    public override void Close()
+    {
+        if (closed) return;
+        closed = true;
+        try
+        {
+            Finish();
+        }
+        finally
+        {
+            if (usesDefaultDeflater) def.End();
+            @out.Dispose();
+            base.Close();
+        }
+    }
+}
+
+/// <summary>
 /// java.io.OutputStream's subclasses' base: Java's write(int), its array writes and flush, virtual as Java's, the
 /// array writes byte by byte as Java's are; and a Stream on them. Its WriteByte passes the byte, 0 to 255, where a
 /// Java caller's write(int) passes the int whose low 8 bits are written.
@@ -3926,18 +4125,91 @@ public static class JavaUuid
     }
 }
 
-/// <summary>MessageDigest.getInstance: Java's algorithm names.</summary>
-public static class JavaDigest
+/// <summary>
+/// java.security.MessageDigest on an IncrementalHash: Java's algorithm names, updates by byte, array or part of one,
+/// digest that resets, as Java's does; isEqual in time that does not depend on where the digests differ. A provider is
+/// not chosen: .NET's own algorithms.
+/// </summary>
+public class JavaMessageDigest : ICloneable
 {
-    public static HashAlgorithm GetInstance(string algorithm) => algorithm.ToUpperInvariant() switch
+    private readonly string algorithm;
+    private readonly HashAlgorithmName name;
+    private IncrementalHash hash;
+
+    private JavaMessageDigest(string algorithm, HashAlgorithmName name)
     {
-        "SHA-256" => SHA256.Create(),
-        "SHA-384" => SHA384.Create(),
-        "SHA-512" => SHA512.Create(),
-        "SHA-1" or "SHA" => SHA1.Create(),
-        "MD5" => MD5.Create(),
-        _ => throw new CryptographicException(algorithm + " MessageDigest not available")
-    };
+        this.algorithm = algorithm;
+        this.name = name;
+        hash = IncrementalHash.CreateHash(name);
+    }
+
+    public static JavaMessageDigest GetInstance(string algorithm)
+    {
+        HashAlgorithmName name = algorithm.ToUpperInvariant() switch
+        {
+            "SHA-256" or "SHA256" => HashAlgorithmName.SHA256,
+            "SHA-384" or "SHA384" => HashAlgorithmName.SHA384,
+            "SHA-512" or "SHA512" => HashAlgorithmName.SHA512,
+            "SHA-1" or "SHA1" or "SHA" => HashAlgorithmName.SHA1,
+            "MD5" => HashAlgorithmName.MD5,
+            "SHA3-256" => HashAlgorithmName.SHA3_256,
+            "SHA3-384" => HashAlgorithmName.SHA3_384,
+            "SHA3-512" => HashAlgorithmName.SHA3_512,
+            _ => throw new CryptographicException(algorithm + " MessageDigest not available"),
+        };
+        return new JavaMessageDigest(algorithm, name);
+    }
+
+    public static JavaMessageDigest GetInstance(string algorithm, object? provider) => GetInstance(algorithm);
+
+    public string GetAlgorithm() => algorithm;
+
+    public int GetDigestLength() => hash.HashLengthInBytes;
+
+    public void Update(JavaByte input) => hash.AppendData(new[] { unchecked((byte) input) });
+
+    public void Update(JavaByte[] input) => hash.AppendData((byte[]) (object) input);
+
+    public void Update(JavaByte[] input, int offset, int len) => hash.AppendData((byte[]) (object) input, offset, len);
+
+    public JavaByte[] Digest() => (JavaByte[]) (object) hash.GetHashAndReset();
+
+    public JavaByte[] Digest(JavaByte[] input)
+    {
+        Update(input);
+        return Digest();
+    }
+
+    /// <summary>digest(buf, offset, len): the digest into buf; its length.</summary>
+    public int Digest(JavaByte[] buf, int offset, int len)
+    {
+        var d = hash.GetHashAndReset();
+        if (len < d.Length) throw new CryptographicException("partial digests not returned");
+        Array.Copy((JavaByte[]) (object) d, 0, buf, offset, d.Length);
+        return d.Length;
+    }
+
+    public void Reset()
+    {
+        hash.Dispose();
+        hash = IncrementalHash.CreateHash(name);
+    }
+
+    public static bool IsEqual(JavaByte[]? a, JavaByte[]? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a == null || b == null) return false;
+        return CryptographicOperations.FixedTimeEquals((byte[]) (object) a, (byte[]) (object) b);
+    }
+
+    public object Clone()
+    {
+        var copy = (JavaMessageDigest) MemberwiseClone();
+        copy.hash = hash.Clone();
+        return copy;
+    }
+
+    public override string ToString() => algorithm + " Message Digest from .NET";
 }
 
 /// <summary>

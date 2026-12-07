@@ -1272,6 +1272,117 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A DeflaterOutputStream subclass with a Deflater of its own level, whose finish ends the Deflater, written by byte
+     * and array and closed; its zlib bytes read back by an InflaterInputStream; the Deflater's constants; a Deflater
+     * used by hand (iText io's DeflaterOutputStream, kernel's CompressionConstants). Java's run and .NET's print the
+     * same: the compressed bytes themselves may differ.
+     */
+    @Test
+    public void deflaterOutputStream() {
+        String cs = behaves("deflaterOutputStream", """
+                package org.example.zip;
+                import java.io.ByteArrayInputStream;
+                import java.io.ByteArrayOutputStream;
+                import java.io.IOException;
+                import java.io.InputStream;
+                import java.io.OutputStream;
+                import java.util.zip.Deflater;
+                import java.util.zip.InflaterInputStream;
+                public class Zip {
+                    static final class Packer extends java.util.zip.DeflaterOutputStream {
+                        Packer(OutputStream out, int level) { super(out, new Deflater(level), 64); }
+                        @Override public void finish() throws IOException {
+                            super.finish();
+                            def.end();
+                        }
+                        @Override public void close() throws IOException {
+                            finish();
+                            super.close();
+                        }
+                    }
+                    static String inflate(byte[] z) throws IOException {
+                        InputStream in = new InflaterInputStream(new ByteArrayInputStream(z));
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        byte[] buf = new byte[100];
+                        int n;
+                        while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                        return out.toString("UTF-8");
+                    }
+                    public static void main(String[] args) throws IOException {
+                        StringBuilder text = new StringBuilder();
+                        for (int i = 0; i < 200; i++) text.append("line ").append(i % 7).append('\\n');
+                        byte[] bytes = text.toString().getBytes("UTF-8");
+                        for (int level : new int[] { Deflater.DEFAULT_COMPRESSION, Deflater.NO_COMPRESSION,
+                                                     Deflater.BEST_SPEED, Deflater.BEST_COMPRESSION }) {
+                            ByteArrayOutputStream z = new ByteArrayOutputStream();
+                            Packer p = new Packer(z, level);
+                            p.write('<');
+                            p.write(bytes, 0, bytes.length);
+                            p.close();
+                            byte[] zipped = z.toByteArray();
+                            System.out.println(level + " " + (zipped[0] & 0xFF) + " " + inflate(zipped).length()
+                                               + " " + (level == 0 ? zipped.length > bytes.length : zipped.length < bytes.length / 4));
+                        }
+                        Deflater d = new Deflater(Deflater.BEST_SPEED);
+                        d.setInput(bytes);
+                        d.finish();
+                        byte[] out = new byte[4096];
+                        int len = 0;
+                        while (!d.finished()) len += d.deflate(out, len, out.length - len);
+                        d.end();
+                        byte[] exact = new byte[len];
+                        System.arraycopy(out, 0, exact, 0, len);
+                        System.out.println(inflate(exact).equals(text.toString()) + " " + Deflater.DEFLATED);
+                    }
+                }
+                """);
+        contains(cs, ": JavaDeflaterOutputStream {");
+    }
+
+    /**
+     * A MessageDigest updated by array, part of one and byte, digested (which resets it), digested with a last array,
+     * reset, its length and algorithm; isEqual (iText kernel's and sign's digests). Java's run and .NET's print the same.
+     */
+    @Test
+    public void messageDigest() {
+        String cs = behaves("messageDigest", """
+                package org.example.digests;
+                import java.nio.charset.StandardCharsets;
+                import java.security.MessageDigest;
+                import java.security.NoSuchAlgorithmException;
+                public class Digests {
+                    static String hex(byte[] b) {
+                        StringBuilder sb = new StringBuilder();
+                        for (byte x : b) sb.append(String.format("%02x", x & 0xFF));
+                        return sb.toString();
+                    }
+                    public static void main(String[] args) throws NoSuchAlgorithmException {
+                        byte[] abc = "abc".getBytes(StandardCharsets.US_ASCII);
+                        MessageDigest sha = MessageDigest.getInstance("SHA-256");
+                        sha.update(abc);
+                        byte[] one = sha.digest();
+                        sha.update(new byte[] { 'x', 'a', 'b' }, 1, 2);
+                        sha.update((byte) 'c');
+                        byte[] two = sha.digest();
+                        System.out.println(hex(one) + " " + MessageDigest.isEqual(one, two) + " " + sha.getDigestLength()
+                                           + " " + sha.getAlgorithm());
+                        sha.update((byte) 'z');
+                        sha.reset();
+                        System.out.println(hex(sha.digest(abc)).equals(hex(one)));
+                        MessageDigest md5 = MessageDigest.getInstance("MD5");
+                        System.out.println(hex(md5.digest(new byte[0])) + " " + MessageDigest.isEqual(one, new byte[1]));
+                        try {
+                            MessageDigest.getInstance("NONE");
+                        } catch (NoSuchAlgorithmException e) {
+                            System.out.println("none");
+                        }
+                    }
+                }
+                """);
+        contains(cs, "JavaMessageDigest.GetInstance(\"SHA-256\")");
+    }
+
+    /**
      * Calendar and Date as Java's: fields set one by one, lenient (January 32 is February 1, MONTH before DAY_OF_MONTH
      * does not roll over in between), read back in the calendar's zone, a fixed SimpleTimeZone's and UTC's; ZONE_OFFSET,
      * DAY_OF_WEEK, DAY_OF_YEAR, WEEK_OF_YEAR; add pins the day to the month's length; Date's before, after, getTime and
