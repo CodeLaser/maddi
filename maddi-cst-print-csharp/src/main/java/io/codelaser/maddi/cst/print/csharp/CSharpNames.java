@@ -227,7 +227,10 @@ public final class CSharpNames {
         return pascal;
     }
 
-    /** The name of a field: PascalCase for an enum constant or a record component, else the Java name. */
+    /**
+     * The name of a field: PascalCase for an enum constant (unless the policy keeps Java's,
+     * {@link CSharpProgram.EnumConstants}) or a record component, else the Java name.
+     */
     public static String field(FieldInfo fieldInfo) {
         CSharpProperties.Property property = CSharpContext.program().property(fieldInfo);
         if (property != null) return property.name();
@@ -238,6 +241,9 @@ public final class CSharpNames {
         if (!translated(owner)) return name(fieldInfo.name());
         String renamed = null;
         if (isEnumConstant(fieldInfo)) {
+            if (CSharpContext.program().enumConstants() == CSharpProgram.EnumConstants.AS_DECLARED) {
+                return name(fieldInfo.name());
+            }
             renamed = pascalFromConstant(fieldInfo.name());
         } else if (owner.typeNature().isRecord() && !fieldInfo.isStatic()) {
             renamed = pascal(fieldInfo.name());

@@ -69,6 +69,39 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         assertFalse(cs.contains("IArea"), cs);
     }
 
+    @Language("java")
+    private static final String MODES = """
+            package org.example.policies;
+            public class Modes {
+                public enum OffsetType { ABSOLUTE, RELATIVE_ON_GRADIENT }
+                public static boolean relative(OffsetType t) { return t == OffsetType.RELATIVE_ON_GRADIENT; }
+                public static String label(OffsetType t) {
+                    switch (t) {
+                        case ABSOLUTE: return "abs";
+                        default: return "rel";
+                    }
+                }
+            }
+            """;
+
+    /** By default an enum constant is PascalCase, .NET's convention. */
+    @Test
+    public void enumConstantsPascal() {
+        String pascal = csharp(MODES);
+        contains(pascal, "public enum OffsetType { Absolute, RelativeOnGradient }");
+        contains(pascal, "OffsetType.RelativeOnGradient");
+    }
+
+    /** AS_DECLARED keeps Java's name, as sharpen does. */
+    @Test
+    public void enumConstantsAsDeclared() {
+        policy = CSharpProgram.Policy.DEFAULT.withEnumConstants(CSharpProgram.EnumConstants.AS_DECLARED);
+        String declared = csharp(MODES);
+        contains(declared, "public enum OffsetType { ABSOLUTE, RELATIVE_ON_GRADIENT }");
+        contains(declared, "t == OffsetType.RELATIVE_ON_GRADIENT");
+        contains(declared, "case OffsetType.ABSOLUTE:");
+    }
+
     /** ADAPTER: an interface with a lambda adapter; OPEN: no class sealed, every method virtual. */
     @Test
     public void adapterOpen() {

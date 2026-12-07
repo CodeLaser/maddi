@@ -107,6 +107,8 @@ public class TestJavaToCSharpItext {
                 .withInheritance(CSharpProgram.Inheritance.OPEN)
                 // and Java's getters and setters as methods: GetName(), not a property Name
                 .withAccessors(CSharpProgram.Accessors.METHODS)
+                // and Java's enum constants: RELATIVE_ON_GRADIENT
+                .withEnumConstants(CSharpProgram.EnumConstants.AS_DECLARED)
                 // net10's counterpart is itext-dotnet's netstandard2.0 build, without System.Drawing's overloads
                 .withDefines("NETSTANDARD2_0")
                 // step 3: the API against itext-dotnet's, sharpen's translation of the same files

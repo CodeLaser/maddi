@@ -133,12 +133,23 @@ public final class CSharpProgram {
     }
 
     /**
+     * What a translated enum constant is called. PASCAL: {@code RelativeOnGradient} for {@code RELATIVE_ON_GRADIENT},
+     * the .NET convention. AS_DECLARED: Java's name, as sharpen keeps it (itext-dotnet's API).
+     */
+    public enum EnumConstants {
+        PASCAL,
+        AS_DECLARED,
+    }
+
+    /**
      * How the program is printed. {@code libraries}: what the libraries the program uses are in C#, see
      * {@link CSharpLibraries}; {@code facts}: what the analysis knows about the program, see {@link CSharpFacts};
-     * {@code bytes}: what Java's {@code byte} is, see {@link Bytes}; {@code interfaceNames}, see {@link InterfaceNames}.
+     * {@code bytes}: what Java's {@code byte} is, see {@link Bytes}; {@code interfaceNames}, see {@link InterfaceNames};
+     * {@code enumConstants}, see {@link EnumConstants}.
      */
     public record Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance, CSharpLibraries libraries,
-                         Accessors accessors, CSharpFacts facts, Bytes bytes, InterfaceNames interfaceNames) {
+                         Accessors accessors, CSharpFacts facts, Bytes bytes, InterfaceNames interfaceNames,
+                         EnumConstants enumConstants) {
         public static final Policy DEFAULT = new Policy(FunctionalInterfaces.DELEGATE_WHERE_POSSIBLE,
                 Inheritance.CLOSED_WORLD, CSharpLibraries.DEFAULT, Accessors.PROPERTIES, CSharpFacts.STORED);
 
@@ -149,7 +160,8 @@ public final class CSharpProgram {
 
         public Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance, CSharpLibraries libraries,
                       Accessors accessors, CSharpFacts facts, Bytes bytes) {
-            this(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, InterfaceNames.PREFIXED);
+            this(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, InterfaceNames.PREFIXED,
+                    EnumConstants.PASCAL);
         }
 
         @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
@@ -159,27 +171,38 @@ public final class CSharpProgram {
 
         @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
         public Policy withLibraries(CSharpLibraries libraries) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants);
         }
 
         public Policy withAccessors(Accessors accessors) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants);
         }
 
         public Policy withInheritance(Inheritance inheritance) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants);
         }
 
         public Policy withFacts(CSharpFacts facts) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants);
         }
 
         public Policy withBytes(Bytes bytes) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants);
         }
 
         public Policy withInterfaceNames(InterfaceNames interfaceNames) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants);
+        }
+
+        public Policy withEnumConstants(EnumConstants enumConstants) {
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants);
         }
     }
 
@@ -204,6 +227,7 @@ public final class CSharpProgram {
     private final CSharpFacts facts;
     private final Bytes bytes;
     private final InterfaceNames interfaceNames;
+    private final EnumConstants enumConstants;
     private final CSharpReadOnly.Analysis readOnly;
     private final Map<TypeInfo, List<MethodInfo>> referencedAs;
     private final Set<MethodInfo> erasedGenerics;
@@ -233,6 +257,7 @@ public final class CSharpProgram {
         CSharpFacts facts = CSharpFacts.NONE;
         Bytes bytes = Bytes.SIGNED;
         InterfaceNames interfaceNames = InterfaceNames.PREFIXED;
+        EnumConstants enumConstants = EnumConstants.PASCAL;
         CSharpReadOnly.Analysis readOnly = CSharpReadOnly.Analysis.NONE;
         Map<TypeInfo, List<MethodInfo>> referencedAs = Map.of();
         Set<MethodInfo> erasedGenerics = Set.of();
@@ -272,6 +297,7 @@ public final class CSharpProgram {
         facts = b.facts;
         bytes = b.bytes;
         interfaceNames = b.interfaceNames;
+        enumConstants = b.enumConstants;
         readOnly = b.readOnly;
         referencedAs = b.referencedAs;
         erasedGenerics = b.erasedGenerics;
@@ -299,6 +325,7 @@ public final class CSharpProgram {
             builder.facts = policy.facts();
             builder.bytes = policy.bytes();
             builder.interfaceNames = policy.interfaceNames();
+            builder.enumConstants = policy.enumConstants();
             builder.declaredProperties = policy.accessors() != Accessors.METHODS;
             return analyzeTranslated(primaryTypes.stream().filter(t -> !policy.libraries().excludes(t)).toList(), policy,
                     builder);
@@ -540,6 +567,11 @@ public final class CSharpProgram {
     /** What a translated interface is called: {@link InterfaceNames}. */
     public InterfaceNames interfaceNames() {
         return interfaceNames;
+    }
+
+    /** What a translated enum constant is called: {@link EnumConstants}. */
+    public EnumConstants enumConstants() {
+        return enumConstants;
     }
 
     /** What Java's {@code byte} is: {@link Bytes}. */
