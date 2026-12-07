@@ -22,10 +22,13 @@
 # MalformedURLException, partialClone's calls MemberwiseClone(), Attributes qualified beside Element.Attributes():
 # 233 compile, errors 7, unmapped uses 7. Left: the AttributesStubs' Iterator (IAttributes), IdentityDictionary.Put,
 # IList where an IReadOnlyCollection is expected (x2).
+# 2026-12-07, d194c5563: an Iterable interface declares no Iterator() under iterators=ienumerator (the AttributesStubs'
+# GetEnumerator() is IEnumerable's), emptyIterator an empty enumerator, IdentityDictionary keeps maddi's Map rules,
+# an IList into IReadOnlyCollection AsReadOnlyList(): 238 compile, errors 0. The module compiles whole.
 types	253
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	238
-compilingFiles	233
+compilingFiles	238
 unmappedJdkUses	7
-errors	7
+errors	0
