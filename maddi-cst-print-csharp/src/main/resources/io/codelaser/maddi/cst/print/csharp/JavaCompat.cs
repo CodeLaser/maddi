@@ -2076,6 +2076,136 @@ public class JavaFilterInputStream : JavaInputStream
 }
 
 /// <summary>
+/// java.io.BufferedInputStream's subclasses' base, Java's algorithm: buf holds count bytes, pos the next; a mark at
+/// markpos keeps the bytes after it, the buffer growing up to marklimit; fields protected as Java's are.
+/// </summary>
+public class JavaBufferedInputStream : JavaFilterInputStream
+{
+    protected volatile JavaByte[] buf;
+    protected int count;
+    protected int pos;
+    protected int markpos = -1;
+    protected int marklimit;
+
+    public JavaBufferedInputStream(Stream @in) : this(@in, 8192) { }
+
+    public JavaBufferedInputStream(Stream @in, int size) : base(@in)
+    {
+        if (size <= 0) throw new ArgumentException("Buffer size <= 0");
+        buf = new JavaByte[size];
+    }
+
+    private void Fill()
+    {
+        if (markpos == -1) pos = 0;
+        else if (pos >= buf.Length)
+        {
+            if (markpos > 0)
+            {
+                int sz = pos - markpos;
+                System.Array.Copy(buf, markpos, buf, 0, sz);
+                pos = sz;
+                markpos = 0;
+            }
+            else if (buf.Length >= marklimit)
+            {
+                markpos = -1;
+                pos = 0;
+            }
+            else
+            {
+                int nsz = (int) Math.Min((long) pos * 2, marklimit);
+                var nbuf = new JavaByte[nsz];
+                System.Array.Copy(buf, 0, nbuf, 0, pos);
+                buf = nbuf;
+            }
+        }
+        count = pos;
+        int n = JavaStreams.Read(@in, buf, pos, buf.Length - pos);
+        if (n > 0) count = n + pos;
+    }
+
+    public override int Read()
+    {
+        if (pos >= count)
+        {
+            Fill();
+            if (pos >= count) return -1;
+        }
+        return buf[pos++] & 0xFF;
+    }
+
+    private int Read1(JavaByte[] b, int off, int len)
+    {
+        int avail = count - pos;
+        if (avail <= 0)
+        {
+            if (len >= buf.Length && markpos == -1) return JavaStreams.Read(@in, b, off, len);
+            Fill();
+            avail = count - pos;
+            if (avail <= 0) return -1;
+        }
+        int cnt = Math.Min(avail, len);
+        System.Array.Copy(buf, pos, b, off, cnt);
+        pos += cnt;
+        return cnt;
+    }
+
+    public override int Read(JavaByte[] b, int off, int len)
+    {
+        if (off < 0 || len < 0 || len > b.Length - off) throw new ArgumentOutOfRangeException(nameof(off));
+        if (len == 0) return 0;
+        int n = 0;
+        while (true)
+        {
+            int nread = Read1(b, off + n, len - n);
+            if (nread <= 0) return n == 0 ? nread : n;
+            n += nread;
+            if (n >= len) return n;
+            // more only when the stream has it at hand, as Java's
+            if (JavaStreams.Available(@in) <= 0) return n;
+        }
+    }
+
+    public override long Skip(long n)
+    {
+        if (n <= 0) return 0;
+        long avail = count - pos;
+        if (avail <= 0)
+        {
+            if (markpos == -1) return JavaStreams.Skip(@in, n);
+            Fill();
+            avail = count - pos;
+            if (avail <= 0) return 0;
+        }
+        long skipped = Math.Min(avail, n);
+        pos += (int) skipped;
+        return skipped;
+    }
+
+    public override int Available()
+    {
+        int n = count - pos;
+        int avail = JavaStreams.Available(@in);
+        return n > int.MaxValue - avail ? int.MaxValue : n + avail;
+    }
+
+    public override bool MarkSupported() => true;
+
+    public override void Mark(int readLimit)
+    {
+        marklimit = readLimit;
+        markpos = pos;
+    }
+
+    public override void Reset()
+    {
+        if (markpos < 0) throw new IOException("Resetting to invalid mark");
+        pos = markpos;
+    }
+}
+
+/// <summary>
 /// java.io.OutputStream's subclasses' base: Java's write(int), its array writes and flush, virtual as Java's, the
 /// array writes byte by byte as Java's are; and a Stream on them. Its WriteByte passes the byte, 0 to 255, where a
 /// Java caller's write(int) passes the int whose low 8 bits are written.

@@ -57,7 +57,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
     /** Java's stream classes and the compatibility library's bases of their subclasses, where Java's byte is sbyte. */
     private static final Map<String, String> STREAM_BASES = Map.of(
             "java.io.InputStream", "JavaInputStream",
-            "java.io.OutputStream", "JavaOutputStream");
+            "java.io.OutputStream", "JavaOutputStream",
+            "java.io.BufferedInputStream", "JavaBufferedInputStream");
 
 
     @Override

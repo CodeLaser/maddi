@@ -263,6 +263,58 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A BufferedInputStream subclass that caps what it reads, marks, reads past a small buffer, resets and reads again,
+     * its reset using the protected markpos (jsoup's ConstrainableInputStream in iText styled-xml-parser). Java's run
+     * and .NET's print the same.
+     */
+    @Test
+    public void bufferedInputStreamSubclass() {
+        String cs = behaves("bufferedInputStreamSubclass", """
+                package org.example.capped;
+                import java.io.BufferedInputStream;
+                import java.io.ByteArrayInputStream;
+                import java.io.IOException;
+                import java.io.InputStream;
+                public class Capped extends BufferedInputStream {
+                    private final int max;
+                    private int remaining;
+                    Capped(InputStream in, int size, int max) {
+                        super(in, size);
+                        this.max = max;
+                        this.remaining = max;
+                    }
+                    @Override public int read(byte[] b, int off, int len) throws IOException {
+                        if (remaining <= 0) return -1;
+                        if (len > remaining) len = remaining;
+                        int read = super.read(b, off, len);
+                        remaining -= read;
+                        return read;
+                    }
+                    @Override public void reset() throws IOException {
+                        super.reset();
+                        remaining = max - markpos;
+                    }
+                    public static void main(String[] args) throws IOException {
+                        byte[] data = new byte[40];
+                        for (int i = 0; i < data.length; i++) data[i] = (byte) i;
+                        Capped in = new Capped(new ByteArrayInputStream(data), 4, 30);
+                        System.out.println(in.markSupported() + " " + in.read());
+                        in.mark(100);
+                        byte[] buf = new byte[10];
+                        StringBuilder sb = new StringBuilder();
+                        int n;
+                        while ((n = in.read(buf, 0, buf.length)) != -1) sb.append(n).append('@').append(buf[0]).append(' ');
+                        System.out.println(sb.toString().trim());
+                        in.reset();
+                        System.out.println(in.read(buf, 0, 3) + " " + buf[0] + " " + in.skip(5) + " " + in.read());
+                    }
+                }
+                """);
+        contains(cs, ": JavaBufferedInputStream {");
+        contains(cs, "markpos");
+    }
+
+    /**
      * A ThreadLocal subclass's initialValue, each thread's own and set apart from the others' (jsoup's StringUtil in
      * iText styled-xml-parser, a pool of builders). Java's run and .NET's print the same.
      */
