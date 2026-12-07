@@ -490,8 +490,30 @@ final class SharpenDirectives {
      */
     private boolean maddiMaps(Member m) {
         return !sharpenTypes.contains(m.owner())
-               && MADDI_JDK_MEMBERS.contains(m.owner() + "." + (m.constructor() ? "new" : m.name()))
+               && (MADDI_JDK_MEMBERS.contains(m.owner() + "." + (m.constructor() ? "new" : m.name()))
+                   || !m.constructor() && MADDI_JDK_TYPES.contains(m.owner()) && inheritedRule(m.owner(), m.name()))
                && m.overloads().stream().noneMatch(o -> MADDI_COMPAT_TYPES.contains(o.returnType()));
+    }
+
+    /**
+     * A JDK type maddi maps whose method maddi has a rule for on a supertype: maddi's C# type takes that rule
+     * ({@code LinkedList.add} is {@code Collection.add}, the {@code List}'s {@code Add}, where sharpen's
+     * {@code AddLast} is its own {@code LinkedList}'s).
+     */
+    private static boolean inheritedRule(String owner, String name) {
+        Class<?> cls = jdkClass(owner);
+        if (cls == null) return false;
+        java.util.Deque<Class<?>> todo = new java.util.ArrayDeque<>();
+        Set<Class<?>> seen = new HashSet<>();
+        todo.add(cls);
+        while (!todo.isEmpty()) {
+            Class<?> c = todo.poll();
+            if (!seen.add(c)) continue;
+            if (c != cls && MADDI_JDK_MEMBERS.contains(c.getCanonicalName() + "." + name)) return true;
+            if (c.getSuperclass() != null && c.getSuperclass() != Object.class) todo.add(c.getSuperclass());
+            todo.addAll(List.of(c.getInterfaces()));
+        }
+        return false;
     }
 
     /**

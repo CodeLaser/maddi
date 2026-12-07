@@ -65,6 +65,7 @@ public class TestSharpenDirectives {
                     ).forEach(method -> configurator.addCustomUsingForMethodInvocation(method,
                             Collections.singletonList("iText.Commons.Internal.Runtime")));
                     configurator.mapMethod("java.io.InputStream.read(byte[],int,int)", "JRead");
+                    configurator.mapMethod("java.util.LinkedList.add", "AddLast");
                 }
             }
             """;
@@ -72,7 +73,7 @@ public class TestSharpenDirectives {
     @Test
     public void parse() {
         List<SharpenDirectives.Call> calls = SharpenDirectives.parse(CONFIG);
-        assertEquals(24, calls.size());
+        assertEquals(25, calls.size());
         assertEquals(new SharpenDirectives.Call("addCustomUsingForMethodInvocation", List.of("java.util.Map.get",
                 "Collections.singletonList(\"iText.Commons.Internal.Runtime\")")), calls.get(1));
         assertEquals(new SharpenDirectives.Call("mapMethod", List.of("java.util.Arrays.binarySearch",
@@ -98,6 +99,8 @@ public class TestSharpenDirectives {
         // a JDK method maddi's own mapping has rules for stays maddi's: String.replaceAll, InputStream.read, Map's
         assertTrue(!lines.contains("member java.lang.String.replaceAll"), lines);
         assertTrue(!lines.contains("member java.io.InputStream.read"), lines);
+        // maddi's LinkedList is a List, whose Add is Collection.add's: not sharpen's AddLast
+        assertTrue(!lines.contains("member java.util.LinkedList.add"), lines);
         assertTrue(!lines.contains("member java.util.Map.Entry.getKey") && !lines.contains("member java.util.Map.containsValue"), lines);
         assertTrue(lines.contains("member java.lang.String.new(byte[],Charset) -> JavaUtil.GetStringForBytes($*) using iText.Commons.Utils\n"), lines);
         // a static method: all its arities in one line
