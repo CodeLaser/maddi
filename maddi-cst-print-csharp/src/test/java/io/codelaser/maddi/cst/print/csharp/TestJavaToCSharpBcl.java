@@ -1029,4 +1029,26 @@ public class TestJavaToCSharpBcl extends CommonJavaToCSharp {
         contains(cs, "m.ToString()");
         contains(cs, "(int) m");
     }
+
+    /** Collections.binarySearch: found, its index; not found, -(insertion point) - 1, as Java's; with a comparator. */
+    @Test
+    public void binarySearch() {
+        String cs = behaves("binarySearch", """
+                package org.example.bcl;
+                import java.util.ArrayList;
+                import java.util.Collections;
+                import java.util.Comparator;
+                import java.util.List;
+                public class Search {
+                    public static void main(String[] args) {
+                        ArrayList<Integer> numbers = new ArrayList<>(List.of(1, 3, 5, 7));
+                        List<String> words = List.of("c", "b", "a");
+                        System.out.println(Collections.binarySearch(numbers, 5) + " " + Collections.binarySearch(numbers, 4)
+                                           + " " + Collections.binarySearch(numbers, 9) + " " + Collections.binarySearch(numbers, 0)
+                                           + " " + Collections.binarySearch(words, "b", Comparator.reverseOrder()));
+                    }
+                }
+                """);
+        contains(cs, "JavaCollections.BinarySearch(numbers, 5)");
+    }
 }

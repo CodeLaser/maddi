@@ -473,6 +473,8 @@ member java.util.Collections.sort/1 -> JavaCollections.Sort($1) using Maddi.Java
 member java.util.Collections.max -> JavaCollections.Max($*) using Maddi.JavaCompat
 member java.util.Collections.min -> JavaCollections.Min($*) using Maddi.JavaCompat
 member java.util.Collections.sort/2 -> JavaCollections.Sort($1, $2) using Maddi.JavaCompat
+member java.util.Collections.binarySearch/2 -> JavaCollections.BinarySearch($1, $2) using Maddi.JavaCompat
+member java.util.Collections.binarySearch/3 -> JavaCollections.BinarySearch($1, $2, $3) using Maddi.JavaCompat
 # LINQ's Reverse would be a new sequence: in place
 member java.util.Collections.reverse/1 -> JavaCollections.ReverseInPlace($1) using Maddi.JavaCompat
 member java.util.Collections.unmodifiableList/1 -> $1

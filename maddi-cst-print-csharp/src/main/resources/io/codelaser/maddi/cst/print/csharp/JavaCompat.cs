@@ -371,6 +371,25 @@ public static class JavaCollections
 
     public static void Sort<T>(this IList<T> l) => l.Sort(null);
 
+    /// <summary>
+    /// Collections.binarySearch: the key's index in a sorted list, in natural order (ordinal for strings) or the
+    /// comparator's; else -(insertion point) - 1.
+    /// </summary>
+    public static int BinarySearch<T>(IList<T> l, T key, Comparison<T>? comparison = null)
+    {
+        IComparer<T> comparer = comparison == null ? JavaComparer<T>.Natural : Comparer<T>.Create(comparison);
+        int low = 0, high = l.Count - 1;
+        while (low <= high)
+        {
+            int mid = low + (high - low) / 2;
+            int c = comparer.Compare(l[mid], key);
+            if (c < 0) low = mid + 1;
+            else if (c > 0) high = mid - 1;
+            else return mid;
+        }
+        return -(low + 1);
+    }
+
     /// <summary>Stack.clone: a shallow copy, the same top.</summary>
     public static Stack<T> CloneStack<T>(Stack<T> s) => new Stack<T>(s.Reverse());
 
