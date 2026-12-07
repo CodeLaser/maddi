@@ -283,7 +283,8 @@ type java.io.PrintStream -> TextWriter using System.IO
 type java.io.PrintWriter -> TextWriter using System.IO
 type java.io.Writer -> TextWriter using System.IO
 type java.io.StringWriter -> StringWriter using System.IO
-type java.io.StringReader -> StringReader using System.IO
+# a StringReader that marks, as Java's does (JavaReaders.MarkSupported)
+type java.io.StringReader -> JavaStringReader using Maddi.JavaCompat
 pascal java.io.DataInputStream -> DataInputStream using Maddi.JavaCompat
 pascal java.io.DataOutputStream -> DataOutputStream using Maddi.JavaCompat
 pascal java.io.CharArrayWriter -> CharArrayWriter using Maddi.JavaCompat
@@ -1115,6 +1116,10 @@ member java.io.Reader.close/0 -> $0.Dispose()
 member java.io.Reader.read/0 -> $0.Read()
 member java.io.Reader.read(char[],int,int) -> JavaReaders.Read($0, $1, $2, $3) using Maddi.JavaCompat
 member java.io.BufferedReader.readLine/0 -> $0.ReadLine()
+member java.io.Reader.markSupported/0 -> JavaReaders.MarkSupported($0) using Maddi.JavaCompat
+member java.io.Reader.mark/1 -> JavaReaders.Mark($0, $1) using Maddi.JavaCompat
+member java.io.Reader.reset/0 -> JavaReaders.Reset($0) using Maddi.JavaCompat
+member java.io.Reader.skip/1 -> JavaReaders.Skip($0, $1) using Maddi.JavaCompat
 # file streams: a java.io.File or a path
 # an EnumMap orders by its keys, as a SortedDictionary does; its Class argument is the key type's
 member java.util.EnumMap.new(Class) -> new {R}() using System.Collections.Generic
@@ -1159,7 +1164,10 @@ member java.io.OutputStreamWriter.new/1 -> new StreamWriter($1) using System.IO
 member java.io.OutputStreamWriter.new/2 -> new StreamWriter($1, $2) using System.IO
 member java.io.InputStreamReader.new/1 -> new StreamReader($1) using System.IO
 member java.io.InputStreamReader.new/2 -> new StreamReader($1, $2) using System.IO
-member java.io.BufferedReader.new/1 -> $1
+member java.io.InputStreamReader.new(InputStream,String) -> new StreamReader($1, JavaCharsets.ForName($2)) using System.IO, Maddi.JavaCompat
+# a BufferedReader marks and resets (JavaBufferedReader); its buffer size is the reader's own business
+member java.io.BufferedReader.new/1 -> new JavaBufferedReader($1) using Maddi.JavaCompat
+member java.io.BufferedReader.new/2 -> new JavaBufferedReader($1, $2) using Maddi.JavaCompat
 # java.time, threads, regular expressions
 member java.time.Instant.now/0 -> DateTimeOffset.UtcNow using System
 member java.time.Instant.ofEpochSecond/1 -> DateTimeOffset.FromUnixTimeSeconds($1) using System

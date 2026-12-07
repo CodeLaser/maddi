@@ -1272,6 +1272,61 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * Readers that go back: a StringReader and a BufferedReader marked, read, reset and read again, skipped, read in
+     * blocks across a reset; an InputStreamReader cannot mark (jsoup's CharacterReader in iText styled-xml-parser).
+     * Java's run and .NET's print the same.
+     */
+    @Test
+    public void readerMarkReset() {
+        String cs = behaves("readerMarkReset", """
+                package org.example.marks;
+                import java.io.BufferedReader;
+                import java.io.ByteArrayInputStream;
+                import java.io.IOException;
+                import java.io.InputStreamReader;
+                import java.io.Reader;
+                import java.io.StringReader;
+                public class Marks {
+                    static String block(Reader r, int n) throws IOException {
+                        char[] buf = new char[n];
+                        int read = r.read(buf, 0, n);
+                        return read == -1 ? "<end>" : new String(buf, 0, read);
+                    }
+                    public static void main(String[] args) throws IOException {
+                        Reader s = new StringReader("abcdefgh");
+                        System.out.println(s.markSupported() + " " + s.skip(2) + " " + (char) s.read());
+                        s.mark(10);
+                        System.out.println(block(s, 3));
+                        s.reset();
+                        System.out.println(block(s, 10) + " " + block(s, 2));
+                        s.reset();
+                        System.out.println(s.skip(100) + " " + s.read());
+                        Reader b = new BufferedReader(new InputStreamReader(new ByteArrayInputStream("0123456789".getBytes()),
+                                "UTF-8"), 4);
+                        System.out.println(b.markSupported() + " " + (char) b.read());
+                        b.mark(100);
+                        System.out.println(block(b, 3) + " " + (char) b.read());
+                        b.reset();
+                        System.out.println(block(b, 2));
+                        b.mark(100);
+                        System.out.println(block(b, 4));
+                        b.reset();
+                        System.out.println(block(b, 20) + " " + block(b, 1));
+                        Reader plain = new InputStreamReader(new ByteArrayInputStream(new byte[0]));
+                        System.out.println(plain.markSupported());
+                        try {
+                            plain.mark(1);
+                        } catch (IOException e) {
+                            System.out.println("no mark");
+                        }
+                    }
+                }
+                """);
+        contains(cs, "new JavaBufferedReader(");
+        contains(cs, "JavaReaders.Reset(");
+    }
+
+    /**
      * A CharArrayWriter written, read as an array, reset; a CharArrayReader of part of an array; a
      * SocketTimeoutException is an IOException; an illegal charset name throws what is caught (iText styled-xml-parser's
      * UriEncodeUtil, jsoup's DataUtil and ConstrainableInputStream). Java's run and .NET's print the same.

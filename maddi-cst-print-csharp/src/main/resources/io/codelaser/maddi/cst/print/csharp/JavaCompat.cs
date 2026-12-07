@@ -3456,6 +3456,153 @@ public static class JavaReaders
         int n = reader.Read(buffer, offset, length);
         return n == 0 && length > 0 ? -1 : n;
     }
+
+    /// <summary>Reader.markSupported: the readers that can go back, JavaStringReader and JavaBufferedReader.</summary>
+    public static bool MarkSupported(TextReader reader) => reader is IJavaMarkableReader;
+
+    public static void Mark(TextReader reader, int readAheadLimit)
+    {
+        if (reader is not IJavaMarkableReader markable) throw new IOException("mark() not supported");
+        markable.Mark(readAheadLimit);
+    }
+
+    public static void Reset(TextReader reader)
+    {
+        if (reader is not IJavaMarkableReader markable) throw new IOException("reset() not supported");
+        markable.Reset();
+    }
+
+    /// <summary>Reader.skip: reads past at most n characters, and says how many there were.</summary>
+    public static long Skip(TextReader reader, long n)
+    {
+        if (n < 0L) throw new ArgumentException("skip value is negative");
+        long skipped = 0;
+        while (skipped < n && reader.Read() != -1) skipped++;
+        return skipped;
+    }
+}
+
+/// <summary>A reader that can go back to a mark, as Java's StringReader and BufferedReader can.</summary>
+public interface IJavaMarkableReader
+{
+    void Mark(int readAheadLimit);
+
+    void Reset();
+}
+
+/// <summary>
+/// java.io.StringReader: a string's characters, which mark and reset can read again; reset without a mark goes back
+/// to the start, as Java's does.
+/// </summary>
+public class JavaStringReader : TextReader, IJavaMarkableReader
+{
+    private readonly string s;
+    private int pos;
+    private int mark;
+
+    public JavaStringReader(string s) => this.s = s ?? throw new NullReferenceException();
+
+    public override int Peek() => pos < s.Length ? s[pos] : -1;
+
+    public override int Read() => pos < s.Length ? s[pos++] : -1;
+
+    public override int Read(char[] buffer, int index, int count) => Read(buffer.AsSpan(index, count));
+
+    public override int Read(Span<char> buffer)
+    {
+        int n = Math.Min(buffer.Length, s.Length - pos);
+        s.AsSpan(pos, n).CopyTo(buffer);
+        pos += n;
+        return n;
+    }
+
+    public override string ReadToEnd()
+    {
+        var rest = s[pos..];
+        pos = s.Length;
+        return rest;
+    }
+
+    public void Mark(int readAheadLimit)
+    {
+        if (readAheadLimit < 0) throw new ArgumentException("Read-ahead limit < 0");
+        mark = pos;
+    }
+
+    public void Reset() => pos = mark;
+}
+
+/// <summary>
+/// java.io.BufferedReader around any reader: after mark, the characters read are kept, and reset reads them again
+/// before the reader's next ones. The read-ahead limit is not enforced: a reset beyond it, which Java refuses, works.
+/// </summary>
+public class JavaBufferedReader : TextReader, IJavaMarkableReader
+{
+    private readonly TextReader inner;
+    private StringBuilder? recorded;
+    private string? replay;
+    private int replayPos;
+
+    public JavaBufferedReader(TextReader inner) => this.inner = inner ?? throw new NullReferenceException();
+
+    public JavaBufferedReader(TextReader inner, int size) : this(inner)
+    {
+        if (size <= 0) throw new ArgumentException("Buffer size <= 0");
+    }
+
+    public override int Peek() => replay != null && replayPos < replay.Length ? replay[replayPos] : inner.Peek();
+
+    public override int Read()
+    {
+        int c;
+        if (replay != null && replayPos < replay.Length) c = replay[replayPos++];
+        else
+        {
+            replay = null;
+            c = inner.Read();
+        }
+        if (c != -1) recorded?.Append((char) c);
+        return c;
+    }
+
+    public override int Read(char[] buffer, int index, int count) => Read(buffer.AsSpan(index, count));
+
+    public override int Read(Span<char> buffer)
+    {
+        if (recorded == null && replay == null) return inner.Read(buffer);
+        int n = 0;
+        // what is left to replay, then what the reader has at hand: one read of it, as Java's read does not wait twice
+        while (n < buffer.Length && replay != null && replayPos < replay.Length) buffer[n++] = (char) Read();
+        if (n < buffer.Length)
+        {
+            replay = null;
+            int more = inner.Read(buffer[n..]);
+            recorded?.Append(buffer.Slice(n, more));
+            n += more;
+        }
+        return n;
+    }
+
+    public void Mark(int readAheadLimit)
+    {
+        if (readAheadLimit < 0) throw new ArgumentException("Read-ahead limit < 0");
+        recorded = new StringBuilder();
+    }
+
+    public void Reset()
+    {
+        if (recorded == null) throw new IOException("Stream not marked");
+        string rest = replay != null ? replay[replayPos..] : "";
+        replay = recorded + rest;
+        replayPos = 0;
+        recorded = new StringBuilder();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) inner.Dispose();
+        base.Dispose(disposing);
+    }
 }
 
 /// <summary>
