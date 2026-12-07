@@ -24,10 +24,13 @@
 # unmapped uses), Character.UnicodeScript: 178 compile, errors 263, unmapped uses 178.
 # 2026-12-07, 2f0d74a90: errors 261, unmapped uses 174; likely the Charset rows (forName, name, CharsetEncoder).
 # 2026-12-07, ca6a21a20: errors 257, unmapped uses 171; likely the Integer.valueOf, Float.valueOf and exception rows.
+# 2026-12-07, 38fc0c25c: compilingFiles 178 -> 184, unmappedJdkUses 171 -> 170, errors 257 -> 231: likely the String
+# constructors of bytes, a static method called through this, Pattern.split and Charset.newDecoder
+# (e7aca441a..38fc0c25c).
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
-compilingFiles	178
-unmappedJdkUses	171
-errors	257
+compilingFiles	184
+unmappedJdkUses	170
+errors	231

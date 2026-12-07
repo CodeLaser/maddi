@@ -21,10 +21,12 @@
 # unmapped uses 583.
 # 2026-12-07, maddi ca6a21a20: errors 922, unmapped uses 578; likely the Integer.valueOf, Float.valueOf and exception
 # rows.
+# 2026-12-07, 38fc0c25c: compilingFiles 118 -> 119, errors 922 -> 918: likely the String constructors of bytes, a
+# static method called through this, Pattern.split and Charset.newDecoder (e7aca441a..38fc0c25c).
 types	212
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	212
-compilingFiles	118
+compilingFiles	119
 unmappedJdkUses	578
-errors	922
+errors	918

@@ -20,10 +20,12 @@
 # 2026-12-07, 7574abf4e: the DOM's NamedNodeMap (XmlAttributeCollection's item and getLength, 19), StringTokenizer,
 # Character.UnicodeScript: 466 compile, errors 542, unmapped uses 365.
 # 2026-12-07, 2f0d74a90: 467 compile, errors 540, unmapped uses 363; likely the Charset and Appendable rows.
+# 2026-12-07, 38fc0c25c: compilingFiles 467 -> 473, errors 540 -> 501: likely the String constructors of bytes, a
+# static method called through this, Pattern.split and Charset.newDecoder (e7aca441a..38fc0c25c).
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	467
+compilingFiles	473
 unmappedJdkUses	363
-errors	540
+errors	501

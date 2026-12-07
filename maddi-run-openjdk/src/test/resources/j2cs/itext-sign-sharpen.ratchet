@@ -10,10 +10,12 @@
 # compile, errors 76: CS1061 x32 (Date as DateTime: before/after x16, getTime; ISigner.Sign/Verify; bouncy-castle
 # adapter members), names unknown x17, a static class or abstract type created (CS0712 x5, CS0144 x5), CS0508 x4;
 # unmapped uses 59. A printer crash in formatter2's Line.carryOutSplit (QualifiedValidator).
+# 2026-12-07, 38fc0c25c: no printer crash: formatter2's split points after a newline (4984c3a6b); 145 compile, errors
+# 69. (printerCrashes 1 -> 0, syntaxCleanFiles 174 -> 175, compilingFiles 142 -> 145, errors 76 -> 69)
 types	193
-printerCrashes	1
+printerCrashes	0
 syntaxErrors	0
-syntaxCleanFiles	174
-compilingFiles	142
+syntaxCleanFiles	175
+compilingFiles	145
 unmappedJdkUses	59
-errors	76
+errors	69

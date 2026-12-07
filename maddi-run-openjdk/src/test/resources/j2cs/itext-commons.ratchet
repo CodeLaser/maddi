@@ -14,10 +14,12 @@
 # 2026-12-06, f325179df: SecureRandom, MessageFormat, Collections.min/max, charset names, parseInt/parseLong with a
 # radix: errors 294, unmapped uses 240.
 # 2026-12-07, 2f0d74a90: errors 293, unmapped uses 237; likely the Charset rows (forName, name, CharsetEncoder).
+# 2026-12-07, 38fc0c25c: compilingFiles 205 -> 206, errors 293 -> 276: likely the String constructors of bytes, a
+# static method called through this, Pattern.split and Charset.newDecoder (e7aca441a..38fc0c25c).
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	243
-compilingFiles	205
+compilingFiles	206
 unmappedJdkUses	237
-errors	293
+errors	276

@@ -8,10 +8,12 @@
 #
 # 2026-12-07, first record (CodeLaser/maddi#245) at 82ea34218: 1 of the 55 types left out; 52 of 54 files
 # compile, errors 3: AbstractResultMatrix<T>.CreateFixedSizedList x2, CS1503.
+# 2026-12-07, 38fc0c25c: a static method called through this (this.<T>createFixedSizedList): 53 compile, errors 1.
+# (compilingFiles 52 -> 53, errors 3 -> 1)
 types	55
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	54
-compilingFiles	52
+compilingFiles	53
 unmappedJdkUses	0
-errors	3
+errors	1

@@ -12,10 +12,13 @@
 # 2026-12-07, 5a24d8eaf: String.regionMatches, Pattern.compile with flags (7 unmapped uses): 234 compile, errors 103,
 # unmapped uses 68.
 # 2026-12-07, ca6a21a20: the same rows: 238 compile, errors 94, unmapped uses 59.
+# 2026-12-07, 38fc0c25c: compilingFiles 238 -> 240, unmappedJdkUses 59 -> 55, errors 94 -> 90: likely the String
+# constructors of bytes, a static method called through this, Pattern.split and Charset.newDecoder
+# (e7aca441a..38fc0c25c).
 types	253
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	253
-compilingFiles	238
-unmappedJdkUses	59
-errors	94
+compilingFiles	240
+unmappedJdkUses	55
+errors	90

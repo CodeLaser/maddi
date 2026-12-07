@@ -6,10 +6,13 @@
 #
 # 2026-12-07, first record (CodeLaser/maddi#245) at 82ea34218: the default translation, none of iText's sharpen
 # configuration. 54 of 55 files compile, errors 6: AbstractResultMatrix<T>.CreateFixedSizedList x2, CS1503 x4.
+# 2026-12-07, 38fc0c25c: the String constructors of bytes, a static method called through this
+# (this.<T>createFixedSizedList): the module compiles whole, 55 files, errors 0. (compilingFiles 54 -> 55, errors 6 ->
+# 0)
 types	55
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	55
-compilingFiles	54
+compilingFiles	55
 unmappedJdkUses	0
-errors	6
+errors	0
