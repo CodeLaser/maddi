@@ -14,10 +14,11 @@
 # 2026-12-07, e7227477a: DataOutputStream JavaCompat's: unmapped 561, errors 1035.
 # 2026-12-07, fcba60374: unmappedJdkUses 561 -> 560, errors 1035 -> 1034: likely one of 2de088970..fcba60374's JDK mappings.
 # 2026-12-07, 2b7bd39f5: compilingFiles 88 -> 96, unmappedJdkUses 560 -> 507, errors 1034 -> 946: likely Date, Calendar and TimeZone as JavaCompat's.
+# 2026-12-07, fc6691455: unmappedJdkUses 507 -> 474, errors 946 -> 913: likely JavaCompat's MessageDigest and Date comparisons.
 types	193
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	193
 compilingFiles	96
-unmappedJdkUses	507
-errors	946
+unmappedJdkUses	474
+errors	913

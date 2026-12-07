@@ -32,10 +32,11 @@
 # code points, binarySearch and Thread's start and join.
 # 2026-12-07, fcba60374: compilingFiles 185 -> 199, unmappedJdkUses 160 -> 117, errors 221 -> 99: likely the Java stream bases (JavaInputStream, JavaOutputStream, Filter, Buffered), array reads -1 at the end, ByteBuffer,
 # EOFException, readers that mark.
+# 2026-12-07, fc6691455: compilingFiles 199 -> 202, unmappedJdkUses 117 -> 113, errors 99 -> 87: likely JavaCompat's Date, Calendar and TimeZone, MessageDigest, Deflater and DeflaterOutputStream.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
-compilingFiles	199
-unmappedJdkUses	117
-errors	99
+compilingFiles	202
+unmappedJdkUses	113
+errors	87

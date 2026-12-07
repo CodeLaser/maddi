@@ -26,10 +26,11 @@
 # 2026-12-07, fcba60374: compilingFiles 473 -> 485, unmappedJdkUses 363 -> 361, errors 500 -> 420: likely the Java stream bases (JavaInputStream, JavaOutputStream, Filter, Buffered), array reads -1 at the end, ByteBuffer,
 # EOFException, readers that mark.
 # 2026-12-07, 2b7bd39f5: compilingFiles 485 -> 491, unmappedJdkUses 361 -> 244, errors 420 -> 295: likely Date, Calendar and TimeZone as JavaCompat's (PdfDate, XMP).
+# 2026-12-07, fc6691455: compilingFiles 491 -> 501, unmappedJdkUses 244 -> 186, errors 295 -> 237: likely JavaCompat's Date, Calendar and TimeZone (PdfDate, XMP dates), MessageDigest, Deflater.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	491
-unmappedJdkUses	244
-errors	295
+compilingFiles	501
+unmappedJdkUses	186
+errors	237
