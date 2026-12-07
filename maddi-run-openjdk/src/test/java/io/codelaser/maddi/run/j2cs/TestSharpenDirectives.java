@@ -69,6 +69,10 @@ public class TestSharpenDirectives {
                     configurator.mapMethod("com.itextpdf.a.Node.partialClone", "MemberwiseClone");
                     configurator.removeMethod("com.itextpdf.a.Node.partialClone", true);
                     configurator.mapMethod("com.itextpdf.a.Node.clone", "MemberwiseClone");
+                    configurator.mapMemberToInvocationsChain(
+                            "java.security.GeneralSecurityException.GeneralSecurityException(java.lang.String)",
+                            "iText.Bouncycastleconnector.BouncyCastleFactoryCreator.GetFactory().CreateGeneralSecurityException",
+                            MemberKind.Method);
                 }
             }
             """;
@@ -76,7 +80,7 @@ public class TestSharpenDirectives {
     @Test
     public void parse() {
         List<SharpenDirectives.Call> calls = SharpenDirectives.parse(CONFIG);
-        assertEquals(28, calls.size());
+        assertEquals(29, calls.size());
         assertEquals(new SharpenDirectives.Call("addCustomUsingForMethodInvocation", List.of("java.util.Map.get",
                 "Collections.singletonList(\"iText.Commons.Internal.Runtime\")")), calls.get(1));
         assertEquals(new SharpenDirectives.Call("mapMethod", List.of("java.util.Arrays.binarySearch",
@@ -110,6 +114,12 @@ public class TestSharpenDirectives {
         assertTrue(!lines.contains("member java.util.Map.Entry.getKey") && !lines.contains("member java.util.Map.containsValue"), lines);
         // a String of bytes is maddi's own rule (the charset's GetString), not sharpen's JavaUtil.GetStringForBytes
         assertTrue(!lines.contains("member java.lang.String.new(byte[],Charset)"), lines);
+        // a constructor's chain, as a static method's: the call from its namespace's first type
+        assertTrue(lines.contains("member java.security.GeneralSecurityException.new(String) -> "
+                + "BouncyCastleFactoryCreator.GetFactory().CreateGeneralSecurityException($*) using iText.Bouncycastleconnector\n"), lines);
+        // sharpen's KeyStore, a list of iText's certificates: maddi's own line, the type argument qualified
+        assertTrue(lines.contains("type java.security.KeyStore -> List<iText.Commons.Bouncycastle.Cert.IX509Certificate> "
+                + "using System.Collections.Generic\n"), lines);
         // a static method: all its arities in one line
         assertTrue(lines.contains("member java.util.Arrays.binarySearch -> JavaUtil.ArraysBinarySearch($*) using iText.Commons.Utils\n"), lines);
         assertTrue(lines.contains("member java.io.PrintStream.print -> $0.Write($*)\n"), lines);

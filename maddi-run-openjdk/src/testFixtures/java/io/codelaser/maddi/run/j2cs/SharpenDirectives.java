@@ -215,6 +215,15 @@ final class SharpenDirectives {
             // X509Certificate is iText's hand-written IX509Certificate, whose name for it is GetTbsCertificate; no
             // directive says so
             new String[]{"member java.security.cert.X509Certificate.getTBSCertificate/0", "$0.GetTbsCertificate()"},
+            // commons' mapType of KeyStore, List<IX509Certificate>, which iText's hand-written SignUtils.GetCertificates
+            // takes: its type argument a bare name, whose namespace the directive does not give, here qualified (a type
+            // line has one namespace)
+            new String[]{"type java.security.KeyStore",
+                    "List<iText.Commons.Bouncycastle.Cert.IX509Certificate> using System.Collections.Generic"},
+            // commons' mapType of Signature, iText's ISigner, whose sign and verify are GenerateSignature and
+            // VerifySignature (itext-dotnet's PrivateKeySignature, PdfPKCS7); no directive says so
+            new String[]{"member java.security.Signature.sign/0", "$0.GenerateSignature()"},
+            new String[]{"member java.security.Signature.verify/1", "$0.VerifySignature($1)"},
             // iText's hand-written EnumUtil takes the enum as its type argument, not as a Class (sign's KeyUsageExtension)
             new String[]{"member com.itextpdf.io.util.EnumUtil.getAllValuesOfEnum/1",
                     "EnumUtil.GetAllValuesOfEnum<{R0}>() using iText.IO.Util"},
@@ -497,11 +506,14 @@ final class SharpenDirectives {
     private boolean mapChain(List<String> a) {
         if (a.size() < 3 || a.get(1).isEmpty()) return false;
         Member m = member(a.get(0));
-        if (m == null || maddiMaps(m) || m.constructor() || m.isStatic() == null) return false;
+        if (m == null || maddiMaps(m) || !m.constructor() && m.isStatic() == null) return false;
         boolean property = a.get(2).endsWith("Property");
-        if (!m.isStatic()) return member(m.key(-1), "$0." + a.get(1) + (property ? "" : "($*)"), List.of());
-        // a static method's call is the chain, from its namespace's first type:
-        // iText.Bouncycastleconnector.BouncyCastleFactoryCreator.GetFactory().CreateIDigest(...)
+        if (!m.constructor() && !m.isStatic()) {
+            return member(m.key(-1), "$0." + a.get(1) + (property ? "" : "($*)"), List.of());
+        }
+        // a static method's or a constructor's call is the chain, from its namespace's first type:
+        // iText.Bouncycastleconnector.BouncyCastleFactoryCreator.GetFactory().CreateIDigest(...); GeneralSecurityException's
+        // constructors are the factory's CreateGeneralSecurityException(...)
         // iText's namespaces start upper case too: the type is the first segment a call follows
         String[] parts = a.get(1).split("\\.");
         int type = -1;
