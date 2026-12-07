@@ -2509,8 +2509,16 @@ public static class JavaDigest
     };
 }
 
+/// <summary>java.util.Enumeration, which a class of the program implements too (iText's TernaryTreeIterator).</summary>
+public interface IJavaEnumeration<out T>
+{
+    bool HasMoreElements();
+
+    T NextElement();
+}
+
 /// <summary>java.util.Enumeration over a C# enumerable.</summary>
-public class JavaEnumeration<T>
+public class JavaEnumeration<T> : IJavaEnumeration<T>
 {
     private readonly IEnumerator<T> enumerator;
     private bool hasPeeked;

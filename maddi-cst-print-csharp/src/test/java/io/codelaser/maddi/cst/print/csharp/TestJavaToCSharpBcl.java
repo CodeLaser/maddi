@@ -1074,4 +1074,27 @@ public class TestJavaToCSharpBcl extends CommonJavaToCSharp {
         contains(cs, "public abstract void Dispose();");
         contains(cs, "public override void Dispose()");
     }
+
+    /** A class of the program that implements Enumeration, raw as iText's TernaryTreeIterator: IJavaEnumeration. */
+    @Test
+    public void ownEnumeration() {
+        String cs = behaves("ownEnumeration", """
+                package org.example.bcl;
+                import java.util.Enumeration;
+                public class Countdown implements Enumeration {
+                    private int n;
+                    public Countdown(int n) { this.n = n; }
+                    @Override public boolean hasMoreElements() { return n > 0; }
+                    @Override public Object nextElement() { return n--; }
+                    static Enumeration of(int n) { return new Countdown(n); }
+                    public static void main(String[] args) {
+                        Enumeration e = of(3);
+                        StringBuilder sb = new StringBuilder();
+                        while (e.hasMoreElements()) sb.append(e.nextElement()).append(' ');
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "public sealed class Countdown : IJavaEnumeration<object> {");
+    }
 }

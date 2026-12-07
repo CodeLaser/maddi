@@ -278,7 +278,7 @@ pascal java.util.BitSet -> BitSet using Maddi.JavaCompat
 pascal java.util.Iterator -> IJavaIterator using Maddi.JavaCompat
 pascal java.util.ListIterator -> IJavaListIterator using Maddi.JavaCompat
 pascal java.io.File -> JavaFile using Maddi.JavaCompat
-pascal java.util.Enumeration -> JavaEnumeration using Maddi.JavaCompat
+pascal java.util.Enumeration -> IJavaEnumeration using Maddi.JavaCompat
 pascal java.util.zip.ZipFile -> JavaZipFile using Maddi.JavaCompat
 pascal java.util.zip.ZipEntry -> JavaZipEntry using Maddi.JavaCompat
 pascal java.util.zip.ZipOutputStream -> JavaZipOutputStream using Maddi.JavaCompat
