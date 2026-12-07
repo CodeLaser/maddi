@@ -116,6 +116,8 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
                 }
                 public String first() { return names.isEmpty() ? null : names.get(0); }
                 public List<String> head(int n) { return names.subList(0, n); }
+                static int count(List<? extends CharSequence> xs) { return xs.size(); }
+                public int counted() { return count(names); }
                 public static void main(String[] args) {
                     Lists l = new Lists();
                     l.addAll(List.of("b", "a", "c"));
@@ -133,6 +135,8 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         contains(cs, "public void AddAll(IList<string> more) {");
         contains(cs, "Names.AddAll(more);");
         contains(cs, "public IList<string> Head(int n) => Names.SubList(0, n);");
+        // List<? extends CharSequence> is IReadOnlyList, which no IList is: the list as one
+        contains(cs, "Count(Names.AsReadOnlyList())");
         assertFalse(cs.contains("AddRange"), cs);
     }
 

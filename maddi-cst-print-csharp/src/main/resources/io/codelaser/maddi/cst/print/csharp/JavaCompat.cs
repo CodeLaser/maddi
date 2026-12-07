@@ -351,6 +351,13 @@ public static class JavaCollections
     /// <summary>List.subList, as a copy.</summary>
     public static List<T> SubList<T>(this IList<T> l, int from, int to) => l.Skip(from).Take(to - from).ToList();
 
+    /// <summary>
+    /// An IList as an IReadOnlyList, which a Java List&lt;? extends T&gt; is: the list itself where it is one (a List&lt;T&gt;),
+    /// else a read-only view of it.
+    /// </summary>
+    public static IReadOnlyList<T> AsReadOnlyList<T>(this IList<T> l) =>
+        l as IReadOnlyList<T> ?? new System.Collections.ObjectModel.ReadOnlyCollection<T>(l);
+
     /// <summary>List.sort and Collections.sort: stable, as Java's.</summary>
     public static void Sort<T>(this IList<T> l, Comparison<T>? comparison)
     {

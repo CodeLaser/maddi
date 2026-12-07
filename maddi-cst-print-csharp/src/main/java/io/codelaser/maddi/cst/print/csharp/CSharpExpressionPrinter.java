@@ -1659,6 +1659,23 @@ public final class CSharpExpressionPrinter {
         return converted(value, target, q, true);
     }
 
+    /** A Java List printed as C#'s IList, where the covariant {@code List<? extends T>}, IReadOnlyList, is expected. */
+    private static boolean iListToReadOnly(Expression inner, ParameterizedType target) {
+        if (inner instanceof NullConstant || target.arrays() != 0 || target.typeInfo() == null
+            || !"java.util.List".equals(target.typeInfo().fullyQualifiedName()) || target.parameters().size() != 1
+            || target.parameters().getFirst().wildcard() == null || !target.parameters().getFirst().wildcard().isExtends()) {
+            return false;
+        }
+        ParameterizedType from = inner.parameterizedType();
+        if (from == null || from.arrays() != 0 || from.typeInfo() == null
+            || !"java.util.List".equals(from.typeInfo().fullyQualifiedName())
+            || from.parameters().stream().anyMatch(a -> a.wildcard() != null)) {
+            return false;
+        }
+        LibraryMapping.TypeMapping list = CSharpContext.libraries().type(from.typeInfo());
+        return list != null && "IList".equals(list.name());
+    }
+
     /**
      * A char constant where a byte or a short is expected: cast, {@code (sbyte) 'P'}, and unchecked where its value
      * does not fit C#'s type (Java narrows only a constant that fits Java's). Null otherwise.
@@ -1731,6 +1748,15 @@ public final class CSharpExpressionPrinter {
         // no byte nor short without a cast
         OutputBuilder narrowedChar = narrowedCharConstant(inner, target, q);
         if (narrowedChar != null) return narrowedChar;
+        // a List that is C#'s IList (lists=ilist) where a List<? extends T> is expected, C#'s IReadOnlyList<T>: IList
+        // is none, the list it is may be; AsReadOnlyList() gives it as one, covariant
+        if (iListToReadOnly(inner, target)) {
+            CSharpContext.using(CSharpCompat.NAMESPACE);
+            OutputBuilder list = inner instanceof VariableExpression || inner instanceof MethodCall ? print(inner, q)
+                    : new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(print(inner, q))
+                    .add(SymbolEnum.RIGHT_PARENTHESIS);
+            return list.add(SymbolEnum.DOT).add(text("AsReadOnlyList()"));
+        }
         if (inner instanceof InlineConditional ic && nullSafe(ic) == null && !coalescing(ic)
             && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target))) {
             // the branches: C#'s conditional takes its type from them; a?.b and a ?? b as written
