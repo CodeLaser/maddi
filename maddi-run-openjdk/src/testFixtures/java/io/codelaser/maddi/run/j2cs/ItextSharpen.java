@@ -41,7 +41,8 @@ import io.codelaser.maddi.cst.print.csharp.CSharpProgram;
  *   source set: excluded from the translation; one whose hand-written counterpart itext-dotnet has is used through it,
  *   its members the Java ones in PascalCase ({@code pascal});</li>
  *   <li>the hand-written C# of the modules: in each itext-dotnet project, the files that are not the translation of
- *   a translated Java file (the counterparts of the left-out files, and the .NET-only helpers sharpen's mapping
+ *   a translated Java file, under its name or the one {@code mapType} gives it ({@code IDerBitString.cs} for
+ *   {@code IASN1BitString}) (the counterparts of the left-out files, and the .NET-only helpers sharpen's mapping
  *   targets, such as {@code JavaUtil}), without {@code Properties/};</li>
  *   <li>the NuGet packages those projects reference;</li>
  *   <li>the directives of every module's {@code src/sharpenconfig}, as sharpen applies them all at once, the
@@ -176,7 +177,16 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                 }
                 if (!compiled || project == null) continue;
                 Set<String> translated = new HashSet<>();
-                javaFiles.stream().filter(f -> !ignored.contains(f)).forEach(f -> translated.add(csKey(f)));
+                javaFiles.stream().filter(f -> !ignored.contains(f)).forEach(f -> {
+                    translated.add(csKey(f));
+                    // a translated type that mapType renames (IASN1BitString is IDerBitString): sharpen's file has the
+                    // new name, and is the translation's counterpart, not hand-written beside it
+                    String target = counterparts.get(f.replace('/', '.'));
+                    if (target != null && !target.contains("<") && target.startsWith("iText.")) {
+                        translated.add(("com/itextpdf/" + target.substring("iText.".length()).replace('.', '/'))
+                                .toLowerCase(Locale.ROOT));
+                    }
+                });
                 List<Path> moduleCounterparts = new ArrayList<>();
                 csFiles.forEach((key, cs) -> {
                     if (translated.contains(key)) moduleCounterparts.add(cs);

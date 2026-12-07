@@ -132,6 +132,9 @@ public class TestSharpenDirectives {
                 "rename com.itextpdf.commons.bouncycastle.asn1.IASN1Encodable -> IAsn1Encodable\n"), sharpen.mapping());
         assertTrue(sharpen.mapping().contains(
                 "rename com.itextpdf.commons.bouncycastle.asn1.IASN1Primitive -> IAsn1Object\n"), sharpen.mapping());
+        // and sharpen's file of it, IAsn1Object.cs, is the translation's counterpart, not hand-written beside it
+        assertTrue(sharpen.handWritten().stream().noneMatch(p -> p.endsWith("asn1/IAsn1Object.cs")));
+        assertTrue(sharpen.counterparts().get("commons").stream().anyMatch(p -> p.endsWith("asn1/IAsn1Object.cs")));
         // kernel: sharpen's namespace for the clipper package is ClipperLib; ClipperBridge is translated, not
         // itext-dotnet's (which is sharpen's translation of it); the left-out IClipper's nested types are counterparts
         ItextSharpen kernel = ItextSharpen.of(core, dotnet, List.of("commons", "io", "kernel"));
