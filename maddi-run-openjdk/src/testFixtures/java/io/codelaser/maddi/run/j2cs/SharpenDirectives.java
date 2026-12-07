@@ -228,6 +228,11 @@ final class SharpenDirectives {
             // null as Java's: the list of strings Java's List<String> is
             new String[]{"member java.security.cert.X509Certificate.getExtendedKeyUsage/0",
                     "$0.GetExtendedKeyUsage()?.Cast<string>().ToList() using System.Linq"},
+            // a certificate's principal is iText's IX500Name, whose name is its ToString() (itext-dotnet's
+            // VerificationOK); a CRL entry's reason its GetReason() (CRLValidator)
+            new String[]{"member java.security.Principal.getName/0", "$0.ToString()"},
+            new String[]{"member javax.security.auth.x500.X500Principal.getName/0", "$0.ToString()"},
+            new String[]{"member java.security.cert.X509CRLEntry.getRevocationReason/0", "$0.GetReason()"},
             // iText's hand-written EnumUtil takes the enum as its type argument, not as a Class (sign's KeyUsageExtension)
             new String[]{"member com.itextpdf.io.util.EnumUtil.getAllValuesOfEnum/1",
                     "EnumUtil.GetAllValuesOfEnum<{R0}>() using iText.IO.Util"},

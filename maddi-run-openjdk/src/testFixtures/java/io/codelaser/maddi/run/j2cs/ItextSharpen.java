@@ -182,6 +182,17 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                                 .append(namespace(fqn.substring(0, dot))).append('\n');
                     } else if (compiled) {
                         notFound.add(fqn + ": left out, no hand-written counterpart");
+                        // sharpen's own: the name kept, the members in PascalCase, which the hand-written C# reaches
+                        // through calls that sharpen maps to its counterpart (commons' IExtension, of which
+                        // createExtension() is CreateExtensions(), an IX509Extensions with GetIssuingDistributionPoint);
+                        // only where the namespace has hand-written C#, which a using of it needs
+                        String key = csKey(file);
+                        String folder = key.substring(0, key.lastIndexOf('/') + 1);
+                        if (csFiles.keySet().stream().anyMatch(k -> k.startsWith(folder) && k.indexOf('/', folder.length()) < 0)) {
+                            int dot = fqn.lastIndexOf('.');
+                            sb.append("pascal ").append(fqn).append(" -> ").append(fqn.substring(dot + 1)).append(" using ")
+                                    .append(namespace(fqn.substring(0, dot))).append('\n');
+                        }
                     }
                 }
                 if (!compiled || project == null) continue;
