@@ -1012,4 +1012,21 @@ public class TestJavaToCSharpBcl extends CommonJavaToCSharp {
         contains(cs, "c.Compare(\"a\", \"bb\")");
         contains(cs, "Func<string> s = new Fixed().Get;");
     }
+
+    private static final String LIBRARY_ENUM = """
+            package com.example;
+            import java.math.RoundingMode;
+            public class Modes {
+                static String name(RoundingMode m) { return m.name(); }
+                static int ordinal(RoundingMode m) { return m.ordinal(); }
+            }
+            """;
+
+    /** A library's enum the mapping names is a C# enum: its name() is ToString(), its ordinal() a cast. */
+    @Test
+    public void libraryEnum() {
+        String cs = translate("Modes", LIBRARY_ENUM);
+        contains(cs, "m.ToString()");
+        contains(cs, "(int) m");
+    }
 }
