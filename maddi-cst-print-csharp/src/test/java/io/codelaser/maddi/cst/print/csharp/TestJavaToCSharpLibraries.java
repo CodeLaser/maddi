@@ -1385,13 +1385,15 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     /**
      * A field's row belongs to its library's C# type of the owner: where a mapping ahead of maddi's maps CRLReason to
      * its own type (sharpen's iText CRLReason), maddi's JavaCRLReason.REMOVE_FROM_CRL gives way, and the field is the
-     * other type's; Integer.MAX_VALUE, whose owner the other mapping leaves alone, keeps maddi's int.MaxValue.
+     * other type's; Integer.MAX_VALUE, whose owner the other mapping leaves alone, keeps maddi's int.MaxValue, and
+     * File.separator, whose row names no File type (Path.DirectorySeparatorChar), keeps it where File is FileInfo.
      */
     @Test
     public void fieldFollowsTypeInUse() {
         CSharpMappingFile first = CSharpMappingFile.parse("""
                 mapping first
                 type java.security.cert.CRLReason -> CRLReason using Org.Example.Signatures
+                type java.io.File -> FileInfo using System.IO
                 """, "first.csmap");
         policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(first));
         compile = false; // Org.Example.Signatures is the other mapping's library
@@ -1401,10 +1403,12 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                 public class Reasons {
                     static boolean removed(CRLReason r) { return r == CRLReason.REMOVE_FROM_CRL; }
                     static int max() { return Integer.MAX_VALUE; }
+                    static String separator() { return java.io.File.separator; }
                 }
                 """);
         contains(cs, "Removed(CRLReason r) => r == CRLReason.REMOVE_FROM_CRL;");
         contains(cs, "int.MaxValue");
+        contains(cs, "Path.DirectorySeparatorChar.ToString()");
         assertFalse(cs.contains("JavaCRLReason"), cs);
     }
 
