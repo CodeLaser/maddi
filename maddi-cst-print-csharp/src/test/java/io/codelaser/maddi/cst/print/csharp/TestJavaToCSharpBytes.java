@@ -118,4 +118,32 @@ import java.io.ByteArrayInputStream;
         contains(cs, "{ (byte) 137, (byte) 'P', (byte) 'N', (byte) 'G', 255, 127 }");
         contains(cs, "internal byte last = (byte) 255;");
     }
+
+    private static final String CHARS = """
+            package com.example;
+            public class Chars {
+                protected char[] lo = new char[8];
+                protected char freenode;
+                static final char MAX = 65535;
+                void init(int p) {
+                    freenode = 1;
+                    lo[p] = 0;
+                    lo[p + 1] = 0xFFFF;
+                    char c = 'a';
+                    char d = (char) p;
+                }
+            }
+            """;
+
+    /** Java narrows an int constant that fits a char implicitly (TernaryTree's sc[p] = 0xFFFF); C# needs a cast. */
+    @Test
+    public void chars() {
+        String cs = translate("chars", CHARS);
+        contains(cs, "freenode = (char) 1;");
+        contains(cs, "lo[p] = (char) 0;");
+        contains(cs, "lo[p + 1] = (char) 65535;");
+        contains(cs, "MAX = (char) 65535;");
+        contains(cs, "char c = 'a';");
+        contains(cs, "char d = (char) p;");
+    }
 }

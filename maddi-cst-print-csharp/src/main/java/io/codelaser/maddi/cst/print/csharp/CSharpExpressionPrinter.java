@@ -1676,6 +1676,21 @@ public final class CSharpExpressionPrinter {
         return list != null && "IList".equals(list.name());
     }
 
+    /** An int constant where a char is expected: {@code (char) 65535}; null otherwise. */
+    private static OutputBuilder charFromIntConstant(Expression value, ParameterizedType target) {
+        if (target.arrays() != 0 || target.typeInfo() == null || !target.typeInfo().isChar()) return null;
+        Expression inner = unwrap(value);
+        if (inner instanceof CharConstant || inner instanceof Cast) return null;
+        ParameterizedType type = inner.parameterizedType();
+        if (type == null || type.arrays() != 0 || type.typeInfo() == null || type.typeInfo().isChar()) return null;
+        Number n = CSharpConstants.value(value);
+        if (!(n instanceof Integer || n instanceof Short || n instanceof Byte)) return null;
+        int i = n.intValue();
+        if (i < 0 || i > Character.MAX_VALUE) return null;
+        return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text("char"))
+                .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(text(Integer.toString(i)));
+    }
+
     /**
      * A char constant where a byte or a short is expected: cast, {@code (sbyte) 'P'}, and unchecked where its value
      * does not fit C#'s type (Java narrows only a constant that fits Java's). Null otherwise.
@@ -1748,6 +1763,9 @@ public final class CSharpExpressionPrinter {
         // no byte nor short without a cast
         OutputBuilder narrowedChar = narrowedCharConstant(inner, target, q);
         if (narrowedChar != null) return narrowedChar;
+        // char c = 0, sc[p] = 0xFFFF: Java narrows an int constant that fits a char implicitly, C# narrows none to char
+        OutputBuilder charFromInt = charFromIntConstant(value, target);
+        if (charFromInt != null) return charFromInt;
         if (inner instanceof InlineConditional ic && nullSafe(ic) == null && !coalescing(ic)
             && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target))) {
             // the branches: C#'s conditional takes its type from them; a?.b and a ?? b as written
@@ -2376,6 +2394,7 @@ public final class CSharpExpressionPrinter {
                || constantLambda(inner, target) != null || implementation(inner, target) != null
                || covariantArray(inner, target) || rawCastInto(inner, target) || keySetAsSet(inner, target)
                || wildcardIntoGeneric(inner, target) || rawIntoGeneric(inner, target)
+               || charFromIntConstant(value, target) != null
                || inner instanceof InlineConditional ic
                   && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target));
     }
