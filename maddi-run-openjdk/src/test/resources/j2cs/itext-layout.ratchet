@@ -9,10 +9,12 @@
 # 2026-12-07, 0750edac3: int constants into char cast, String.getChars, Collections.binarySearch, a mapped namespace's
 # segment as a type name qualified, an abstract Closeable's Dispose(), Enumeration as IJavaEnumeration: 256 compile,
 # errors 150, unmapped uses 111 (Character.UnicodeScript still unmapped).
+# 2026-12-07, 14623bfe6: a null reaching an enum or a struct (CSharpValueNulls), KeyValuePair? of a JavaEntry:
+# 257 compile, errors 148.
 types	271
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	271
-compilingFiles	256
+compilingFiles	257
 unmappedJdkUses	111
-errors	150
+errors	148

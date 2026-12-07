@@ -11,10 +11,13 @@
 # 2026-12-07, 0750edac3: as the default's, and UnicodeScript.name() as ToString(), a class implementing Iterator as an
 # IEnumerator: 265 compile, errors 6, unmapped uses 85. The 6 are null reaching a value type (a local, an argument,
 # a KeyValuePair), which sharpen writes X?.
+# 2026-12-07, 14623bfe6: X? only where a null reaches an enum's or a struct's value (CSharpValueNulls: a local
+# assigned null, ScriptRange's script and its constructor's parameter, GetProperty<OverflowPropertyValue?>, a
+# KeyValuePair?), cast where X is expected: the module compiles whole, 268 files, errors 0.
 types	271
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	268
-compilingFiles	265
+compilingFiles	268
 unmappedJdkUses	85
-errors	6
+errors	0
