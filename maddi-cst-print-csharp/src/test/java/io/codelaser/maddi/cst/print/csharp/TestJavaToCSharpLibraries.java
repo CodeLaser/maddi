@@ -136,6 +136,33 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "namespace Example.IO.Util");
     }
 
+    /**
+     * A type named as a segment of a namespace the mapping names, iText.Layout.Hyphenation's Hyphenation: outside its
+     * namespace C# finds the namespace first (CS0118), so it is written qualified, as sharpen has it.
+     */
+    @Test
+    public void typeNamedAsNamespace() {
+        compile = false; // the hyphenation type is another file
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:namespaces
+                namespace org.example.layout.renderer -> Example.Layout.Renderer
+                namespace org.example.layout.hyphenation -> Example.Layout.Hyphenation
+                """, "namespaces.csmap")));
+        String cs = translate("TypeNamedAsNamespace", parseAll("""
+                package org.example.layout.renderer;
+                import org.example.layout.hyphenation.Hyphenation;
+                public class TextRenderer {
+                    int length(Hyphenation h) { return h.length(); }
+                }
+                """, """
+                package org.example.layout.hyphenation;
+                public class Hyphenation {
+                    public int length() { return 0; }
+                }
+                """));
+        contains(cs, "Example.Layout.Hyphenation.Hyphenation h");
+    }
+
     /** The primary types of several sources, the first's first: a program of more than one file. */
     private List<TypeInfo> parseAll(String first, String... others) {
         java.util.Map<String, String> sources = new java.util.LinkedHashMap<>();

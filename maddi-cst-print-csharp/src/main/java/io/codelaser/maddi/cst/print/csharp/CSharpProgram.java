@@ -861,11 +861,13 @@ public final class CSharpProgram {
 
     /**
      * The simple names of the program's top-level types that two namespaces declare, or the BCL does: where usings
-     * bring both into scope, C# finds the name ambiguous.
+     * bring both into scope, C# finds the name ambiguous. Also those that are a segment of a namespace the mapping
+     * names: C# finds the namespace before a using's type.
      */
     private static Set<String> ambiguous(Collection<TypeInfo> primaryTypes, CSharpLibraries libraries,
                                          InterfaceNames interfaceNames) {
         Map<String, Set<String>> namespaces = new HashMap<>();
+        Set<String> segments = new HashSet<>();
         for (TypeInfo t : primaryTypes) {
             if (!CSharpNames.translated(t)) continue;
             String simple = t.simpleName();
@@ -875,11 +877,17 @@ public final class CSharpProgram {
                       && !(simple.length() > 1 && simple.charAt(0) == 'I' && Character.isUpperCase(simple.charAt(1)))
                     ? "I" + simple : simple;
             namespaces.computeIfAbsent(name, n -> new HashSet<>()).add(t.packageName());
+            // a namespace the mapping names keeps its segments (sharpen's iText.Layout.Hyphenation), which hide a
+            // type of that name outside it (CS0118)
+            String mapped = t.packageName() == null ? null : libraries.namespace(t.packageName());
+            if (mapped != null) segments.addAll(List.of(mapped.split("\\.")));
         }
         Set<String> bcl = libraries.typeNames();
         Set<String> ambiguous = new HashSet<>();
         namespaces.forEach((name, packages) -> {
-            if (packages.size() > 1 || bcl.contains(name) || SYSTEM_TYPES.contains(name)) ambiguous.add(name);
+            if (packages.size() > 1 || bcl.contains(name) || SYSTEM_TYPES.contains(name) || segments.contains(name)) {
+                ambiguous.add(name);
+            }
         });
         return Set.copyOf(ambiguous);
     }
