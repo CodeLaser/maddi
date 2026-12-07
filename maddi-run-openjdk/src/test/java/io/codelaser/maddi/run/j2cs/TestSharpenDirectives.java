@@ -126,8 +126,9 @@ public class TestSharpenDirectives {
         // sharpen's KeyStore, a list of iText's certificates: maddi's own line, the type argument qualified
         assertTrue(lines.contains("type java.security.KeyStore -> List<iText.Commons.Bouncycastle.Cert.IX509Certificate> "
                 + "using System.Collections.Generic\n"), lines);
-        // a static method: all its arities in one line
-        assertTrue(lines.contains("member java.util.Arrays.binarySearch -> JavaUtil.ArraysBinarySearch($*) using iText.Commons.Utils\n"), lines);
+        // Arrays.binarySearch has maddi's own rules (JavaArrays.BinarySearch, Java's order), which stay; a method of
+        // all arities is one line
+        assertTrue(!lines.contains("member java.util.Arrays.binarySearch"), lines);
         assertTrue(lines.contains("member java.io.PrintStream.print -> $0.Write($*)\n"), lines);
         assertTrue(lines.contains("field java.nio.charset.StandardCharsets.ISO_8859_1 -> EncodingUtil.ISO_8859_1 using iText.Commons.Utils\n"), lines);
         // a translated method's mapMethod to a name renames it
