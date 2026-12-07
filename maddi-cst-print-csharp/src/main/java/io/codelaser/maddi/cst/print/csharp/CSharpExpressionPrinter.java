@@ -915,7 +915,14 @@ public final class CSharpExpressionPrinter {
             // a method of the enclosing instance, in an inner class
             b.add(text(CSharpInner.pathTo(method.typeInfo()))).add(SymbolEnum.DOT);
         } else if (object instanceof VariableExpression ve && ve.variable() instanceof This t) {
-            if (t.writeSuper() || !mc.objectIsImplicit()) b.add(text(thisOrBase(t))).add(SymbolEnum.DOT);
+            if (method.isStatic()) {
+                // this.<T>create(), a static method through this, which C# calls by its type only
+                if (!inScope(method.typeInfo(), CSharpNames.inCompanion(method))) {
+                    b.add(text(CSharpTypeName.nameInExpression(method.typeInfo(), q))).add(SymbolEnum.DOT);
+                }
+            } else if (t.writeSuper() || !mc.objectIsImplicit()) {
+                b.add(text(thisOrBase(t))).add(SymbolEnum.DOT);
+            }
         } else if (object instanceof TypeExpression te) {
             if (!mc.objectIsImplicit() || method.isStatic() && !inScope(method.typeInfo(), CSharpNames.inCompanion(method))) {
                 b.add(text(typeScope(te, method, q))).add(SymbolEnum.DOT);

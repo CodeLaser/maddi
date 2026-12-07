@@ -634,6 +634,13 @@ member java.lang.StringBuilder.append(CharSequence,int,int) -> $0.Append($1, @2,
 member java.lang.AbstractStringBuilder.append(CharSequence,int,int) -> $0.Append($1, @2, @3 - @2)
 member java.lang.Appendable.append/1 -> $0.Append($1)
 member java.lang.Appendable.append(CharSequence,int,int) -> $0.Append($1, @2, @3 - @2)
+# a String of bytes decodes them: the charset's, a named one's, or the default, UTF-8 (C# has no string(byte[]))
+member java.lang.String.new(byte[]) -> Encoding.UTF8.GetString((byte[]) (object) $1) using System.Text
+member java.lang.String.new(byte[],Charset) -> $2.GetString((byte[]) (object) $1)
+member java.lang.String.new(byte[],String) -> JavaCharsets.ForName($2).GetString((byte[]) (object) $1) using Maddi.JavaCompat
+member java.lang.String.new(byte[],int,int) -> Encoding.UTF8.GetString((byte[]) (object) $1, $2, $3) using System.Text
+member java.lang.String.new(byte[],int,int,Charset) -> $4.GetString((byte[]) (object) $1, $2, $3)
+member java.lang.String.new(byte[],int,int,String) -> JavaCharsets.ForName($4).GetString((byte[]) (object) $1, $2, $3) using Maddi.JavaCompat
 member java.lang.StringBuilder.append(char[],int,int) -> $0.Append($1, $2, $3)
 # getChars(srcBegin, srcEnd, dst, dstBegin): CopyTo(sourceIndex, destination, destinationIndex, count)
 member java.lang.AbstractStringBuilder.getChars/4 -> $0.CopyTo($1, $3, $4, @2 - @1)

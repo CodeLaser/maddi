@@ -1144,6 +1144,36 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "catch (DecoderFallbackException");
     }
 
+    /**
+     * A String of bytes, decoded by a charset, a named one or UTF-8; a static method called through this
+     * (iText pdfua's AbstractResultMatrix, this.<T>createFixedSizedList). Java's run and .NET's print the same.
+     */
+    @Test
+    public void stringOfBytesAndStaticThroughThis() {
+        String cs = behaves("stringOfBytesAndStaticThroughThis", """
+                package org.example.bytes;
+                import java.nio.charset.StandardCharsets;
+                import java.util.ArrayList;
+                import java.util.List;
+                public class Bytes<T> {
+                    private final List<T> cells;
+                    Bytes(int n) { this.cells = this.<T>fixed(n, null); }
+                    private static <Z> List<Z> fixed(int n, Object value) {
+                        List<Z> list = new ArrayList<>();
+                        for (int i = 0; i < n; i++) list.add((Z) value);
+                        return list;
+                    }
+                    public static void main(String[] args) throws Exception {
+                        byte[] b = "h\u00e9llo".getBytes(StandardCharsets.UTF_8);
+                        System.out.println(new String(b, StandardCharsets.UTF_8) + " " + new String(b, "UTF-8") + " "
+                                           + new String(b, 3, 3, StandardCharsets.UTF_8) + " " + new Bytes<String>(3).cells.size());
+                    }
+                }
+                """);
+        contains(cs, "Encoding.UTF8.GetString((byte[]) (object) b)");
+        assertFalse(cs.contains("this.Fixed"), cs);
+    }
+
     /** The boxed types' String constructors and List.lastIndexOf: Java's run and .NET's print the same. */
     @Test
     public void boxedFromStringAndLastIndexOf() {
