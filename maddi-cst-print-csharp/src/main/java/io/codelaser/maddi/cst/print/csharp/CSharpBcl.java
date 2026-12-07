@@ -423,8 +423,9 @@ final class CSharpBcl implements LibraryMapping {
                 Rule rule = rule(key, method, call);
                 if (rule != null) return rule;
             }
-            // a compatibility class's guess is for its own methods, as in CSharpMappingFile.call
-            TypeMapping mapping = candidate == method ? ROWS.type(owner) : null;
+            // a compatibility class's guess is for its own methods, as in CSharpMappingFile.call; not for Object's
+            // equals, hashCode and toString, which C# names Equals, GetHashCode and ToString (Object's rows)
+            TypeMapping mapping = candidate == method && !objectOverridable(candidate) ? ROWS.type(owner) : null;
             if (mapping != null && mapping.compat()) {
                 // a compatibility class has the Java members, in PascalCase
                 String name = CSharpNames.pascal(candidate.name());

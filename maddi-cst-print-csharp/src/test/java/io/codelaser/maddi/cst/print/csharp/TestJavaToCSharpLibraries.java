@@ -1383,6 +1383,296 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * java.security.cert and its neighbours as JavaCompat's: certificates from PEM and DER, one and all of a stream;
+     * their names in RFC 2253, RFC 1779 (toString) and canonical form, equal by canonical form; serial number in hex,
+     * validity, signature algorithm, TBS part, basic constraints, key usage, extended key usage, extension OIDs and
+     * values; public keys; checkValidity's two exceptions; verify by RSA, and with a key of the wrong kind; a CRL's
+     * issuer, dates, entries, reason and signature; PKCS#12 key stores (RSA and EC keys, chains); Signature's
+     * SHA256withRSA (deterministic, so its digest printed), SHA384withECDSA, RSASSA-PSS with parameters; unknown
+     * algorithm and empty input. Java's run and .NET's print the same (iText sign's certificates, CRLs and signing).
+     */
+    @Test
+    public void certificates() {
+        String cs = behaves("certificates", """
+                package org.example.certs;
+                import java.io.ByteArrayInputStream;
+                import java.math.BigInteger;
+                import java.nio.charset.StandardCharsets;
+                import java.security.GeneralSecurityException;
+                import java.security.InvalidKeyException;
+                import java.security.KeyStore;
+                import java.security.MessageDigest;
+                import java.security.NoSuchAlgorithmException;
+                import java.security.PrivateKey;
+                import java.security.PublicKey;
+                import java.security.Signature;
+                import java.security.cert.CRLReason;
+                import java.security.cert.Certificate;
+                import java.security.cert.CertificateException;
+                import java.security.cert.CertificateExpiredException;
+                import java.security.cert.CertificateFactory;
+                import java.security.cert.CertificateNotYetValidException;
+                import java.security.cert.X509CRL;
+                import java.security.cert.X509CRLEntry;
+                import java.security.cert.X509Certificate;
+                import java.security.spec.MGF1ParameterSpec;
+                import java.security.spec.PSSParameterSpec;
+                import java.util.Base64;
+                import java.util.Collection;
+                import java.util.Date;
+                import java.util.Enumeration;
+                import javax.security.auth.x500.X500Principal;
+                public class Certs {
+                static final String CA = "MIIDUzCCAjugAwIBAgICEAEwDQYJKoZIhvcNAQELBQAwSTELMAkGA1UEBhMCQkUxIDAeBgNVBAoMF0V4YW1wbGUsIFRydXN0IFNl"
+                        + "cnZpY2VzMRgwFgYDVQQDDA9FeGFtcGxlIFJvb3QgQ0EwHhcNMjYxMjA3MjIwOTE1WhcNNDYxMjAyMjIwOTE1WjBJMQswCQYDVQQG"
+                        + "EwJCRTEgMB4GA1UECgwXRXhhbXBsZSwgVHJ1c3QgU2VydmljZXMxGDAWBgNVBAMMD0V4YW1wbGUgUm9vdCBDQTCCASIwDQYJKoZI"
+                        + "hvcNAQEBBQADggEPADCCAQoCggEBAMvpOIL64p+/iXjYUlFzU/NbMt6cXF3yPxHMIpRMbUt7T+PQ7tl+KMpHZeLi6jNUY8yzgMNg"
+                        + "vJbgzyBQAdGdyyArOO0VowDTypbMZESdedU4i90VYy3tuNJyoihcsKZZ7IQhoxAynwUMgXl97T57RtWR0aeTm/nTV8lxtakw6/rK"
+                        + "SEuyT+eDDXlQQwFy590pwzIB1b+ZpRWg/qTa0qj2dr8NQftX8BAPoemD4seWT/doRDq1ptlEVJD7XuSd3nwf2zW1ZD2U+lI4q5XB"
+                        + "1AveOkbs5KmbohWhWhXYpXGIPG3cRPnwhGt3l2DWX52u7WYEFlNKuONlJVxpJ8RN+3deMBECAwEAAaNFMEMwEgYDVR0TAQH/BAgw"
+                        + "BgEB/wIBAjAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYEFJYj1ZQFywPIFtHQ+7C8UV/IkG3NMA0GCSqGSIb3DQEBCwUAA4IBAQBI"
+                        + "SHADyuuicpS8+n88o7hlQdrZ5rU1TtvExaWFHhCyVptt2DLY75vk59mjmeWF4rImZaqngVs7ONd6rtTIuIV/vSl2YIMRJuPQtJvr"
+                        + "EIeJgoS1uChoPcjMBzuZxLUvajTifHaGKyLcsGRQzsD6sd2DY8iAQOGcEQ15jwTOsicpgJfUD27ZOO0X+2l2oFGSWaQ3zeVb+axJ"
+                        + "vRhQ7gjOKAA9hasjW83jTXzpTxlAJ3Zl9G8TyUOkOveVydQRZRawz96QIoBj8Thg2xoDlOjMB9Lvh2XUUDqSZDLKu8lgtONWubvp"
+                        + "t2LSPbLWorrR4G7xGFDJIVOrSlkMng3MZOs24UvS";
+                static final String LEAF = "MIIC8jCCAdqgAwIBAgIHAPOhssPU5TANBgkqhkiG9w0BAQwFADBJMQswCQYDVQQGEwJCRTEgMB4GA1UECgwXRXhhbXBsZSwgVHJ1"
+                        + "c3QgU2VydmljZXMxGDAWBgNVBAMMD0V4YW1wbGUgUm9vdCBDQTAeFw0yNjEyMDcyMjA5MTVaFw0zNjEyMDQyMjA5MTVaMHcxCzAJ"
+                        + "BgNVBAYTAkJFMQ0wCwYDVQQHDARHZW50MRAwDgYDVQQKDAdFeGFtcGxlMRAwDgYDVQQLDAdTaWduaW5nMRQwEgYDVQQDDAtKYW5l"
+                        + "IFNpZ25lcjEfMB0GCSqGSIb3DQEJARYQamFuZUBleGFtcGxlLmNvbTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABNHip5XnYNSQ"
+                        + "RxYxTG2mk5zRiPBXMKw1s1giLganpZnXDtSI23OkTQ54PxIsehQ1RQdarbddSqcjsTjUsMdgI06jfDB6MAkGA1UdEwQCMAAwDgYD"
+                        + "VR0PAQH/BAQDAgbAMB0GA1UdJQQWMBQGCCsGAQUFBwMEBggrBgEFBQcDAzAdBgNVHQ4EFgQUk82cyHSJdPC3dzmfwhMxER7naq4w"
+                        + "HwYDVR0jBBgwFoAUliPVlAXLA8gW0dD7sLxRX8iQbc0wDQYJKoZIhvcNAQEMBQADggEBAHc9Fio74+EJrzeK6SOxpXz9jWJVlfEP"
+                        + "/xxdglfYhDXTKprCAzt7/Gl2wcKzMi2WQ1tNOYCXEGSjj9HAV7H8pAqwp5/d0KKF1RxcAH7/Bgi8pTaHj3PSHjNPSneXdO44ERuR"
+                        + "6mUFVC1HuzYj6Kp/s/Lmc4+ciTT9thhzwz4UoJwPia7WgEOc586ggBeGVrnDoz61FrBk4HJabyxHsGC+SEo5HTRw+S3Pzwu7Jx8L"
+                        + "y55mSjll8qfTftCUceBT0RCs2hm9ZjqwSLiMhBCbdR3aXgJYak/BFzK/4G1AVcZYWO8sF9WwN4GUmQ+O6qWLIAPlDB4E2vqVQDCQ"
+                        + "y9ti0ey2JRo=";
+                static final String CRL_DER = "MIIBzDCBtQIBATANBgkqhkiG9w0BAQsFADBJMQswCQYDVQQGEwJCRTEgMB4GA1UECgwXRXhhbXBsZSwgVHJ1c3QgU2VydmljZXMx"
+                        + "GDAWBgNVBAMMD0V4YW1wbGUgUm9vdCBDQRcNMjYxMjA3MjIwOTE1WhcNMjcwMTA2MjIwOTE1WjAoMCYCBwDzobLD1OUXDTI2MTIw"
+                        + "NzIyMDkxNVowDDAKBgNVHRUEAwoBAaAOMAwwCgYDVR0UBAMCAQEwDQYJKoZIhvcNAQELBQADggEBAIIH044aves6bQfnFT9yAgGs"
+                        + "A6gP15DxWjbZbU46olFBMNBCsAo4Ra7J62qzHmM1ij10RmMD5EQkiea9klT0jT+Yo9DXOEyxG77IqxzT6py/5F3XNhBMO9RcRlFX"
+                        + "Xi5tKH8QfaX5JzIOhrlP5QSYVtKi4YddaOfMhrqg4SxvmXZZ3QRwkahhuYXDEQE5Ldhx1Q+BumYHa80Erbe8u5JeOwbsONvcpTiI"
+                        + "W6pdy54ZwwCyHz6uRf2wDKA6ZCezUXLBCYPcS/FOmo9/OczRLRGpK5cDInePzLsb0T40Xz5w0oEXCpktCiQ8LgzoKsraBsTHNQey"
+                        + "e9vFJJ5gosbYdEECIK0=";
+                static final String CA_P12 = "MIIKdAIBAzCCCiIGCSqGSIb3DQEHAaCCChMEggoPMIIKCzCCBFoGCSqGSIb3DQEHBqCCBEswggRHAgEAMIIEQAYJKoZIhvcNAQcB"
+                        + "MF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBCFmrjOLsl8blp0KL20DzJgAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFl"
+                        + "AwQBKgQQV4TmMJkDP1LbOMOXL7KLQ4CCA9BNIZKBUIXvXwqtdJza7W85R6wDgn9DaTtyECD8DlY3RMJ58PxguofeRcz5tKm1MvHw"
+                        + "oRXJmfnSf24NDVD68/ZDhU/xnWsjDBI58x8pXVkm0W8fIyYqu5Rqd+hR0sXM5iEqL03pvI/4AZSCv076iKZhvxwpe7K50p/8+IZS"
+                        + "xTGrLgnRg/M1K/tJJXIgQfP0pRdz2Ebt+NMzYLimoL+Zf/AsAZrq7JBZh7dSQiDUwliK81S2ISzGoVnv178DyWK0gQGiizSIQL2x"
+                        + "Agfbs1M1vnOewz7lSJ6fnB98hwcZRIUAjg/tu/w9Mpvd9PPaC6BajQ+gvSkI11wTCJyQMvwb01JJNmc9fMRdDuthqWLEupM65en/"
+                        + "eE1LLt7YvGj/TRhRw0dy2QvxmjwenK2ojbxfimlJzYVJ6aCGhsFmdmfDgUPoJaZud4/Y2csbVqp8WIHYnJ9h1MD3D3GFQQw8y4G4"
+                        + "8/l77O22l+y1O7EzAPQvSXbkbLWYKxGy0hBRQDtWsuBOMIXsF+8KR991NcyzpMGcRGILy3iyoHY/F77xYOqZEvwD4t++7YVzZt4J"
+                        + "QJPv8Ofl1JAje9K0uNY3eGsgc3VJlqKzLh5DdKPFWZdMLYF4mW60BABTh2AqQ4RS1MrXDDQuZAggIrFbtPGjgCjKUt8V3ZHyuNu3"
+                        + "pTVMMwcJc5/yHjRj798Ntvh2yLyo9q+hFey7iu+Hs/Ya6jA0fJzoxmC2MWY9bwfQ0xrsG5nt5bjM5lNtvlHkYDJpS7wNye4eCTDt"
+                        + "dYuGcgyq39utPDlcMBwQSGAQVDJGIgU7T9ksymkeOIvP8hGjqJqdttYRKP9dS5rVGflHpKB+H9GEmrmes9FZWp+b6xFYv/mx+xZL"
+                        + "JP/MfqGcbVURHQIUiU4CEgXxpusJwhcFx71FbZCDr6z6VqdANESJkPldSOyO1OgYqgmQECXH4pip3W3RGT2qH1PomL4GwjbCR3VT"
+                        + "eJix4TmfwCxyeotg5bz3BLGEqJbce2u1rmq/mf4PcUk3OtN4UPAPrnN/ogel3NC+kqfNtmrprLloBDuBYhigEQlC9Kv3r3GCCMCZ"
+                        + "h5lnIaNcHklSCUNLhCeusnGemryQ8+CwWXzOhNGk3pCIpvzgmNAHrzxDP3J4Y9kyGxkqn9/KBaNY4/4WuYtP9jARglsQ2DK2CxEQ"
+                        + "Hxl58c8Bqu9tqct6nqOSwlSjKGcEVN3uvJPBP3i9m+yBELgnDOwzceYLw8AD5sOlInOnojd/Nj+xLllcgR7kDFCm9i0h7nS/U32H"
+                        + "1q2YCseervr9+FxluI9CygvHVYeEMrDtn4G8MIIFqQYJKoZIhvcNAQcBoIIFmgSCBZYwggWSMIIFjgYLKoZIhvcNAQwKAQKgggU5"
+                        + "MIIFNTBfBgkqhkiG9w0BBQ0wUjAxBgkqhkiG9w0BBQwwJAQQT/S/B5sn6tcAcpFPMuAeQAICCAAwDAYIKoZIhvcNAgkFADAdBglg"
+                        + "hkgBZQMEASoEEKrmiTcenNYWEYp3QRceJOwEggTQS6dOB7tiArs7mWvVZ8NhLFbobbwxPSdQb8svdwkreFlLW6yvVI/SzkRFtasW"
+                        + "obPdBewa9n9rXNCUBDfIhqu1Mfn6D3rlrQNXQkGx9dpZmFMvTkKB4N+rbdwDtnLs5OFNG/4eEcFLfLfwaNQK74sXyN+1Z/uVcXPY"
+                        + "VlArjXuTXrb0wMK7QJNLqX7Gy2jUNyxfancLoCwA2lAy7PYvzNXXkQv3lWQcGpT6Vq/UpnvEhzL56Xf7ydKKU4LbUMp+RuBuvl5J"
+                        + "lxME8ikBAWnZPJIHvoM5fI69/ZkY/tT2afG01FZYD/3XegZ0skyHF1kcPKD2DaOBNLWeD8UDQlGi3iXVXatOtHjXU3iPTEmCu88q"
+                        + "gqI942crFZK3Kz18th8RMIE41QUYrCH7UIKurvjS9JoygaibSLZlAY/9jqsEThrAQab9OzaqNLmro2K3pJ/yQJ8MN+f3rANw3BDG"
+                        + "78Z2lnrZKdCkkcIJMHX3zt8use9PXALtC9Gl5fg+4wK1XsTE5ViY/M8y30NDivMhZjdX7yMleh46MYtdqqmzGW9NW/PsrSodyKDm"
+                        + "mvQb7R5E4f0H3vjQjlGv7C5pdpOaLYoi6DiFrj5ZitwLWzMdeZkP0qnrqD4NsEyIX292H+Ph/x/y74l6xrHDEDmdwMi5F1TIKLMD"
+                        + "dxDX3CsvqYsjcrFfrW8vVbrznKY5ah6AoRulAaExH3xRmSyBTPJREJiieenBxsr+NF1+ubP0CxexTxaamt/VT7maK88Uq5UvvUVE"
+                        + "FwVoSffWrlxX/Ar9Kxem0meOmYdp4Bu55t6/Lpn02tnz2lzk5Vu56ezunPj+iBLFQt/p/DH5dhwp2PvAl/90ibPffMUUvhlLqeV6"
+                        + "ppQ0C6YL9e7coB9xv4U0gorwzw4XQiKkrfk1WfmoF88YD1LJ9ks5lVmzZUnIgZJ2GB1O2aRfXAqDj9U7RHjViwwU5pno/2oXKej8"
+                        + "j2O5LM9Qj+mIOQceV7pJk0rXMzk1PCKa073vCLanMefzgneF1VJqohiXw0TRJU+mD5rD/4y4g4FMLayqAO9XD2sKvn+RL5jiqh9A"
+                        + "8lO6VFzuw1+ispwZ0DclURdYaYYrTkKd1ldFITwkLTbNfsK7N6GNdgE14jJrDXMWrJkt9E+GzMhXS/kcjq5e5YhrIMHFGQxd1rNk"
+                        + "t/2Kmxll8ztayIoN9XsEtigm/yKIhwFuy90wOzM/4I7Nt1VFamGPBk4SCehPC79sffB4Lyl95HXE0fNcGpTlHRlcip6nYMFIF0sd"
+                        + "EIUKk3cZKsFscrONRfdAT6TbwLEPbXxYLkjoevevvViTF/OVHySw5C+/9tCtIrj5WcMamKwPYu0VgDyPfQa5GmtRDEzkHVUDiqwN"
+                        + "w5yG35Ju95kjgKkdsdq7bgjHKlC5vNEjOe+QBARzndaSzu1nXWhhA3stuBwfwa72UDoCDRXd8vysCECy3zDK7s5lDzyS6/jXGu7w"
+                        + "OwKNJZ80t4WSN6801RcWFut9AKkVUle/hK4w6iRlLuGkyjaWYFabMmnQ5Ha8p7n2jzxsPymphhjzWr+DoE43BYuLGgWslO5wdTRf"
+                        + "q6lvqRkkZlJUiEkmOGASPI1I0+1sxd0K/xd1WLgGUDJkJ8G3hvKfues58q3Tu1NWLWALyc/5c9mRlHFrBHsxQjAbBgkqhkiG9w0B"
+                        + "CRQxDh4MAHMAaQBnAG4AZQByMCMGCSqGSIb3DQEJFTEWBBRbUlXh2TfKhIOrahnR2Y8/epwvSjBJMDEwDQYJYIZIAWUDBAIBBQAE"
+                        + "IPXP54gL1k8Kn53w1rJTdxzeag8stizbPUA0plhPybQTBBCWLvi/JWGNzjDMZFg2WDVvAgIIAA==";
+                static final String LEAF_P12 = "MIIJTQIBAzCCCPsGCSqGSIb3DQEHAaCCCOwEggjoMIII5DCCB3oGCSqGSIb3DQEHBqCCB2swggdnAgEAMIIHYAYJKoZIhvcNAQcB"
+                        + "MF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBC0U44e14sAtf1Kt9UZkX3DAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFl"
+                        + "AwQBKgQQFnSg+eux8sdqOACq72ZIgoCCBvDT7ASra0gzEYs5INb9URbdWHhhGtlfQspBeK9qXOIGokDE4+3dLd/d+itiJm0tOSXj"
+                        + "1maQLJHtOOma7KiaSpq4auZ1xzbd1vEmWo3Tuv/2i5KegjBP3tvE3nXF8n1ExKr1h7CFYY6KLMIq7C8+K7Mq+Kk+7W0+pDm8PBJ7"
+                        + "ASo+QSD2gtkJdkBViPR6HFCx/9biB5OmQSqwUTvep6ikj4luqo1s9l0agCzT9r8pV2FqdoVoayZ7Q7cNqZpdjDUOv8GB9EA5bOiF"
+                        + "W7voDjzwDRyjCAKZfOnIqE4L2oFM+Kt4td9ipmhfBCVUF3m125OvXLtNC0EhAmp4Dg44Vc1F/8I6fRhlIBLftx1VVk7RiMfa1auL"
+                        + "Eci94kz1KDBzH/+H1kfJipFcC6g7aO2Scd6yeXcGCghVlib4sPiK0z6Jh5m7v7F2AyOTWnuwMK5U2fdoVeAkUKMDnHrgZKBRbgjz"
+                        + "o6NOKKsmN3CV2bEHvlKWcccVkYLquXNbLMbBKKjcnfqwuXEssJH+s5CCEGcZ3Uu26Tm8/iDOqsGUMrs9/3ziHg5PO2HKc1tcxfNm"
+                        + "4FfTPBEvnFmZRTmImvAj0eaovlv6s4ZTQWE4D9erYaySCOQ9+u8x/7BrWHrtkuhrfD3H2sXg/dGxRMQMCD6r0ri+x3irnBC3iQX1"
+                        + "HJCEP8VcXkH8oBq1yjdXvXvCpSsXCABLtbHvJVJQXZNqFEym7Czvj7i9oR4dvKuOu+UFb5xUgXSHSDKEKdikbJndfF/dXCg5CTnS"
+                        + "yWk+kMWmfTNjBtG2PYun6hZ96rL73GPJ4ODtS+r7cVSrATiwsIALN9S7rKszVrYFEyT569xk71mGF4bFRhfb8JK+MohfPh54Hbu5"
+                        + "8pgUccZwcAHkuHAmQK4WJeNtdqHL5BzQHCKF8sWbXOxzDJjnxFxODYprPjlDV8V9MZOD0mcm6wx0Knx9bky59JCnvR2R32b09Ui4"
+                        + "f1jDIsf9wg6x4rtH6RuuE8THdOEpvH6Z89KBkExd2YqIz5ted1CnyZfUmxSw32YozAb85jJjQee1Vmtsw754X93zUt+q"
+                        + "RYvzIqHA"
+                        + "Va976nqGe7rv/WwjVeeeEW0pCx/EMOYQfbgAClHAwSHTF/GgVk5IKYv2CD60qKck4t/3vnrlsoWysYE0QJiTKusYhC3HXduqxEDf"
+                        + "zAI3Aq/FFuy0ubYSs6B2rKyck0Z0dX82D2YWXj5G+lLkZTDeksHWsxKr5mch6emMO0S5DgtZvi/rPQigK8HKWtU6P9E0I1zG6dg4"
+                        + "xeI+MwpYfwvSfNRFVyoiF8IYAotrHolq5VeIgZCpklaRX3fwOXKI6DU6XG20CHcqMW4ayzCHYxUgBO5GIvHS0X05xml9Fstofmjx"
+                        + "tzlZhiPwx75e1Mzclg0UJkic6EAvpxOYK/1THwK0UAJa1yOTf5S2jiUxkkWPoPjLrjiMINX84rsinb/WkMkSnpJsYanugJK9+Ab6"
+                        + "oMVZx30l8nP8sxuJ1yzNXaZjcTVhotSKYn5iOQQdVyQ6bbNCdG3icM4xP4OFnMuKCXv7KmeY4i0Goi+Q0/esxkNubSVj50Cwhr6p"
+                        + "cVLhXrQbLftnc1X7x7UQvMC97dEfU4PZw3agEaBgOLQ/gLrr+NFsHvCom6K9gRJObihEsXmEJvRvrffIWcjt5VdZKhgFYft1WVUI"
+                        + "Ube/ACGHs2PmNoBJPDeWE3o2W41srJKTiNh6KUKMv6Fwq5Rw/J2T+DIH1hJdxW5ulVrQPO+swLiLUbBQDLVvKCafMwJANObFvfJA"
+                        + "oMupRylQ8n6WlDATgAWcBYcQZAv1J1F+wG+XWdfsU0Fp/7UKCRGdLVjOxy1HZvMlfIPw/kkUtZvUgQGWdwD66mdP/XgdEV1cU7Rb"
+                        + "P8uSyvtfu6yaba1pMwMMri0MbOzfiZPZ2e/FAgN70KX5B5obHOO0Tj3KdgqFXv4INuFvE1jiKKOuUwu0oAgE8MhbiY08cdUkX4sT"
+                        + "PrNFXwItkRGxvBl4ltkt4SePqdxXdMex5c+oc+9iirIv4DeW0Mb4g7wFGB44BcoFvcgd448b2oJAFh4yr0GhiHqHkbVaBY4X2AWG"
+                        + "O/0mcPLYOYrGeGN+21DbN1AodR1gVAx3IeaoZLpSK0sIxz43AxVeoA2oWnY3fCyvDLCzl7oo1o0dbmfPwiIkF8xsyVpas0d67IRz"
+                        + "nuOD+s+zaKPxB1w9mPr9FeHiYyEWD0JUlWHI1t1LjFk04OOE2s04oBwY+vm1YqrvWY4FMFE9ZMFcRdb6KOvLQikLxB7wk1lwSCK9"
+                        + "EHZqS7Zk15id5aFnpxnuts6N+DGnzo6iT7q1JLBMAa5eq11UXTAYLh7coJzKu0NMlPyY81p8JSWvVxFJxOzEg8mQkRdJizi0IYRr"
+                        + "oa8wggFiBgkqhkiG9w0BBwGgggFTBIIBTzCCAUswggFHBgsqhkiG9w0BDAoBAqCB9zCB9DBfBgkqhkiG9w0BBQ0wUjAxBgkqhkiG"
+                        + "9w0BBQwwJAQQVOzOdBg4rQ/zFPEnUSAj3wICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEA7LcK0G0ys4iccR+RbNCosE"
+                        + "gZBMe03wQC5chq6nH8Trgf2xGguDP28q7saCJ+T5B3q0PJUn5vGor8hHVuh7c/hCEWXTdddj69w0RKykrhOEK4zasYPG6OZ63hh/"
+                        + "3toQGXlB1Zx/tD2Njccs9sXlY+W0GIWDDC6acWkSGwaPTKWH5udO7o0IPO6dfnD1km8sAuseiX1vpv+Ku+fBjPHCGxEfRq4xPjAX"
+                        + "BgkqhkiG9w0BCRQxCh4IAGoAYQBuAGUwIwYJKoZIhvcNAQkVMRYEFHA+clpqEuIBGcobDEYUkIUBfPMJMEkwMTANBglghkgBZQME"
+                        + "AgEFAAQgqu/Uc0sJ9seHd9uavFFbVaZtyVLkIgikW8NkGiyaEpUEEL79Svqeim8jm5p0bpiDoYsCAggA";
+                    static final String NL = String.valueOf((char) 10);
+
+                    static String pem(String base64) {
+                        return "-----BEGIN CERTIFICATE-----" + NL + base64 + NL + "-----END CERTIFICATE-----" + NL;
+                    }
+
+                    static byte[] ascii(String s) {
+                        return s.getBytes(StandardCharsets.US_ASCII);
+                    }
+
+                    static String hex(byte[] b) {
+                        StringBuilder sb = new StringBuilder();
+                        for (byte x : b) sb.append(String.format("%02x", x & 0xFF));
+                        return sb.toString();
+                    }
+
+                    static String sha(byte[] b) throws NoSuchAlgorithmException {
+                        return hex(MessageDigest.getInstance("SHA-256").digest(b)).substring(0, 16);
+                    }
+
+                    static String bits(boolean[] b) {
+                        if (b == null) return "none";
+                        StringBuilder sb = new StringBuilder();
+                        for (boolean x : b) sb.append(x ? '1' : '0');
+                        return sb.toString();
+                    }
+
+                    static void describe(X509Certificate c) throws GeneralSecurityException {
+                        System.out.println(c.getSubjectX500Principal().getName());
+                        System.out.println(c.getSubjectX500Principal().toString());
+                        System.out.println(c.getIssuerX500Principal().getName(X500Principal.CANONICAL));
+                        System.out.println(c.getSubjectDN().getName());
+                        System.out.println(c.getSerialNumber().toString(16) + " " + c.getSerialNumber().toString()
+                                           + " v" + c.getVersion());
+                        System.out.println(c.getNotBefore().getTime() + " " + c.getNotAfter().getTime());
+                        System.out.println(c.getSigAlgName() + " " + c.getSigAlgOID() + " " + c.getTBSCertificate().length
+                                           + " " + c.getSignature().length);
+                        System.out.println(c.getBasicConstraints() + " " + bits(c.getKeyUsage()) + " "
+                                           + (c.getExtendedKeyUsage() == null ? "none" : String.join(",", c.getExtendedKeyUsage())));
+                        System.out.println(String.join(",", c.getCriticalExtensionOIDs()) + " "
+                                           + String.join(",", c.getNonCriticalExtensionOIDs()));
+                        System.out.println(hex(c.getExtensionValue("2.5.29.14")) + " " + (c.getExtensionValue("1.2.3") == null));
+                        PublicKey key = c.getPublicKey();
+                        System.out.println(key.getAlgorithm() + " " + key.getFormat() + " " + sha(key.getEncoded()));
+                    }
+
+                    public static void main(String[] args) throws Exception {
+                        CertificateFactory cf = CertificateFactory.getInstance("X.509");
+                        X509Certificate ca = (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(ascii(pem(CA))));
+                        Collection<? extends Certificate> both = cf.generateCertificates(
+                                new ByteArrayInputStream(ascii(pem(CA) + pem(LEAF))));
+                        X509Certificate leaf = null;
+                        for (Certificate c : both) if (!c.equals(ca)) leaf = (X509Certificate) c;
+                        X509Certificate der = (X509Certificate) cf.generateCertificate(new ByteArrayInputStream(ca.getEncoded()));
+                        System.out.println(both.size() + " " + der.equals(ca) + " " + (der.hashCode() == ca.hashCode()) + " "
+                                           + ca.getType());
+                        describe(ca);
+                        describe(leaf);
+                        System.out.println(leaf.getIssuerX500Principal().equals(ca.getSubjectX500Principal()) + " "
+                                           + leaf.getSubjectX500Principal().equals(ca.getSubjectX500Principal()) + " "
+                                           + new X500Principal("CN=Example Root CA, O=\\"Example, Trust Services\\", C=BE")
+                                                   .equals(ca.getSubjectX500Principal()));
+                        leaf.checkValidity(new Date(leaf.getNotBefore().getTime() + 1000));
+                        try {
+                            leaf.checkValidity(new Date(leaf.getNotAfter().getTime() + 1000));
+                        } catch (CertificateExpiredException e) {
+                            System.out.println("expired");
+                        }
+                        try {
+                            leaf.checkValidity(new Date(0));
+                        } catch (CertificateNotYetValidException e) {
+                            System.out.println("not yet valid");
+                        }
+                        leaf.verify(ca.getPublicKey());
+                        ca.verify(ca.getPublicKey());
+                        try {
+                            ca.verify(leaf.getPublicKey());
+                        } catch (InvalidKeyException e) {
+                            System.out.println("wrong kind of key");
+                        }
+
+                        X509CRL crl = (X509CRL) cf.generateCRL(new ByteArrayInputStream(Base64.getDecoder().decode(CRL_DER)));
+                        System.out.println(crl.getIssuerX500Principal().equals(ca.getSubjectX500Principal()) + " "
+                                           + crl.getThisUpdate().getTime() + " " + crl.getNextUpdate().getTime() + " v"
+                                           + crl.getVersion() + " " + crl.getSigAlgName());
+                        crl.verify(ca.getPublicKey());
+                        X509CRLEntry entry = crl.getRevokedCertificate(leaf.getSerialNumber());
+                        System.out.println(crl.isRevoked(leaf) + " " + crl.isRevoked(ca) + " " + entry.getRevocationDate().getTime()
+                                           + " " + entry.getRevocationReason() + " "
+                                           + (entry.getRevocationReason() == CRLReason.KEY_COMPROMISE) + " "
+                                           + (crl.getRevokedCertificate(BigInteger.ONE) == null) + " "
+                                           + hex(crl.getExtensionValue("2.5.29.20")));
+
+                        KeyStore store = KeyStore.getInstance("PKCS12");
+                        store.load(new ByteArrayInputStream(Base64.getDecoder().decode(CA_P12)), "secret".toCharArray());
+                        Enumeration<String> aliases = store.aliases();
+                        String alias = aliases.nextElement();
+                        PrivateKey caKey = (PrivateKey) store.getKey(alias, "secret".toCharArray());
+                        System.out.println(store.size() + " " + store.isKeyEntry(alias) + " "
+                                           + store.getCertificate(alias).equals(ca) + " "
+                                           + store.getCertificateChain(alias).length + " " + caKey.getAlgorithm() + " "
+                                           + caKey.getFormat() + " " + aliases.hasMoreElements());
+                        Signature rsa = Signature.getInstance("SHA256withRSA");
+                        rsa.initSign(caKey);
+                        rsa.update(ascii("hello"));
+                        byte[] signed = rsa.sign();
+                        rsa.initVerify(ca.getPublicKey());
+                        rsa.update(ascii("hello"));
+                        boolean good = rsa.verify(signed);
+                        rsa.update(ascii("hellO"));
+                        System.out.println(sha(signed) + " " + good + " " + rsa.verify(signed) + " " + rsa.getAlgorithm());
+
+                        KeyStore leafStore = KeyStore.getInstance("PKCS12");
+                        leafStore.load(new ByteArrayInputStream(Base64.getDecoder().decode(LEAF_P12)), "secret".toCharArray());
+                        String leafAlias = leafStore.aliases().nextElement();
+                        PrivateKey leafKey = (PrivateKey) leafStore.getKey(leafAlias, "secret".toCharArray());
+                        Signature ec = Signature.getInstance("SHA384withECDSA");
+                        ec.initSign(leafKey);
+                        ec.update(ascii("hello"), 0, 5);
+                        byte[] ecSigned = ec.sign();
+                        ec.initVerify(leaf);
+                        ec.update(ascii("hello"));
+                        System.out.println(leafStore.size() + " " + leafStore.getCertificateChain(leafAlias).length + " "
+                                           + leafKey.getAlgorithm() + " " + ec.verify(ecSigned));
+
+                        Signature pss = Signature.getInstance("RSASSA-PSS");
+                        pss.setParameter(new PSSParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA256, 32, 1));
+                        pss.initSign(caKey);
+                        pss.update(ascii("hello"));
+                        byte[] pssSigned = pss.sign();
+                        pss.initVerify(ca.getPublicKey());
+                        pss.update(ascii("hello"));
+                        System.out.println(pssSigned.length + " " + pss.verify(pssSigned));
+
+                        try {
+                            Signature.getInstance("FOOwithBAR");
+                        } catch (NoSuchAlgorithmException e) {
+                            System.out.println("no such algorithm");
+                        }
+                        try {
+                            cf.generateCertificate(new ByteArrayInputStream(new byte[0]));
+                        } catch (CertificateException e) {
+                            System.out.println("empty input");
+                        }
+                    }
+                }
+                """);
+        contains(cs, "JavaCertificateFactory.GetInstance(\"X.509\")");
+    }
+
+    /**
      * Calendar and Date as Java's: fields set one by one, lenient (January 32 is February 1, MONTH before DAY_OF_MONTH
      * does not roll over in between), read back in the calendar's zone, a fixed SimpleTimeZone's and UTC's; ZONE_OFFSET,
      * DAY_OF_WEEK, DAY_OF_YEAR, WEEK_OF_YEAR; add pins the day to the month's length; Date's before, after, getTime and

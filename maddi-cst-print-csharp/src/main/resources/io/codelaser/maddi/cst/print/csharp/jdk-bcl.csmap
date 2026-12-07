@@ -108,7 +108,73 @@ type java.math.RoundingMode -> MidpointRounding using System
 type java.lang.StringBuffer -> StringBuilder using System.Text
 # MessageDigest: JavaCompat's, on an IncrementalHash (Java's updates, digest that resets, isEqual)
 pascal java.security.MessageDigest -> JavaMessageDigest using Maddi.JavaCompat
-type java.security.NoSuchAlgorithmException -> CryptographicException using System.Security.Cryptography
+# java.security: JavaCompat's, Java's members on the BCL's cryptography and System.Formats.Asn1; its checked
+# exceptions under JavaGeneralSecurityException, as Java's under GeneralSecurityException
+pascal java.security.GeneralSecurityException -> JavaGeneralSecurityException using Maddi.JavaCompat
+pascal java.security.NoSuchAlgorithmException -> JavaNoSuchAlgorithmException using Maddi.JavaCompat
+pascal java.security.NoSuchProviderException -> JavaNoSuchProviderException using Maddi.JavaCompat
+pascal java.security.KeyException -> JavaKeyException using Maddi.JavaCompat
+pascal java.security.InvalidKeyException -> JavaInvalidKeyException using Maddi.JavaCompat
+pascal java.security.SignatureException -> JavaSignatureException using Maddi.JavaCompat
+pascal java.security.InvalidAlgorithmParameterException -> JavaInvalidAlgorithmParameterException using Maddi.JavaCompat
+pascal java.security.KeyStoreException -> JavaKeyStoreException using Maddi.JavaCompat
+pascal java.security.UnrecoverableKeyException -> JavaUnrecoverableKeyException using Maddi.JavaCompat
+pascal java.security.cert.CertificateException -> JavaCertificateException using Maddi.JavaCompat
+pascal java.security.cert.CertificateEncodingException -> JavaCertificateEncodingException using Maddi.JavaCompat
+pascal java.security.cert.CertificateParsingException -> JavaCertificateParsingException using Maddi.JavaCompat
+pascal java.security.cert.CertificateExpiredException -> JavaCertificateExpiredException using Maddi.JavaCompat
+pascal java.security.cert.CertificateNotYetValidException -> JavaCertificateNotYetValidException using Maddi.JavaCompat
+pascal java.security.cert.CRLException -> JavaCRLException using Maddi.JavaCompat
+pascal java.security.Principal -> IJavaPrincipal using Maddi.JavaCompat
+pascal java.security.Key -> IJavaKey using Maddi.JavaCompat
+pascal java.security.PublicKey -> IJavaPublicKey using Maddi.JavaCompat
+pascal java.security.PrivateKey -> IJavaPrivateKey using Maddi.JavaCompat
+pascal java.security.Provider -> JavaProvider using Maddi.JavaCompat
+pascal java.security.Security -> JavaSecurity using Maddi.JavaCompat
+pascal java.security.Signature -> JavaSignature using Maddi.JavaCompat
+pascal java.security.KeyStore -> JavaKeyStore using Maddi.JavaCompat
+pascal java.security.spec.AlgorithmParameterSpec -> IJavaAlgorithmParameterSpec using Maddi.JavaCompat
+pascal java.security.spec.MGF1ParameterSpec -> JavaMGF1ParameterSpec using Maddi.JavaCompat
+pascal java.security.spec.PSSParameterSpec -> JavaPSSParameterSpec using Maddi.JavaCompat
+pascal javax.security.auth.x500.X500Principal -> JavaX500Principal using Maddi.JavaCompat
+pascal java.security.cert.Certificate -> JavaCertificate using Maddi.JavaCompat
+pascal java.security.cert.X509Certificate -> JavaX509Certificate using Maddi.JavaCompat
+pascal java.security.cert.X509Extension -> IJavaX509Extension using Maddi.JavaCompat
+pascal java.security.cert.CRL -> JavaCRL using Maddi.JavaCompat
+pascal java.security.cert.X509CRL -> JavaX509CRL using Maddi.JavaCompat
+pascal java.security.cert.X509CRLEntry -> JavaX509CRLEntry using Maddi.JavaCompat
+pascal java.security.cert.CRLReason -> JavaCRLReason using Maddi.JavaCompat
+pascal java.security.cert.CertificateFactory -> JavaCertificateFactory using Maddi.JavaCompat
+# getType() is C#'s runtime type: the JavaCompat classes name Java's otherwise
+member java.security.cert.Certificate.getType/0 -> $0.GetCertificateType()
+member java.security.cert.CRL.getType/0 -> $0.GetCRLType()
+member java.security.cert.CertificateFactory.getType/0 -> $0.GetCertificateFactoryType()
+member java.security.KeyStore.getType/0 -> $0.GetKeyStoreType()
+field java.security.spec.MGF1ParameterSpec.SHA1 -> JavaMGF1ParameterSpec.SHA1 using Maddi.JavaCompat
+field java.security.spec.MGF1ParameterSpec.SHA224 -> JavaMGF1ParameterSpec.SHA224 using Maddi.JavaCompat
+field java.security.spec.MGF1ParameterSpec.SHA256 -> JavaMGF1ParameterSpec.SHA256 using Maddi.JavaCompat
+field java.security.spec.MGF1ParameterSpec.SHA384 -> JavaMGF1ParameterSpec.SHA384 using Maddi.JavaCompat
+field java.security.spec.MGF1ParameterSpec.SHA512 -> JavaMGF1ParameterSpec.SHA512 using Maddi.JavaCompat
+field java.security.spec.MGF1ParameterSpec.SHA3_256 -> JavaMGF1ParameterSpec.SHA3_256 using Maddi.JavaCompat
+field java.security.spec.MGF1ParameterSpec.SHA3_384 -> JavaMGF1ParameterSpec.SHA3_384 using Maddi.JavaCompat
+field java.security.spec.MGF1ParameterSpec.SHA3_512 -> JavaMGF1ParameterSpec.SHA3_512 using Maddi.JavaCompat
+field java.security.spec.PSSParameterSpec.DEFAULT -> JavaPSSParameterSpec.DEFAULT using Maddi.JavaCompat
+field java.security.spec.PSSParameterSpec.TRAILER_FIELD_BC -> JavaPSSParameterSpec.TRAILER_FIELD_BC using Maddi.JavaCompat
+field javax.security.auth.x500.X500Principal.RFC1779 -> JavaX500Principal.RFC1779 using Maddi.JavaCompat
+field javax.security.auth.x500.X500Principal.RFC2253 -> JavaX500Principal.RFC2253 using Maddi.JavaCompat
+field javax.security.auth.x500.X500Principal.CANONICAL -> JavaX500Principal.CANONICAL using Maddi.JavaCompat
+field java.security.cert.CRLReason.UNSPECIFIED -> JavaCRLReason.UNSPECIFIED using Maddi.JavaCompat
+field java.security.cert.CRLReason.KEY_COMPROMISE -> JavaCRLReason.KEY_COMPROMISE using Maddi.JavaCompat
+field java.security.cert.CRLReason.CA_COMPROMISE -> JavaCRLReason.CA_COMPROMISE using Maddi.JavaCompat
+field java.security.cert.CRLReason.AFFILIATION_CHANGED -> JavaCRLReason.AFFILIATION_CHANGED using Maddi.JavaCompat
+field java.security.cert.CRLReason.SUPERSEDED -> JavaCRLReason.SUPERSEDED using Maddi.JavaCompat
+field java.security.cert.CRLReason.CESSATION_OF_OPERATION -> JavaCRLReason.CESSATION_OF_OPERATION using Maddi.JavaCompat
+field java.security.cert.CRLReason.CERTIFICATE_HOLD -> JavaCRLReason.CERTIFICATE_HOLD using Maddi.JavaCompat
+field java.security.cert.CRLReason.UNUSED -> JavaCRLReason.UNUSED using Maddi.JavaCompat
+field java.security.cert.CRLReason.REMOVE_FROM_CRL -> JavaCRLReason.REMOVE_FROM_CRL using Maddi.JavaCompat
+field java.security.cert.CRLReason.PRIVILEGE_WITHDRAWN -> JavaCRLReason.PRIVILEGE_WITHDRAWN using Maddi.JavaCompat
+field java.security.cert.CRLReason.AA_COMPROMISE -> JavaCRLReason.AA_COMPROMISE using Maddi.JavaCompat
+member java.math.BigInteger.toString/1 -> JavaBigIntegers.ToString($0, $1) using Maddi.JavaCompat
 type java.lang.ThreadLocal -> ThreadLocal using System.Threading
 type java.util.regex.Pattern -> Regex using System.Text.RegularExpressions
 pascal java.util.regex.Matcher -> JavaMatcher using Maddi.JavaCompat

@@ -15,6 +15,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Formats.Asn1;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -23,6 +24,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -4155,7 +4157,7 @@ public class JavaMessageDigest : ICloneable
             "SHA3-256" => HashAlgorithmName.SHA3_256,
             "SHA3-384" => HashAlgorithmName.SHA3_384,
             "SHA3-512" => HashAlgorithmName.SHA3_512,
-            _ => throw new CryptographicException(algorithm + " MessageDigest not available"),
+            _ => throw new JavaNoSuchAlgorithmException(algorithm + " MessageDigest not available"),
         };
         return new JavaMessageDigest(algorithm, name);
     }
@@ -6761,4 +6763,1821 @@ public static class JavaDelegates
     public static Action<P2> Cast<P1, P2>(Action<P1> f) => x => f((P1) (object) x!);
 
     public static Action<P2, Q2> Cast<P1, Q1, P2, Q2>(Action<P1, Q1> f) => (x, y) => f((P1) (object) x!, (Q1) (object) y!);
+}
+
+// ---------------------------------------------------------------------------------------------------- java.security
+
+/// <summary>
+/// java.security's GeneralSecurityException, the root of its checked exceptions; Java's catch of one catches its
+/// subclasses here, NoSuchAlgorithmException's (MessageDigest, Signature) and the certificates' among them.
+/// </summary>
+public class JavaGeneralSecurityException : Exception
+{
+    public JavaGeneralSecurityException() { }
+
+    public JavaGeneralSecurityException(string? message) : base(message) { }
+
+    public JavaGeneralSecurityException(string? message, Exception? cause) : base(message, cause) { }
+
+    public JavaGeneralSecurityException(Exception? cause) : base(cause?.ToString(), cause) { }
+}
+
+public class JavaNoSuchAlgorithmException : JavaGeneralSecurityException
+{
+    public JavaNoSuchAlgorithmException() { }
+
+    public JavaNoSuchAlgorithmException(string? message) : base(message) { }
+
+    public JavaNoSuchAlgorithmException(string? message, Exception? cause) : base(message, cause) { }
+
+    public JavaNoSuchAlgorithmException(Exception? cause) : base(cause) { }
+}
+
+public class JavaNoSuchProviderException : JavaGeneralSecurityException
+{
+    public JavaNoSuchProviderException() { }
+
+    public JavaNoSuchProviderException(string? message) : base(message) { }
+}
+
+public class JavaKeyException : JavaGeneralSecurityException
+{
+    public JavaKeyException() { }
+
+    public JavaKeyException(string? message) : base(message) { }
+
+    public JavaKeyException(string? message, Exception? cause) : base(message, cause) { }
+
+    public JavaKeyException(Exception? cause) : base(cause) { }
+}
+
+public class JavaInvalidKeyException : JavaKeyException
+{
+    public JavaInvalidKeyException() { }
+
+    public JavaInvalidKeyException(string? message) : base(message) { }
+
+    public JavaInvalidKeyException(string? message, Exception? cause) : base(message, cause) { }
+
+    public JavaInvalidKeyException(Exception? cause) : base(cause) { }
+}
+
+public class JavaSignatureException : JavaGeneralSecurityException
+{
+    public JavaSignatureException() { }
+
+    public JavaSignatureException(string? message) : base(message) { }
+
+    public JavaSignatureException(string? message, Exception? cause) : base(message, cause) { }
+
+    public JavaSignatureException(Exception? cause) : base(cause) { }
+}
+
+public class JavaInvalidAlgorithmParameterException : JavaGeneralSecurityException
+{
+    public JavaInvalidAlgorithmParameterException() { }
+
+    public JavaInvalidAlgorithmParameterException(string? message) : base(message) { }
+
+    public JavaInvalidAlgorithmParameterException(string? message, Exception? cause) : base(message, cause) { }
+
+    public JavaInvalidAlgorithmParameterException(Exception? cause) : base(cause) { }
+}
+
+public class JavaKeyStoreException : JavaGeneralSecurityException
+{
+    public JavaKeyStoreException() { }
+
+    public JavaKeyStoreException(string? message) : base(message) { }
+
+    public JavaKeyStoreException(string? message, Exception? cause) : base(message, cause) { }
+
+    public JavaKeyStoreException(Exception? cause) : base(cause) { }
+}
+
+public class JavaUnrecoverableKeyException : JavaGeneralSecurityException
+{
+    public JavaUnrecoverableKeyException() { }
+
+    public JavaUnrecoverableKeyException(string? message) : base(message) { }
+}
+
+public class JavaCertificateException : JavaGeneralSecurityException
+{
+    public JavaCertificateException() { }
+
+    public JavaCertificateException(string? message) : base(message) { }
+
+    public JavaCertificateException(string? message, Exception? cause) : base(message, cause) { }
+
+    public JavaCertificateException(Exception? cause) : base(cause) { }
+}
+
+public class JavaCertificateEncodingException : JavaCertificateException
+{
+    public JavaCertificateEncodingException() { }
+
+    public JavaCertificateEncodingException(string? message) : base(message) { }
+
+    public JavaCertificateEncodingException(string? message, Exception? cause) : base(message, cause) { }
+
+    public JavaCertificateEncodingException(Exception? cause) : base(cause) { }
+}
+
+public class JavaCertificateParsingException : JavaCertificateException
+{
+    public JavaCertificateParsingException() { }
+
+    public JavaCertificateParsingException(string? message) : base(message) { }
+
+    public JavaCertificateParsingException(string? message, Exception? cause) : base(message, cause) { }
+
+    public JavaCertificateParsingException(Exception? cause) : base(cause) { }
+}
+
+public class JavaCertificateExpiredException : JavaCertificateException
+{
+    public JavaCertificateExpiredException() { }
+
+    public JavaCertificateExpiredException(string? message) : base(message) { }
+}
+
+public class JavaCertificateNotYetValidException : JavaCertificateException
+{
+    public JavaCertificateNotYetValidException() { }
+
+    public JavaCertificateNotYetValidException(string? message) : base(message) { }
+}
+
+public class JavaCRLException : JavaGeneralSecurityException
+{
+    public JavaCRLException() { }
+
+    public JavaCRLException(string? message) : base(message) { }
+
+    public JavaCRLException(string? message, Exception? cause) : base(message, cause) { }
+
+    public JavaCRLException(Exception? cause) : base(cause) { }
+}
+
+/// <summary>java.security.Principal: a name.</summary>
+public interface IJavaPrincipal
+{
+    string GetName();
+}
+
+/// <summary>java.security.Key: an algorithm, an encoding format and the encoding.</summary>
+public interface IJavaKey
+{
+    string GetAlgorithm();
+
+    string? GetFormat();
+
+    JavaByte[]? GetEncoded();
+}
+
+public interface IJavaPublicKey : IJavaKey { }
+
+public interface IJavaPrivateKey : IJavaKey { }
+
+/// <summary>A public key: its SubjectPublicKeyInfo, Java's X.509 encoding.</summary>
+public sealed class JavaPublicKey : IJavaPublicKey
+{
+    private readonly byte[] spki;
+
+    public JavaPublicKey(byte[] subjectPublicKeyInfo)
+    {
+        spki = subjectPublicKeyInfo;
+        try
+        {
+            var info = new AsnReader(spki, AsnEncodingRules.BER).ReadSequence();
+            Oid = info.ReadSequence().ReadObjectIdentifier();
+        }
+        catch (AsnContentException e)
+        {
+            throw new JavaInvalidKeyException("invalid SubjectPublicKeyInfo", e);
+        }
+    }
+
+    internal string Oid { get; }
+
+    internal byte[] SubjectPublicKeyInfo => spki;
+
+    public string GetAlgorithm() => JavaKeys.Algorithm(Oid);
+
+    public string GetFormat() => "X.509";
+
+    public JavaByte[] GetEncoded() => ((byte[]) spki.Clone()).AsSigned();
+
+    public override bool Equals(object? other) => other is JavaPublicKey k && spki.AsSpan().SequenceEqual(k.spki);
+
+    public override int GetHashCode() => JavaDer.HashCode(spki);
+
+    public override string ToString() => GetAlgorithm() + " public key";
+}
+
+/// <summary>A private key: the BCL's algorithm object, PKCS#8 its encoding.</summary>
+public sealed class JavaPrivateKey : IJavaPrivateKey
+{
+    public JavaPrivateKey(AsymmetricAlgorithm key) => Key = key;
+
+    public AsymmetricAlgorithm Key { get; }
+
+    public string GetAlgorithm() => Key switch
+    {
+        RSA => "RSA",
+        ECDsa or ECDiffieHellman => "EC",
+        DSA => "DSA",
+        _ => Key.SignatureAlgorithm ?? "UNKNOWN",
+    };
+
+    public string GetFormat() => "PKCS#8";
+
+    public JavaByte[] GetEncoded() => Key.ExportPkcs8PrivateKey().AsSigned();
+
+    public override string ToString() => GetAlgorithm() + " private key";
+}
+
+internal static class JavaKeys
+{
+    internal static string Algorithm(string oid) => oid switch
+    {
+        "1.2.840.113549.1.1.1" => "RSA",
+        "1.2.840.113549.1.1.10" => "RSASSA-PSS",
+        "1.2.840.10045.2.1" => "EC",
+        "1.2.840.10040.4.1" => "DSA",
+        "1.3.101.112" => "Ed25519",
+        "1.3.101.113" => "Ed448",
+        _ => oid,
+    };
+
+    /// <summary>A PKCS#8 PrivateKeyInfo as the BCL's algorithm.</summary>
+    internal static AsymmetricAlgorithm ImportPkcs8(byte[] pkcs8)
+    {
+        var info = new AsnReader(pkcs8, AsnEncodingRules.BER).ReadSequence();
+        info.ReadInteger();
+        AsymmetricAlgorithm key = Algorithm(info.ReadSequence().ReadObjectIdentifier()) switch
+        {
+            "RSA" or "RSASSA-PSS" => RSA.Create(),
+            "EC" => ECDsa.Create(),
+            "DSA" => DSA.Create(),
+            var other => throw new JavaNoSuchAlgorithmException(other + " KeyFactory not available"),
+        };
+        key.ImportPkcs8PrivateKey(pkcs8, out _);
+        return key;
+    }
+}
+
+/// <summary>java.security.Provider: a name, a version and a description; the BCL is the only implementation.</summary>
+public class JavaProvider
+{
+    private readonly string name;
+    private readonly string versionStr;
+    private readonly string info;
+
+    public JavaProvider(string name, double version, string info)
+        : this(name, version.ToString(CultureInfo.InvariantCulture), info) { }
+
+    public JavaProvider(string name, string versionStr, string info)
+    {
+        this.name = name;
+        this.versionStr = versionStr;
+        this.info = info;
+    }
+
+    public string GetName() => name;
+
+    public string GetVersionStr() => versionStr;
+
+    public double GetVersion() =>
+        double.TryParse(versionStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : 0;
+
+    public string GetInfo() => info;
+
+    public override string ToString() => name + " version " + versionStr;
+}
+
+/// <summary>java.security.Security's provider list: the JDK's names, and those the program adds.</summary>
+public static class JavaSecurity
+{
+    private static readonly List<JavaProvider> Providers = new[]
+    {
+        "SUN", "SunRsaSign", "SunEC", "SunJSSE", "SunJCE", "SunJGSS", "SunSASL", "XMLDSig", "SunPCSC", "JdkLDAP",
+        "JdkSASL", "SunPKCS11",
+    }.Select(n => new JavaProvider(n, "21", n + " provider")).ToList();
+
+    public static JavaProvider? GetProvider(string name)
+    {
+        lock (Providers) return Providers.FirstOrDefault(p => p.GetName() == name);
+    }
+
+    public static JavaProvider[] GetProviders()
+    {
+        lock (Providers) return Providers.ToArray();
+    }
+
+    /// <summary>The provider's position, from 1; -1 where one of its name is installed already.</summary>
+    public static int AddProvider(JavaProvider provider) => InsertProviderAt(provider, int.MaxValue);
+
+    public static int InsertProviderAt(JavaProvider provider, int position)
+    {
+        lock (Providers)
+        {
+            if (Providers.Any(p => p.GetName() == provider.GetName())) return -1;
+            int index = Math.Clamp(position - 1, 0, Providers.Count);
+            Providers.Insert(index, provider);
+            return index + 1;
+        }
+    }
+
+    public static void RemoveProvider(string name)
+    {
+        lock (Providers) Providers.RemoveAll(p => p.GetName() == name);
+    }
+}
+
+/// <summary>java.security.spec.AlgorithmParameterSpec: a marker.</summary>
+public interface IJavaAlgorithmParameterSpec { }
+
+/// <summary>java.security.spec.MGF1ParameterSpec: MGF1's digest.</summary>
+public class JavaMGF1ParameterSpec : IJavaAlgorithmParameterSpec
+{
+    public static readonly JavaMGF1ParameterSpec SHA1 = new("SHA-1");
+    public static readonly JavaMGF1ParameterSpec SHA224 = new("SHA-224");
+    public static readonly JavaMGF1ParameterSpec SHA256 = new("SHA-256");
+    public static readonly JavaMGF1ParameterSpec SHA384 = new("SHA-384");
+    public static readonly JavaMGF1ParameterSpec SHA512 = new("SHA-512");
+    public static readonly JavaMGF1ParameterSpec SHA3_256 = new("SHA3-256");
+    public static readonly JavaMGF1ParameterSpec SHA3_384 = new("SHA3-384");
+    public static readonly JavaMGF1ParameterSpec SHA3_512 = new("SHA3-512");
+
+    private readonly string mdName;
+
+    public JavaMGF1ParameterSpec(string mdName) => this.mdName = mdName ?? throw new ArgumentNullException(nameof(mdName), "digest algorithm is null");
+
+    public string GetDigestAlgorithm() => mdName;
+
+    public override string ToString() => "MGF1ParameterSpec[hashAlgorithm=" + mdName + "]";
+}
+
+/// <summary>java.security.spec.PSSParameterSpec: RSASSA-PSS's digest, mask generation, salt and trailer.</summary>
+public class JavaPSSParameterSpec : IJavaAlgorithmParameterSpec
+{
+    public const int TRAILER_FIELD_BC = 1;
+
+    public static readonly JavaPSSParameterSpec DEFAULT = new("SHA-1", "MGF1", JavaMGF1ParameterSpec.SHA1, 20, 1);
+
+    private readonly string mdName;
+    private readonly string mgfName;
+    private readonly IJavaAlgorithmParameterSpec? mgfSpec;
+    private readonly int saltLen;
+    private readonly int trailerField;
+
+    public JavaPSSParameterSpec(string mdName, string mgfName, IJavaAlgorithmParameterSpec? mgfSpec, int saltLen,
+                                int trailerField)
+    {
+        if (saltLen < 0) throw new ArgumentException("negative saltLen value: " + saltLen);
+        if (trailerField < 0) throw new ArgumentException("negative trailerField: " + trailerField);
+        this.mdName = mdName;
+        this.mgfName = mgfName;
+        this.mgfSpec = mgfSpec;
+        this.saltLen = saltLen;
+        this.trailerField = trailerField;
+    }
+
+    public JavaPSSParameterSpec(int saltLen) : this("SHA-1", "MGF1", JavaMGF1ParameterSpec.SHA1, saltLen, 1) { }
+
+    public string GetDigestAlgorithm() => mdName;
+
+    public string GetMGFAlgorithm() => mgfName;
+
+    public IJavaAlgorithmParameterSpec? GetMGFParameters() => mgfSpec;
+
+    public int GetSaltLength() => saltLen;
+
+    public int GetTrailerField() => trailerField;
+
+    public override string ToString() => "PSSParameterSpec[hashAlgorithm=" + mdName + ", maskGenAlgorithm=" + mgfSpec
+                                         + ", saltLength=" + saltLen + ", trailerField=" + trailerField + "]";
+}
+
+/// <summary>
+/// A signature algorithm as Java names it, "SHA256withRSA", "SHA384withECDSA", "RSASSA-PSS" (its digest from its
+/// parameters), "SHA256withRSAandMGF1", and as an X.509 AlgorithmIdentifier's OID: the BCL's hash, key kind and padding.
+/// </summary>
+internal sealed class JavaSignatureAlgorithm
+{
+    private static readonly Dictionary<string, string> NamesByOid = new()
+    {
+        ["1.2.840.113549.1.1.4"] = "MD5withRSA",
+        ["1.2.840.113549.1.1.5"] = "SHA1withRSA",
+        ["1.2.840.113549.1.1.14"] = "SHA224withRSA",
+        ["1.2.840.113549.1.1.11"] = "SHA256withRSA",
+        ["1.2.840.113549.1.1.12"] = "SHA384withRSA",
+        ["1.2.840.113549.1.1.13"] = "SHA512withRSA",
+        ["1.2.840.113549.1.1.10"] = "RSASSA-PSS",
+        ["2.16.840.1.101.3.4.3.13"] = "SHA3-224withRSA",
+        ["2.16.840.1.101.3.4.3.14"] = "SHA3-256withRSA",
+        ["2.16.840.1.101.3.4.3.15"] = "SHA3-384withRSA",
+        ["2.16.840.1.101.3.4.3.16"] = "SHA3-512withRSA",
+        ["1.2.840.10045.4.1"] = "SHA1withECDSA",
+        ["1.2.840.10045.4.3.1"] = "SHA224withECDSA",
+        ["1.2.840.10045.4.3.2"] = "SHA256withECDSA",
+        ["1.2.840.10045.4.3.3"] = "SHA384withECDSA",
+        ["1.2.840.10045.4.3.4"] = "SHA512withECDSA",
+        ["2.16.840.1.101.3.4.3.9"] = "SHA3-224withECDSA",
+        ["2.16.840.1.101.3.4.3.10"] = "SHA3-256withECDSA",
+        ["2.16.840.1.101.3.4.3.11"] = "SHA3-384withECDSA",
+        ["2.16.840.1.101.3.4.3.12"] = "SHA3-512withECDSA",
+        ["1.2.840.10040.4.3"] = "SHA1withDSA",
+        ["2.16.840.1.101.3.4.3.1"] = "SHA224withDSA",
+        ["2.16.840.1.101.3.4.3.2"] = "SHA256withDSA",
+        ["2.16.840.1.101.3.4.3.3"] = "SHA384withDSA",
+        ["2.16.840.1.101.3.4.3.4"] = "SHA512withDSA",
+        ["1.3.101.112"] = "Ed25519",
+        ["1.3.101.113"] = "Ed448",
+    };
+
+    private JavaSignatureAlgorithm(string kind, HashAlgorithmName hash, bool pss, bool plain)
+    {
+        Kind = kind;
+        Hash = hash;
+        Pss = pss;
+        Plain = plain;
+    }
+
+    /// <summary>RSA, EC or DSA: the key it takes.</summary>
+    internal string Kind { get; }
+
+    internal HashAlgorithmName Hash { get; private set; }
+
+    internal bool Pss { get; }
+
+    /// <summary>ECDSA's r and s concatenated (IEEE P1363), not Java's DER sequence.</summary>
+    internal bool Plain { get; }
+
+    /// <summary>Java's name of an AlgorithmIdentifier's OID; the OID itself where Java has none.</summary>
+    internal static string NameOf(string oid) => NamesByOid.TryGetValue(oid, out string? name) ? name : oid;
+
+    internal static JavaSignatureAlgorithm Of(string algorithm, byte[]? parameters = null)
+    {
+        string name = NamesByOid.TryGetValue(algorithm, out string? byOid) ? byOid : algorithm;
+        string upper = name.ToUpperInvariant();
+        if (upper is "RSASSA-PSS" or "PSS")
+        {
+            var pss = new JavaSignatureAlgorithm("RSA", HashAlgorithmName.SHA1, true, false);
+            if (parameters != null) pss.Hash = PssHash(parameters);
+            return pss;
+        }
+        int with = upper.IndexOf("WITH", StringComparison.Ordinal);
+        if (with < 0) throw new JavaNoSuchAlgorithmException(algorithm + " Signature not available");
+        string digest = upper[..with];
+        string rest = upper[(with + 4)..];
+        bool mgf1 = rest.EndsWith("ANDMGF1", StringComparison.Ordinal) || rest.EndsWith("/PSS", StringComparison.Ordinal);
+        if (rest.EndsWith("ANDMGF1", StringComparison.Ordinal)) rest = rest[..^7];
+        if (rest.EndsWith("/PSS", StringComparison.Ordinal)) rest = rest[..^4];
+        bool plain = rest is "PLAIN-ECDSA" or "ECDSAINP1363FORMAT" or "CVC-ECDSA";
+        string kind = rest switch
+        {
+            "RSA" => "RSA",
+            "ECDSA" or "PLAIN-ECDSA" or "ECDSAINP1363FORMAT" or "CVC-ECDSA" => "EC",
+            "DSA" => "DSA",
+            _ => throw new JavaNoSuchAlgorithmException(algorithm + " Signature not available"),
+        };
+        return new JavaSignatureAlgorithm(kind, HashOf(digest) ?? throw new JavaNoSuchAlgorithmException(
+            algorithm + " Signature not available"), mgf1, plain);
+    }
+
+    internal void Parameters(JavaPSSParameterSpec spec)
+    {
+        if (!Pss) throw new JavaInvalidAlgorithmParameterException("no parameter is accepted");
+        Hash = HashOf(spec.GetDigestAlgorithm()) ?? throw new JavaInvalidAlgorithmParameterException(
+            "unsupported digest algorithm " + spec.GetDigestAlgorithm());
+    }
+
+    /// <summary>The BCL's hash of a Java digest name: SHA-256, SHA256, SHA3-256, MD5; null for one it lacks.</summary>
+    internal static HashAlgorithmName? HashOf(string digest) => digest.ToUpperInvariant().Replace("-", "") switch
+    {
+        "MD5" => HashAlgorithmName.MD5,
+        "SHA1" or "SHA" => HashAlgorithmName.SHA1,
+        "SHA256" => HashAlgorithmName.SHA256,
+        "SHA384" => HashAlgorithmName.SHA384,
+        "SHA512" => HashAlgorithmName.SHA512,
+        "SHA3256" => HashAlgorithmName.SHA3_256,
+        "SHA3384" => HashAlgorithmName.SHA3_384,
+        "SHA3512" => HashAlgorithmName.SHA3_512,
+        _ => null,
+    };
+
+    private static HashAlgorithmName PssHash(byte[] parameters)
+    {
+        // RSASSA-PSS-params ::= SEQUENCE { hashAlgorithm [0] AlgorithmIdentifier DEFAULT sha1, ... }
+        var seq = new AsnReader(parameters, AsnEncodingRules.BER).ReadSequence();
+        if (!seq.HasData || !seq.PeekTag().HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 0)))
+            return HashAlgorithmName.SHA1;
+        string oid = seq.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0)).ReadSequence().ReadObjectIdentifier();
+        return oid switch
+        {
+            "1.3.14.3.2.26" => HashAlgorithmName.SHA1,
+            "2.16.840.1.101.3.4.2.1" => HashAlgorithmName.SHA256,
+            "2.16.840.1.101.3.4.2.2" => HashAlgorithmName.SHA384,
+            "2.16.840.1.101.3.4.2.3" => HashAlgorithmName.SHA512,
+            "2.16.840.1.101.3.4.2.8" => HashAlgorithmName.SHA3_256,
+            "2.16.840.1.101.3.4.2.9" => HashAlgorithmName.SHA3_384,
+            "2.16.840.1.101.3.4.2.10" => HashAlgorithmName.SHA3_512,
+            _ => throw new JavaNoSuchAlgorithmException("unsupported PSS digest " + oid),
+        };
+    }
+
+    private void CheckKind(string keyAlgorithm)
+    {
+        string k = keyAlgorithm == "RSASSA-PSS" ? "RSA" : keyAlgorithm;
+        if (k != Kind) throw new JavaInvalidKeyException("No installed provider supports this key: " + keyAlgorithm);
+    }
+
+    internal bool Verify(JavaPublicKey key, byte[] data, byte[] signature)
+    {
+        CheckKind(key.GetAlgorithm());
+        try
+        {
+            switch (Kind)
+            {
+                case "RSA":
+                {
+                    using var rsa = RSA.Create();
+                    rsa.ImportSubjectPublicKeyInfo(key.SubjectPublicKeyInfo, out _);
+                    return rsa.VerifyData(data, signature, Hash, Pss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1);
+                }
+                case "EC":
+                {
+                    using var ec = ECDsa.Create();
+                    ec.ImportSubjectPublicKeyInfo(key.SubjectPublicKeyInfo, out _);
+                    return ec.VerifyData(data, signature, Hash, Plain ? DSASignatureFormat.IeeeP1363FixedFieldConcatenation
+                                                                      : DSASignatureFormat.Rfc3279DerSequence);
+                }
+                default:
+                {
+                    using var dsa = DSA.Create();
+                    dsa.ImportSubjectPublicKeyInfo(key.SubjectPublicKeyInfo, out _);
+                    return dsa.VerifyData(data, signature, Hash, DSASignatureFormat.Rfc3279DerSequence);
+                }
+            }
+        }
+        catch (CryptographicException e)
+        {
+            throw new JavaSignatureException(e.Message, e);
+        }
+    }
+
+    internal byte[] Sign(JavaPrivateKey key, byte[] data)
+    {
+        CheckKind(key.GetAlgorithm());
+        try
+        {
+            return key.Key switch
+            {
+                RSA rsa => rsa.SignData(data, Hash, Pss ? RSASignaturePadding.Pss : RSASignaturePadding.Pkcs1),
+                ECDsa ec => ec.SignData(data, Hash, Plain ? DSASignatureFormat.IeeeP1363FixedFieldConcatenation
+                                                          : DSASignatureFormat.Rfc3279DerSequence),
+                DSA dsa => dsa.SignData(data, Hash, DSASignatureFormat.Rfc3279DerSequence),
+                _ => throw new JavaInvalidKeyException("No installed provider supports this key: " + key.GetAlgorithm()),
+            };
+        }
+        catch (CryptographicException e)
+        {
+            throw new JavaSignatureException(e.Message, e);
+        }
+    }
+}
+
+/// <summary>java.security.Signature: initialized to sign or verify, updated, then signs or verifies and resets.</summary>
+public class JavaSignature
+{
+    protected const int UNINITIALIZED = 0;
+    protected const int SIGN = 2;
+    protected const int VERIFY = 3;
+
+    private readonly string algorithm;
+    private readonly JavaSignatureAlgorithm engine;
+    private readonly MemoryStream data = new();
+    private JavaPrivateKey? privateKey;
+    private JavaPublicKey? publicKey;
+    protected int state = UNINITIALIZED;
+
+    protected JavaSignature(string algorithm)
+    {
+        this.algorithm = algorithm;
+        engine = JavaSignatureAlgorithm.Of(algorithm);
+    }
+
+    public static JavaSignature GetInstance(string algorithm) => new(algorithm);
+
+    public static JavaSignature GetInstance(string algorithm, string provider)
+    {
+        if (string.IsNullOrEmpty(provider)) throw new ArgumentException("missing provider");
+        if (JavaSecurity.GetProvider(provider) == null) throw new JavaNoSuchProviderException("no such provider: " + provider);
+        return new JavaSignature(algorithm);
+    }
+
+    public static JavaSignature GetInstance(string algorithm, JavaProvider provider) => new(algorithm);
+
+    public string GetAlgorithm() => algorithm;
+
+    public JavaProvider GetProvider() => JavaSecurity.GetProvider(engine.Kind == "EC" ? "SunEC" : "SunRsaSign")
+                                         ?? new JavaProvider("SunRsaSign", "21", "SunRsaSign provider");
+
+    public void InitSign(IJavaPrivateKey key)
+    {
+        privateKey = key as JavaPrivateKey ?? throw new JavaInvalidKeyException("No installed provider supports this key: "
+                                                                                 + key.GetType().Name);
+        publicKey = null;
+        data.SetLength(0);
+        state = SIGN;
+    }
+
+    public void InitSign(IJavaPrivateKey key, RandomNumberGenerator random) => InitSign(key);
+
+    public void InitVerify(IJavaPublicKey key)
+    {
+        publicKey = key as JavaPublicKey ?? new JavaPublicKey((key.GetEncoded() ?? throw new JavaInvalidKeyException(
+            "key has no encoding")).AsUnsigned());
+        privateKey = null;
+        data.SetLength(0);
+        state = VERIFY;
+    }
+
+    public void InitVerify(JavaCertificate certificate) => InitVerify(certificate.GetPublicKey());
+
+    public void SetParameter(IJavaAlgorithmParameterSpec spec)
+    {
+        if (spec is not JavaPSSParameterSpec pss) throw new JavaInvalidAlgorithmParameterException("unsupported parameters");
+        engine.Parameters(pss);
+    }
+
+    public void Update(JavaByte b)
+    {
+        Initialized();
+        data.WriteByte(unchecked((byte) b));
+    }
+
+    public void Update(JavaByte[] b) => Update(b, 0, b.Length);
+
+    public void Update(JavaByte[] b, int off, int len)
+    {
+        Initialized();
+        data.Write(b.AsUnsigned(), off, len);
+    }
+
+    public JavaByte[] Sign()
+    {
+        if (state != SIGN) throw new JavaSignatureException("object not initialized for signing");
+        byte[] signature = engine.Sign(privateKey!, data.ToArray());
+        data.SetLength(0);
+        return signature.AsSigned();
+    }
+
+    public bool Verify(JavaByte[] signature) => Verify(signature, 0, signature.Length);
+
+    public bool Verify(JavaByte[] signature, int offset, int length)
+    {
+        if (state != VERIFY) throw new JavaSignatureException("object not initialized for verification");
+        byte[] content = data.ToArray();
+        data.SetLength(0);
+        return engine.Verify(publicKey!, content, signature.AsUnsigned().AsSpan(offset, length).ToArray());
+    }
+
+    private void Initialized()
+    {
+        if (state == UNINITIALIZED) throw new JavaSignatureException("object not initialized for signature or verification");
+    }
+
+    public override string ToString() => "Signature object: " + algorithm + (state switch
+    {
+        SIGN => "<initialized for signing>",
+        VERIFY => "<initialized for verifying>",
+        _ => "<not initialized>",
+    });
+}
+
+/// <summary>DER helpers of the certificates: one object of a stream, a Time, a hash code as Java's arrays'.</summary>
+internal static class JavaDer
+{
+    /// <summary>The next object of {@code stream}, DER or a PEM block; null at its end.</summary>
+    internal static byte[]? ReadObject(Stream stream)
+    {
+        int first = stream.ReadByte();
+        while (first is '\r' or '\n' or ' ' or '\t') first = stream.ReadByte();
+        if (first < 0) return null;
+        if (first == 0x30) return ReadDer(stream);
+        if (first != '-') throw new JavaCertificateParsingException("Unable to parse the input: neither DER nor PEM");
+        // PEM: lines to the END line, the base64 between the BEGIN and END lines
+        var body = new StringBuilder();
+        bool inBody = false;
+        string start = "-";
+        while (true)
+        {
+            string? line = ReadLine(stream, start);
+            start = "";
+            if (line == null) throw new JavaCertificateParsingException("PEM object without END line");
+            if (line.StartsWith("-----BEGIN", StringComparison.Ordinal)) inBody = true;
+            else if (line.StartsWith("-----END", StringComparison.Ordinal)) break;
+            else if (inBody && !line.Contains(':')) body.Append(line.Trim());
+        }
+        try
+        {
+            return Convert.FromBase64String(body.ToString());
+        }
+        catch (FormatException e)
+        {
+            throw new JavaCertificateParsingException("Invalid PEM base64", e);
+        }
+    }
+
+    private static string? ReadLine(Stream stream, string start)
+    {
+        var line = new StringBuilder(start);
+        int c;
+        while ((c = stream.ReadByte()) >= 0 && c != '\n') if (c != '\r') line.Append((char) c);
+        return c < 0 && line.Length == 0 ? null : line.ToString();
+    }
+
+    private static byte[] ReadDer(Stream stream)
+    {
+        var header = new List<byte> { 0x30 };
+        int lengthByte = Next(stream);
+        header.Add((byte) lengthByte);
+        long length;
+        if (lengthByte < 0x80) length = lengthByte;
+        else
+        {
+            int count = lengthByte & 0x7F;
+            if (count == 0 || count > 4) throw new JavaCertificateParsingException("Unsupported DER length");
+            length = 0;
+            for (int i = 0; i < count; i++)
+            {
+                int b = Next(stream);
+                header.Add((byte) b);
+                length = (length << 8) | (uint) b;
+            }
+        }
+        var result = new byte[header.Count + length];
+        header.CopyTo(result);
+        int read = header.Count;
+        while (read < result.Length)
+        {
+            int n = stream.Read(result, read, result.Length - read);
+            if (n <= 0) throw new JavaCertificateParsingException("Truncated DER object");
+            read += n;
+        }
+        return result;
+    }
+
+    private static int Next(Stream stream)
+    {
+        int b = stream.ReadByte();
+        if (b < 0) throw new JavaCertificateParsingException("Truncated DER object");
+        return b;
+    }
+
+    internal static JavaDate ReadTime(AsnReader reader)
+    {
+        DateTimeOffset t = reader.PeekTag().HasSameClassAndValue(Asn1Tag.UtcTime) ? reader.ReadUtcTime()
+                                                                                  : reader.ReadGeneralizedTime();
+        return new JavaDate(t.ToUnixTimeMilliseconds());
+    }
+
+    internal static bool NextIsTime(AsnReader reader) => reader.HasData
+        && (reader.PeekTag().HasSameClassAndValue(Asn1Tag.UtcTime)
+            || reader.PeekTag().HasSameClassAndValue(Asn1Tag.GeneralizedTime));
+
+    internal static JavaByte[] OctetString(byte[] value)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        writer.WriteOctetString(value);
+        return writer.Encode().AsSigned();
+    }
+
+    /// <summary>Java's Arrays.hashCode of the bytes, signed.</summary>
+    internal static int HashCode(byte[] bytes)
+    {
+        int h = 1;
+        foreach (byte b in bytes) h = unchecked(31 * h + (sbyte) b);
+        return h;
+    }
+
+    internal static string Hex(ReadOnlySpan<byte> bytes) => Convert.ToHexString(bytes).ToLowerInvariant();
+}
+
+/// <summary>java.security.cert.X509Extension: a certificate's, a CRL's or a CRL entry's extensions by OID.</summary>
+public interface IJavaX509Extension
+{
+    bool HasUnsupportedCriticalExtension();
+
+    ISet<string>? GetCriticalExtensionOIDs();
+
+    ISet<string>? GetNonCriticalExtensionOIDs();
+
+    JavaByte[]? GetExtensionValue(string oid);
+}
+
+/// <summary>The Extensions of a certificate, a CRL or a CRL entry: OID, criticality and value, in order.</summary>
+internal sealed class JavaX509Extensions
+{
+    private static readonly HashSet<string> Supported = new()
+    {
+        "2.5.29.14", "2.5.29.15", "2.5.29.17", "2.5.29.18", "2.5.29.19", "2.5.29.20", "2.5.29.21", "2.5.29.24",
+        "2.5.29.27", "2.5.29.28", "2.5.29.29", "2.5.29.30", "2.5.29.31", "2.5.29.32", "2.5.29.33", "2.5.29.35",
+        "2.5.29.36", "2.5.29.37", "2.5.29.46", "2.5.29.54", "1.3.6.1.5.5.7.1.1", "1.3.6.1.5.5.7.1.11",
+    };
+
+    private readonly List<(string Oid, bool Critical, byte[] Value)>? list;
+
+    private JavaX509Extensions(List<(string, bool, byte[])>? list) => this.list = list;
+
+    internal static readonly JavaX509Extensions None = new(null);
+
+    /// <summary>Extensions ::= SEQUENCE OF SEQUENCE { extnID OID, critical BOOLEAN DEFAULT FALSE, extnValue OCTET STRING }</summary>
+    internal static JavaX509Extensions Read(AsnReader extensions)
+    {
+        var list = new List<(string, bool, byte[])>();
+        var seq = extensions.ReadSequence();
+        while (seq.HasData)
+        {
+            var ext = seq.ReadSequence();
+            string oid = ext.ReadObjectIdentifier();
+            bool critical = ext.PeekTag().HasSameClassAndValue(Asn1Tag.Boolean) && ext.ReadBoolean();
+            list.Add((oid, critical, ext.ReadOctetString()));
+        }
+        return new JavaX509Extensions(list);
+    }
+
+    internal bool Any => list is { Count: > 0 };
+
+    internal byte[]? Raw(string oid) => list?.FirstOrDefault(e => e.Oid == oid).Value;
+
+    internal JavaByte[]? Value(string oid) => Raw(oid) is { } raw ? JavaDer.OctetString(raw) : null;
+
+    internal ISet<string>? Oids(bool critical) => list == null ? null
+        : new SortedSet<string>(list.Where(e => e.Critical == critical).Select(e => e.Oid), StringComparer.Ordinal);
+
+    internal bool Unsupported => list != null && list.Any(e => e.Critical && !Supported.Contains(e.Oid));
+}
+
+/// <summary>
+/// javax.security.auth.x500.X500Principal: a distinguished name, its DER encoding; getName as RFC 2253 (most specific
+/// first, comma-separated, unknown attributes as OID=#hex), toString as Java's X500Name, equals by canonical form.
+/// </summary>
+public sealed class JavaX500Principal : IJavaPrincipal
+{
+    public const string RFC1779 = "RFC1779";
+    public const string RFC2253 = "RFC2253";
+    public const string CANONICAL = "CANONICAL";
+
+    private static readonly Dictionary<string, string> Rfc2253Keywords = new()
+    {
+        ["2.5.4.3"] = "CN", ["2.5.4.6"] = "C", ["2.5.4.7"] = "L", ["2.5.4.8"] = "ST", ["2.5.4.10"] = "O",
+        ["2.5.4.11"] = "OU", ["2.5.4.9"] = "STREET", ["0.9.2342.19200300.100.1.25"] = "DC",
+        ["0.9.2342.19200300.100.1.1"] = "UID",
+    };
+
+    private static readonly Dictionary<string, string> DefaultKeywords = new(Rfc2253Keywords)
+    {
+        ["2.5.4.12"] = "T", ["2.5.4.46"] = "DNQUALIFIER", ["2.5.4.4"] = "SURNAME", ["2.5.4.42"] = "GIVENNAME",
+        ["2.5.4.43"] = "INITIALS", ["2.5.4.44"] = "GENERATION", ["1.2.840.113549.1.9.1"] = "EMAILADDRESS",
+        ["2.5.4.5"] = "SERIALNUMBER", ["1.3.6.1.4.1.42.2.11.2.1"] = "IP",
+    };
+
+    private readonly byte[] encoded;
+    private readonly List<List<(string Oid, string? Text, byte[] Der)>> rdns;
+
+    public JavaX500Principal(string name)
+    {
+        try
+        {
+            encoded = new X500DistinguishedName(name).RawData;
+        }
+        catch (CryptographicException e)
+        {
+            throw new ArgumentException("improperly specified input name: " + name, e);
+        }
+        rdns = Parse(encoded);
+    }
+
+    public JavaX500Principal(JavaByte[] name)
+    {
+        encoded = (byte[]) name.AsUnsigned().Clone();
+        try
+        {
+            rdns = Parse(encoded);
+        }
+        catch (AsnContentException e)
+        {
+            throw new ArgumentException("improperly specified input name", e);
+        }
+    }
+
+    public JavaX500Principal(Stream input) : this(JavaDer.ReadObject(input)?.AsSigned()
+                                                  ?? throw new ArgumentException("improperly specified input stream")) { }
+
+    internal JavaX500Principal(byte[] der, bool parsed) : this(der.AsSigned()) { }
+
+    private static List<List<(string, string?, byte[])>> Parse(byte[] der)
+    {
+        var result = new List<List<(string, string?, byte[])>>();
+        var name = new AsnReader(der, AsnEncodingRules.BER).ReadSequence();
+        while (name.HasData)
+        {
+            var rdn = name.ReadSetOf(skipSortOrderValidation: true);
+            var avas = new List<(string, string?, byte[])>();
+            while (rdn.HasData)
+            {
+                var ava = rdn.ReadSequence();
+                string oid = ava.ReadObjectIdentifier();
+                byte[] value = ava.ReadEncodedValue().ToArray();
+                avas.Add((oid, Text(value), value));
+            }
+            result.Add(avas);
+        }
+        return result;
+    }
+
+    private static string? Text(byte[] value)
+    {
+        var reader = new AsnReader(value, AsnEncodingRules.BER);
+        Asn1Tag tag = reader.PeekTag();
+        if (tag.TagClass != TagClass.Universal) return null;
+        try
+        {
+            return (UniversalTagNumber) tag.TagValue switch
+            {
+                UniversalTagNumber.UTF8String => reader.ReadCharacterString(UniversalTagNumber.UTF8String),
+                UniversalTagNumber.PrintableString => reader.ReadCharacterString(UniversalTagNumber.PrintableString),
+                UniversalTagNumber.IA5String => reader.ReadCharacterString(UniversalTagNumber.IA5String),
+                UniversalTagNumber.T61String => reader.ReadCharacterString(UniversalTagNumber.T61String),
+                UniversalTagNumber.BMPString => reader.ReadCharacterString(UniversalTagNumber.BMPString),
+                UniversalTagNumber.VisibleString => reader.ReadCharacterString(UniversalTagNumber.VisibleString),
+                UniversalTagNumber.UniversalString => reader.ReadCharacterString(UniversalTagNumber.UniversalString),
+                _ => null,
+            };
+        }
+        catch (AsnContentException)
+        {
+            return null;
+        }
+    }
+
+    public string GetName() => GetName(RFC2253);
+
+    public string GetName(string format) => format.ToUpperInvariant() switch
+    {
+        RFC2253 => Format(Rfc2253Keywords, ",", "+", Escape2253, false),
+        RFC1779 => Format(DefaultKeywords, ", ", " + ", Quote1779, true),
+        CANONICAL => Canonical(),
+        _ => throw new ArgumentException("invalid format specified"),
+    };
+
+    public string GetName(string format, IDictionary<string, string> oidMap) => GetName(format);
+
+    public JavaByte[] GetEncoded() => ((byte[]) encoded.Clone()).AsSigned();
+
+    internal byte[] Encoded => encoded;
+
+    private string Format(Dictionary<string, string> keywords, string rdnSeparator, string avaSeparator,
+                          Func<string, string> escape, bool oidPrefix)
+    {
+        var sb = new StringBuilder();
+        for (int i = rdns.Count - 1; i >= 0; i--)
+        {
+            if (sb.Length > 0) sb.Append(rdnSeparator);
+            var avas = rdns[i];
+            for (int j = 0; j < avas.Count; j++)
+            {
+                if (j > 0) sb.Append(avaSeparator);
+                var (oid, text, der) = avas[j];
+                if (keywords.TryGetValue(oid, out string? keyword) && text != null)
+                    sb.Append(keyword).Append('=').Append(escape(text));
+                else sb.Append(oidPrefix ? "OID." : "").Append(oid).Append("=#").Append(JavaDer.Hex(der));
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static string Escape2253(string value)
+    {
+        var sb = new StringBuilder();
+        for (int i = 0; i < value.Length; i++)
+        {
+            char c = value[i];
+            if (",+\"\\<>;".IndexOf(c) >= 0 || (i == 0 && (c == '#' || c == ' ')) || (i == value.Length - 1 && c == ' '))
+                sb.Append('\\');
+            sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    private static string Quote1779(string value)
+    {
+        bool quote = value.Length > 0 && (value[0] == ' ' || value[^1] == ' '
+                                          || value.IndexOfAny(",+=\n<>#;\\\"".ToCharArray()) >= 0);
+        if (!quote) return value;
+        return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    }
+
+    private string Canonical()
+    {
+        var sb = new StringBuilder();
+        for (int i = rdns.Count - 1; i >= 0; i--)
+        {
+            if (sb.Length > 0) sb.Append(',');
+            var avas = rdns[i].Select(a =>
+            {
+                if (Rfc2253Keywords.TryGetValue(a.Oid, out string? keyword) && a.Text != null)
+                {
+                    string normalized = Regex.Replace(a.Text.Trim(), "\\s+", " ").ToUpperInvariant().ToLowerInvariant();
+                    return keyword.ToLowerInvariant() + "=" + Escape2253(normalized);
+                }
+                if (a.Text != null)
+                    return a.Oid + "=" + Escape2253(Regex.Replace(a.Text.Trim(), "\\s+", " ").ToUpperInvariant()
+                        .ToLowerInvariant());
+                return a.Oid + "=#" + JavaDer.Hex(a.Der);
+            }).OrderBy(s => s, StringComparer.Ordinal);
+            sb.Append(string.Join("+", avas));
+        }
+        return sb.ToString();
+    }
+
+    public override bool Equals(object? other) => other is JavaX500Principal p && Canonical() == p.Canonical();
+
+    public override int GetHashCode() => Canonical().GetHashCode();
+
+    public override string ToString() => GetName(RFC1779);
+}
+
+/// <summary>A certificate's getSubjectDN or getIssuerDN: Java's X500Name, whose getName is its toString.</summary>
+internal sealed class JavaX500Name : IJavaPrincipal
+{
+    private readonly JavaX500Principal principal;
+
+    internal JavaX500Name(JavaX500Principal principal) => this.principal = principal;
+
+    public string GetName() => principal.ToString();
+
+    public override bool Equals(object? other) => other is JavaX500Name n && principal.Equals(n.principal);
+
+    public override int GetHashCode() => principal.GetHashCode();
+
+    public override string ToString() => principal.ToString();
+}
+
+/// <summary>java.security.cert.Certificate: an encoded certificate, its public key, equal by encoding.</summary>
+public abstract class JavaCertificate
+{
+    private readonly string type;
+
+    protected JavaCertificate(string type) => this.type = type;
+
+    /// <summary>Java's getType(): C# keeps GetType() for the runtime type.</summary>
+    public string GetCertificateType() => type;
+
+    public abstract JavaByte[] GetEncoded();
+
+    public abstract IJavaPublicKey GetPublicKey();
+
+    public abstract void Verify(IJavaPublicKey key);
+
+    public abstract void Verify(IJavaPublicKey key, string? sigProvider);
+
+    public virtual void Verify(IJavaPublicKey key, JavaProvider? sigProvider) => Verify(key);
+
+    public override bool Equals(object? other) =>
+        ReferenceEquals(this, other)
+        || other is JavaCertificate c && GetEncoded().AsUnsigned().AsSpan().SequenceEqual(c.GetEncoded().AsUnsigned());
+
+    public override int GetHashCode() => JavaDer.HashCode(GetEncoded().AsUnsigned());
+}
+
+/// <summary>
+/// java.security.cert.X509Certificate, parsed from its DER: version, serial number, names, validity, public key,
+/// extensions (key usage, basic constraints, extended key usage), signature; verify checks the signature with the
+/// BCL's RSA, ECDSA or DSA.
+/// </summary>
+public class JavaX509Certificate : JavaCertificate, IJavaX509Extension
+{
+    private readonly byte[] encoded;
+    private readonly byte[] tbs;
+    private readonly string sigAlgOid;
+    private readonly byte[]? sigAlgParams;
+    private readonly byte[] signature;
+    private readonly int version;
+    private readonly System.Numerics.BigInteger serial;
+    private readonly JavaX500Principal issuer;
+    private readonly JavaX500Principal subject;
+    private readonly JavaDate notBefore;
+    private readonly JavaDate notAfter;
+    private readonly JavaPublicKey publicKey;
+    private readonly JavaX509Extensions extensions = JavaX509Extensions.None;
+
+    public JavaX509Certificate(JavaByte[] der) : this(der.AsUnsigned(), true) { }
+
+    internal JavaX509Certificate(byte[] der, bool parsed) : base("X.509")
+    {
+        encoded = (byte[]) der.Clone();
+        try
+        {
+            var cert = new AsnReader(encoded, AsnEncodingRules.BER).ReadSequence();
+            tbs = cert.PeekEncodedValue().ToArray();
+            var t = cert.ReadSequence();
+            (sigAlgOid, sigAlgParams) = ReadAlgorithm(cert);
+            signature = cert.ReadBitString(out _);
+            var v0 = new Asn1Tag(TagClass.ContextSpecific, 0, true);
+            version = t.PeekTag().HasSameClassAndValue(v0) ? (int) t.ReadSequence(v0).ReadInteger() + 1 : 1;
+            serial = t.ReadInteger();
+            t.ReadSequence();
+            issuer = new JavaX500Principal(t.ReadEncodedValue().ToArray(), true);
+            var validity = t.ReadSequence();
+            notBefore = JavaDer.ReadTime(validity);
+            notAfter = JavaDer.ReadTime(validity);
+            subject = new JavaX500Principal(t.ReadEncodedValue().ToArray(), true);
+            publicKey = new JavaPublicKey(t.ReadEncodedValue().ToArray());
+            while (t.HasData)
+            {
+                Asn1Tag tag = t.PeekTag();
+                if (tag.HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 3)))
+                    extensions = JavaX509Extensions.Read(t.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 3, true)));
+                else t.ReadEncodedValue();
+            }
+        }
+        catch (Exception e) when (e is AsnContentException or ArgumentException or CryptographicException
+                                      or JavaInvalidKeyException)
+        {
+            throw new JavaCertificateParsingException(e.Message, e);
+        }
+    }
+
+    internal static (string, byte[]?) ReadAlgorithm(AsnReader reader)
+    {
+        var alg = reader.ReadSequence();
+        string oid = alg.ReadObjectIdentifier();
+        byte[]? parameters = alg.HasData ? alg.ReadEncodedValue().ToArray() : null;
+        if (parameters is [0x05, 0x00]) parameters = null;
+        return (oid, parameters);
+    }
+
+    public override JavaByte[] GetEncoded() => ((byte[]) encoded.Clone()).AsSigned();
+
+    public JavaByte[] GetTBSCertificate() => ((byte[]) tbs.Clone()).AsSigned();
+
+    public JavaByte[] GetSignature() => ((byte[]) signature.Clone()).AsSigned();
+
+    public string GetSigAlgOID() => sigAlgOid;
+
+    public string GetSigAlgName() => JavaSignatureAlgorithm.NameOf(sigAlgOid);
+
+    public JavaByte[]? GetSigAlgParams() => sigAlgParams == null ? null : ((byte[]) sigAlgParams.Clone()).AsSigned();
+
+    public int GetVersion() => version;
+
+    public System.Numerics.BigInteger GetSerialNumber() => serial;
+
+    public JavaX500Principal GetIssuerX500Principal() => issuer;
+
+    public JavaX500Principal GetSubjectX500Principal() => subject;
+
+    public IJavaPrincipal GetIssuerDN() => new JavaX500Name(issuer);
+
+    public IJavaPrincipal GetSubjectDN() => new JavaX500Name(subject);
+
+    public JavaDate GetNotBefore() => new(notBefore.GetTime());
+
+    public JavaDate GetNotAfter() => new(notAfter.GetTime());
+
+    public void CheckValidity() => CheckValidity(new JavaDate());
+
+    public void CheckValidity(JavaDate date)
+    {
+        if (date.GetTime() > notAfter.GetTime()) throw new JavaCertificateExpiredException("NotAfter: " + notAfter);
+        if (date.GetTime() < notBefore.GetTime())
+            throw new JavaCertificateNotYetValidException("NotBefore: " + notBefore);
+    }
+
+    public override IJavaPublicKey GetPublicKey() => publicKey;
+
+    public override void Verify(IJavaPublicKey key) => VerifySignature(key, tbs, signature, sigAlgOid, sigAlgParams);
+
+    public override void Verify(IJavaPublicKey key, string? sigProvider) => Verify(key);
+
+    internal static void VerifySignature(IJavaPublicKey key, byte[] data, byte[] signature, string oid, byte[]? parameters)
+    {
+        JavaPublicKey publicKey = key as JavaPublicKey ?? new JavaPublicKey(
+            (key.GetEncoded() ?? throw new JavaInvalidKeyException("key has no encoding")).AsUnsigned());
+        if (!JavaSignatureAlgorithm.Of(oid, parameters).Verify(publicKey, data, signature))
+            throw new JavaSignatureException("Signature does not match.");
+    }
+
+    /// <summary>KeyUsage's nine bits, digitalSignature first; null without the extension.</summary>
+    public bool[]? GetKeyUsage()
+    {
+        byte[]? raw = extensions.Raw("2.5.29.15");
+        if (raw == null) return null;
+        byte[] bits = new AsnReader(raw, AsnEncodingRules.BER).ReadBitString(out int unused);
+        int length = bits.Length * 8 - unused;
+        var result = new bool[Math.Max(length, 9)];
+        for (int i = 0; i < length; i++) result[i] = (bits[i / 8] & (0x80 >> (i % 8))) != 0;
+        return result;
+    }
+
+    /// <summary>The CA's path length constraint, int.MaxValue for none; -1 for no CA.</summary>
+    public int GetBasicConstraints()
+    {
+        byte[]? raw = extensions.Raw("2.5.29.19");
+        if (raw == null) return -1;
+        var seq = new AsnReader(raw, AsnEncodingRules.BER).ReadSequence();
+        bool ca = seq.HasData && seq.PeekTag().HasSameClassAndValue(Asn1Tag.Boolean) && seq.ReadBoolean();
+        if (!ca) return -1;
+        return seq.HasData && seq.TryReadInt32(out int pathLen) ? pathLen : int.MaxValue;
+    }
+
+    public List<string>? GetExtendedKeyUsage()
+    {
+        byte[]? raw = extensions.Raw("2.5.29.37");
+        if (raw == null) return null;
+        var seq = new AsnReader(raw, AsnEncodingRules.BER).ReadSequence();
+        var result = new List<string>();
+        while (seq.HasData) result.Add(seq.ReadObjectIdentifier());
+        return result;
+    }
+
+    public bool HasUnsupportedCriticalExtension() => extensions.Unsupported;
+
+    public ISet<string>? GetCriticalExtensionOIDs() => extensions.Oids(true);
+
+    public ISet<string>? GetNonCriticalExtensionOIDs() => extensions.Oids(false);
+
+    public JavaByte[]? GetExtensionValue(string oid) => extensions.Value(oid);
+
+    public override string ToString() => "[\n  Version: V" + version + "\n  Subject: " + subject
+                                         + "\n  Signature Algorithm: " + GetSigAlgName() + ", OID = " + sigAlgOid
+                                         + "\n  Validity: [From: " + notBefore + ",\n               To: " + notAfter
+                                         + "]\n  Issuer: " + issuer + "\n  SerialNumber: [    "
+                                         + JavaBigIntegers.ToString(serial, 16) + "]\n]";
+}
+
+/// <summary>java.security.cert.CRLReason: the reasonCode extension's values, in their order.</summary>
+public sealed class JavaCRLReason
+{
+    public static readonly JavaCRLReason UNSPECIFIED = new("UNSPECIFIED", 0);
+    public static readonly JavaCRLReason KEY_COMPROMISE = new("KEY_COMPROMISE", 1);
+    public static readonly JavaCRLReason CA_COMPROMISE = new("CA_COMPROMISE", 2);
+    public static readonly JavaCRLReason AFFILIATION_CHANGED = new("AFFILIATION_CHANGED", 3);
+    public static readonly JavaCRLReason SUPERSEDED = new("SUPERSEDED", 4);
+    public static readonly JavaCRLReason CESSATION_OF_OPERATION = new("CESSATION_OF_OPERATION", 5);
+    public static readonly JavaCRLReason CERTIFICATE_HOLD = new("CERTIFICATE_HOLD", 6);
+    public static readonly JavaCRLReason UNUSED = new("UNUSED", 7);
+    public static readonly JavaCRLReason REMOVE_FROM_CRL = new("REMOVE_FROM_CRL", 8);
+    public static readonly JavaCRLReason PRIVILEGE_WITHDRAWN = new("PRIVILEGE_WITHDRAWN", 9);
+    public static readonly JavaCRLReason AA_COMPROMISE = new("AA_COMPROMISE", 10);
+
+    private static readonly JavaCRLReason[] All =
+    {
+        UNSPECIFIED, KEY_COMPROMISE, CA_COMPROMISE, AFFILIATION_CHANGED, SUPERSEDED, CESSATION_OF_OPERATION,
+        CERTIFICATE_HOLD, UNUSED, REMOVE_FROM_CRL, PRIVILEGE_WITHDRAWN, AA_COMPROMISE,
+    };
+
+    private readonly string name;
+    private readonly int ordinal;
+
+    private JavaCRLReason(string name, int ordinal)
+    {
+        this.name = name;
+        this.ordinal = ordinal;
+    }
+
+    public static JavaCRLReason[] Values() => (JavaCRLReason[]) All.Clone();
+
+    public static JavaCRLReason ValueOf(string name) =>
+        All.FirstOrDefault(r => r.name == name) ?? throw new ArgumentException("No enum constant " + name);
+
+    internal static JavaCRLReason Of(int code) => code >= 0 && code < All.Length ? All[code] : UNSPECIFIED;
+
+    public string Name() => name;
+
+    public int Ordinal() => ordinal;
+
+    public override string ToString() => name;
+}
+
+/// <summary>java.security.cert.CRL: a revocation list, asked whether it revokes a certificate.</summary>
+public abstract class JavaCRL
+{
+    private readonly string type;
+
+    protected JavaCRL(string type) => this.type = type;
+
+    /// <summary>Java's getType(): C# keeps GetType() for the runtime type.</summary>
+    public string GetCRLType() => type;
+
+    public abstract bool IsRevoked(JavaCertificate certificate);
+}
+
+/// <summary>java.security.cert.X509CRLEntry: a revoked certificate's serial number, date, reason and extensions.</summary>
+public class JavaX509CRLEntry : IJavaX509Extension
+{
+    private readonly byte[] encoded;
+    private readonly JavaX509Extensions extensions = JavaX509Extensions.None;
+
+    internal JavaX509CRLEntry(byte[] der)
+    {
+        encoded = der;
+        var entry = new AsnReader(der, AsnEncodingRules.BER).ReadSequence();
+        SerialNumber = entry.ReadInteger();
+        RevocationDate = JavaDer.ReadTime(entry);
+        if (entry.HasData) extensions = JavaX509Extensions.Read(entry);
+    }
+
+    private System.Numerics.BigInteger SerialNumber { get; }
+
+    private JavaDate RevocationDate { get; }
+
+    public System.Numerics.BigInteger GetSerialNumber() => SerialNumber;
+
+    public JavaDate GetRevocationDate() => new(RevocationDate.GetTime());
+
+    public JavaCRLReason? GetRevocationReason()
+    {
+        byte[]? raw = extensions.Raw("2.5.29.21");
+        if (raw == null) return null;
+        var code = new System.Numerics.BigInteger(new AsnReader(raw, AsnEncodingRules.BER).ReadEnumeratedBytes().Span,
+                                                  isUnsigned: false, isBigEndian: true);
+        return JavaCRLReason.Of((int) code);
+    }
+
+    public JavaX500Principal? GetCertificateIssuer() => null;
+
+    public bool HasExtensions() => extensions.Any;
+
+    public JavaByte[] GetEncoded() => ((byte[]) encoded.Clone()).AsSigned();
+
+    public bool HasUnsupportedCriticalExtension() => extensions.Unsupported;
+
+    public ISet<string>? GetCriticalExtensionOIDs() => extensions.Oids(true);
+
+    public ISet<string>? GetNonCriticalExtensionOIDs() => extensions.Oids(false);
+
+    public JavaByte[]? GetExtensionValue(string oid) => extensions.Value(oid);
+
+    public override bool Equals(object? other) => other is JavaX509CRLEntry e && encoded.AsSpan().SequenceEqual(e.encoded);
+
+    public override int GetHashCode() => JavaDer.HashCode(encoded);
+
+    public override string ToString() => "SerialNumber: [" + JavaBigIntegers.ToString(SerialNumber, 16)
+                                         + "]  On: " + RevocationDate;
+}
+
+/// <summary>java.security.cert.X509CRL, parsed from its DER: issuer, this and next update, revoked entries, signature.</summary>
+public class JavaX509CRL : JavaCRL, IJavaX509Extension
+{
+    private readonly byte[] encoded;
+    private readonly byte[] tbs;
+    private readonly string sigAlgOid;
+    private readonly byte[]? sigAlgParams;
+    private readonly byte[] signature;
+    private readonly int version;
+    private readonly JavaX500Principal issuer;
+    private readonly JavaDate thisUpdate;
+    private readonly JavaDate? nextUpdate;
+    private readonly List<JavaX509CRLEntry> revoked = new();
+    private readonly JavaX509Extensions extensions = JavaX509Extensions.None;
+
+    public JavaX509CRL(JavaByte[] der) : this(der.AsUnsigned(), true) { }
+
+    internal JavaX509CRL(byte[] der, bool parsed) : base("X.509")
+    {
+        encoded = (byte[]) der.Clone();
+        try
+        {
+            var crl = new AsnReader(encoded, AsnEncodingRules.BER).ReadSequence();
+            tbs = crl.PeekEncodedValue().ToArray();
+            var t = crl.ReadSequence();
+            (sigAlgOid, sigAlgParams) = JavaX509Certificate.ReadAlgorithm(crl);
+            signature = crl.ReadBitString(out _);
+            version = t.PeekTag().HasSameClassAndValue(Asn1Tag.Integer) ? (int) t.ReadInteger() + 1 : 1;
+            t.ReadSequence();
+            issuer = new JavaX500Principal(t.ReadEncodedValue().ToArray(), true);
+            thisUpdate = JavaDer.ReadTime(t);
+            if (JavaDer.NextIsTime(t)) nextUpdate = JavaDer.ReadTime(t);
+            if (t.HasData && t.PeekTag().HasSameClassAndValue(Asn1Tag.Sequence))
+            {
+                var entries = t.ReadSequence();
+                while (entries.HasData) revoked.Add(new JavaX509CRLEntry(entries.ReadEncodedValue().ToArray()));
+            }
+            if (t.HasData && t.PeekTag().HasSameClassAndValue(new Asn1Tag(TagClass.ContextSpecific, 0)))
+                extensions = JavaX509Extensions.Read(t.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0, true)));
+        }
+        catch (AsnContentException e)
+        {
+            throw new JavaCRLException("Parsing error: " + e.Message, e);
+        }
+    }
+
+    public JavaByte[] GetEncoded() => ((byte[]) encoded.Clone()).AsSigned();
+
+    public JavaByte[] GetTBSCertList() => ((byte[]) tbs.Clone()).AsSigned();
+
+    public JavaByte[] GetSignature() => ((byte[]) signature.Clone()).AsSigned();
+
+    public string GetSigAlgOID() => sigAlgOid;
+
+    public string GetSigAlgName() => JavaSignatureAlgorithm.NameOf(sigAlgOid);
+
+    public JavaByte[]? GetSigAlgParams() => sigAlgParams == null ? null : ((byte[]) sigAlgParams.Clone()).AsSigned();
+
+    public int GetVersion() => version;
+
+    public JavaX500Principal GetIssuerX500Principal() => issuer;
+
+    public IJavaPrincipal GetIssuerDN() => new JavaX500Name(issuer);
+
+    public JavaDate GetThisUpdate() => new(thisUpdate.GetTime());
+
+    public JavaDate? GetNextUpdate() => nextUpdate == null ? null : new JavaDate(nextUpdate.GetTime());
+
+    public JavaX509CRLEntry? GetRevokedCertificate(System.Numerics.BigInteger serialNumber) =>
+        revoked.FirstOrDefault(e => e.GetSerialNumber() == serialNumber);
+
+    public JavaX509CRLEntry? GetRevokedCertificate(JavaX509Certificate certificate) =>
+        GetRevokedCertificate(certificate.GetSerialNumber());
+
+    public ISet<JavaX509CRLEntry>? GetRevokedCertificates() =>
+        revoked.Count == 0 ? null : new HashSet<JavaX509CRLEntry>(revoked);
+
+    public override bool IsRevoked(JavaCertificate certificate) =>
+        certificate is JavaX509Certificate x && GetRevokedCertificate(x.GetSerialNumber()) != null;
+
+    public void Verify(IJavaPublicKey key)
+    {
+        try
+        {
+            JavaX509Certificate.VerifySignature(key, tbs, signature, sigAlgOid, sigAlgParams);
+        }
+        catch (JavaSignatureException e) when (e.Message == "Signature does not match.")
+        {
+            throw new JavaSignatureException("Signature does not match.");
+        }
+    }
+
+    public void Verify(IJavaPublicKey key, string? sigProvider) => Verify(key);
+
+    public void Verify(IJavaPublicKey key, JavaProvider? sigProvider) => Verify(key);
+
+    public bool HasUnsupportedCriticalExtension() => extensions.Unsupported;
+
+    public ISet<string>? GetCriticalExtensionOIDs() => extensions.Oids(true);
+
+    public ISet<string>? GetNonCriticalExtensionOIDs() => extensions.Oids(false);
+
+    public JavaByte[]? GetExtensionValue(string oid) => extensions.Value(oid);
+
+    public override bool Equals(object? other) => other is JavaX509CRL c && encoded.AsSpan().SequenceEqual(c.encoded);
+
+    public override int GetHashCode() => JavaDer.HashCode(encoded);
+
+    public override string ToString() => "X.509 CRL v" + version + "\nIssuer: " + issuer + "\nThis Update: " + thisUpdate
+                                         + "\nNext Update: " + (nextUpdate?.ToString() ?? "NOT SPECIFIED");
+}
+
+/// <summary>
+/// java.security.cert.CertificateFactory for X.509: certificates and CRLs from DER or PEM, one at a time or all of a
+/// stream; a PKCS#7 SignedData's certificates and CRLs too.
+/// </summary>
+public class JavaCertificateFactory
+{
+    private readonly string type;
+
+    private JavaCertificateFactory(string type)
+    {
+        if (!type.Equals("X.509", StringComparison.OrdinalIgnoreCase) && !type.Equals("X509", StringComparison.OrdinalIgnoreCase))
+            throw new JavaCertificateException(type + " not found");
+        this.type = type;
+    }
+
+    public static JavaCertificateFactory GetInstance(string type) => new(type);
+
+    public static JavaCertificateFactory GetInstance(string type, string provider)
+    {
+        if (JavaSecurity.GetProvider(provider) == null) throw new JavaNoSuchProviderException("no such provider: " + provider);
+        return new JavaCertificateFactory(type);
+    }
+
+    public static JavaCertificateFactory GetInstance(string type, JavaProvider provider) => new(type);
+
+    public string GetCertificateFactoryType() => type;
+
+    public JavaCertificate GenerateCertificate(Stream input)
+    {
+        byte[] der = JavaDer.ReadObject(input) ?? throw new JavaCertificateException("Could not parse certificate: java.io.IOException: Empty input");
+        return new JavaX509Certificate(der, true);
+    }
+
+    public List<JavaCertificate> GenerateCertificates(Stream input)
+    {
+        var result = new List<JavaCertificate>();
+        byte[]? der;
+        while ((der = JavaDer.ReadObject(input)) != null)
+        {
+            var pkcs7 = SignedData(der, 0);
+            if (pkcs7 != null) result.AddRange(pkcs7.Select(c => new JavaX509Certificate(c, true)));
+            else result.Add(new JavaX509Certificate(der, true));
+        }
+        return result;
+    }
+
+    public JavaCRL GenerateCRL(Stream input)
+    {
+        byte[] der = JavaDer.ReadObject(input) ?? throw new JavaCRLException("Empty input");
+        return new JavaX509CRL(der, true);
+    }
+
+    public List<JavaCRL> GenerateCRLs(Stream input)
+    {
+        var result = new List<JavaCRL>();
+        byte[]? der;
+        while ((der = JavaDer.ReadObject(input)) != null)
+        {
+            var pkcs7 = SignedData(der, 1);
+            if (pkcs7 != null) result.AddRange(pkcs7.Select(c => new JavaX509CRL(c, true)));
+            else result.Add(new JavaX509CRL(der, true));
+        }
+        return result;
+    }
+
+    /// <summary>A PKCS#7 SignedData's certificates ([0]) or CRLs ([1]); null for no SignedData.</summary>
+    private static List<byte[]>? SignedData(byte[] der, int tag)
+    {
+        try
+        {
+            var info = new AsnReader(der, AsnEncodingRules.BER).ReadSequence();
+            if (!info.PeekTag().HasSameClassAndValue(Asn1Tag.ObjectIdentifier)
+                || info.ReadObjectIdentifier() != "1.2.840.113549.1.7.2") return null;
+            var signed = info.ReadSequence(new Asn1Tag(TagClass.ContextSpecific, 0, true)).ReadSequence();
+            signed.ReadInteger();
+            signed.ReadSetOf(skipSortOrderValidation: true);
+            signed.ReadSequence();
+            var result = new List<byte[]>();
+            while (signed.HasData)
+            {
+                Asn1Tag next = signed.PeekTag();
+                if (next.TagClass != TagClass.ContextSpecific) break;
+                var set = signed.ReadSetOf(skipSortOrderValidation: true, expectedTag: new Asn1Tag(TagClass.ContextSpecific, next.TagValue, true));
+                if (next.TagValue != tag) continue;
+                while (set.HasData) result.Add(set.ReadEncodedValue().ToArray());
+            }
+            return result;
+        }
+        catch (AsnContentException)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>
+/// java.security.KeyStore: PKCS#12 through the BCL (its keys with their certificates, as key entries), JKS's trusted
+/// certificates (the JDK's cacerts) read as Java writes them; aliases in order, certificates and keys by alias.
+/// </summary>
+public class JavaKeyStore
+{
+    private sealed record Entry(JavaPrivateKey? Key, JavaCertificate[] Chain);
+
+    private readonly string type;
+    private readonly List<string> aliases = new();
+    private readonly Dictionary<string, Entry> entries = new(StringComparer.OrdinalIgnoreCase);
+    private bool loaded;
+
+    private JavaKeyStore(string type) => this.type = type;
+
+    public static JavaKeyStore GetInstance(string type)
+    {
+        if (type.ToUpperInvariant() is not ("PKCS12" or "JKS" or "JCEKS"))
+            throw new JavaKeyStoreException(type + " not found");
+        return new JavaKeyStore(type);
+    }
+
+    public static JavaKeyStore GetInstance(string type, string provider)
+    {
+        if (JavaSecurity.GetProvider(provider) == null) throw new JavaNoSuchProviderException("no such provider: " + provider);
+        return GetInstance(type);
+    }
+
+    public static JavaKeyStore GetInstance(string type, JavaProvider provider) => GetInstance(type);
+
+    public static string GetDefaultType() => "pkcs12";
+
+    public string GetKeyStoreType() => type;
+
+    public void Load(Stream? stream, char[]? password)
+    {
+        aliases.Clear();
+        entries.Clear();
+        loaded = true;
+        if (stream == null) return;
+        var buffer = new MemoryStream();
+        stream.CopyTo(buffer);
+        byte[] bytes = buffer.ToArray();
+        uint magic = bytes.Length < 4 ? 0 : (uint) (bytes[0] << 24 | bytes[1] << 16 | bytes[2] << 8 | bytes[3]);
+        if (magic is 0xFEEDFEED or 0xCECECECE) LoadJks(bytes);
+        else LoadPkcs12(bytes, password);
+    }
+
+    private void LoadPkcs12(byte[] bytes, char[]? password)
+    {
+        X509Certificate2Collection collection;
+        try
+        {
+            collection = X509CertificateLoader.LoadPkcs12Collection(bytes, password == null ? null : new string(password),
+                                                                    X509KeyStorageFlags.Exportable);
+        }
+        catch (CryptographicException e)
+        {
+            throw new IOException("keystore password was incorrect", e);
+        }
+        var certificates = collection.Select(c => new JavaX509Certificate(c.RawData, true)).ToList();
+        int index = 0;
+        for (int i = 0; i < collection.Count; i++)
+        {
+            X509Certificate2 c = collection[i];
+            AsymmetricAlgorithm? key = c.HasPrivateKey
+                ? (AsymmetricAlgorithm?) c.GetRSAPrivateKey() ?? (AsymmetricAlgorithm?) c.GetECDsaPrivateKey() ?? c.GetDSAPrivateKey()
+                : null;
+            if (key == null) continue;
+            // the BCL's key may live in the platform's store: a copy that exports
+            AsymmetricAlgorithm copy = JavaKeys.ImportPkcs8(key.ExportPkcs8PrivateKey());
+            string alias = Alias(c, index++);
+            Add(alias, new Entry(new JavaPrivateKey(copy), Chain(certificates[i], certificates)));
+        }
+        if (index == 0)
+            foreach (var (c, i) in collection.Select((c, i) => (c, i)))
+                Add(Alias(c, i), new Entry(null, new JavaCertificate[] { certificates[i] }));
+    }
+
+    private static string Alias(X509Certificate2 certificate, int index)
+    {
+        string? friendly = null;
+        try
+        {
+            friendly = certificate.FriendlyName;
+        }
+        catch (PlatformNotSupportedException) { }
+        return string.IsNullOrEmpty(friendly) ? index.ToString(CultureInfo.InvariantCulture) : friendly.ToLowerInvariant();
+    }
+
+    private static JavaCertificate[] Chain(JavaX509Certificate leaf, List<JavaX509Certificate> all)
+    {
+        var chain = new List<JavaCertificate> { leaf };
+        JavaX509Certificate current = leaf;
+        while (!current.GetIssuerX500Principal().Equals(current.GetSubjectX500Principal()))
+        {
+            JavaX509Certificate? issuer = all.FirstOrDefault(c => !chain.Contains(c)
+                                                                  && c.GetSubjectX500Principal().Equals(current.GetIssuerX500Principal()));
+            if (issuer == null) break;
+            chain.Add(issuer);
+            current = issuer;
+        }
+        return chain.ToArray();
+    }
+
+    private void LoadJks(byte[] bytes)
+    {
+        var input = new DataInputStream(new MemoryStream(bytes));
+        input.ReadInt();
+        int version = input.ReadInt();
+        int count = input.ReadInt();
+        for (int i = 0; i < count; i++)
+        {
+            int tag = input.ReadInt();
+            string alias = input.ReadUTF();
+            input.ReadLong();
+            if (tag == 1)
+            {
+                var protectedKey = new JavaByte[input.ReadInt()];
+                input.ReadFully(protectedKey);
+                int chainLength = input.ReadInt();
+                var chain = new JavaCertificate[chainLength];
+                for (int j = 0; j < chainLength; j++) chain[j] = ReadJksCertificate(input, version);
+                Add(alias, new Entry(null, chain));
+            }
+            else if (tag == 2) Add(alias, new Entry(null, new[] { ReadJksCertificate(input, version) }));
+            else throw new IOException("Unrecognized keystore entry: " + tag);
+        }
+    }
+
+    private static JavaCertificate ReadJksCertificate(DataInputStream input, int version)
+    {
+        if (version == 2) input.ReadUTF();
+        var der = new JavaByte[input.ReadInt()];
+        input.ReadFully(der);
+        return new JavaX509Certificate(der);
+    }
+
+    private void Add(string alias, Entry entry)
+    {
+        if (!entries.ContainsKey(alias)) aliases.Add(alias);
+        entries[alias] = entry;
+    }
+
+    private void Loaded()
+    {
+        if (!loaded) throw new JavaKeyStoreException("Uninitialized keystore");
+    }
+
+    public IJavaEnumeration<string> Aliases()
+    {
+        Loaded();
+        return new JavaEnumeration<string>(aliases.ToList());
+    }
+
+    public bool ContainsAlias(string alias)
+    {
+        Loaded();
+        return entries.ContainsKey(alias);
+    }
+
+    public int Size()
+    {
+        Loaded();
+        return entries.Count;
+    }
+
+    public bool IsKeyEntry(string alias)
+    {
+        Loaded();
+        return entries.TryGetValue(alias, out Entry? e) && (e.Key != null || e.Chain.Length > 1);
+    }
+
+    public bool IsCertificateEntry(string alias)
+    {
+        Loaded();
+        return entries.TryGetValue(alias, out Entry? e) && e.Key == null && e.Chain.Length == 1;
+    }
+
+    public JavaCertificate? GetCertificate(string alias)
+    {
+        Loaded();
+        return entries.TryGetValue(alias, out Entry? e) ? e.Chain.FirstOrDefault() : null;
+    }
+
+    public JavaCertificate[]? GetCertificateChain(string alias)
+    {
+        Loaded();
+        return entries.TryGetValue(alias, out Entry? e) && e.Key != null ? (JavaCertificate[]) e.Chain.Clone() : null;
+    }
+
+    public string? GetCertificateAlias(JavaCertificate certificate)
+    {
+        Loaded();
+        return aliases.FirstOrDefault(a => entries[a].Chain.Length > 0 && entries[a].Chain[0].Equals(certificate));
+    }
+
+    public IJavaKey? GetKey(string alias, char[]? password)
+    {
+        Loaded();
+        if (!entries.TryGetValue(alias, out Entry? e)) return null;
+        if (e.Key == null && e.Chain.Length > 1)
+            throw new JavaUnrecoverableKeyException("JKS private keys are not supported");
+        return e.Key;
+    }
+
+    public void SetCertificateEntry(string alias, JavaCertificate certificate)
+    {
+        Loaded();
+        if (entries.TryGetValue(alias, out Entry? e) && e.Key != null)
+            throw new JavaKeyStoreException("Cannot overwrite own certificate");
+        Add(alias, new Entry(null, new[] { certificate }));
+    }
+
+    public void DeleteEntry(string alias)
+    {
+        Loaded();
+        if (entries.Remove(alias)) aliases.RemoveAll(a => string.Equals(a, alias, StringComparison.OrdinalIgnoreCase));
+    }
+}
+
+/// <summary>java.math.BigInteger's members C#'s BigInteger lacks: toString in a radix, Java's digits.</summary>
+public static class JavaBigIntegers
+{
+    public static string ToString(System.Numerics.BigInteger value, int radix)
+    {
+        if (radix < 2 || radix > 36) radix = 10;
+        if (value.IsZero) return "0";
+        if (radix == 10) return value.ToString(CultureInfo.InvariantCulture);
+        bool negative = value.Sign < 0;
+        var magnitude = System.Numerics.BigInteger.Abs(value);
+        var digits = new StringBuilder();
+        while (!magnitude.IsZero)
+        {
+            int digit = (int) (magnitude % radix);
+            digits.Insert(0, (char) (digit < 10 ? '0' + digit : 'a' + digit - 10));
+            magnitude /= radix;
+        }
+        return negative ? "-" + digits : digits.ToString();
+    }
 }
