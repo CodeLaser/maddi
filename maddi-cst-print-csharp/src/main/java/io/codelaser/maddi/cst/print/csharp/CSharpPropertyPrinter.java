@@ -59,6 +59,13 @@ final class CSharpPropertyPrinter {
     static OutputBuilder print(PropertyInfo property, Qualification q) {
         TypeInfo owner = property.owner();
         Map<PropertyInfo.Role, MethodInfo> accessors = property.accessors();
+        // ref T this[K k] { get; }: a front end's synthetic set, through which it writes d[k] = v (maddi#239), is no
+        // accessor of C#'s
+        if (property.getter() != null && property.getter().returnPassing() == ParameterInfo.Passing.REF
+            && accessors.get(PropertyInfo.Role.SET) instanceof MethodInfo refSet && refSet.isSynthetic()) {
+            accessors = new java.util.LinkedHashMap<>(accessors);
+            accessors.remove(PropertyInfo.Role.SET);
+        }
         MethodInfo primary = accessors.values().iterator().next();
         String access = null;
         for (MethodInfo m : accessors.values()) {
