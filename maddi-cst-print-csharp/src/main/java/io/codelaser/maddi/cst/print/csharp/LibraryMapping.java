@@ -325,6 +325,11 @@ public interface LibraryMapping {
         return null;
     }
 
+    /** As {@link #overrideName}, of the library's method itself: Closeable's close() is Dispose(). */
+    default String overrideNameOf(MethodInfo libraryMethod) {
+        return null;
+    }
+
     /**
      * The C# property a translated method is, when it overrides a library method that C# has as a property:
      * {@code getMessage()} of a {@code Throwable} is {@code public override string Message}.

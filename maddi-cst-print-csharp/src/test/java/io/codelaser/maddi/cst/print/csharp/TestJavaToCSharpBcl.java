@@ -1051,4 +1051,27 @@ public class TestJavaToCSharpBcl extends CommonJavaToCSharp {
                 """);
         contains(cs, "JavaCollections.BinarySearch(numbers, 5)");
     }
+
+    /**
+     * An abstract class that implements Closeable and leaves close() to its subclasses (iText's RootElement): C# makes
+     * it declare IDisposable's Dispose() abstract, which the subclass's overrides.
+     */
+    @Test
+    public void abstractCloseable() {
+        String cs = translate("AbstractCloseable", """
+                package com.example;
+                import java.io.Closeable;
+                public class Roots {
+                    public abstract static class Root implements Closeable {
+                        int pages;
+                    }
+                    public static class Doc extends Root {
+                        boolean closed;
+                        @Override public void close() { closed = true; }
+                    }
+                }
+                """);
+        contains(cs, "public abstract void Dispose();");
+        contains(cs, "public override void Dispose()");
+    }
 }

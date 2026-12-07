@@ -660,19 +660,24 @@ public final class CSharpMappingFile implements LibraryMapping {
 
     @Override
     public String overrideName(MethodInfo method) {
-        return overridden(method, overrides);
+        return overridden(method, overrides, false);
+    }
+
+    @Override
+    public String overrideNameOf(MethodInfo libraryMethod) {
+        return overridden(libraryMethod, overrides, true);
     }
 
     @Override
     public String overrideProperty(MethodInfo method) {
-        return overridden(method, propertyOverrides);
+        return overridden(method, propertyOverrides, false);
     }
 
-    /** The value {@code map} has for a library method {@code method} overrides, by its member key. */
-    private static String overridden(MethodInfo method, Map<String, String> map) {
+    /** The value {@code map} has for a library method {@code method} overrides (or is, {@code self}), by its member key. */
+    private static String overridden(MethodInfo method, Map<String, String> map, boolean self) {
         // the most specific first: OutputStream.close() is Close, before Closeable's Dispose
         for (MethodInfo overridden : CSharpBcl.candidates(method)) {
-            if (overridden == method) continue;
+            if (overridden == method && !self) continue;
             String base = overridden.typeInfo().fullyQualifiedName() + "." + overridden.name();
             for (String key : List.of(base + "(" + CSharpBcl.signature(overridden) + ")",
                     base + "/" + overridden.parameters().size(), base)) {

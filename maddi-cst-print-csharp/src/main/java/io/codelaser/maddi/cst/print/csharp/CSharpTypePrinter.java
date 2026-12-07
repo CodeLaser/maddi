@@ -989,7 +989,10 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 continue;
             }
             // a compatibility interface's member is Java's name in PascalCase: IJavaIterator's HasNext()
-            String name = CSharpNames.translated(m.typeInfo()) ? CSharpNames.method(m) : CSharpNames.pascal(m.name());
+            // a library interface's is the mapping's override name, Closeable's close() IDisposable's Dispose()
+            String overrideName = CSharpNames.translated(m.typeInfo()) ? null : CSharpContext.libraries().overrideNameOf(m);
+            String name = CSharpNames.translated(m.typeInfo()) ? CSharpNames.method(m)
+                    : overrideName != null ? overrideName : CSharpNames.pascal(m.name());
             // nullable where an override's result is (FamilyFacts): S? Next() of an iterator that may give null
             ParameterizedType returned = CstSupertypes.substituteDroppingWildcards(m.returnType(), left.typeArguments());
             String returnType = CSharpTypeName.withNullable(returned, CSharpTypeName.of(returned, q),
