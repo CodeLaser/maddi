@@ -10,10 +10,13 @@
 # compile, 100 errors: Appendable x27, StringUtil ambiguous between Jsoup.Internal and Commons.Utils x21 (CS0104),
 # Attribute.GetKey x10, CharsetEncoder x6; unmapped uses 59. The first run, at d03353924, before nested types moved
 # to the namespace as sharpen's mapType has them (Token.TokenType, Document.OutputSettings): 210 compile, errors 163.
+# 2026-12-07, 2f0d74a90: Appendable as StringBuilder, CharsetEncoder, jsoup's hand-written Attribute's Key and Value,
+# LinkedList.add maddi's List.Add: 224 compile, errors 42, unmapped uses 20. Left: StringUtil ambiguous x20 (jsoup's
+# and iText.Commons.Utils', both hand-written), PatternSyntaxException, string.regionMatches.
 types	253
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	238
-compilingFiles	213
-unmappedJdkUses	59
-errors	100
+compilingFiles	224
+unmappedJdkUses	20
+errors	42

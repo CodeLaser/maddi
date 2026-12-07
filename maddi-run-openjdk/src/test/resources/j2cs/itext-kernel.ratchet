@@ -19,10 +19,11 @@
 # 2026-12-07, 960fd7c80: an int constant where a char is expected cast (XMPUtilsImpl): 465 compile, errors 567.
 # 2026-12-07, 7574abf4e: the DOM's NamedNodeMap (XmlAttributeCollection's item and getLength, 19), StringTokenizer,
 # Character.UnicodeScript: 466 compile, errors 542, unmapped uses 365.
+# 2026-12-07, 2f0d74a90: 467 compile, errors 540, unmapped uses 363; likely the Charset and Appendable rows.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	466
-unmappedJdkUses	365
-errors	542
+compilingFiles	467
+unmappedJdkUses	363
+errors	540

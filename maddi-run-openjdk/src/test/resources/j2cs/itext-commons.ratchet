@@ -13,10 +13,11 @@
 # 2026-12-06, java.lang.ref.WeakReference mapped: 205 compile, errors 297, unmapped uses 241.
 # 2026-12-06, f325179df: SecureRandom, MessageFormat, Collections.min/max, charset names, parseInt/parseLong with a
 # radix: errors 294, unmapped uses 240.
+# 2026-12-07, 2f0d74a90: errors 293, unmapped uses 237; likely the Charset rows (forName, name, CharsetEncoder).
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	243
 compilingFiles	205
-unmappedJdkUses	240
-errors	294
+unmappedJdkUses	237
+errors	293

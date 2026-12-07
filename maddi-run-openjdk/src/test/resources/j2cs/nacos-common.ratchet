@@ -16,10 +16,11 @@
 # with a radix, ...): 117 compiling files, errors 937, unmapped uses 591.
 # 2026-12-07, maddi 7574abf4e: StringTokenizer as the compatibility library's JavaStringTokenizer (StringUtils, likely
 # the whole gain): errors 936, unmapped uses 588.
+# 2026-12-07, maddi 2f0d74a90: 118 compile, errors 933, unmapped uses 585; likely the Charset and Appendable rows.
 types	212
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	212
-compilingFiles	117
-unmappedJdkUses	588
-errors	936
+compilingFiles	118
+unmappedJdkUses	585
+errors	933

@@ -7,10 +7,12 @@
 # 2026-12-07, first record (CodeLaser/maddi#245) at c3545faaf: the default translation, none of iText's sharpen
 # configuration. 221 of 253 files compile; 169 errors, the unknown names led by Appendable x32, CharsetEncoder x8,
 # ByteBuffer x7; unmapped uses 147.
+# 2026-12-07, 2f0d74a90: Appendable as StringBuilder (32 of the unknown names), Charset's names and CharsetEncoder:
+# 231 compile, errors 110, unmapped uses 75. Left: ByteBuffer, Character, Arrays, the CS0535 and CS0115 of iterators.
 types	253
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	253
-compilingFiles	221
-unmappedJdkUses	147
-errors	169
+compilingFiles	231
+unmappedJdkUses	75
+errors	110
