@@ -226,5 +226,23 @@ public class TestSharpenDirectives {
         assertEquals(List.of("com.itextpdf.a.Digest", "iText.A.Digest"), calls.get(0).arguments());
         assertEquals("1, 2, 3", calls.get(1).arguments().get(1));
         assertEquals("com.itextpdf.a.Other", calls.get(2).arguments().getFirst());
+        // a helper's directives where it is called, not where it is declared: commons' mapBouncyCastle
+        List<SharpenDirectives.Call> helper = SharpenDirectives.lastWins(SharpenDirectives.parse("""
+                public class SharpenConfigMapping implements MappingConfiguration {
+                    public void applyMappingConfiguration(MappingConfigurator configurator) {
+                        configurator.mapType("java.util.Timer", "System.Threading.Timer");
+                        mapBouncyCastle(configurator);
+                        configurator.mapType("java.security.cert.X509Certificate", "iText.A.IX509Certificate");
+                    }
+
+                    private void mapBouncyCastle(MappingConfigurator configurator) {
+                        configurator.mapType("java.security.cert.X509Certificate", "Org.BouncyCastle.X509.X509Certificate");
+                        configurator.mapType("java.math.BigInteger", "Org.BouncyCastle.Math.BigInteger");
+                    }
+                }
+                """));
+        assertEquals(List.of("java.util.Timer", "java.math.BigInteger", "java.security.cert.X509Certificate"),
+                helper.stream().map(c -> c.arguments().getFirst()).toList(), helper.toString());
+        assertEquals("iText.A.IX509Certificate", helper.get(2).arguments().get(1));
     }
 }

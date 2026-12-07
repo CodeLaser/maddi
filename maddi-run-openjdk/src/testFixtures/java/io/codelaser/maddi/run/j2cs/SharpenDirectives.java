@@ -800,6 +800,7 @@ final class SharpenDirectives {
      * {@code Arrays.asList(...)} of literals is one call per element.
      */
     static List<Call> parse(String source) {
+        source = inlineHelpers(source);
         List<Call> calls = new ArrayList<>();
         Matcher forEach = FOR_EACH.matcher(source);
         StringBuilder rest = new StringBuilder();
@@ -832,6 +833,52 @@ final class SharpenDirectives {
             i = end;
         }
         return calls;
+    }
+
+    private static final Pattern HELPER = Pattern.compile(
+            "(?:private|protected|public)?\\s*(?:static\\s+)?void\\s+(\\w+)\\s*\\(\\s*MappingConfigurator\\s+\\w+\\s*\\)\\s*\\{");
+
+    /**
+     * The source with each helper method of the configurator ({@code private void mapBouncyCastle(MappingConfigurator
+     * configurator)}) written where it is called: the order of the calls is the order sharpen applies them in, and a
+     * later directive replaces an earlier one ({@link #lastWins}). commons' mapBouncyCastle, called early in
+     * applyMappingConfiguration and declared after it, maps X509Certificate to BouncyCastle's, which the later
+     * mapping to iText's IX509Certificate replaces.
+     */
+    static String inlineHelpers(String source) {
+        Map<String, String> bodies = new LinkedHashMap<>();
+        StringBuilder rest = new StringBuilder();
+        Matcher m = HELPER.matcher(source);
+        int from = 0;
+        while (m.find(from)) {
+            if ("applyMappingConfiguration".equals(m.group(1))) {
+                from = m.end();
+                continue;
+            }
+            int depth = 1, i = m.end();
+            while (i < source.length() && depth > 0) {
+                char c = source.charAt(i++);
+                if (c == '{') depth++;
+                else if (c == '}') depth--;
+            }
+            bodies.put(m.group(1), source.substring(m.end(), i - 1));
+            rest.append(source, 0, m.start());
+            source = source.substring(i);
+            from = 0;
+            m = HELPER.matcher(source);
+        }
+        rest.append(source);
+        String result = rest.toString();
+        // a helper may call another: a few rounds
+        for (int round = 0; round < 4 && !bodies.isEmpty(); round++) {
+            String before = result;
+            for (Map.Entry<String, String> e : bodies.entrySet()) {
+                result = result.replaceAll("(?<![\\w.])" + Pattern.quote(e.getKey()) + "\\s*\\(\\s*\\w+\\s*\\)\\s*;",
+                        Matcher.quoteReplacement("{" + e.getValue() + "}"));
+            }
+            if (result.equals(before)) break;
+        }
+        return result;
     }
 
     /**
