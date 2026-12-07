@@ -633,7 +633,11 @@ public final class CSharpTypeName {
             return pt.nullable() == NullableState.NULLABLE
                    && (!typeInfo.typeNature().isEnum() || CSharpNames.simpleEnum(typeInfo));
         }
-        if (typeInfo.typeNature().isEnum()) return CSharpNames.translated(typeInfo) && CSharpNames.simpleEnum(typeInfo);
+        // a translated C# enum: X? unless the policy has it as the value, as sharpen does (EnumReferences.VALUE)
+        if (typeInfo.typeNature().isEnum()) {
+            return CSharpNames.translated(typeInfo) && CSharpNames.simpleEnum(typeInfo)
+                   && CSharpContext.program().enumReferences() == CSharpProgram.EnumReferences.NULLABLE;
+        }
         if (CSharpNames.translated(typeInfo)) return false;
         LibraryMapping.TypeMapping bcl = CSharpContext.libraries().type(typeInfo);
         return bcl != null && !bcl.ofArgument() && STRUCTS.contains(bcl.name());

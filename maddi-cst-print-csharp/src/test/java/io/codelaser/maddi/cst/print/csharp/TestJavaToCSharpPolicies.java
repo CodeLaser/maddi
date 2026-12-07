@@ -91,6 +91,18 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         String pascal = csharp(MODES);
         contains(pascal, "public enum OffsetType { Absolute, RelativeOnGradient }");
         contains(pascal, "OffsetType.RelativeOnGradient");
+        // a Java enum reference may be null: C#'s nullable enum
+        contains(pascal, "public static bool Relative(OffsetType? t)");
+    }
+
+    /** EnumReferences.VALUE: an enum reference is the C# enum itself, as sharpen has it. */
+    @Test
+    public void enumReferencesValue() {
+        policy = CSharpProgram.Policy.DEFAULT.withEnumReferences(CSharpProgram.EnumReferences.VALUE);
+        String cs = csharp(MODES);
+        contains(cs, "public static bool Relative(OffsetType t)");
+        contains(cs, "public static string Label(OffsetType t)");
+        assertFalse(cs.contains("OffsetType?"), cs);
     }
 
     /** AS_DECLARED keeps Java's name, as sharpen does. */
