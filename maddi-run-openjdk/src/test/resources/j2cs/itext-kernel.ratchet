@@ -27,10 +27,12 @@
 # EOFException, readers that mark.
 # 2026-12-07, 2b7bd39f5: compilingFiles 485 -> 491, unmappedJdkUses 361 -> 244, errors 420 -> 295: likely Date, Calendar and TimeZone as JavaCompat's (PdfDate, XMP).
 # 2026-12-07, fc6691455: compilingFiles 491 -> 501, unmappedJdkUses 244 -> 186, errors 295 -> 237: likely JavaCompat's Date, Calendar and TimeZone (PdfDate, XMP dates), MessageDigest, Deflater.
+# 2026-12-08, ed7a0e30c: compilingFiles 501 -> 516, unmappedJdkUses 186 -> 146, errors 237 -> 181: likely JavaCompat's java.security
+# (certificates, keys, GeneralSecurityException).
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	501
-unmappedJdkUses	186
-errors	237
+compilingFiles	516
+unmappedJdkUses	146
+errors	181
