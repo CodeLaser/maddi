@@ -739,6 +739,12 @@ member java.lang.Byte.new(byte) -> $1
 member java.lang.Double.new(double) -> $1
 member java.lang.Float.new(float) -> $1
 member java.lang.Boolean.new(boolean) -> $1
+member java.lang.Integer.new(String) -> int.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
+member java.lang.Long.new(String) -> long.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
+member java.lang.Short.new(String) -> short.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
+member java.lang.Float.new(String) -> float.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
+member java.lang.Double.new(String) -> double.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
+member java.lang.Boolean.new(String) -> "true".Equals($1, StringComparison.OrdinalIgnoreCase) using System
 member java.lang.Character.new(char) -> $1
 member java.lang.Integer.valueOf(String) -> int.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
 member java.lang.Integer.valueOf(String,int) -> JavaNumbers.ParseInt($1, $2) using Maddi.JavaCompat

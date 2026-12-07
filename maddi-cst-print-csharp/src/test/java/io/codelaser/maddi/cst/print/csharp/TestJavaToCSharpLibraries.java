@@ -1110,6 +1110,29 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "JavaString.RegionMatches(s, true, 6, \"WORLD!\", 0, 5)");
     }
 
+    /** The boxed types' String constructors and List.lastIndexOf: Java's run and .NET's print the same. */
+    @Test
+    public void boxedFromStringAndLastIndexOf() {
+        String cs = behaves("boxedFromStringAndLastIndexOf", """
+                package org.example.box;
+                import java.util.ArrayList;
+                import java.util.List;
+                public class Box {
+                    @SuppressWarnings("removal")
+                    public static void main(String[] args) {
+                        List<String> stack = new ArrayList<>(List.of("a", "1.5", "a", "12"));
+                        float f = new Float(stack.get(1));
+                        int i = new Integer(stack.get(3));
+                        double d = new Double("2.25");
+                        boolean b = new Boolean("TRUE") && !new Boolean("yes");
+                        System.out.println(f + " " + i + " " + d + " " + b + " " + stack.lastIndexOf("a") + " "
+                                           + stack.lastIndexOf("z") + " " + stack.indexOf("a"));
+                    }
+                }
+                """);
+        contains(cs, "float.Parse(stack[1], CultureInfo.InvariantCulture)");
+    }
+
     /** Appendable as StringBuilder (sharpen's choice): append of a CharSequence, a char, a range; Java's run and .NET's print the same. */
     @Test
     public void appendable() {

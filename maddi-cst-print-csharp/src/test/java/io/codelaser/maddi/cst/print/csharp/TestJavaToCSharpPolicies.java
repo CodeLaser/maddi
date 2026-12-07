@@ -157,6 +157,17 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
                         properties.put(2, old);
                         return old == Overflow.FIT ? "fit" : "none";
                     }
+                    static class TwoWay<K, V> {
+                        private final Map<K, V> map = new HashMap<>();
+                        TwoWay<K, V> put(K k, V v) { map.put(k, v); return this; }
+                        V getByKey(K k) { return map.get(k); }
+                    }
+                    private static final TwoWay<Script, String> NAMES = new TwoWay<Script, String>().put(Script.GREEK, "greek");
+                    static String name(Script s) {
+                        Script t = s;
+                        if (t == Script.LATIN || t == null) return "-";
+                        else return NAMES.getByKey(t);
+                    }
                     static String entry(TreeMap<Float, String> stops, float x) {
                         Map.Entry<Float, String> e = null;
                         if (stops != null) e = stops.higherEntry(x);
@@ -171,7 +182,8 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
                         Scripts p = new Scripts();
                         System.out.println(first("abz") + " " + first("") + " " + ranges("ab") + " " + ranges("")
                                            + " " + p.overflow(false) + " " + p.overflow(true) + " " + entry(stops, 2f)
-                                           + " " + (entry(stops, 6f) == null));
+                                           + " " + (entry(stops, 6f) == null) + " " + name(null) + " "
+                                           + name(Script.GREEK));
                     }
                 }
                 """);
@@ -184,6 +196,7 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         contains(cs, "Plain((Script) first)");
         contains(cs, "internal Range(Script? script, int end)");
         contains(cs, "KeyValuePair<float, string>? e = null;");
+        contains(cs, "NAMES.GetByKey((Script) t)");
     }
 
     /** AS_DECLARED keeps Java's name, as sharpen does. */

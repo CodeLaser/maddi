@@ -355,6 +355,17 @@ public static class JavaCollections
     /// <summary>List.subList, as a copy.</summary>
     public static List<T> SubList<T>(this IList<T> l, int from, int to) => l.Skip(from).Take(to - from).ToList();
 
+    /// <summary>List.lastIndexOf on an IList, which has IndexOf only: the last index of an equal element, or -1.</summary>
+    public static int LastIndexOf<T>(this IList<T> l, T item)
+    {
+        var eq = EqualityComparer<T>.Default;
+        for (int i = l.Count - 1; i >= 0; i--)
+        {
+            if (eq.Equals(l[i], item)) return i;
+        }
+        return -1;
+    }
+
     /// <summary>
     /// An IList as an IReadOnlyList, which a Java List&lt;? extends T&gt; is: the list itself where it is one (a List&lt;T&gt;),
     /// else a read-only view of it.

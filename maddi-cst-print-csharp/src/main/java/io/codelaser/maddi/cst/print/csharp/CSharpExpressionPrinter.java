@@ -2250,6 +2250,15 @@ public final class CSharpExpressionPrinter {
         ParameterizedType target = argumentTarget(value, method, i);
         // a constructor's T created as a struct, new Range<DateOnly>(from): the value type, as a type argument is
         ParameterizedType declared = parameterType(method, i);
+        // an enum's X? into a type parameter that is X for this call (a TwoWayHashMap<CheckBoxType, string>'s
+        // GetByKey(K)): cast, as C# has no flow typing of Nullable<X> (CSharpValueNulls)
+        if (declared != null && declared.isTypeParameter() && declared.arrays() == 0) {
+            ParameterizedType concrete = callSubstituted(method, declared);
+            if (concrete != null && !concrete.isTypeParameter() && CSharpValueNulls.unboxes(unwrap(value), concrete)) {
+                return CSharpNullability.intoParameter(value, method, i,
+                        unboxCast(CSharpTypeName.of(concrete, q), value, q));
+            }
+        }
         if (declared != null && declared.isTypeParameter() && declared.arrays() == 0 && target != null
             && !target.isTypeParameter() && CSharpTypeName.valueReference(target) && unboxed(unwrap(value))) {
             return CSharpNullability.intoParameter(value, method, i,
