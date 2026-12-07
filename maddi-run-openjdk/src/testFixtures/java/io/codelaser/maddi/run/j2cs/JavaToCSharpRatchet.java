@@ -120,6 +120,15 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
         }
     }
 
+    /**
+     * This ratchet with the printer's library options {@code choices}, such as {@code lists=ilist}
+     * ({@link CSharpLibraries#choose(String)}): before {@link #withMapping}, which puts a mapping in front of them.
+     */
+    public JavaToCSharpRatchet withLibraryOptions(String choices) {
+        return new JavaToCSharpRatchet(name, ratchetFile, policy.withLibraries(CSharpLibraries.choose(choices)), upstream,
+                handWritten, defines, apiReference);
+    }
+
     /** As {@link #withMapping}, with the mapping's text, made by the test ({@link ItextSharpen}); {@code name} for its messages. */
     public JavaToCSharpRatchet withMappingText(String text, String name) {
         var mapping = CSharpMappingFile.parse(text, name);

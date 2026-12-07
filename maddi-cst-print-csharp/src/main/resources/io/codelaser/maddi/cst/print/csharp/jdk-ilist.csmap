@@ -1,0 +1,9 @@
+# Java's List as C#'s interface, IList, as sharpen has it (itext-dotnet's API): the library option lists=ilist, in
+# front of jdk-bcl.csmap, whose List is the concrete type. ArrayList and LinkedList stay List. The members that are
+# List's own in jdk-bcl.csmap are the compatibility library's extensions of IList here.
+mapping jdk:ilist
+
+type java.util.List -> IList using System.Collections.Generic
+
+# List.AddRange is no IList member
+statement java.util.List.addAll/1 -> $0.AddAll($1) using Maddi.JavaCompat

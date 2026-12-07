@@ -102,6 +102,40 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         contains(declared, "case OffsetType.ABSOLUTE:");
     }
 
+    @Language("java")
+    private static final String LISTS = """
+            package org.example.policies;
+            import java.util.ArrayList;
+            import java.util.List;
+            public class Lists {
+                private final List<String> names = new ArrayList<>();
+                public List<String> names() { return names; }
+                public void addAll(List<String> more) {
+                    names.addAll(more);
+                    names.sort(String::compareTo);
+                }
+                public String first() { return names.isEmpty() ? null : names.get(0); }
+                public List<String> head(int n) { return names.subList(0, n); }
+                public static void main(String[] args) {
+                    Lists l = new Lists();
+                    l.addAll(List.of("b", "a", "c"));
+                    System.out.println(l.first() + " " + l.head(2) + " " + l.names().size());
+                }
+            }
+            """;
+
+    /** The library option lists=ilist: Java's List is C#'s IList, as sharpen has it; ArrayList stays List. */
+    @Test
+    public void listsAsIList() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.choose("lists=ilist"));
+        String cs = csharp(LISTS);
+        contains(cs, "public IList<string> Names { get; } = new List<string>();");
+        contains(cs, "public void AddAll(IList<string> more) {");
+        contains(cs, "Names.AddAll(more);");
+        contains(cs, "public IList<string> Head(int n) => Names.SubList(0, n);");
+        assertFalse(cs.contains("AddRange"), cs);
+    }
+
     /** ADAPTER: an interface with a lambda adapter; OPEN: no class sealed, every method virtual. */
     @Test
     public void adapterOpen() {

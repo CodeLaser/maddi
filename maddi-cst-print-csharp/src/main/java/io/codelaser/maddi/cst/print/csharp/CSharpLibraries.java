@@ -51,6 +51,8 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  *   <li>{@code jackson}: {@code system-text-json}, {@code newtonsoft} (Json.NET);</li>
  *   <li>{@code micrometer}: {@code system-diagnostics-metrics}, through the compatibility library's registry;</li>
  *   <li>{@code jaxb}: {@code xml-serialization}, System.Xml.Serialization's XmlSerializer;</li>
+ *   <li>{@code lists}: {@code list}, Java's List as C#'s concrete List; {@code ilist}, as its interface IList (sharpen's
+ *   choice);</li>
  *   <li>{@code jdk}: {@code bcl}, the BCL with the compatibility library where Java's behaviour differs.</li>
  * </ul>
  * Option {@code none} leaves a library untranslated. {@link #choose} picks options, {@code slf4j=serilog,jackson=none}.
@@ -75,6 +77,11 @@ public final class CSharpLibraries implements LibraryMapping {
                 () -> List.of(CSharpMappingFile.resource("micrometer-system-diagnostics-metrics.csmap"))));
         options.put("jaxb", Map.of("xml-serialization", () -> List.of(JaxbXmlSerialization.INSTANCE,
                 CSharpMappingFile.resource("jaxb-xml-serialization.csmap"))));
+        // Java's List: C#'s concrete List, or its interface IList (in front of the JDK's mapping)
+        Map<String, Supplier<List<LibraryMapping>>> lists = new LinkedHashMap<>();
+        lists.put("list", List::of);
+        lists.put("ilist", () -> List.of(CSharpMappingFile.resource("jdk-ilist.csmap")));
+        options.put("lists", lists);
         options.put("jdk", Map.of("bcl", () -> List.of(CSharpBcl.JDK)));
         return Collections.unmodifiableMap(options);
     }
@@ -107,7 +114,6 @@ public final class CSharpLibraries implements LibraryMapping {
     }
 
     /** {@link #choose} from {@code slf4j=serilog,jackson=none}; blank for the defaults. */
-    @SuppressWarnings("unused") // kept: the libraries option as text; --translate does not expose it yet
     public static CSharpLibraries choose(String choices) {
         Map<String, String> map = new LinkedHashMap<>();
         for (String choice : choices.split(",")) {
