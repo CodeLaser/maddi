@@ -17,10 +17,12 @@
 # replaces an earlier one (BouncyCastleDigest, PdfPKCS7's parameters), EnumUtil.GetAllValuesOfEnum<X>(): 160 compile,
 # errors 38. Left: KeyStore x8, ISigner.Sign/Verify x7, new AbstractGeneralSecurityException x5 (sharpen's
 # mapMemberToInvocationsChain of a constructor), IExternalDigest a delegate x6.
+# 2026-12-07, e1c22b1ef: IExternalDigest an interface, not a delegate (the left-out BouncyCastleDigest implements it):
+# 162 compile, errors 30.
 types	193
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	175
-compilingFiles	160
+compilingFiles	162
 unmappedJdkUses	39
-errors	38
+errors	30
