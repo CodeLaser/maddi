@@ -996,10 +996,13 @@ public static class JavaString
         new JavaMatcher(new Regex(regex), s).ReplaceFirst(replacement);
 
     /// <summary>String.split: a regular expression; trailing empty strings removed unless a limit is given.</summary>
-    public static string[] SplitRegex(this string s, string regex, int limit = 0)
+    public static string[] SplitRegex(this string s, string regex, int limit = 0) =>
+        SplitRegex(s, new Regex(regex, RegexOptions.ExplicitCapture), limit);
+
+    /// <summary>Pattern.split: as String.split, of a compiled pattern.</summary>
+    public static string[] SplitRegex(this string s, Regex r, int limit = 0)
     {
         if (s.Length == 0) return [""];
-        var r = new Regex(regex, RegexOptions.ExplicitCapture);
         var parts = new List<string>();
         var start = 0;
         foreach (Match m in r.Matches(s))

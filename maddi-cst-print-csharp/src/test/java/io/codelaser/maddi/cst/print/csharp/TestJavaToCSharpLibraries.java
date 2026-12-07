@@ -1093,6 +1093,7 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                 import java.util.regex.Pattern;
                 public class Re {
                     private static final Pattern NTH = Pattern.compile("(([+-])?(\\\\d+)?)n", Pattern.CASE_INSENSITIVE);
+                    private static final Pattern COMMA = Pattern.compile(",\\\\s*");
                     public static void main(String[] args) {
                         String s = "Hello World";
                         System.out.println(s.regionMatches(6, "World", 0, 5) + " " + s.regionMatches(6, "world", 0, 5)
@@ -1102,12 +1103,15 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                                            + " " + NTH.matcher("+2N").matches()
                                            + " " + Pattern.compile("a.b", Pattern.DOTALL).matcher("a\\nb").matches()
                                            + " " + Pattern.compile("a.b").matcher("a\\nb").matches()
-                                           + " " + ((NTH.flags() & Pattern.CASE_INSENSITIVE) != 0));
+                                           + " " + ((NTH.flags() & Pattern.CASE_INSENSITIVE) != 0)
+                                           + " " + String.join("|", COMMA.split("a, b,,c,,"))
+                                           + " " + COMMA.split("a,b,c", 2).length);
                     }
                 }
                 """);
         contains(cs, "JavaPatterns.Compile(");
         contains(cs, "JavaString.RegionMatches(s, true, 6, \"WORLD!\", 0, 5)");
+        contains(cs, "JavaString.SplitRegex(\"a, b,,c,,\", COMMA)");
     }
 
     /** The boxed types' String constructors and List.lastIndexOf: Java's run and .NET's print the same. */

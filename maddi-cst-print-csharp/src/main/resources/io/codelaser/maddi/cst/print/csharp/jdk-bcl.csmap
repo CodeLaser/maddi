@@ -1153,6 +1153,8 @@ member java.util.regex.Pattern.matcher/1 -> new JavaMatcher($0, $1) using Maddi.
 member java.util.regex.Pattern.matches/2 -> Regex.IsMatch($2, "^(?:" + $1 + ")\\z") using System.Text.RegularExpressions
 member java.util.regex.Pattern.quote/1 -> Regex.Escape($1) using System.Text.RegularExpressions
 member java.util.regex.Pattern.pattern/0 -> $0.ToString()
+member java.util.regex.Pattern.split/1 -> JavaString.SplitRegex($1, $0) using Maddi.JavaCompat
+member java.util.regex.Pattern.split/2 -> JavaString.SplitRegex($1, $0, $2) using Maddi.JavaCompat
 # OptionalInt and its kin: a nullable value
 member java.util.OptionalInt.isPresent/0 -> $0.HasValue
 member java.util.OptionalLong.isPresent/0 -> $0.HasValue
