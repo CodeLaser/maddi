@@ -391,6 +391,35 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A type of the program named as the type a mapping's member template starts with, which its using brings in
+     * (iText's jsoup StringUtil and sharpen's {@code iText.Commons.Utils.StringUtil.ReplaceAll}): qualified, C# would
+     * find the name ambiguous.
+     */
+    @Test
+    public void memberTemplateTypeAmbiguous() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:util
+                member java.lang.String.replaceAll -> StringUtil.ReplaceAll($0, $*) using Example.Utils
+                """, "util.csmap")));
+        compile = false; // Example.Utils is the mapping's, not here
+        String cs = translate("Ambiguous", parseAll("""
+                package com.example.select;
+                import com.example.internal.StringUtil;
+                public class Query {
+                    String q(String s) { return StringUtil.borrow().append(s.replaceAll("a", "b")).toString(); }
+                }
+                """, """
+                package com.example.internal;
+                public final class StringUtil {
+                    private StringUtil() { }
+                    public static StringBuilder borrow() { return new StringBuilder(); }
+                }
+                """));
+        contains(cs, "Com.Example.Internal.StringUtil.Borrow()");
+        contains(cs, "StringUtil.ReplaceAll(s, \"a\", \"b\")");
+    }
+
+    /**
      * A static nested type a mapping hoists (sharpen's mapType of Document.OutputSettings to a namespace-level name):
      * declared beside its primary type, used by its new name everywhere, while a method of the enclosing type may have
      * the nested type's name; a nested type renamed in its enclosing type stays there.
@@ -963,6 +992,59 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                 }
                 """);
         contains(cs, "m.GetNamedItem(\"b\", \"urn:x\" ?? \"\")");
+    }
+
+    /**
+     * A Charset by name, its canonical name, and its encoder's canEncode (jsoup's Document and Entities): Java's run and
+     * .NET's print the same.
+     */
+    @Test
+    public void charsetEncoder() {
+        String cs = behaves("charsetEncoder", """
+                package org.example.enc;
+                import java.nio.charset.Charset;
+                import java.nio.charset.CharsetEncoder;
+                import java.nio.charset.StandardCharsets;
+                public class Enc {
+                    public static void main(String[] args) {
+                        StringBuilder sb = new StringBuilder();
+                        for (String n : new String[] { "utf-8", "US-ASCII", "iso-8859-1", "UTF-16BE", "windows-1252" }) {
+                            Charset c = Charset.forName(n);
+                            CharsetEncoder e = c.newEncoder();
+                            sb.append(c.name()).append('/').append(c.displayName()).append(':')
+                              .append(e.canEncode('\u00e9')).append(e.canEncode("\u20ac")).append(e.canEncode('a'))
+                              .append(e.charset().name().equals(c.name())).append(' ');
+                        }
+                        sb.append(StandardCharsets.UTF_8.name()).append(' ')
+                          .append(Charset.isSupported("UTF-8")).append(Charset.isSupported("no-such-charset"));
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "Encoding e = c;");
+        contains(cs, "JavaCharsets.CanEncode(e, \"€\")");
+    }
+
+    /** Appendable as StringBuilder (sharpen's choice): append of a CharSequence, a char, a range; Java's run and .NET's print the same. */
+    @Test
+    public void appendable() {
+        String cs = behaves("appendable", """
+                package org.example.html;
+                import java.io.IOException;
+                public class Html {
+                    static void tag(Appendable accum, String name, CharSequence body) throws IOException {
+                        accum.append('<').append(name).append('>').append(body, 1, 3).append("</").append(name).append('>');
+                    }
+                    public static void main(String[] args) throws IOException {
+                        StringBuilder sb = new StringBuilder();
+                        tag(sb, "b", "xyzw");
+                        Appendable a = sb.append(' ');
+                        a.append("end");
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "static void Tag(StringBuilder accum, string name, string body)");
     }
 
     /** StringTokenizer as the compatibility library's: its delimiters, returnDelims, nextToken(delim), countTokens. */

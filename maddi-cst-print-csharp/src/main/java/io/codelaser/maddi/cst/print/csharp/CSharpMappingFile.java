@@ -227,6 +227,8 @@ public final class CSharpMappingFile implements LibraryMapping {
         this.directory = directory;
     }
 
+    /** The type a template starts with, {@code StringUtil} of {@code StringUtil.ReplaceAll($*)}. */
+    private static final Pattern LEADING_TYPE = Pattern.compile("^(?:new\\s+(?=[A-Z]\\w*\\s*[(<])|(?=[A-Z]\\w*\\s*[.<]))([A-Z]\\w*)");
     private static final Pattern USING = Pattern.compile("^(.*?)\\s+using\\s+([\\w.]+(?:\\s*,\\s*[\\w.]+)*)\\s*$");
     private static final Pattern MEMBER_KEY = Pattern.compile("^(\\S+)((?:\\s+\\?\\S+)*)$");
 
@@ -465,6 +467,12 @@ public final class CSharpMappingFile implements LibraryMapping {
         if (namespaces.size() > 1 && Set.of("type", "plain", "pascal", "field").contains(directive)) {
             // a type or field mapping has one namespace; only a member's template may need several
             throw new IllegalArgumentException(directive + " takes one namespace, not " + String.join(", ", namespaces));
+        }
+        // a member's or field's template that starts with a type its using brings in (StringUtil.ReplaceAll($*) using
+        // iText.Commons.Utils): a program type of that name is ambiguous where both are in scope
+        if (namespace != null && Set.of("member", "statement", "field").contains(directive)) {
+            Matcher lead = LEADING_TYPE.matcher(value);
+            if (lead.find()) typeNames.add(lead.group(1));
         }
         switch (directive) {
             case "type" -> addType(key, new TypeMapping(value, namespace, false, false));

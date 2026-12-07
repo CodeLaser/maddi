@@ -20,10 +20,12 @@
 # 2026-12-06, the bases of an exposed nested type public, a typed lambda's parameter as the type argument:
 # 174 compile, errors 277.
 # 2026-12-06, f325179df: the JDK rows of the kernel work (charset names, parseInt with a radix, ...): errors 275.
+# 2026-12-07, 7574abf4e: StringTokenizer as the compatibility library's JavaStringTokenizer (67bd7add0, 74 of the
+# unmapped uses), Character.UnicodeScript: 178 compile, errors 263, unmapped uses 178.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
-compilingFiles	174
-unmappedJdkUses	252
-errors	275
+compilingFiles	178
+unmappedJdkUses	178
+errors	263

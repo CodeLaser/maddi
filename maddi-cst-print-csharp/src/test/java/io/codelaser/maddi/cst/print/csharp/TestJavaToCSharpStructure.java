@@ -1016,6 +1016,34 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         contains(cs, "public static T Max<T>(T a, T b) where T : IComparable<T> => a.CompareTo(b) >= 0 ? a : b;");
     }
 
+    /**
+     * A class of static members whose private constructor makes its own instances (iText's EncodeHintType): a class,
+     * not a static one; a char constant from an int literal is a const, which a switch's case takes.
+     */
+    @Test
+    public void selfInstancesAndCharConstants() {
+        String cs = translate("Hints", """
+                package org.example.hints;
+                public final class Hints {
+                    public static final Hints ERROR_CORRECTION = new Hints();
+                    public static final Hints CHARACTER_SET = new Hints();
+                    public static final char START_A = (char) 103;
+                    public static final char START_B = (char) 104;
+                    private Hints() { }
+                    public static int code(char c) {
+                        switch (c) {
+                            case START_A: return 1;
+                            case START_B: return 2;
+                            default: return 0;
+                        }
+                    }
+                }
+                """);
+        contains(cs, "public sealed class Hints {");
+        contains(cs, "public const char START_A = (char) 103;");
+        contains(cs, "case START_A:");
+    }
+
     @Language("java")
     private static final String RECORD = """
             package org.example.geo;

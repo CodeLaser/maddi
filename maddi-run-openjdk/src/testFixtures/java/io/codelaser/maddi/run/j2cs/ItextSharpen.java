@@ -148,6 +148,15 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
                     if (!ignored.contains(file)) continue;
                     String fqn = file.replace('/', '.');
                     sb.append("exclude ").append(fqn).append('\n');
+                    // sharpen makes a Map.Entry's getKey and getValue the properties Key and Value: the hand-written
+                    // C# has them so (jsoup's Attribute)
+                    TypeInfo source = sources.apply(fqn);
+                    if (source != null && source.interfacesImplemented().stream()
+                            .anyMatch(i -> i.typeInfo() != null
+                                           && "java.util.Map.Entry".equals(i.typeInfo().fullyQualifiedName()))) {
+                        sb.append("member ").append(fqn).append(".getKey/0 -> $0.Key\n");
+                        sb.append("member ").append(fqn).append(".getValue/0 -> $0.Value\n");
+                    }
                     String target = counterparts.get(fqn);
                     String alias = directives.aliases().get(fqn.substring(fqn.lastIndexOf('.') + 1));
                     if (target != null && target.contains("<")) {
@@ -213,6 +222,14 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
             packages.forEach(p -> sb.append("nuget ").append(p).append('\n'));
             sb.append(directives.lines());
             Collections.sort(handWritten);
+            // the hand-written C#'s types are in scope where a using names their namespace (iText.Commons.Utils'
+            // StringUtil): a translated type of the same name is ambiguous there, so it is qualified
+            Set<String> handWrittenNames = new TreeSet<>();
+            for (Path cs : handWritten) {
+                Matcher td = TYPE_DECLARATION.matcher(Files.readString(cs));
+                while (td.find()) handWrittenNames.add(td.group(1));
+            }
+            handWrittenNames.forEach(n -> sb.append("name ").append(n).append('\n'));
             return new ItextSharpen(sb.toString(), List.copyOf(handWritten), List.copyOf(notFound), directives.summary(),
                     directives.unsignedBytes() ? CSharpProgram.Bytes.UNSIGNED : CSharpProgram.Bytes.SIGNED,
                     Collections.unmodifiableMap(dotnet), Collections.unmodifiableMap(translations));

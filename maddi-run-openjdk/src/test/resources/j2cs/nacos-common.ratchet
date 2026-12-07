@@ -14,10 +14,12 @@
 # part (b): 113 -> 114 compiling files, 1,077 -> 1,075 errors.
 # 2026-12-06, maddi f325179df (CodeLaser/maddi#245's JDK rows: MessageFormat, Collections.min/max, Integer.parseInt
 # with a radix, ...): 117 compiling files, errors 937, unmapped uses 591.
+# 2026-12-07, maddi 7574abf4e: StringTokenizer as the compatibility library's JavaStringTokenizer (StringUtils, likely
+# the whole gain): errors 936, unmapped uses 588.
 types	212
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	212
 compilingFiles	117
-unmappedJdkUses	591
-errors	937
+unmappedJdkUses	588
+errors	936
