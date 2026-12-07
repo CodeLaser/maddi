@@ -293,6 +293,10 @@ pascal java.io.DataInputStream -> DataInputStream using Maddi.JavaCompat
 pascal java.io.DataOutputStream -> DataOutputStream using Maddi.JavaCompat
 pascal java.nio.Buffer -> JavaBuffer using Maddi.JavaCompat
 pascal java.nio.ByteBuffer -> JavaByteBuffer using Maddi.JavaCompat
+# FilterInputStream and FilterOutputStream: JavaCompat's, their streams @in and @out (signed bytes only); type lines, so
+# that a call through them, a GZIPOutputStream's, keeps OutputStream's rules
+type java.io.FilterInputStream -> JavaFilterInputStream using Maddi.JavaCompat
+type java.io.FilterOutputStream -> JavaFilterOutputStream using Maddi.JavaCompat
 pascal java.io.CharArrayWriter -> CharArrayWriter using Maddi.JavaCompat
 pascal java.io.CharArrayReader -> CharArrayReader using Maddi.JavaCompat
 pascal java.io.InterruptedIOException -> InterruptedIOException using Maddi.JavaCompat
@@ -1101,16 +1105,35 @@ member java.io.InputStream.close/0 ?superReceiver -> $0.Close()
 member java.io.OutputStream.close/0 ?superReceiver -> $0.Close()
 member java.io.InputStream.close/0 -> $0.Dispose()
 member java.io.OutputStream.close/0 -> $0.Dispose()
+# super.write in a JavaOutputStream subclass: Java's write, not WriteByte, which calls the subclass's back
+member java.io.OutputStream.write(int) ?superReceiver ?signedBytes -> $0.Write($1)
+member java.io.OutputStream.write(byte[]) ?superReceiver ?signedBytes -> $0.Write($1)
+member java.io.OutputStream.write/3 ?superReceiver ?signedBytes -> $0.Write($1, $2, $3)
 member java.io.OutputStream.write(int) -> $0.WriteByte(unchecked((byte) @1))      # Java writes the low 8 bits
 member java.io.OutputStream.write(byte[]) -> $0.Write((byte[]) (object) $1)
 member java.io.OutputStream.write/3 -> $0.Write((byte[]) (object) $1, $2, $3)
 member java.io.OutputStream.flush/0 -> $0.Flush()
+# super's methods in a subclass of JavaCompat's JavaInputStream, JavaOutputStream (signed bytes): Java's, which do
+# not call the subclass's back, as the Stream's would (ReadByte calls Read(), WriteByte Write(int))
+member java.io.InputStream.read/0 ?superReceiver ?signedBytes -> $0.Read()
+member java.io.InputStream.read/1 ?superReceiver ?signedBytes -> $0.Read($1)
+member java.io.InputStream.read/3 ?superReceiver ?signedBytes -> $0.Read($1, $2, $3)
+member java.io.InputStream.skip/1 ?superReceiver ?signedBytes -> $0.Skip($1)
+member java.io.InputStream.available/0 ?superReceiver ?signedBytes -> $0.Available()
+member java.io.InputStream.markSupported/0 ?superReceiver ?signedBytes -> $0.MarkSupported()
+member java.io.InputStream.mark/1 ?superReceiver ?signedBytes -> $0.Mark($1)
+member java.io.InputStream.reset/0 ?superReceiver ?signedBytes -> $0.Reset()
 member java.io.InputStream.read/0 -> $0.ReadByte()
-member java.io.InputStream.read/1 -> $0.Read((byte[]) (object) $1)
-member java.io.InputStream.read/3 -> $0.Read((byte[]) (object) $1, $2, $3)
+# an array read gives -1 at the end, as Java's does, where a Stream's Read gives 0
+member java.io.InputStream.read/1 -> JavaStreams.Read($0, $1) using Maddi.JavaCompat
+member java.io.InputStream.read/3 -> JavaStreams.Read($0, $1, $2, $3) using Maddi.JavaCompat
+member java.io.InputStream.available/0 -> JavaStreams.Available($0) using Maddi.JavaCompat
+member java.io.InputStream.markSupported/0 ?signedBytes -> JavaStreams.MarkSupported($0) using Maddi.JavaCompat
+member java.io.InputStream.mark/1 ?signedBytes -> JavaStreams.Mark($0, $1) using Maddi.JavaCompat
+member java.io.InputStream.reset/0 ?signedBytes -> JavaStreams.Reset($0) using Maddi.JavaCompat
 # ByteArrayInputStream is the compatibility class's, a MemoryStream: InputStream's reads, not its PascalCase Read()
 member java.io.ByteArrayInputStream.read/0 -> $0.ReadByte()
-member java.io.ByteArrayInputStream.read/3 -> $0.Read((byte[]) (object) $1, $2, $3)
+member java.io.ByteArrayInputStream.read/3 -> JavaStreams.Read($0, $1, $2, $3) using Maddi.JavaCompat
 member java.io.InputStream.readAllBytes/0 -> JavaStreams.ReadAllBytes($0) using Maddi.JavaCompat
 member java.io.InputStream.skip/1 -> JavaStreams.Skip($0, $1) using Maddi.JavaCompat
 member java.io.Writer.write/1 -> $0.Write($1)

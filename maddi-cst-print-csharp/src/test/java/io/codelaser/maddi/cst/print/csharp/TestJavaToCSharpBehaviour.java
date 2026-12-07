@@ -186,6 +186,83 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * Java's stream subclasses: an InputStream that limits another, with read() and an array read that calls super's,
+     * skip and available; a FilterOutputStream that counts what passes, and calls super.write; an OutputStream that
+     * only writes; array reads loop until -1, as a Stream's Read, which gives 0, would not end (iText io's
+     * LimitedInputStream, ASCIIHexOutputStream and HighPrecisionOutputStream). Java's run and .NET's print the same.
+     */
+    @Test
+    public void streamSubclasses() {
+        String cs = behaves("streamSubclasses", """
+                package org.example.streams;
+                import java.io.ByteArrayInputStream;
+                import java.io.ByteArrayOutputStream;
+                import java.io.FilterOutputStream;
+                import java.io.IOException;
+                import java.io.InputStream;
+                import java.io.OutputStream;
+                public class Streams {
+                    static class Limited extends InputStream {
+                        private final InputStream in;
+                        private int left;
+                        Limited(InputStream in, int left) { this.in = in; this.left = left; }
+                        @Override public int read() throws IOException {
+                            if (left <= 0) return -1;
+                            int c = in.read();
+                            if (c != -1) left--;
+                            return c;
+                        }
+                        @Override public int read(byte[] b, int off, int len) throws IOException {
+                            return super.read(b, off, Math.min(len, 3));
+                        }
+                        @Override public int available() { return left; }
+                    }
+                    static class Counting extends FilterOutputStream {
+                        int count;
+                        Counting(OutputStream out) { super(out); }
+                        @Override public void write(int b) throws IOException {
+                            count++;
+                            super.write(b);
+                        }
+                    }
+                    static class Hex extends OutputStream {
+                        final StringBuilder sb = new StringBuilder();
+                        @Override public void write(int b) { sb.append(Integer.toHexString(b & 0xFF)).append(' '); }
+                    }
+                    public static void main(String[] args) throws IOException {
+                        byte[] data = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+                        InputStream in = new Limited(new ByteArrayInputStream(data), 8);
+                        System.out.println(in.available() + " " + in.read() + " " + in.skip(2) + " " + in.available());
+                        byte[] buf = new byte[16];
+                        int n;
+                        StringBuilder chunks = new StringBuilder();
+                        while ((n = in.read(buf)) != -1) chunks.append(n).append(':').append(buf[0]).append(' ');
+                        System.out.println(chunks.toString().trim() + " " + in.read());
+                        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                        Counting counting = new Counting(bytes);
+                        counting.write(new byte[] { 7, -1, 9 }, 1, 2);
+                        counting.write(300);
+                        counting.close();
+                        System.out.println(counting.count + " " + bytes.size() + " " + bytes.toByteArray()[0] + " "
+                                           + bytes.toByteArray()[2]);
+                        Hex hex = new Hex();
+                        hex.write(new byte[] { -1, 16 });
+                        hex.write(10);
+                        hex.flush();
+                        System.out.println(hex.sb.toString().trim());
+                        InputStream plain = new ByteArrayInputStream(new byte[] { 1, 2 });
+                        int total = 0;
+                        while ((n = plain.read(buf, 0, 4)) != -1) total += n;
+                        System.out.println(total + " " + plain.markSupported());
+                    }
+                }
+                """);
+        contains(cs, ": JavaInputStream {");
+        contains(cs, ": JavaFilterOutputStream {");
+        contains(cs, "base.Read(b, off, Math.Min(len, 3))");
+    }
+
+    /**
      * A ThreadLocal subclass's initialValue, each thread's own and set apart from the others' (jsoup's StringUtil in
      * iText styled-xml-parser, a pool of builders). Java's run and .NET's print the same.
      */

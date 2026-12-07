@@ -54,6 +54,12 @@ import io.codelaser.maddi.cst.print.translate.CstSupertypes;
  */
 public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implements TypePrinter {
 
+    /** Java's stream classes and the compatibility library's bases of their subclasses, where Java's byte is sbyte. */
+    private static final Map<String, String> STREAM_BASES = Map.of(
+            "java.io.InputStream", "JavaInputStream",
+            "java.io.OutputStream", "JavaOutputStream");
+
+
     @Override
     public List<TypeModifier> minimalModifiers(TypeInfo typeInfo) {
         return List.of();
@@ -400,6 +406,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 CSharpContext.using(CSharpCompat.NAMESPACE);
                 supers.add("JavaMap<" + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
                         .collect(Collectors.joining(", ")) + ">");
+            } else if (!CSharpTypeName.unsignedBytes() && STREAM_BASES.containsKey(parent.typeInfo().fullyQualifiedName())) {
+                // C#'s Stream has neither Java's read() nor its write(int) to override, and abstract members Java's
+                // streams have not: the compatibility library's JavaInputStream and JavaOutputStream, whose Java methods
+                // are virtual and which are a Stream on them
+                CSharpContext.using(CSharpCompat.NAMESPACE);
+                supers.add(STREAM_BASES.get(parent.typeInfo().fullyQualifiedName()));
             } else if ("java.lang.ThreadLocal".equals(parent.typeInfo().fullyQualifiedName())) {
                 // C#'s ThreadLocal has no initialValue() to override: the compatibility library's JavaThreadLocal,
                 // a ThreadLocal whose values start as its virtual InitialValue

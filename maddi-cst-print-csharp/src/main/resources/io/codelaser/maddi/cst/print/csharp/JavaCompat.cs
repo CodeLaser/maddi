@@ -1832,6 +1832,9 @@ public class ByteArrayInputStream : MemoryStream
     public ByteArrayInputStream(JavaByte[] bytes, int offset, int length) : base(bytes.AsUnsigned(), offset, length, false)
     {
     }
+
+    /// <summary>Closing a ByteArrayInputStream has no effect, as in Java: it reads on.</summary>
+    protected override void Dispose(bool disposing) { }
 }
 
 /// <summary>java.io.ByteArrayOutputStream: a MemoryStream that gives a Java byte[].</summary>
@@ -1865,6 +1868,9 @@ public class ByteArrayOutputStream : MemoryStream
     public string ToString(string charsetName) => JavaCharsets.ForName(charsetName).GetString(ToArray());
 
     public string ToString(Encoding charset) => charset.GetString(ToArray());
+
+    /// <summary>Closing a ByteArrayOutputStream has no effect, as in Java: its bytes stay, and it writes on.</summary>
+    protected override void Dispose(bool disposing) { }
 }
 
 /// <summary>java.io.DataInputStream: big-endian reads, Java's modified UTF-8.</summary>
@@ -1952,6 +1958,198 @@ public class DataInputStream : IDisposable
         GC.SuppressFinalize(this);
     }
 }
+
+#if !MADDI_UNSIGNED_BYTES
+/// <summary>
+/// java.io.InputStream's subclasses' base: Java's read(), its array reads, skip, available, mark and reset, virtual as
+/// Java's, its default implementations Java's; and a Stream on them, whose Read gives 0 at the end, where Java's -1.
+/// </summary>
+public abstract class JavaInputStream : Stream
+{
+    public abstract int Read();
+
+    public virtual int Read(JavaByte[] b) => Read(b, 0, b.Length);
+
+    public virtual int Read(JavaByte[] b, int off, int len)
+    {
+        if (off < 0 || len < 0 || len > b.Length - off) throw new ArgumentOutOfRangeException(nameof(off));
+        if (len == 0) return 0;
+        int c = Read();
+        if (c == -1) return -1;
+        b[off] = unchecked((JavaByte) c);
+        int i = 1;
+        try
+        {
+            for (; i < len; i++)
+            {
+                c = Read();
+                if (c == -1) break;
+                b[off + i] = unchecked((JavaByte) c);
+            }
+        }
+        catch (IOException)
+        {
+            // what was read before the failure counts, as in Java
+        }
+        return i;
+    }
+
+    public virtual long Skip(long n)
+    {
+        long remaining = n;
+        if (n <= 0) return 0;
+        var buffer = new JavaByte[(int) Math.Min(2048, remaining)];
+        while (remaining > 0)
+        {
+            int nr = Read(buffer, 0, (int) Math.Min(buffer.Length, remaining));
+            if (nr < 0) break;
+            remaining -= nr;
+        }
+        return n - remaining;
+    }
+
+    public virtual int Available() => 0;
+
+    public virtual bool MarkSupported() => false;
+
+    public virtual void Mark(int readLimit) { }
+
+    public virtual void Reset() => throw new IOException("mark/reset not supported");
+
+    public override bool CanRead => true;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => false;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    public override void Flush() { }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        int n = Read(buffer.AsSigned(), offset, count);
+        return n < 0 ? 0 : n;
+    }
+
+    public override int ReadByte() => Read();
+}
+
+/// <summary>java.io.FilterInputStream: Java's reads, skip, available, mark and reset of the stream in @in.</summary>
+public class JavaFilterInputStream : JavaInputStream
+{
+    protected volatile Stream @in;
+
+    protected JavaFilterInputStream(Stream @in) => this.@in = @in;
+
+    public override int Read() => @in.ReadByte();
+
+    public override int Read(JavaByte[] b, int off, int len) => JavaStreams.Read(@in, b, off, len);
+
+    public override long Skip(long n) => JavaStreams.Skip(@in, n);
+
+    public override int Available() => JavaStreams.Available(@in);
+
+    public override bool MarkSupported() => JavaStreams.MarkSupported(@in);
+
+    public override void Mark(int readLimit) => JavaStreams.Mark(@in, readLimit);
+
+    public override void Reset() => JavaStreams.Reset(@in);
+
+    public override void Close()
+    {
+        @in.Dispose();
+        base.Close();
+    }
+}
+
+/// <summary>
+/// java.io.OutputStream's subclasses' base: Java's write(int), its array writes and flush, virtual as Java's, the
+/// array writes byte by byte as Java's are; and a Stream on them. Its WriteByte passes the byte, 0 to 255, where a
+/// Java caller's write(int) passes the int whose low 8 bits are written.
+/// </summary>
+public abstract class JavaOutputStream : Stream
+{
+    public abstract void Write(int b);
+
+    public virtual void Write(JavaByte[] b) => Write(b, 0, b.Length);
+
+    public virtual void Write(JavaByte[] b, int off, int len)
+    {
+        if (off < 0 || len < 0 || len > b.Length - off) throw new ArgumentOutOfRangeException(nameof(off));
+        for (int i = 0; i < len; i++) Write((int) b[off + i]);
+    }
+
+    public override void Flush() { }
+
+    public override bool CanRead => false;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => true;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSigned(), offset, count);
+
+    public override void WriteByte(byte value) => Write((int) value);
+}
+
+/// <summary>
+/// java.io.FilterOutputStream: writes to the stream in @out, byte by byte through write(int) as Java's does; close
+/// flushes, then closes @out, once.
+/// </summary>
+public class JavaFilterOutputStream : JavaOutputStream
+{
+    protected Stream @out;
+    private bool closed;
+
+    public JavaFilterOutputStream(Stream @out) => this.@out = @out;
+
+    public override void Write(int b) => @out.WriteByte(unchecked((byte) b));
+
+    public override void Flush() => @out.Flush();
+
+    public override void Close()
+    {
+        if (closed) return;
+        closed = true;
+        try
+        {
+            Flush();
+        }
+        finally
+        {
+            @out.Dispose();
+            base.Close();
+        }
+    }
+}
+#endif
 
 /// <summary>
 /// java.nio.Buffer: a position, a limit and a capacity, and a mark to go back to; Java's under- and overflows are
@@ -2860,10 +3058,57 @@ public static class JavaStreams
 
     public static long Skip(Stream s, long n)
     {
+#if !MADDI_UNSIGNED_BYTES
+        if (s is JavaInputStream j) return j.Skip(n);
+#endif
         long skipped = 0;
         while (skipped < n && s.ReadByte() >= 0) skipped++;
         return skipped;
     }
+
+    /// <summary>InputStream.read of an array: -1 at the end, where a Stream's Read gives 0.</summary>
+    public static int Read(Stream s, JavaByte[] b) => Read(s, b, 0, b.Length);
+
+    public static int Read(Stream s, JavaByte[] b, int off, int len)
+    {
+#if !MADDI_UNSIGNED_BYTES
+        if (s is JavaInputStream j) return j.Read(b, off, len);
+#endif
+        int n = s.Read((byte[]) (object) b, off, len);
+        return n == 0 && len > 0 ? -1 : n;
+    }
+
+    /// <summary>InputStream.available: a Java stream's own; what a seekable stream has left; 0 otherwise.</summary>
+    public static int Available(Stream s)
+    {
+#if !MADDI_UNSIGNED_BYTES
+        if (s is JavaInputStream j) return j.Available();
+#endif
+        return s.CanSeek ? (int) Math.Min(int.MaxValue, Math.Max(0L, s.Length - s.Position)) : 0;
+    }
+
+#if !MADDI_UNSIGNED_BYTES
+    private static readonly ConditionalWeakTable<Stream, StrongBox<long>> Marks = new();
+
+    /// <summary>
+    /// InputStream.markSupported, mark and reset: a Java stream's own; a seekable stream goes back to its mark, the
+    /// start without one, as a ByteArrayInputStream does; another stream cannot.
+    /// </summary>
+    public static bool MarkSupported(Stream s) => s is JavaInputStream j ? j.MarkSupported() : s.CanSeek;
+
+    public static void Mark(Stream s, int readLimit)
+    {
+        if (s is JavaInputStream j) j.Mark(readLimit);
+        else if (s.CanSeek) Marks.AddOrUpdate(s, new StrongBox<long>(s.Position));
+    }
+
+    public static void Reset(Stream s)
+    {
+        if (s is JavaInputStream j) j.Reset();
+        else if (s.CanSeek) s.Position = Marks.TryGetValue(s, out var mark) ? mark.Value : 0L;
+        else throw new IOException("mark/reset not supported");
+    }
+#endif
 
     /// <summary>java.io.RandomAccessFile's constructor: "r" opens to read, "rw" (and "rws", "rwd") to read and write,
     /// creating the file.</summary>
