@@ -75,6 +75,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * annotation com.fasterxml.jackson.annotation.JsonCreator -> JsonConstructor ][ Obsolete    two attributes; - drops it
  * annotation NUnit.Framework.TestCaseAttribute -> TestCase(*)   a C# attribute as written, positional arguments first
  * name ILogger                                              a C# type name the mapping writes, besides the types'
+ * name StringUtil using Example.Utils                       or hand-written C# has, in that namespace
  * nuget Microsoft.Extensions.Logging.Abstractions 10.0.0    a package the translated code references
  * compat JavaLogging.cs                                     a source that goes with it, beside the file
  * exclude com.example.gizmo.GizmoClassLoader                a program's primary type left out, used through the rules;
@@ -406,7 +407,16 @@ public final class CSharpMappingFile implements LibraryMapping {
 
     private void directive(String directive, String rest) {
         if ("name".equals(directive)) {
-            typeNames.add(rest);
+            // name X [using NS]: a type the C# has beside the mapping's (hand-written); with its namespace, a mapped
+            // type of the same name in another namespace is ambiguous (CS0104), so written qualified
+            Matcher using = USING.matcher(rest);
+            if (using.matches()) {
+                String name = using.group(1).strip();
+                typeNames.add(name);
+                typeNamespaces.computeIfAbsent(name, k -> new TreeSet<>()).add(using.group(2).strip());
+            } else {
+                typeNames.add(rest);
+            }
             return;
         }
         if ("nuget".equals(directive)) {

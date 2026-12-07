@@ -226,8 +226,11 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
             // StringUtil): a translated type of the same name is ambiguous there, so it is qualified
             Set<String> handWrittenNames = new TreeSet<>();
             for (Path cs : handWritten) {
-                Matcher td = TYPE_DECLARATION.matcher(Files.readString(cs));
-                while (td.find()) handWrittenNames.add(td.group(1));
+                String text = Files.readString(cs);
+                Matcher ns = NAMESPACE_DECLARATION.matcher(text);
+                String using = ns.find() ? " using " + ns.group(1) : "";
+                Matcher td = TYPE_DECLARATION.matcher(text);
+                while (td.find()) handWrittenNames.add(td.group(1) + using);
             }
             handWrittenNames.forEach(n -> sb.append("name ").append(n).append('\n'));
             return new ItextSharpen(sb.toString(), List.copyOf(handWritten), List.copyOf(notFound), directives.summary(),
@@ -309,6 +312,8 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
             return files;
         }
     }
+
+    private static final Pattern NAMESPACE_DECLARATION = Pattern.compile("(?m)^\\s*namespace\\s+([\\w.]+)");
 
     private static final Pattern TYPE_DECLARATION = Pattern.compile(
             "\\b(?:class|interface|struct|enum)\\s+(\\w+)");

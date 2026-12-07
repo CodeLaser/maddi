@@ -420,6 +420,36 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A left-out type of the program, written as hand-written C# (pascal ... using), whose name hand-written C# in
+     * another namespace has too (name ... using): qualified, as C# would find it ambiguous where both usings are in
+     * scope (jsoup's StringUtil and iText.Commons.Utils').
+     */
+    @Test
+    public void handWrittenNameAmbiguous() {
+        compile = false; // the hand-written C# is not here
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:handwritten
+                exclude com.example.internal.StringUtil
+                pascal com.example.internal.StringUtil -> StringUtil using Example.Internal
+                name StringUtil using Example.Utils
+                """, "handwritten.csmap")));
+        String cs = translate("HandWritten", parseAll("""
+                package com.example.select;
+                import com.example.internal.StringUtil;
+                public class Query {
+                    String q(String s) { return StringUtil.borrow().append(s).toString(); }
+                }
+                """, """
+                package com.example.internal;
+                public final class StringUtil {
+                    private StringUtil() { }
+                    public static StringBuilder borrow() { return new StringBuilder(); }
+                }
+                """));
+        contains(cs, "Example.Internal.StringUtil.Borrow()");
+    }
+
+    /**
      * A static nested type a mapping hoists (sharpen's mapType of Document.OutputSettings to a namespace-level name):
      * declared beside its primary type, used by its new name everywhere, while a method of the enclosing type may have
      * the nested type's name; a nested type renamed in its enclosing type stays there.
