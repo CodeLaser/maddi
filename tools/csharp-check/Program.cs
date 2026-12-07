@@ -61,7 +61,9 @@ static class Checker
         var lines = File.ReadAllLines(argFile).Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
         var nullable = lines.Contains("-nullable");
         var apiFiles = lines.Where(l => l.StartsWith("-api:")).Select(l => l.Substring(5)).ToList();
-        var files = lines.Where(l => !l.StartsWith("-")).Concat(apiFiles).ToList();
+        // in the argument file's order: of two declarations of one name, the compiler reports the later
+        var files = lines.Where(l => !l.StartsWith("-") || l.StartsWith("-api:"))
+            .Select(l => l.StartsWith("-api:") ? l.Substring(5) : l).ToList();
         var assemblies = lines.Where(l => l.StartsWith("-r:")).Select(l => l.Substring(3)).ToList();
         var run = lines.Where(l => l.StartsWith("-run:")).Select(l => l.Substring(5)).FirstOrDefault();
         var defines = lines.Where(l => l.StartsWith("-define:")).Select(l => l.Substring(8)).ToList();
