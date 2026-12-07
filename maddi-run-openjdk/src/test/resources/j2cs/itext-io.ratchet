@@ -30,10 +30,12 @@
 # 2026-12-07, e7227477a: DataOutputStream JavaCompat's: unmapped 169, errors 230.
 # 2026-12-07, 2de088970: compilingFiles 184 -> 185, unmappedJdkUses 169 -> 160, errors 230 -> 221: likely Character's
 # code points, binarySearch and Thread's start and join.
+# 2026-12-07, fcba60374: compilingFiles 185 -> 199, unmappedJdkUses 160 -> 117, errors 221 -> 99: likely the Java stream bases (JavaInputStream, JavaOutputStream, Filter, Buffered), array reads -1 at the end, ByteBuffer,
+# EOFException, readers that mark.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
-compilingFiles	185
-unmappedJdkUses	160
-errors	221
+compilingFiles	199
+unmappedJdkUses	117
+errors	99
