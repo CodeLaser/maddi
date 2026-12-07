@@ -29,10 +29,12 @@
 # 2026-12-07, fc6691455: compilingFiles 491 -> 501, unmappedJdkUses 244 -> 186, errors 295 -> 237: likely JavaCompat's Date, Calendar and TimeZone (PdfDate, XMP dates), MessageDigest, Deflater.
 # 2026-12-08, ed7a0e30c: compilingFiles 501 -> 516, unmappedJdkUses 186 -> 146, errors 237 -> 181: likely JavaCompat's java.security
 # (certificates, keys, GeneralSecurityException).
+# 2026-12-08, 7063e75a6: compilingFiles 516 -> 519, unmappedJdkUses 146 -> 103, errors 181 -> 150: likely JavaCompat's javax.crypto
+# (AES Cipher, SecretKeySpec, IvParameterSpec, KeyGenerator, AlgorithmParameters).
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	516
-unmappedJdkUses	146
-errors	181
+compilingFiles	519
+unmappedJdkUses	103
+errors	150
