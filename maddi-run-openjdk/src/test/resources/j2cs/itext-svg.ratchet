@@ -1,0 +1,16 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=svg/main: itext-core's svg module printed as C# by
+# maddi-cst-print-csharp and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc), the modules it
+# depends on translated and compiled with it, not counted. Lower is better for printerCrashes, syntaxErrors,
+# unmappedJdkUses and errors, higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better
+# value here in the commit that earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at 8847f867d: the default translation, none of iText's sharpen
+# configuration. The module compiles whole, 89 files, errors 0. The first run, at 9290c823d: 88 compile, errors 3,
+# Pattern.split unmapped (PathSvgNodeRenderer).
+types	91
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	89
+compilingFiles	89
+unmappedJdkUses	0
+errors	0
