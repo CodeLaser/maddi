@@ -20,10 +20,11 @@
 # 2026-12-07, 2de088970: unmappedJdkUses 236 -> 235, errors 275 -> 274: likely one of 2de088970's JDK mappings.
 # 2026-12-07, fcba60374: unmappedJdkUses 235 -> 226, errors 274 -> 251: likely the Java stream bases (JavaInputStream, JavaOutputStream, Filter, Buffered), array reads -1 at the end, ByteBuffer,
 # EOFException, readers that mark.
+# 2026-12-07, 2b7bd39f5: compilingFiles 206 -> 218, unmappedJdkUses 226 -> 187, errors 251 -> 189: likely Date, Calendar and TimeZone as JavaCompat's.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	243
-compilingFiles	206
-unmappedJdkUses	226
-errors	251
+compilingFiles	218
+unmappedJdkUses	187
+errors	189

@@ -22,10 +22,12 @@
 # 2026-12-07, fcba60374: compilingFiles 247 -> 251, unmappedJdkUses 21 -> 1, errors 44 -> 3: readers that mark
 # (CharacterReader), ByteBuffer, BufferedInputStream's subclass (ConstrainableInputStream), ArrayList subclasses'
 # virtual calls (ChangeNotifyingArrayList).
+# 2026-12-07, 2b7bd39f5: compilingFiles 251 -> 252, errors 3 -> 1: a class that implements Map.Entry converts to
+# a KeyValuePair (jsoup's Attribute, 55af63603); left: the raw Iterator of DatasetIterator.
 types	253
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	253
-compilingFiles	251
+compilingFiles	252
 unmappedJdkUses	1
-errors	3
+errors	1

@@ -86,10 +86,11 @@
 # 2026-11-07, inference C# cannot make (maddi, mechanism 3): wildcard uses in inferred type arguments, Class<T>-only
 # type parameters, reduce's raw seed, the map and list helpers' ? extends and get(Object): 31 -> 29 errors.
 # 2026-12-07, fcba60374: unmappedJdkUses 15 -> 10, errors 29 -> 28: likely the Java stream mappings (2de088970..fcba60374).
+# 2026-12-07, 2b7bd39f5: errors 28 -> 26: likely Date or the Map.Entry conversion (55af63603..2b7bd39f5).
 types	199
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	199
 compilingFiles	187
 unmappedJdkUses	10
-errors	28
+errors	26

@@ -13,10 +13,11 @@
 # 2026-12-07, c3529fcef: errors 1036, unmapped uses 565; LocalDateTime.isBefore, java.time's comparisons.
 # 2026-12-07, e7227477a: DataOutputStream JavaCompat's: unmapped 561, errors 1035.
 # 2026-12-07, fcba60374: unmappedJdkUses 561 -> 560, errors 1035 -> 1034: likely one of 2de088970..fcba60374's JDK mappings.
+# 2026-12-07, 2b7bd39f5: compilingFiles 88 -> 96, unmappedJdkUses 560 -> 507, errors 1034 -> 946: likely Date, Calendar and TimeZone as JavaCompat's.
 types	193
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	193
-compilingFiles	88
-unmappedJdkUses	560
-errors	1034
+compilingFiles	96
+unmappedJdkUses	507
+errors	946

@@ -25,10 +25,11 @@
 # 2026-12-07, a4cd3c014: Stack JavaCompat's JavaStack, a List: errors 500.
 # 2026-12-07, fcba60374: compilingFiles 473 -> 485, unmappedJdkUses 363 -> 361, errors 500 -> 420: likely the Java stream bases (JavaInputStream, JavaOutputStream, Filter, Buffered), array reads -1 at the end, ByteBuffer,
 # EOFException, readers that mark.
+# 2026-12-07, 2b7bd39f5: compilingFiles 485 -> 491, unmappedJdkUses 361 -> 244, errors 420 -> 295: likely Date, Calendar and TimeZone as JavaCompat's (PdfDate, XMP).
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	485
-unmappedJdkUses	361
-errors	420
+compilingFiles	491
+unmappedJdkUses	244
+errors	295
