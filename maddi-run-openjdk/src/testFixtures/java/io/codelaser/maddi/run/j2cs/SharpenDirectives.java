@@ -243,6 +243,7 @@ final class SharpenDirectives {
                 case "addIfPreprocessorDirectiveCondition" -> condition(c.arguments());
                 case "mapMethodParametersOrder" -> parameters(c.arguments());
                 case "removeField" -> removeField(c.arguments());
+                case "mapFunctionalInterfaceToDelegate" -> delegate(c.arguments());
                 case "ignoreSuperInterface" -> c.arguments().size() == 1 && keys.add("ignore " + c.arguments().getFirst())
                                                && line("ignore " + c.arguments().getFirst());
                 case "mapByteToSbyte" -> {
@@ -534,6 +535,22 @@ final class SharpenDirectives {
         String protocol = a.size() == 2 && "true".equals(a.get(1).strip()) ? protocolRenames.get(key) : null;
         if (protocol != null && keys.add("rename " + key)) line("rename " + key + " -> " + protocol);
         return line("remove " + key);
+    }
+
+    /**
+     * {@code mapFunctionalInterfaceToDelegate(type)} of a left-out iText interface ({@code commons.utils.Action}, which
+     * mapType makes {@code System.Action}): a call of its one abstract method invokes the delegate,
+     * {@code action.execute()} is {@code action()}. A translated one is the printer's to decide.
+     */
+    private boolean delegate(List<String> a) {
+        if (a.size() != 1 || !excluded.test(a.getFirst())) return false;
+        TypeInfo t = sources.apply(a.getFirst());
+        if (t == null) return false;
+        List<MethodInfo> abstracts = t.methods().stream()
+                .filter(m -> m.isAbstract() && !m.isStatic() && !m.isDefault()).toList();
+        if (abstracts.size() != 1) return false;
+        MethodInfo m = abstracts.getFirst();
+        return member(a.getFirst() + "." + m.name() + "/" + m.parameters().size(), "$0($*)", List.of());
     }
 
     /**
