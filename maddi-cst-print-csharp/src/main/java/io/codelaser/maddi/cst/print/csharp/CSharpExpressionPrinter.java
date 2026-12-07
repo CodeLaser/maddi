@@ -1748,15 +1748,6 @@ public final class CSharpExpressionPrinter {
         // no byte nor short without a cast
         OutputBuilder narrowedChar = narrowedCharConstant(inner, target, q);
         if (narrowedChar != null) return narrowedChar;
-        // a List that is C#'s IList (lists=ilist) where a List<? extends T> is expected, C#'s IReadOnlyList<T>: IList
-        // is none, the list it is may be; AsReadOnlyList() gives it as one, covariant
-        if (iListToReadOnly(inner, target)) {
-            CSharpContext.using(CSharpCompat.NAMESPACE);
-            OutputBuilder list = inner instanceof VariableExpression || inner instanceof MethodCall ? print(inner, q)
-                    : new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(print(inner, q))
-                    .add(SymbolEnum.RIGHT_PARENTHESIS);
-            return list.add(SymbolEnum.DOT).add(text("AsReadOnlyList()"));
-        }
         if (inner instanceof InlineConditional ic && nullSafe(ic) == null && !coalescing(ic)
             && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target))) {
             // the branches: C#'s conditional takes its type from them; a?.b and a ?? b as written
@@ -2232,6 +2223,19 @@ public final class CSharpExpressionPrinter {
             MethodReference mr = (MethodReference) unwrap(value);
             return CSharpNullability.intoParameter(value, method, i,
                     adapted(mr.parameterizedType(), methodReference(mr, inferred, q), q));
+        }
+        // a List that is C#'s IList (lists=ilist) where a program method's List<? extends T> is expected, C#'s
+        // IReadOnlyList<T>: IList is none, the list it is may be; AsReadOnlyList() gives it as one, covariant. Not a
+        // library method's: its rule may pass the argument on as its result (Collections.unmodifiableList)
+        if (target != null && method != null && CSharpNames.translated(method.typeInfo())
+            && iListToReadOnly(unwrap(value), target)) {
+            Expression inner = unwrap(value);
+            CSharpContext.using(CSharpCompat.NAMESPACE);
+            OutputBuilder list = inner instanceof VariableExpression || inner instanceof MethodCall ? print(inner, q)
+                    : new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(print(inner, q))
+                    .add(SymbolEnum.RIGHT_PARENTHESIS);
+            return CSharpNullability.intoParameter(value, method, i,
+                    list.add(SymbolEnum.DOT).add(text("AsReadOnlyList()")));
         }
         boolean captured = method != null && i < method.parameters().size() && CSharpWildcards.capturedParameter(method, i);
         return CSharpNullability.intoParameter(value, method, i, converted(value, target, q, !captured));
