@@ -3888,4 +3888,34 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         contains(cs, "goto loop_1_continue;");
         assertFalse(cs.contains("$"), cs);
     }
+
+    /**
+     * An expression-bodied method whose condition is split over lines, the ternary after it split again (iText sign's
+     * QualificationValidationData.getQualificationConclusion): the formatter's split points follow the first split.
+     */
+    @Test
+    public void expressionBodySplitTwice() {
+        String cs = behaves("expressionBodySplitTwice", """
+                package org.example.split;
+                public class Validation {
+                    enum QualificationConclusion { NOT_CATCHING, INCOHERENT, NOT_APPLICABLE, ESIG_WITH_QC_AND_QSCD }
+                    static class QualificationValidationData {
+                        QualificationConclusion qualificationConclusion;
+                        public QualificationConclusion getQualificationConclusion() {
+                            return qualificationConclusion == null
+                                   || qualificationConclusion == QualificationConclusion.NOT_CATCHING
+                                   || qualificationConclusion == QualificationConclusion.INCOHERENT
+                                   ? QualificationConclusion.NOT_APPLICABLE : qualificationConclusion;
+                        }
+                    }
+                    public static void main(String[] args) {
+                        QualificationValidationData d = new QualificationValidationData();
+                        System.out.println(d.getQualificationConclusion() == QualificationConclusion.NOT_APPLICABLE);
+                        d.qualificationConclusion = QualificationConclusion.ESIG_WITH_QC_AND_QSCD;
+                        System.out.println(d.getQualificationConclusion() == QualificationConclusion.ESIG_WITH_QC_AND_QSCD);
+                    }
+                }
+                """);
+        contains(cs, "QualificationConclusion.NotApplicable :");
+    }
 }
