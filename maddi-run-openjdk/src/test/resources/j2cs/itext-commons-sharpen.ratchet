@@ -15,10 +15,13 @@
 # 2026-12-06, mapMethod on a left-out iText type (from its Java source), getMessage() as Message, Properties'
 # keySet/entrySet as sharpen has them: 159 compile, errors 15.
 # 2026-12-06, WeakReference mapped; translated types sharpen renames (rename): 160 compile, errors 13, unmapped uses 16.
+# 2026-12-07, e1052f5b6: Date is DateTime and a value (ValueReferences.VALUE), as sharpen has it, which iText's
+# hand-written DateTimeUtil takes and gives; DateTimeUtil.getCurrentTimeDate is its GetCurrentUtcTime: every file
+# compiles, 167, errors 0, unmapped uses 9. The API against itext-dotnet's: 415 members same, 8 missing, 8 extra.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	167
-compilingFiles	160
-unmappedJdkUses	16
-errors	13
+compilingFiles	167
+unmappedJdkUses	9
+errors	0
