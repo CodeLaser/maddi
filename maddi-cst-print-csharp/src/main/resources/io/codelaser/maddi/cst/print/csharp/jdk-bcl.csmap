@@ -118,6 +118,8 @@ type java.io.RandomAccessFile -> FileStream using System.IO
 # from the bottom: C#'s Stack goes from the top, and is no list)
 type java.util.Stack -> JavaStack using Maddi.JavaCompat
 type java.util.zip.InflaterInputStream -> ZLibStream using System.IO.Compression
+type java.util.zip.GZIPInputStream -> GZipStream using System.IO.Compression
+type java.util.zip.GZIPOutputStream -> GZipStream using System.IO.Compression
 type java.io.FileOutputStream -> FileStream using System.IO
 type java.io.BufferedInputStream -> BufferedStream using System.IO
 type java.io.BufferedOutputStream -> BufferedStream using System.IO
@@ -277,6 +279,8 @@ type java.util.NoSuchElementException -> InvalidOperationException using System
 type java.io.IOException -> IOException using System.IO
 type java.io.UncheckedIOException -> IOException using System.IO
 type java.io.FileNotFoundException -> FileNotFoundException using System.IO
+# an IOException, as Java's is
+type java.io.EOFException -> EndOfStreamException using System.IO
 type java.io.InputStream -> Stream using System.IO
 type java.io.OutputStream -> Stream using System.IO
 type java.io.PrintStream -> TextWriter using System.IO
@@ -287,6 +291,8 @@ type java.io.StringWriter -> StringWriter using System.IO
 type java.io.StringReader -> JavaStringReader using Maddi.JavaCompat
 pascal java.io.DataInputStream -> DataInputStream using Maddi.JavaCompat
 pascal java.io.DataOutputStream -> DataOutputStream using Maddi.JavaCompat
+pascal java.nio.Buffer -> JavaBuffer using Maddi.JavaCompat
+pascal java.nio.ByteBuffer -> JavaByteBuffer using Maddi.JavaCompat
 pascal java.io.CharArrayWriter -> CharArrayWriter using Maddi.JavaCompat
 pascal java.io.CharArrayReader -> CharArrayReader using Maddi.JavaCompat
 pascal java.io.InterruptedIOException -> InterruptedIOException using Maddi.JavaCompat
@@ -697,11 +703,12 @@ member java.nio.charset.Charset.newEncoder/0 -> $0
 member java.nio.charset.CharsetEncoder.charset/0 -> $0
 member java.nio.charset.CharsetEncoder.canEncode/1 -> JavaCharsets.CanEncode($0, $1) using Maddi.JavaCompat
 # a CharsetDecoder is its Encoding, strict: malformed input throws DecoderFallbackException, Java's
-# CharacterCodingException. ByteBuffer.wrap only as decode's argument (PdfAXMPUtil's UTF-8 check), an ArraySegment; the type
-# itself is not mapped: its other members (array, get, remaining) have no ArraySegment counterpart
+# CharacterCodingException. A ByteBuffer is JavaCompat's JavaByteBuffer, decoded past its remaining bytes; Charset's
+# decode replaces malformed input, as Java's does; the result is a string, where Java's is a CharBuffer
 member java.nio.charset.Charset.newDecoder/0 -> JavaCharsets.NewDecoder($0) using Maddi.JavaCompat
 member java.nio.charset.CharsetDecoder.decode/1 -> JavaCharsets.Decode($0, $1) using Maddi.JavaCompat
-member java.nio.ByteBuffer.wrap/1 -> new ArraySegment<byte>((byte[]) (object) $1) using System
+member java.nio.charset.Charset.decode/1 -> JavaCharsets.Decode($0, $1) using Maddi.JavaCompat
+member java.nio.charset.Charset.canEncode/0 -> JavaCharsets.CanEncode($0) using Maddi.JavaCompat
 member java.lang.Enum.compareTo/1 -> $0.CompareTo($1)
 member java.lang.Character.isDigit/1 -> char.IsDigit((char) $1)
 member java.lang.Character.isLetter/1 -> char.IsLetter((char) $1)
@@ -1143,6 +1150,8 @@ member java.util.Vector.removeAllElements/0 ?receiverSubtype=java.util.Stack -> 
 # a RandomAccessFile is a FileStream: its file pointer the Position
 # an InflaterInputStream of its default Inflater reads zlib's format, as ZLibStream does
 member java.util.zip.InflaterInputStream.new/1 -> new ZLibStream($1, CompressionMode.Decompress) using System.IO.Compression
+member java.util.zip.GZIPInputStream.new/1 -> new GZipStream($1, CompressionMode.Decompress) using System.IO.Compression
+member java.util.zip.GZIPOutputStream.new/1 -> new GZipStream($1, CompressionMode.Compress) using System.IO.Compression
 member java.io.RandomAccessFile.new(String,String) -> JavaStreams.RandomAccessFile($1, $2) using Maddi.JavaCompat
 member java.io.RandomAccessFile.new(File,String) -> JavaStreams.RandomAccessFile($1.ToString(), $2) using Maddi.JavaCompat
 member java.io.RandomAccessFile.length/0 -> $0.Length

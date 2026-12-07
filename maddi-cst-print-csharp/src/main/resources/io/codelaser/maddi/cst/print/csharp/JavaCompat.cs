@@ -1858,6 +1858,13 @@ public class ByteArrayOutputStream : MemoryStream
 
     /// <summary>ByteArrayOutputStream.reset: empty again, the buffer kept.</summary>
     public void Reset() => SetLength(0);
+
+    /// <summary>toString: the bytes in the default charset, UTF-8 as Java's is since 18; or in the one named or given.</summary>
+    public override string ToString() => Encoding.UTF8.GetString(ToArray());
+
+    public string ToString(string charsetName) => JavaCharsets.ForName(charsetName).GetString(ToArray());
+
+    public string ToString(Encoding charset) => charset.GetString(ToArray());
 }
 
 /// <summary>java.io.DataInputStream: big-endian reads, Java's modified UTF-8.</summary>
@@ -1944,6 +1951,264 @@ public class DataInputStream : IDisposable
         Close();
         GC.SuppressFinalize(this);
     }
+}
+
+/// <summary>
+/// java.nio.Buffer: a position, a limit and a capacity, and a mark to go back to; Java's under- and overflows are
+/// InvalidOperationException here, a write to a read-only buffer NotSupportedException (UnsupportedOperationException).
+/// </summary>
+public abstract class JavaBuffer
+{
+    private int position;
+    private int limit;
+    private int mark = -1;
+    private readonly int capacity;
+
+    protected JavaBuffer(int capacity, int position, int limit)
+    {
+        this.capacity = capacity;
+        this.position = position;
+        this.limit = limit;
+    }
+
+    public int Capacity() => capacity;
+
+    public int Position() => position;
+
+    public JavaBuffer Position(int newPosition)
+    {
+        if (newPosition > limit || newPosition < 0) throw new ArgumentException("newPosition > limit: (" + newPosition + " > " + limit + ")");
+        if (mark > newPosition) mark = -1;
+        position = newPosition;
+        return this;
+    }
+
+    public int Limit() => limit;
+
+    public JavaBuffer Limit(int newLimit)
+    {
+        if (newLimit > capacity || newLimit < 0) throw new ArgumentException("newLimit > capacity: (" + newLimit + " > " + capacity + ")");
+        limit = newLimit;
+        if (position > newLimit) position = newLimit;
+        if (mark > newLimit) mark = -1;
+        return this;
+    }
+
+    public JavaBuffer Mark()
+    {
+        mark = position;
+        return this;
+    }
+
+    public JavaBuffer Reset()
+    {
+        if (mark < 0) throw new InvalidOperationException("InvalidMarkException");
+        position = mark;
+        return this;
+    }
+
+    public JavaBuffer Clear()
+    {
+        position = 0;
+        limit = capacity;
+        mark = -1;
+        return this;
+    }
+
+    public JavaBuffer Flip()
+    {
+        limit = position;
+        position = 0;
+        mark = -1;
+        return this;
+    }
+
+    public JavaBuffer Rewind()
+    {
+        position = 0;
+        mark = -1;
+        return this;
+    }
+
+    public int Remaining() => Math.Max(limit - position, 0);
+
+    public bool HasRemaining() => position < limit;
+
+    public abstract bool IsReadOnly();
+
+    public abstract bool IsDirect();
+
+    /// <summary>The position, moved on by n, before the move: under the limit, or an underflow (overflow, writing).</summary>
+    protected int Next(int n, bool writing)
+    {
+        if (limit - position < n) throw new InvalidOperationException(writing ? "BufferOverflowException" : "BufferUnderflowException");
+        int p = position;
+        position += n;
+        return p;
+    }
+
+    protected int Check(int index, int n)
+    {
+        if (index < 0 || n > limit - index) throw new IndexOutOfRangeException("Index " + index + " out of bounds for length " + limit);
+        return index;
+    }
+}
+
+/// <summary>
+/// java.nio.ByteBuffer on an array of Java's bytes, which wrap shares and array gives; big-endian, Java's default
+/// order (order() itself is not offered). A duplicate, a slice and a read-only view share the bytes.
+/// </summary>
+public sealed class JavaByteBuffer : JavaBuffer
+{
+    private readonly JavaByte[] hb;
+    private readonly int offset;
+    private readonly bool readOnly;
+    private readonly bool direct;
+
+    private JavaByteBuffer(JavaByte[] hb, int offset, int capacity, int position, int limit, bool readOnly, bool direct)
+        : base(capacity, position, limit)
+    {
+        this.hb = hb;
+        this.offset = offset;
+        this.readOnly = readOnly;
+        this.direct = direct;
+    }
+
+    public static JavaByteBuffer Allocate(int capacity)
+    {
+        if (capacity < 0) throw new ArgumentException("capacity < 0: (" + capacity + " < 0)");
+        return new JavaByteBuffer(new JavaByte[capacity], 0, capacity, 0, capacity, false, false);
+    }
+
+    public static JavaByteBuffer AllocateDirect(int capacity)
+    {
+        if (capacity < 0) throw new ArgumentException("capacity < 0: (" + capacity + " < 0)");
+        return new JavaByteBuffer(new JavaByte[capacity], 0, capacity, 0, capacity, false, true);
+    }
+
+    public static JavaByteBuffer Wrap(JavaByte[] array) => Wrap(array, 0, array.Length);
+
+    public static JavaByteBuffer Wrap(JavaByte[] array, int offset, int length)
+    {
+        if (offset < 0 || length < 0 || offset > array.Length - length) throw new IndexOutOfRangeException();
+        return new JavaByteBuffer(array, 0, array.Length, offset, offset + length, false, false);
+    }
+
+    public override bool IsReadOnly() => readOnly;
+
+    public override bool IsDirect() => direct;
+
+    public bool HasArray() => !readOnly;
+
+    public JavaByte[] Array()
+    {
+        if (readOnly) throw new NotSupportedException();
+        return hb;
+    }
+
+    public int ArrayOffset()
+    {
+        if (readOnly) throw new NotSupportedException();
+        return offset;
+    }
+
+    public new JavaByteBuffer Position(int newPosition) => (JavaByteBuffer) base.Position(newPosition);
+
+    public new JavaByteBuffer Limit(int newLimit) => (JavaByteBuffer) base.Limit(newLimit);
+
+    public new JavaByteBuffer Mark() => (JavaByteBuffer) base.Mark();
+
+    public new JavaByteBuffer Reset() => (JavaByteBuffer) base.Reset();
+
+    public new JavaByteBuffer Clear() => (JavaByteBuffer) base.Clear();
+
+    public new JavaByteBuffer Flip() => (JavaByteBuffer) base.Flip();
+
+    public new JavaByteBuffer Rewind() => (JavaByteBuffer) base.Rewind();
+
+    public JavaByteBuffer Duplicate() =>
+        new(hb, offset, Capacity(), Position(), Limit(), readOnly, direct);
+
+    public JavaByteBuffer AsReadOnlyBuffer() =>
+        new(hb, offset, Capacity(), Position(), Limit(), true, direct);
+
+    public JavaByteBuffer Slice()
+    {
+        int remaining = Remaining();
+        return new JavaByteBuffer(hb, offset + Position(), remaining, 0, remaining, readOnly, direct);
+    }
+
+    public JavaByte Get() => hb[offset + Next(1, false)];
+
+    public JavaByte Get(int index) => hb[offset + Check(index, 1)];
+
+    public JavaByteBuffer Get(JavaByte[] dst) => Get(dst, 0, dst.Length);
+
+    public JavaByteBuffer Get(JavaByte[] dst, int off, int length)
+    {
+        if (off < 0 || length < 0 || off > dst.Length - length) throw new IndexOutOfRangeException();
+        System.Array.Copy(hb, offset + Next(length, false), dst, off, length);
+        return this;
+    }
+
+    public JavaByteBuffer Put(JavaByte b)
+    {
+        Writable();
+        hb[offset + Next(1, true)] = b;
+        return this;
+    }
+
+    public JavaByteBuffer Put(int index, JavaByte b)
+    {
+        Writable();
+        hb[offset + Check(index, 1)] = b;
+        return this;
+    }
+
+    public JavaByteBuffer Put(JavaByte[] src) => Put(src, 0, src.Length);
+
+    public JavaByteBuffer Put(JavaByte[] src, int off, int length)
+    {
+        Writable();
+        if (off < 0 || length < 0 || off > src.Length - length) throw new IndexOutOfRangeException();
+        System.Array.Copy(src, off, hb, offset + Next(length, true), length);
+        return this;
+    }
+
+    public JavaByteBuffer Put(JavaByteBuffer src)
+    {
+        if (ReferenceEquals(src, this)) throw new ArgumentException("The source buffer is this buffer");
+        int n = src.Remaining();
+        Writable();
+        System.Array.Copy(src.hb, src.offset + src.Next(n, false), hb, offset + Next(n, true), n);
+        return this;
+    }
+
+    public short GetShort() => (short) (Unsigned(Get()) << 8 | Unsigned(Get()));
+
+    public int GetInt() => Unsigned(Get()) << 24 | Unsigned(Get()) << 16 | Unsigned(Get()) << 8 | Unsigned(Get());
+
+    public long GetLong() => (long) GetInt() << 32 | (uint) GetInt();
+
+    public JavaByteBuffer PutShort(short v) => Put(unchecked((JavaByte) (v >> 8))).Put(unchecked((JavaByte) v));
+
+    public JavaByteBuffer PutInt(int v) => PutShort((short) (v >> 16)).PutShort(unchecked((short) v));
+
+    public JavaByteBuffer PutLong(long v) => PutInt((int) (v >> 32)).PutInt(unchecked((int) v));
+
+    /// <summary>The remaining bytes, as the BCL takes them.</summary>
+    public ArraySegment<byte> RemainingSegment() =>
+        new(hb.AsUnsigned(), offset + Position(), Remaining());
+
+    private static int Unsigned(JavaByte b) => b & 0xFF;
+
+    private void Writable()
+    {
+        if (readOnly) throw new NotSupportedException();
+    }
+
+    public override string ToString() =>
+        "java.nio.HeapByteBuffer[pos=" + Position() + " lim=" + Limit() + " cap=" + Capacity() + "]";
 }
 
 /// <summary>java.io.CharArrayWriter: a StringWriter, whose characters ToCharArray gives and Reset discards.</summary>
@@ -5125,6 +5390,20 @@ public static class JavaCharsets
     /// <summary>CharsetDecoder.decode of a wrapped array: its bytes as text.</summary>
     public static string Decode(Encoding decoder, ArraySegment<byte> bytes) =>
         decoder.GetString(bytes.Array!, bytes.Offset, bytes.Count);
+
+    /// <summary>
+    /// Charset.decode and CharsetDecoder.decode of a ByteBuffer: its remaining bytes as text, which it is read past. A
+    /// string, where Java's is a CharBuffer, whose toString it is.
+    /// </summary>
+    public static string Decode(Encoding decoder, JavaByteBuffer bytes)
+    {
+        string text = Decode(decoder, bytes.RemainingSegment());
+        bytes.Position(bytes.Limit());
+        return text;
+    }
+
+    /// <summary>Charset.canEncode: every encoding .NET offers encodes, where Java has a few charsets that only decode.</summary>
+    public static bool CanEncode(Encoding encoding) => true;
 }
 
 /// <summary>

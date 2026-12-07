@@ -1272,6 +1272,79 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A ByteBuffer allocated, put to, flipped, read with a mark and a rewind, wrapped around part of an array that it
+     * shares, sliced, made read-only, decoded past its remaining bytes, its big-endian ints; a gzipped stream read back;
+     * an EOFException is an IOException (jsoup's DataUtil in iText styled-xml-parser, iText io's brotli dictionary and
+     * RandomAccessFileOrArray). Java's run and .NET's print the same.
+     */
+    @Test
+    public void byteBufferAndGzip() {
+        String cs = behaves("byteBufferAndGzip", """
+                package org.example.bytes;
+                import java.io.ByteArrayInputStream;
+                import java.io.ByteArrayOutputStream;
+                import java.io.EOFException;
+                import java.io.IOException;
+                import java.io.InputStream;
+                import java.nio.Buffer;
+                import java.nio.ByteBuffer;
+                import java.nio.charset.StandardCharsets;
+                import java.util.zip.GZIPInputStream;
+                import java.util.zip.GZIPOutputStream;
+                public class Bytes {
+                    public static void main(String[] args) throws IOException {
+                        ByteBuffer b = ByteBuffer.allocate(8);
+                        b.put((byte) 1).put(new byte[] { 2, -3 });
+                        System.out.println(b.position() + " " + b.remaining() + " " + b.capacity());
+                        b.flip();
+                        Buffer view = b;
+                        view.mark();
+                        byte[] two = new byte[2];
+                        b.get(two);
+                        System.out.println(two[0] + " " + two[1] + " " + b.remaining() + " " + b.get(2));
+                        view.rewind();
+                        System.out.println(b.get() + " " + b.hasRemaining() + " " + b.limit());
+                        byte[] array = { 0, 0, 1, 2, 'h', 'i', -1 };
+                        ByteBuffer w = ByteBuffer.wrap(array, 2, 4);
+                        System.out.println(w.position() + " " + w.limit() + " " + w.getShort());
+                        ByteBuffer rest = w.slice();
+                        array[4] = (byte) 'H';
+                        System.out.println(rest.remaining() + " " + (char) rest.get(0) + " " + rest.isReadOnly()
+                                           + " " + rest.asReadOnlyBuffer().isReadOnly() + " " + ByteBuffer.allocateDirect(1).isDirect());
+                        System.out.println(StandardCharsets.UTF_8.decode(w).toString() + " " + w.remaining());
+                        ByteBuffer ints = ByteBuffer.allocate(12);
+                        ints.putInt(-2).putLong(1L << 40);
+                        ints.flip();
+                        System.out.println(ints.getInt() + " " + ints.getLong());
+                        try {
+                            ints.get();
+                        } catch (RuntimeException e) {
+                            System.out.println("underflow");
+                        }
+                        ByteArrayOutputStream zipped = new ByteArrayOutputStream();
+                        try (GZIPOutputStream gz = new GZIPOutputStream(zipped)) {
+                            gz.write("zipped text".getBytes(StandardCharsets.UTF_8));
+                        }
+                        byte[] z = zipped.toByteArray();
+                        System.out.println((z[0] & 0xFF) + " " + (z[1] & 0xFF));
+                        InputStream in = new GZIPInputStream(new ByteArrayInputStream(z));
+                        ByteArrayOutputStream unzipped = new ByteArrayOutputStream();
+                        int c;
+                        while ((c = in.read()) != -1) unzipped.write(c);
+                        System.out.println(unzipped.toString("UTF-8"));
+                        try {
+                            throw new EOFException();
+                        } catch (IOException e) {
+                            System.out.println("eof is io");
+                        }
+                    }
+                }
+                """);
+        contains(cs, "JavaByteBuffer.Wrap(");
+        contains(cs, "new GZipStream(");
+    }
+
+    /**
      * Readers that go back: a StringReader and a BufferedReader marked, read, reset and read again, skipped, read in
      * blocks across a reset; an InputStreamReader cannot mark (jsoup's CharacterReader in iText styled-xml-parser).
      * Java's run and .NET's print the same.
