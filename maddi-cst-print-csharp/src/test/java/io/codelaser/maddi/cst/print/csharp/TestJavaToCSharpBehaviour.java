@@ -119,6 +119,73 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * An AbstractMap subclass, a view whose entries come from a backing list, with a nested EntrySet class (jsoup's
+     * Attributes.Dataset): extends JavaMap, its entrySet the JavaEntrySet. get, containsKey, size, remove and the
+     * iteration are AbstractMap's, on the entries. Java's run and .NET's print the same.
+     */
+    @Test
+    public void abstractMapSubclass() {
+        String cs = behaves("Views", """
+                package a;
+                import java.util.*;
+                class Views {
+                    static class Prefixed extends AbstractMap<String, String> {
+                        private final List<String[]> backing;
+                        Prefixed(List<String[]> backing) { this.backing = backing; }
+                        @Override
+                        public Set<Map.Entry<String, String>> entrySet() { return new EntrySet(); }
+                        @Override
+                        public String put(String key, String value) {
+                            for (String[] kv : backing) {
+                                if (kv[0].equals("p-" + key)) { String old = kv[1]; kv[1] = value; return old; }
+                            }
+                            backing.add(new String[] { "p-" + key, value });
+                            return null;
+                        }
+                        private class EntrySet extends AbstractSet<Map.Entry<String, String>> {
+                            @Override
+                            public Iterator<Map.Entry<String, String>> iterator() {
+                                Iterator<String[]> it = backing.iterator();
+                                return new Iterator<Map.Entry<String, String>>() {
+                                    String[] next = advance();
+                                    String[] advance() {
+                                        while (it.hasNext()) { String[] kv = it.next(); if (kv[0].startsWith("p-")) return kv; }
+                                        return null;
+                                    }
+                                    public boolean hasNext() { return next != null; }
+                                    public Map.Entry<String, String> next() {
+                                        Map.Entry<String, String> e = new AbstractMap.SimpleEntry<>(next[0].substring(2), next[1]);
+                                        next = advance();
+                                        return e;
+                                    }
+                                };
+                            }
+                            @Override
+                            public int size() {
+                                int n = 0;
+                                for (String[] kv : backing) if (kv[0].startsWith("p-")) n++;
+                                return n;
+                            }
+                        }
+                    }
+                    public static void main(String[] args) {
+                        List<String[]> backing = new ArrayList<>();
+                        backing.add(new String[] { "x", "1" });
+                        backing.add(new String[] { "p-a", "2" });
+                        Map<String, String> m = new Prefixed(backing);
+                        System.out.println((m.put("b", "3") == null) + " " + m.put("a", "4") + " " + backing.size());
+                        System.out.println(m.get("a") + " " + (m.get("x") == null) + " " + m.containsKey("b") + " " + m.size());
+                        StringBuilder sb = new StringBuilder();
+                        for (Map.Entry<String, String> e : m.entrySet()) sb.append(e.getKey()).append('=').append(e.getValue()).append(';');
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "JavaMap<string, string>");
+        contains(cs, "JavaEntrySet()");
+    }
+
+    /**
      * A Stack's Vector side: indexed from the bottom, added to, iterated bottom to top, passed as a List; search counts
      * from the top (iText forms' Xml2Som). Java's run and .NET's print the same.
      */

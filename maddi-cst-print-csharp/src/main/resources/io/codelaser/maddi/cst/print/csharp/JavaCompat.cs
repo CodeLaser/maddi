@@ -3158,6 +3158,109 @@ public abstract class JavaSet<E> : ISet<E>, IReadOnlyCollection<E>
 }
 
 /// <summary>
+/// java.util.AbstractMap: a subclass gives its entries (JavaEntrySet, Java's entrySet), and Put when it is modifiable;
+/// get, containsKey, remove, size and clear are the entries', virtual as Java's. An IDictionary on them.
+/// </summary>
+public abstract class JavaMap<K, V> : IDictionary<K, V>, IReadOnlyDictionary<K, V>
+{
+    public abstract ISet<KeyValuePair<K, V>> JavaEntrySet();
+
+    public virtual V Put(K key, V value) => throw new NotSupportedException("put");
+
+    public virtual V? Get(object? key)
+    {
+        foreach (var e in JavaEntrySet())
+            if (Equals(e.Key, key)) return e.Value;
+        return default;
+    }
+
+    public virtual bool ContainsKey(object? key) => JavaEntrySet().Any(e => Equals(e.Key, key));
+
+    public virtual bool ContainsValue(object? value) => JavaEntrySet().Any(e => Equals(e.Value, value));
+
+    /// <summary>The value the key had, removed through the entries' iterator, as Java's.</summary>
+    public virtual V? Remove(object? key)
+    {
+        var entries = JavaEntrySet();
+        foreach (var e in entries)
+        {
+            if (!Equals(e.Key, key)) continue;
+            entries.Remove(e);
+            return e.Value;
+        }
+        return default;
+    }
+
+    public virtual int Size() => JavaEntrySet().Count;
+
+    public virtual bool IsEmpty() => Size() == 0;
+
+    public virtual void Clear() => JavaEntrySet().Clear();
+
+    public V this[K key]
+    {
+        get => ContainsKey(key) ? Get(key)! : throw new KeyNotFoundException(key?.ToString());
+        set => Put(key, value);
+    }
+
+    public ICollection<K> Keys => JavaEntrySet().Select(e => e.Key).ToList();
+
+    public ICollection<V> Values => JavaEntrySet().Select(e => e.Value).ToList();
+
+    IEnumerable<K> IReadOnlyDictionary<K, V>.Keys => Keys;
+
+    IEnumerable<V> IReadOnlyDictionary<K, V>.Values => Values;
+
+    public int Count => Size();
+
+    bool ICollection<KeyValuePair<K, V>>.IsReadOnly => false;
+
+    void IDictionary<K, V>.Add(K key, V value)
+    {
+        if (ContainsKey(key)) throw new ArgumentException("An item with the same key has already been added.");
+        Put(key, value);
+    }
+
+    void ICollection<KeyValuePair<K, V>>.Add(KeyValuePair<K, V> item) => ((IDictionary<K, V>)this).Add(item.Key, item.Value);
+
+    bool IDictionary<K, V>.ContainsKey(K key) => ContainsKey(key);
+
+    bool IReadOnlyDictionary<K, V>.ContainsKey(K key) => ContainsKey(key);
+
+    bool IDictionary<K, V>.Remove(K key)
+    {
+        if (!ContainsKey(key)) return false;
+        Remove(key);
+        return true;
+    }
+
+    bool ICollection<KeyValuePair<K, V>>.Remove(KeyValuePair<K, V> item) => JavaEntrySet().Remove(item);
+
+    bool ICollection<KeyValuePair<K, V>>.Contains(KeyValuePair<K, V> item) => JavaEntrySet().Contains(item);
+
+    public bool TryGetValue(K key, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out V value)
+    {
+        foreach (var e in JavaEntrySet())
+        {
+            if (!Equals(e.Key, key)) continue;
+            value = e.Value;
+            return true;
+        }
+        value = default;
+        return false;
+    }
+
+    void ICollection<KeyValuePair<K, V>>.CopyTo(KeyValuePair<K, V>[] array, int arrayIndex)
+    {
+        foreach (var e in JavaEntrySet()) array[arrayIndex++] = e;
+    }
+
+    public IEnumerator<KeyValuePair<K, V>> GetEnumerator() => JavaEntrySet().GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+/// <summary>
 /// java.util.Stack: a list whose end is the top, as Java's is a Vector (get(i), add, an iteration from the bottom). An
 /// empty one's pop and peek throw InvalidOperationException, as C#'s Stack does for Java's EmptyStackException.
 /// </summary>

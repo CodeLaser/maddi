@@ -394,6 +394,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 CSharpContext.using(CSharpCompat.NAMESPACE);
                 supers.add("JavaSet<" + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
                         .collect(Collectors.joining(", ")) + ">");
+            } else if ("java.util.AbstractMap".equals(parent.typeInfo().fullyQualifiedName())) {
+                // C#'s IDictionary has no virtual methods: the compatibility library's JavaMap, whose entries are
+                // abstract (JavaEntrySet, Java's entrySet), its put, get, remove, size... virtual, an IDictionary on them
+                CSharpContext.using(CSharpCompat.NAMESPACE);
+                supers.add("JavaMap<" + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
+                        .collect(Collectors.joining(", ")) + ">");
             } else if ("java.lang.Number".equals(parent.typeInfo().fullyQualifiedName())) {
                 // a Number is C#'s IConvertible, which has no intValue() to override: the compatibility library's
                 // JavaNumber, which has them abstract and implements IConvertible on them

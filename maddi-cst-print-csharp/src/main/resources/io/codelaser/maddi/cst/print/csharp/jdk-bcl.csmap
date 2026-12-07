@@ -1729,6 +1729,8 @@ override java.io.OutputStream.close/0 -> Close
 # a reader's and a writer's: TextReader.Dispose() and TextWriter.Dispose() are not virtual, Close() is
 override java.io.Reader.close/0 -> Close
 override java.io.Writer.close/0 -> Close
+# an AbstractMap subclass extends JavaCompat's JavaMap, whose entries are JavaEntrySet: no clash with a nested EntrySet class
+override java.util.AbstractMap.entrySet/0 -> JavaEntrySet
 # a translated method that overrides getMessage() of a Throwable is the property: public override string Message
 property java.lang.Throwable.getMessage/0 -> Message
 
