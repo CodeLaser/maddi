@@ -22,10 +22,12 @@
 # 2026-12-07, 982266186: KeyStore a List<IX509Certificate>, Signature's sign/verify ISigner's GenerateSignature/
 # VerifySignature, GeneralSecurityException's constructors the factory's: 168 compile, errors 10. e7227477a: DataOutputStream
 # JavaCompat's, unwrapInvocation, getExtendedKeyUsage's list: 172 compile, unmapped 33, errors 5.
+# 2026-12-07, 1fea4fa16: a left-out type without a counterpart sharpen's own (PascalCase members), getName ToString(),
+# getRevocationReason GetReason(): 175 compile, unmapped 29, errors 0.
 types	193
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	175
-compilingFiles	172
-unmappedJdkUses	33
-errors	5
+compilingFiles	175
+unmappedJdkUses	29
+errors	0
