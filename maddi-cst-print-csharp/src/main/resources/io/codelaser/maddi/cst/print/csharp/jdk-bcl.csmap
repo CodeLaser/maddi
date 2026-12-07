@@ -601,6 +601,7 @@ member java.lang.String.equalsIgnoreCase/1 -> string.Equals($0, $1, StringCompar
 member java.lang.String.compareTo/1 -> string.CompareOrdinal($0, $1)
 member java.lang.String.compareToIgnoreCase/1 -> JavaString.CompareToIgnoreCase($0, $1) using Maddi.JavaCompat
 member java.lang.String.toCharArray/0 -> $0.ToCharArray()
+member java.lang.String.getChars/4 -> JavaString.GetChars($0, $1, $2, $3, $4) using Maddi.JavaCompat
 member java.lang.String.concat/1 -> $0 + $1
 member java.lang.String.intern/0 -> string.Intern($0)
 member java.lang.String.join/2 -> string.Join($*)

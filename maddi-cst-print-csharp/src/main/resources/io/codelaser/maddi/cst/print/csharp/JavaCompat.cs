@@ -905,6 +905,10 @@ public static class JavaUnsupported
 /// <summary>Java's String methods that differ from the BCL's.</summary>
 public static class JavaString
 {
+    /// <summary>String.getChars: the chars of [srcBegin, srcEnd) into dst at dstBegin.</summary>
+    public static void GetChars(string s, int srcBegin, int srcEnd, char[] dst, int dstBegin) =>
+        s.CopyTo(srcBegin, dst, dstBegin, srcEnd - srcBegin);
+
     /// <summary>String.indent: each line n spaces more, or up to -n leading white space less; each ends in \n.</summary>
     public static string Indent(string s, int n)
     {

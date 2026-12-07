@@ -131,6 +131,7 @@ import java.io.ByteArrayInputStream;
                     lo[p + 1] = 0xFFFF;
                     char c = 'a';
                     char d = (char) p;
+                    "key".getChars(0, 3, lo, 0);
                 }
             }
             """;
@@ -145,5 +146,6 @@ import java.io.ByteArrayInputStream;
         contains(cs, "MAX = (char) 65535;");
         contains(cs, "char c = 'a';");
         contains(cs, "char d = (char) p;");
+        contains(cs, "JavaString.GetChars(\"key\", 0, 3, lo, 0);");
     }
 }
