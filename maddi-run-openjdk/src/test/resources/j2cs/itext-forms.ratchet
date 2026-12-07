@@ -8,10 +8,11 @@
 # configuration. 93 of 101 files compile; 25 errors (CS1503 x17, Stack<string>.Add x2); unmapped uses 1
 # (java.util.Calendar). The first run, at d03353924, before the DOM's NamedNodeMap and StringTokenizer: 92 compile,
 # errors 51.
+# 2026-12-07, ab6ba881e: new Float(String) as float.Parse, List.lastIndexOf: 94 compile, errors 16.
 types	101
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	101
-compilingFiles	93
+compilingFiles	94
 unmappedJdkUses	1
-errors	25
+errors	16
