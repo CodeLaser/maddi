@@ -191,6 +191,43 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         assertFalse(cs.contains("UnionWith") || cs.contains("IntersectWith") || cs.contains("ISet<"), cs);
     }
 
+    /**
+     * The library option iterators=ienumerator: Java's Iterator is .NET's IEnumerator, as sharpen has it; an Iterable's
+     * iterator() is its GetEnumerator(), hasNext and next keep Java's protocol (hasNext twice moves on once). Java's run
+     * and .NET's print the same.
+     */
+    @Test
+    public void iteratorsAsIEnumerator() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.choose("iterators=ienumerator"));
+        String cs = behaves("iteratorsAsIEnumerator", """
+                package org.example.policies;
+                import java.util.ArrayList;
+                import java.util.Iterator;
+                import java.util.List;
+                public class Parts implements Iterable<String> {
+                    private final List<String> list = new ArrayList<>();
+                    Parts add(String s) { list.add(s); return this; }
+                    @Override
+                    public Iterator<String> iterator() { return list.iterator(); }
+                    static String joined(Iterator<String> it) {
+                        StringBuilder sb = new StringBuilder();
+                        while (it.hasNext() && it.hasNext()) sb.append(it.next());
+                        return sb.toString();
+                    }
+                    public static void main(String[] args) {
+                        Parts p = new Parts().add("a").add("b").add("c");
+                        int n = 0;
+                        for (String s : p) n += s.length();
+                        System.out.println(joined(p.iterator()) + " " + n);
+                    }
+                }
+                """);
+        contains(cs, "public IEnumerator<string> GetEnumerator() => list.GetEnumerator();");
+        contains(cs, "static string Joined(IEnumerator<string> it)");
+        contains(cs, "it.HasNext()");
+        assertFalse(cs.contains("IJavaIterator") || cs.contains("AsEnumerator"), cs);
+    }
+
     /** ADAPTER: an interface with a lambda adapter; OPEN: no class sealed, every method virtual. */
     @Test
     public void adapterOpen() {

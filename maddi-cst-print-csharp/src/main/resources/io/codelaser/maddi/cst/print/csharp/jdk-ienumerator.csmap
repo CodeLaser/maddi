@@ -1,0 +1,16 @@
+# Java's Iterator as .NET's IEnumerator, as sharpen has it (itext-dotnet's API, its hand-written iterators): the library
+# option iterators=ienumerator, in front of jdk-bcl.csmap, whose Iterator is the compatibility library's IJavaIterator.
+# hasNext and next are the compatibility library's JavaEnumerators, which keep Java's protocol on an enumerator;
+# iterator() of an Iterable is GetEnumerator(), and a class of the program that implements Iterable declares it so.
+# Not yet: a class of the program that implements Iterator itself (it would need MoveNext and Current).
+mapping jdk:ienumerator
+
+type java.util.Iterator -> IEnumerator using System.Collections.Generic
+
+member java.util.Iterator.hasNext/0 -> $0.HasNext() using Maddi.JavaCompat
+member java.util.Iterator.next/0 -> $0.Next() using Maddi.JavaCompat
+member java.util.Iterator.forEachRemaining/1 -> $0.ForEachRemaining($1) using Maddi.JavaCompat
+
+member java.lang.Iterable.iterator/0 -> $0.GetEnumerator()
+member java.util.Collection.iterator/0 -> $0.GetEnumerator()
+override java.lang.Iterable.iterator/0 -> GetEnumerator

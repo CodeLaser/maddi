@@ -2048,6 +2048,47 @@ public interface IJavaIterator<out T>
     }
 }
 
+/// <summary>
+/// Java's Iterator on .NET's IEnumerator, where the translation has Java's Iterator as IEnumerator (the library option
+/// iterators=ienumerator, sharpen's choice): hasNext moves the enumerator on once and remembers the answer until next,
+/// which gives what it moved to. The state is the enumerator's, kept beside it while it lives.
+/// </summary>
+public static class JavaEnumerators
+{
+    private sealed class Peeked
+    {
+        internal bool Moved;
+        internal bool Has;
+    }
+
+    private static readonly ConditionalWeakTable<object, Peeked> State = new();
+
+    public static bool HasNext<T>(this IEnumerator<T> e)
+    {
+        var p = State.GetOrCreateValue(e);
+        if (!p.Moved)
+        {
+            p.Has = e.MoveNext();
+            p.Moved = true;
+        }
+        return p.Has;
+    }
+
+    /// <summary>Iterator.next: the next element; NoSuchElementException (InvalidOperationException) at the end.</summary>
+    public static T Next<T>(this IEnumerator<T> e)
+    {
+        if (!e.HasNext()) throw new InvalidOperationException("no next element");
+        State.GetOrCreateValue(e).Moved = false;
+        return e.Current;
+    }
+
+    /// <summary>Iterator.forEachRemaining.</summary>
+    public static void ForEachRemaining<T>(this IEnumerator<T> e, Action<T> action)
+    {
+        while (e.HasNext()) action(e.Next());
+    }
+}
+
 /// <summary>java.util.ListIterator: an iterator over a list both ways, which sets and adds where it is.</summary>
 public interface IJavaListIterator<T> : IJavaIterator<T>
 {

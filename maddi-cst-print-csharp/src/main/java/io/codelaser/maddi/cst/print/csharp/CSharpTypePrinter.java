@@ -637,6 +637,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             return out;
         }
         if (iterator == null && !abstractIterator) return out;
+        // iterators=ienumerator: its iterator() is GetEnumerator itself; IEnumerable's is left
+        if (iterator != null && "GetEnumerator".equals(CSharpNames.method(iterator))) {
+            out.add(new OutputBuilderImpl().add(new TextImpl(
+                    "System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();")));
+            return out;
+        }
         String iteratorCall = iterator == null ? "Iterator()"
                 : CSharpNames.method(iterator) + "()" + CSharpNullability.resultForgiven(iterator);
         out.addAll(List.of(

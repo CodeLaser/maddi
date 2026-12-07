@@ -54,6 +54,8 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  *   <li>{@code lists}: {@code list}, Java's List as C#'s concrete List; {@code ilist}, as its interface IList (sharpen's
  *   choice);</li>
  *   <li>{@code sets}: {@code iset}, Java's Set as C#'s ISet; {@code icollection}, as ICollection (sharpen's choice);</li>
+ *   <li>{@code iterators}: {@code ijavaiterator}, Java's Iterator as the compatibility library's IJavaIterator;
+ *   {@code ienumerator}, as .NET's IEnumerator (sharpen's choice);</li>
  *   <li>{@code jdk}: {@code bcl}, the BCL with the compatibility library where Java's behaviour differs.</li>
  * </ul>
  * Option {@code none} leaves a library untranslated. {@link #choose} picks options, {@code slf4j=serilog,jackson=none}.
@@ -88,6 +90,11 @@ public final class CSharpLibraries implements LibraryMapping {
         sets.put("iset", List::of);
         sets.put("icollection", () -> List.of(CSharpMappingFile.resource("jdk-icollection.csmap")));
         options.put("sets", sets);
+        // Java's Iterator: the compatibility library's IJavaIterator, or .NET's IEnumerator (in front of the JDK's)
+        Map<String, Supplier<List<LibraryMapping>>> iterators = new LinkedHashMap<>();
+        iterators.put("ijavaiterator", List::of);
+        iterators.put("ienumerator", () -> List.of(CSharpMappingFile.resource("jdk-ienumerator.csmap")));
+        options.put("iterators", iterators);
         options.put("jdk", Map.of("bcl", () -> List.of(CSharpBcl.JDK)));
         return Collections.unmodifiableMap(options);
     }

@@ -97,8 +97,8 @@ public class TestJavaToCSharpItext {
         sharpen.notFound().forEach(n -> LOGGER.info("sharpen: {}", n));
         LOGGER.info("sharpen directives:\n{}", sharpen.summary());
         new JavaToCSharpRatchet(name, Path.of("src/test/resources/j2cs/" + name + ".ratchet")).withUpstream()
-                // sharpen's List is C#'s IList, its Set ICollection
-                .withLibraryOptions("lists=ilist,sets=icollection")
+                // sharpen's List is C#'s IList, its Set ICollection, its Iterator IEnumerator
+                .withLibraryOptions("lists=ilist,sets=icollection,iterators=ienumerator")
                 .withMappingText(sharpen.mapping(), "itext-sharpen.csmap")
                 .withHandWritten(sharpen.handWritten())
                 .withBytes(sharpen.bytes())
