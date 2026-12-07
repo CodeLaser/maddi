@@ -102,6 +102,9 @@ public class TestJavaToCSharpItext {
                 .withBytes(sharpen.bytes())
                 // sharpen keeps Java's interface names: iText's hand-written C# has XMP's XMPMeta, not IXMPMeta
                 .withInterfaceNames(CSharpProgram.InterfaceNames.AS_DECLARED)
+                // sharpen keeps Java's inheritance: every class Java lets be extended is open, every method it lets be
+                // overridden virtual, as itext-dotnet's API has them
+                .withInheritance(CSharpProgram.Inheritance.OPEN)
                 // net10's counterpart is itext-dotnet's netstandard2.0 build, without System.Drawing's overloads
                 .withDefines("NETSTANDARD2_0")
                 // step 3: the API against itext-dotnet's, sharpen's translation of the same files

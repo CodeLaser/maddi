@@ -133,6 +133,12 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
                 apiReference);
     }
 
+    /** This ratchet with classes and methods open as {@code inheritance} says ({@link CSharpProgram.Inheritance}). */
+    public JavaToCSharpRatchet withInheritance(CSharpProgram.Inheritance inheritance) {
+        return new JavaToCSharpRatchet(name, ratchetFile, policy.withInheritance(inheritance), upstream, handWritten,
+                defines, apiReference);
+    }
+
     /** This ratchet with translated interfaces named as {@code names} says ({@link CSharpProgram.InterfaceNames}). */
     public JavaToCSharpRatchet withInterfaceNames(CSharpProgram.InterfaceNames names) {
         return new JavaToCSharpRatchet(name, ratchetFile, policy.withInterfaceNames(names), upstream, handWritten,

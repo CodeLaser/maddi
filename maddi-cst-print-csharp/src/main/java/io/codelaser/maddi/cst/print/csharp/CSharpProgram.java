@@ -168,6 +168,10 @@ public final class CSharpProgram {
             return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
         }
 
+        public Policy withInheritance(Inheritance inheritance) {
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
+        }
+
         public Policy withFacts(CSharpFacts facts) {
             return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
         }
