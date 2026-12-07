@@ -307,7 +307,11 @@ pascal java.util.TimeZone -> JavaTimeZone using Maddi.JavaCompat
 pascal java.util.SimpleTimeZone -> JavaSimpleTimeZone using Maddi.JavaCompat
 # Deflater and DeflaterOutputStream: JavaCompat's, on .NET's zlib streams (signed bytes only)
 pascal java.util.zip.Deflater -> JavaDeflater using Maddi.JavaCompat
-pascal java.util.zip.DeflaterOutputStream -> JavaDeflaterOutputStream using Maddi.JavaCompat
+# a type line, not pascal: a subclass of the program (sharpen's iText DeflaterOutputStream, on itext-dotnet's
+# ZDeflaterOutputStream in unsigned bytes) keeps OutputStream's rules for write; its own members are rows
+type java.util.zip.DeflaterOutputStream -> JavaDeflaterOutputStream using Maddi.JavaCompat
+member java.util.zip.DeflaterOutputStream.finish/0 -> $0.Finish()
+member java.util.zip.DeflaterOutputStream.deflate/0 -> $0.Deflate()
 pascal java.io.CharArrayWriter -> CharArrayWriter using Maddi.JavaCompat
 pascal java.io.CharArrayReader -> CharArrayReader using Maddi.JavaCompat
 pascal java.io.InterruptedIOException -> InterruptedIOException using Maddi.JavaCompat

@@ -118,6 +118,44 @@ import java.io.ByteArrayInputStream;
         contains(cs, "internal byte last = (byte) 255;");
     }
 
+    private static final String DEFLATE = """
+            package com.example;
+            import java.io.IOException;
+            import java.io.OutputStream;
+            public class Png {
+                static class Zip extends java.util.zip.DeflaterOutputStream {
+                    Zip(OutputStream out) { super(out); }
+                }
+                static void data(OutputStream sink, byte[] data) throws IOException {
+                    Zip zip = new Zip(sink);
+                    zip.write(0);
+                    zip.write(data, 0, data.length);
+                    zip.finish();
+                }
+            }
+            """;
+
+    /**
+     * DeflaterOutputStream's write(int) is OutputStream's WriteByte in both modes, not a PascalCase guess
+     * Write(int): unsigned, the compatibility class is absent and a subclass's base is another library's Stream
+     * (sharpen's iText DeflaterOutputStream on itext-dotnet's ZDeflaterOutputStream). Its own finish() is Finish().
+     */
+    @Test
+    public void deflaterSubclassSigned() {
+        String cs = translate("deflaterSigned", DEFLATE);
+        contains(cs, "zip.WriteByte(unchecked((byte) 0));");
+        contains(cs, "zip.Finish();");
+    }
+
+    @Test
+    public void deflaterSubclassUnsigned() {
+        policy = CSharpProgram.Policy.DEFAULT.withBytes(CSharpProgram.Bytes.UNSIGNED);
+        compile = false; // unsigned, the base is another library's (JavaCompat's stream classes are signed only)
+        String cs = translate("deflaterUnsigned", DEFLATE);
+        contains(cs, "zip.WriteByte(unchecked((byte) 0));");
+        contains(cs, "zip.Finish();");
+    }
+
     private static final String CHARS = """
             package com.example;
             public class Chars {

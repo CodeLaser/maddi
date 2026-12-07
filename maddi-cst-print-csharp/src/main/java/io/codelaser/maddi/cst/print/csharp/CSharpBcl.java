@@ -425,9 +425,7 @@ final class CSharpBcl implements LibraryMapping {
             }
             // a compatibility class's guess is for its own methods, as in CSharpMappingFile.call
             TypeMapping mapping = candidate == method ? ROWS.type(owner) : null;
-            // only where the compatibility class is the type: another mapping's row, sharpen's iText counterpart of
-            // DeflaterOutputStream, takes the supertypes' rules
-            if (mapping != null && mapping.compat() && effective(owner, mapping)) {
+            if (mapping != null && mapping.compat()) {
                 // a compatibility class has the Java members, in PascalCase
                 String name = CSharpNames.pascal(candidate.name());
                 return rule(candidate.isStatic() ? CSharpTypeName.qualified(mapping) + "." + name + "($*)" : "$0." + name + "($*)",
@@ -435,12 +433,6 @@ final class CSharpBcl implements LibraryMapping {
             }
         }
         return null;
-    }
-
-    /** The mapping of {@code owner} that the translation uses is {@code mapping}: no other library's row comes first. */
-    private static boolean effective(TypeInfo owner, TypeMapping mapping) {
-        TypeMapping used = CSharpContext.libraries() == null ? null : CSharpContext.libraries().type(owner);
-        return used == null || used.equals(mapping);
     }
 
     /** The rule of a JDK constructor, keyed {@code owner.new/arity} or {@code owner.new(signature)}; null without. */
