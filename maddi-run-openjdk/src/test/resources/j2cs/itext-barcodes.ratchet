@@ -1,0 +1,16 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=barcodes/main: itext-core's barcodes module printed as C# by
+# maddi-cst-print-csharp and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc), the modules it
+# depends on translated and compiled with it, not counted. Lower is better for printerCrashes, syntaxErrors,
+# unmappedJdkUses and errors, higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better
+# value here in the commit that earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at c3545faaf: the default translation, none of iText's sharpen
+# configuration. 22 of 38 files compile; 86 errors, 64 of the names unknown are java (java.awt's Color, Image, Canvas, MemoryImageSource,
+# the barcodes' createAwtImage uses), static classes as type arguments x9; unmapped uses 92.
+types	38
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	38
+compilingFiles	22
+unmappedJdkUses	92
+errors	86

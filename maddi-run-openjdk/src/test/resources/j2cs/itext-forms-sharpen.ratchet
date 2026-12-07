@@ -1,0 +1,17 @@
+# TestJavaToCSharpItext.sharpen with J2CS_ITEXT_MAIN=forms/main: itext-core's forms module printed as C# by
+# maddi-cst-print-csharp with what iText's own translation knows (ItextSharpen: its namespaces, the files
+# sharpenConfiguration.xml leaves out, itext-dotnet's hand-written C# compiled with the translation and not counted,
+# the src/sharpenconfig directives, sharpen's conventions), the modules it depends on translated with it, judged by
+# Roslyn as the netstandard2.0 build. Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and errors,
+# higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better value here in the commit that
+# earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at c3545faaf: 4 of the 101 types left out; 92 of 97 files compile,
+# 13 errors (CS1503 x10, Action.Execute, IList<string>.LastIndexOf); unmapped uses 1 (Xml2Som.inverseSearch).
+types	101
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	97
+compilingFiles	92
+unmappedJdkUses	1
+errors	13

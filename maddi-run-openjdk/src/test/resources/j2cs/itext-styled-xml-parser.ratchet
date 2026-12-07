@@ -1,0 +1,16 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=styled-xml-parser/main: itext-core's styled-xml-parser module printed as C# by
+# maddi-cst-print-csharp and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc), the modules it
+# depends on translated and compiled with it, not counted. Lower is better for printerCrashes, syntaxErrors,
+# unmappedJdkUses and errors, higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better
+# value here in the commit that earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at c3545faaf: the default translation, none of iText's sharpen
+# configuration. 221 of 253 files compile; 169 errors, the unknown names led by Appendable x32, CharsetEncoder x8,
+# ByteBuffer x7; unmapped uses 147.
+types	253
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	253
+compilingFiles	221
+unmappedJdkUses	147
+errors	169

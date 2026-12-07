@@ -1,0 +1,19 @@
+# TestJavaToCSharpItext.sharpen with J2CS_ITEXT_MAIN=styled-xml-parser/main: itext-core's styled-xml-parser module printed as C# by
+# maddi-cst-print-csharp with what iText's own translation knows (ItextSharpen: its namespaces, the files
+# sharpenConfiguration.xml leaves out, itext-dotnet's hand-written C# compiled with the translation and not counted,
+# the src/sharpenconfig directives, sharpen's conventions), the modules it depends on translated with it, judged by
+# Roslyn as the netstandard2.0 build. Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and errors,
+# higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better value here in the commit that
+# earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at c3545faaf: 15 of the 253 types left out; 213 of 238 files
+# compile, 100 errors: Appendable x27, StringUtil ambiguous between Jsoup.Internal and Commons.Utils x21 (CS0104),
+# Attribute.GetKey x10, CharsetEncoder x6; unmapped uses 59. The first run, at d03353924, before nested types moved
+# to the namespace as sharpen's mapType has them (Token.TokenType, Document.OutputSettings): 210 compile, errors 163.
+types	253
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	238
+compilingFiles	213
+unmappedJdkUses	59
+errors	100
