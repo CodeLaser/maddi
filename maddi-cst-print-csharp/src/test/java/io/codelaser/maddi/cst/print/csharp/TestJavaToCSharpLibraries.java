@@ -1114,6 +1114,36 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "JavaString.SplitRegex(\"a, b,,c,,\", COMMA)");
     }
 
+    /**
+     * Charset.newDecoder().decode(ByteBuffer.wrap(bytes)), iText pdfa's strict UTF-8 check: malformed input throws,
+     * CharacterCodingException as DecoderFallbackException. Java's run and .NET's print the same.
+     */
+    @Test
+    public void strictDecoder() {
+        String cs = behaves("strictDecoder", """
+                package org.example.dec;
+                import java.nio.ByteBuffer;
+                import java.nio.charset.CharacterCodingException;
+                import java.nio.charset.StandardCharsets;
+                public class Dec {
+                    static boolean utf8(byte[] array) {
+                        try {
+                            StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(array));
+                        } catch (CharacterCodingException e) {
+                            return false;
+                        }
+                        return true;
+                    }
+                    public static void main(String[] args) {
+                        System.out.println(utf8("h\u00e9".getBytes(StandardCharsets.UTF_8)) + " "
+                                           + utf8(new byte[] { 'a', (byte) 0xC3 }) + " " + utf8(new byte[0]));
+                    }
+                }
+                """);
+        contains(cs, "JavaCharsets.NewDecoder(");
+        contains(cs, "catch (DecoderFallbackException");
+    }
+
     /** The boxed types' String constructors and List.lastIndexOf: Java's run and .NET's print the same. */
     @Test
     public void boxedFromStringAndLastIndexOf() {

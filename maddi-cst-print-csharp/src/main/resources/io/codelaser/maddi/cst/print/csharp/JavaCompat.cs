@@ -4569,6 +4569,21 @@ public static class JavaCharsets
 
     /// <summary>CharsetEncoder.canEncode of a char: a lone surrogate cannot be.</summary>
     public static bool CanEncode(Encoding encoding, char c) => !char.IsSurrogate(c) && CanEncode(encoding, c.ToString());
+
+    /// <summary>
+    /// Charset.newDecoder: Java's decoder reports malformed input (CharacterCodingException), the encoding throws
+    /// (DecoderFallbackException) where it would replace.
+    /// </summary>
+    public static Encoding NewDecoder(Encoding encoding)
+    {
+        var strict = (Encoding) encoding.Clone();
+        strict.DecoderFallback = DecoderFallback.ExceptionFallback;
+        return strict;
+    }
+
+    /// <summary>CharsetDecoder.decode of a wrapped array: its bytes as text.</summary>
+    public static string Decode(Encoding decoder, ArraySegment<byte> bytes) =>
+        decoder.GetString(bytes.Array!, bytes.Offset, bytes.Count);
 }
 
 /// <summary>
