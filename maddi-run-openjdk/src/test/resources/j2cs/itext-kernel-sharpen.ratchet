@@ -31,10 +31,15 @@
 # JavaCollections.Get: 508 compile, errors 3. Left: itext-dotnet's hand-written IEnumerator iterators
 # (PdfArrayDirectIterator, ActualTextIterator) where maddi has IJavaIterator (2), PdfDictionaryEntrySet an ICollection
 # where maddi's Set is an ISet (1).
+# 2026-12-07, 171d7a832: syntaxCleanFiles 512 -> 511 recorded late: one file fewer printed, likely since d30e61d59 (a type
+# left out with the clipper files it is declared beside), not a syntax error. With sharpen's conventions
+# (Inheritance.OPEN, Accessors.METHODS, EnumConstants.AS_DECLARED) 508 compile, errors 3 held; the API against
+# itext-dotnet's: 6397 members same, 140 missing, 149 extra, 141 of another type (List for IList, ISet for ICollection,
+# nullable enums), 38 modifiers.
 types	560
 printerCrashes	0
 syntaxErrors	0
-syntaxCleanFiles	512
+syntaxCleanFiles	511
 compilingFiles	508
 unmappedJdkUses	45
 errors	3
