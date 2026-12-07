@@ -1174,6 +1174,34 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         assertFalse(cs.contains("this.Fixed"), cs);
     }
 
+    /**
+     * isBefore, isAfter and isEqual of java.time's types are C#'s comparisons (iText sign's CountryServiceContext).
+     * Java's run and .NET's print the same.
+     */
+    @Test
+    public void timeComparisons() {
+        String cs = behaves("timeComparisons", """
+                package org.example.time;
+                import java.time.Instant;
+                import java.time.LocalDate;
+                import java.time.LocalDateTime;
+                public class Times {
+                    public static void main(String[] args) {
+                        LocalDateTime a = LocalDateTime.of(2026, 1, 2, 3, 4);
+                        LocalDateTime b = LocalDateTime.of(2026, 1, 2, 3, 5);
+                        LocalDate d = LocalDate.of(2026, 5, 1);
+                        Instant i = Instant.ofEpochSecond(100);
+                        Instant j = Instant.ofEpochSecond(200);
+                        System.out.println(a.isBefore(b) + " " + a.isAfter(b) + " " + !a.isBefore(b) + " " + a.isEqual(a)
+                                           + " " + d.isAfter(LocalDate.of(2026, 4, 30)) + " " + i.isBefore(j)
+                                           + " " + j.isAfter(i));
+                    }
+                }
+                """);
+        contains(cs, "!(((DateTime) a) < b)");
+        contains(cs, "DateTimeOffset.FromUnixTimeSeconds(100)");
+    }
+
     /** The boxed types' String constructors and List.lastIndexOf: Java's run and .NET's print the same. */
     @Test
     public void boxedFromStringAndLastIndexOf() {

@@ -190,6 +190,11 @@ final class SharpenDirectives {
             new String[]{"type java.util.Calendar", "DateTime using System"},
             // and its Date, which iText's hand-written DateTimeUtil takes and gives
             new String[]{"type java.util.Date", "DateTime using System"},
+            // Calendar.getTime() is the Date the Calendar is, both DateTime; Date's before and after C#'s comparisons
+            // (itext-dotnet's hand-written Before and After extensions do the same)
+            new String[]{"member java.util.Calendar.getTime/0", "$0"},
+            new String[]{"member java.util.Date.before/1", "($0 < $1)"},
+            new String[]{"member java.util.Date.after/1", "($0 > $1)"},
             // sharpen's AWT is System.Drawing, in methods compiled under #if !NETSTANDARD2_0
             new String[]{"type java.awt.Image", "Image using System.Drawing"},
             new String[]{"type java.awt.Color", "Color using System.Drawing"});

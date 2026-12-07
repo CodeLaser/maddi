@@ -108,7 +108,8 @@ public class TestSharpenDirectives {
         assertTrue(lines.contains("rename com.itextpdf.a.Node.partialClone -> MemberwiseClone\nremove com.itextpdf.a.Node.partialClone\n"), lines);
         assertTrue(!lines.contains("rename com.itextpdf.a.Node.clone"), lines);
         assertTrue(!lines.contains("member java.util.Map.Entry.getKey") && !lines.contains("member java.util.Map.containsValue"), lines);
-        assertTrue(lines.contains("member java.lang.String.new(byte[],Charset) -> JavaUtil.GetStringForBytes($*) using iText.Commons.Utils\n"), lines);
+        // a String of bytes is maddi's own rule (the charset's GetString), not sharpen's JavaUtil.GetStringForBytes
+        assertTrue(!lines.contains("member java.lang.String.new(byte[],Charset)"), lines);
         // a static method: all its arities in one line
         assertTrue(lines.contains("member java.util.Arrays.binarySearch -> JavaUtil.ArraysBinarySearch($*) using iText.Commons.Utils\n"), lines);
         assertTrue(lines.contains("member java.io.PrintStream.print -> $0.Write($*)\n"), lines);

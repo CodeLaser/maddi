@@ -1147,6 +1147,21 @@ member java.io.InputStreamReader.new/2 -> new StreamReader($1, $2) using System.
 member java.io.BufferedReader.new/1 -> $1
 # java.time, threads, regular expressions
 member java.time.Instant.now/0 -> DateTimeOffset.UtcNow using System
+member java.time.Instant.ofEpochSecond/1 -> DateTimeOffset.FromUnixTimeSeconds($1) using System
+# isBefore, isAfter and isEqual are C#'s comparisons: DateTimeOffset compares the instants, as Java's isEqual does
+member java.time.Instant.isBefore/1 -> ($0 < $1)
+member java.time.Instant.isAfter/1 -> ($0 > $1)
+member java.time.LocalDate.isBefore/1 -> ($0 < $1)
+member java.time.LocalDate.isAfter/1 -> ($0 > $1)
+member java.time.LocalDate.isEqual/1 -> ($0 == $1)
+member java.time.LocalTime.isBefore/1 -> ($0 < $1)
+member java.time.LocalTime.isAfter/1 -> ($0 > $1)
+member java.time.LocalDateTime.isBefore/1 -> ($0 < $1)
+member java.time.LocalDateTime.isAfter/1 -> ($0 > $1)
+member java.time.LocalDateTime.isEqual/1 -> ($0 == $1)
+member java.time.OffsetDateTime.isBefore/1 -> ($0 < $1)
+member java.time.OffsetDateTime.isAfter/1 -> ($0 > $1)
+member java.time.OffsetDateTime.isEqual/1 -> ($0 == $1)
 member java.time.Instant.toEpochMilli/0 -> $0.ToUnixTimeMilliseconds()
 member java.lang.ThreadLocal.get/0 -> $0.Value
 member java.lang.ThreadLocal.set/1 -> $0.Value = $1
