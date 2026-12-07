@@ -1272,6 +1272,72 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * Calendar and Date as Java's: fields set one by one, lenient (January 32 is February 1, MONTH before DAY_OF_MONTH
+     * does not roll over in between), read back in the calendar's zone, a fixed SimpleTimeZone's and UTC's; ZONE_OFFSET,
+     * DAY_OF_WEEK, DAY_OF_YEAR, WEEK_OF_YEAR; add pins the day to the month's length; Date's before, after, getTime and
+     * equals; a proleptic calendar's year 1000; clear (iText kernel's PdfDate and XMPDateTimeImpl, sign's Date
+     * comparisons). Java's run and .NET's print the same.
+     */
+    @Test
+    public void calendarAndDate() {
+        String cs = behaves("calendarAndDate", """
+                package org.example.dates;
+                import java.util.Calendar;
+                import java.util.Date;
+                import java.util.GregorianCalendar;
+                import java.util.Locale;
+                import java.util.SimpleTimeZone;
+                import java.util.TimeZone;
+                public class Dates {
+                    static String show(Calendar c) {
+                        return c.get(Calendar.YEAR) + "-" + (c.get(Calendar.MONTH) + 1) + "-" + c.get(Calendar.DAY_OF_MONTH)
+                               + " " + c.get(Calendar.HOUR_OF_DAY) + ":" + c.get(Calendar.MINUTE) + ":" + c.get(Calendar.SECOND)
+                               + "." + c.get(Calendar.MILLISECOND) + " dow" + c.get(Calendar.DAY_OF_WEEK)
+                               + " doy" + c.get(Calendar.DAY_OF_YEAR) + " w" + c.get(Calendar.WEEK_OF_YEAR)
+                               + " z" + (c.get(Calendar.ZONE_OFFSET) + c.get(Calendar.DST_OFFSET)) / 60000;
+                    }
+                    public static void main(String[] args) {
+                        TimeZone utc = TimeZone.getTimeZone("UTC");
+                        GregorianCalendar c = new GregorianCalendar(utc);
+                        c.setTimeInMillis(0L);
+                        System.out.println(show(c) + " " + c.getTimeInMillis());
+                        c.set(Calendar.YEAR, 2024);
+                        c.set(Calendar.MONTH, Calendar.FEBRUARY);
+                        c.set(Calendar.DAY_OF_MONTH, 29);
+                        c.set(Calendar.HOUR_OF_DAY, 13);
+                        System.out.println(show(c));
+                        c.set(Calendar.DAY_OF_MONTH, 31);
+                        System.out.println(show(c));
+                        c.set(2023, Calendar.JANUARY, 31, 23, 59, 58);
+                        c.add(Calendar.MONTH, 1);
+                        System.out.println(show(c));
+                        c.add(Calendar.SECOND, 3);
+                        c.add(Calendar.DAY_OF_MONTH, 30);
+                        System.out.println(show(c));
+                        c.set(2026, Calendar.DECEMBER, 31, 0, 0, 0);
+                        System.out.println(show(c));
+                        Calendar plus = new GregorianCalendar(new SimpleTimeZone(5 * 3600000 + 30 * 60000, "ZPDF"));
+                        plus.setTime(new Date(c.getTimeInMillis()));
+                        System.out.println(show(plus) + " " + plus.getTimeZone().getRawOffset());
+                        GregorianCalendar old = (GregorianCalendar) Calendar.getInstance(utc, Locale.US);
+                        old.setGregorianChange(new Date(Long.MIN_VALUE));
+                        old.clear();
+                        old.set(1000, Calendar.MARCH, 1);
+                        System.out.println(show(old) + " " + old.getTimeInMillis());
+                        Date a = new Date(1000L);
+                        Date b = new Date(2000L);
+                        System.out.println(a.before(b) + " " + a.after(b) + " " + a.equals(new Date(1000L)) + " "
+                                           + b.getTime() + " " + a.compareTo(b));
+                        Calendar now = Calendar.getInstance();
+                        System.out.println(Math.abs(now.getTimeInMillis() - new Date().getTime()) < 60000);
+                    }
+                }
+                """);
+        contains(cs, "JavaCalendar.YEAR");
+        contains(cs, "new JavaGregorianCalendar(");
+    }
+
+    /**
      * A ByteBuffer allocated, put to, flipped, read with a mark and a rewind, wrapped around part of an array that it
      * shares, sliced, made read-only, decoded past its remaining bytes, its big-endian ints; a gzipped stream read back;
      * an EOFException is an IOException (jsoup's DataUtil in iText styled-xml-parser, iText io's brotli dictionary and

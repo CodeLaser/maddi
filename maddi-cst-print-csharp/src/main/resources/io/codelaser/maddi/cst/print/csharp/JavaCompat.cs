@@ -2539,6 +2539,578 @@ public sealed class JavaByteBuffer : JavaBuffer
         "java.nio.HeapByteBuffer[pos=" + Position() + " lim=" + Limit() + " cap=" + Capacity() + "]";
 }
 
+/// <summary>
+/// java.util.Date: milliseconds since 1970-01-01T00:00:00Z. Its toString is Java's "EEE MMM dd HH:mm:ss zzz yyyy" in
+/// the default time zone, the zone written as GMT+hh:mm where Java writes an abbreviation (CET), but for UTC and GMT.
+/// </summary>
+public class JavaDate : IComparable<JavaDate>, ICloneable
+{
+    private long fastTime;
+
+    public JavaDate() : this(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) { }
+
+    public JavaDate(long date) => fastTime = date;
+
+    public long GetTime() => fastTime;
+
+    public void SetTime(long time) => fastTime = time;
+
+    public bool Before(JavaDate when) => fastTime < when.fastTime;
+
+    public bool After(JavaDate when) => fastTime > when.fastTime;
+
+    public int CompareTo(JavaDate? other) => fastTime.CompareTo(other!.fastTime);
+
+    public override bool Equals(object? obj) => obj is JavaDate d && d.fastTime == fastTime;
+
+    public override int GetHashCode() => (int) fastTime ^ (int) (fastTime >> 32);
+
+    public object Clone() => new JavaDate(fastTime);
+
+    /// <summary>Date.from(Instant) and toInstant: an Instant is a DateTimeOffset.</summary>
+    public static JavaDate From(DateTimeOffset instant) => new(instant.ToUnixTimeMilliseconds());
+
+    public DateTimeOffset ToInstant() => DateTimeOffset.FromUnixTimeMilliseconds(fastTime);
+
+    private static readonly string[] Days = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+    private static readonly string[] Months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+
+    public override string ToString()
+    {
+        var c = new JavaGregorianCalendar();
+        c.SetTimeInMillis(fastTime);
+        int offset = c.Get(JavaCalendar.ZONE_OFFSET) + c.Get(JavaCalendar.DST_OFFSET);
+        string id = c.GetTimeZone().GetID();
+        string zone = offset == 0 && (id == "UTC" || id == "GMT") ? id
+            : "GMT" + (offset < 0 ? "-" : "+") + (Math.Abs(offset) / 3600000).ToString("00") + ":"
+              + (Math.Abs(offset) / 60000 % 60).ToString("00");
+        return Days[c.Get(JavaCalendar.DAY_OF_WEEK) - 1] + " " + Months[c.Get(JavaCalendar.MONTH)] + " "
+               + c.Get(JavaCalendar.DAY_OF_MONTH).ToString("00") + " " + c.Get(JavaCalendar.HOUR_OF_DAY).ToString("00") + ":"
+               + c.Get(JavaCalendar.MINUTE).ToString("00") + ":" + c.Get(JavaCalendar.SECOND).ToString("00") + " " + zone + " "
+               + c.Get(JavaCalendar.YEAR);
+    }
+}
+
+/// <summary>
+/// java.util.TimeZone: an id, a raw offset and the offset at an instant, from .NET's TimeZoneInfo (IANA ids on every
+/// platform), or fixed. An id Java does not know is GMT, as in Java; GMT+hh:mm is a fixed zone.
+/// </summary>
+public class JavaTimeZone : ICloneable
+{
+    private static JavaTimeZone? defaultZone;
+    private readonly TimeZoneInfo? info;
+    private readonly int rawOffset;
+    private string id;
+
+    protected JavaTimeZone(string id, int rawOffset)
+    {
+        this.id = id;
+        this.rawOffset = rawOffset;
+    }
+
+    private JavaTimeZone(TimeZoneInfo info, string id)
+    {
+        this.info = info;
+        this.id = id;
+        rawOffset = (int) info.BaseUtcOffset.TotalMilliseconds;
+    }
+
+    public static JavaTimeZone GetTimeZone(string id)
+    {
+        if (id == "UTC" || id == "GMT" || id == "Z") return new JavaTimeZone(id == "Z" ? "UTC" : id, 0);
+        var custom = Regex.Match(id, @"^GMT([+-])(\d{1,2}):?(\d{2})?$");
+        if (custom.Success)
+        {
+            int ms = (int.Parse(custom.Groups[2].Value) * 60 + (custom.Groups[3].Success ? int.Parse(custom.Groups[3].Value) : 0)) * 60000;
+            if (custom.Groups[1].Value == "-") ms = -ms;
+            return new JavaTimeZone("GMT" + custom.Groups[1].Value + (Math.Abs(ms) / 3600000).ToString("00") + ":"
+                                    + (Math.Abs(ms) / 60000 % 60).ToString("00"), ms);
+        }
+        try
+        {
+            return new JavaTimeZone(TimeZoneInfo.FindSystemTimeZoneById(id), id);
+        }
+        catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return new JavaTimeZone("GMT", 0);
+        }
+    }
+
+    public static JavaTimeZone GetDefault()
+    {
+        var zone = defaultZone ?? new JavaTimeZone(TimeZoneInfo.Local, TimeZoneInfo.Local.Id);
+        return (JavaTimeZone) zone.Clone();
+    }
+
+    public static void SetDefault(JavaTimeZone? zone) => defaultZone = zone;
+
+    public string GetID() => id;
+
+    public void SetID(string id) => this.id = id;
+
+    public virtual int GetRawOffset() => rawOffset;
+
+    /// <summary>The offset from UTC at the instant, daylight saving time included.</summary>
+    public virtual int GetOffset(long date)
+    {
+        if (info == null) return rawOffset;
+        // TimeZoneInfo knows years 1 to 9999: outside them, the raw offset
+        if (date < -62135596800000L || date > 253402300799999L) return rawOffset;
+        return (int) info.GetUtcOffset(DateTimeOffset.FromUnixTimeMilliseconds(date)).TotalMilliseconds;
+    }
+
+    public bool UseDaylightTime() => info != null && info.SupportsDaylightSavingTime;
+
+    public bool InDaylightTime(JavaDate date) => GetOffset(date.GetTime()) != GetRawOffset();
+
+    public int GetDSTSavings() => UseDaylightTime() ? 3600000 : 0;
+
+    public bool HasSameRules(JavaTimeZone? other) =>
+        other != null && rawOffset == other.rawOffset && (info?.Id == other.info?.Id);
+
+    public virtual object Clone() => MemberwiseClone();
+
+    public override string ToString() => GetType().Name + "[id=\"" + id + "\",offset=" + rawOffset + "]";
+}
+
+/// <summary>java.util.SimpleTimeZone of a raw offset and an id: a fixed offset, no daylight saving time.</summary>
+public class JavaSimpleTimeZone : JavaTimeZone
+{
+    public JavaSimpleTimeZone(int rawOffset, string id) : base(id, rawOffset) { }
+}
+
+/// <summary>
+/// java.util.Calendar, its fields Java's numbers and lazy as Java's: set marks a field, and the time is computed from
+/// the fields at the next get, lenient (January 32 is February 1); then every field is computed from the time in the
+/// calendar's zone. add pins the day to the month's length for YEAR and MONTH, as Java's does. Dates are proleptic
+/// Gregorian, as GregorianCalendar.setGregorianChange(new Date(Long.MIN_VALUE)) makes Java's: before 1582-10-15 Java's
+/// default calendar is Julian. Weeks start on Sunday, the first week holding January 1 (Locale.US).
+/// </summary>
+public abstract class JavaCalendar : IComparable<JavaCalendar>, ICloneable
+{
+    public const int ERA = 0, YEAR = 1, MONTH = 2, WEEK_OF_YEAR = 3, WEEK_OF_MONTH = 4, DATE = 5, DAY_OF_MONTH = 5,
+        DAY_OF_YEAR = 6, DAY_OF_WEEK = 7, DAY_OF_WEEK_IN_MONTH = 8, AM_PM = 9, HOUR = 10, HOUR_OF_DAY = 11, MINUTE = 12,
+        SECOND = 13, MILLISECOND = 14, ZONE_OFFSET = 15, DST_OFFSET = 16, FIELD_COUNT = 17;
+
+    public const int JANUARY = 0, FEBRUARY = 1, MARCH = 2, APRIL = 3, MAY = 4, JUNE = 5, JULY = 6, AUGUST = 7,
+        SEPTEMBER = 8, OCTOBER = 9, NOVEMBER = 10, DECEMBER = 11, UNDECIMBER = 12;
+
+    public const int SUNDAY = 1, MONDAY = 2, TUESDAY = 3, WEDNESDAY = 4, THURSDAY = 5, FRIDAY = 6, SATURDAY = 7;
+
+    public const int AM = 0, PM = 1;
+
+    private const long DayMillis = 86400000L;
+    private const int Unset = 0, Computed = 1;
+
+    private int[] fields = new int[FIELD_COUNT];
+    private int[] stamp = new int[FIELD_COUNT];
+    private int nextStamp = 2;
+    private long time;
+    private bool isTimeSet;
+    private bool areFieldsSet;
+    private JavaTimeZone zone;
+    private bool lenient = true;
+
+    protected JavaCalendar(JavaTimeZone zone)
+    {
+        this.zone = zone;
+        SetTimeInMillis(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    }
+
+    public static JavaCalendar GetInstance() => new JavaGregorianCalendar();
+
+    public static JavaCalendar GetInstance(JavaTimeZone zone) => new JavaGregorianCalendar(zone);
+
+    /// <summary>The locale chooses no calendar here: Gregorian, weeks as Locale.US's.</summary>
+    public static JavaCalendar GetInstance(CultureInfo locale) => new JavaGregorianCalendar();
+
+    public static JavaCalendar GetInstance(JavaTimeZone zone, CultureInfo locale) => new JavaGregorianCalendar(zone);
+
+    public int Get(int field)
+    {
+        Complete();
+        return fields[field];
+    }
+
+    public void Set(int field, int value)
+    {
+        if (areFieldsSet && !isTimeSet) Complete();
+        fields[field] = value;
+        stamp[field] = nextStamp++;
+        isTimeSet = false;
+        areFieldsSet = false;
+    }
+
+    public void Set(int year, int month, int date)
+    {
+        Set(YEAR, year);
+        Set(MONTH, month);
+        Set(DATE, date);
+    }
+
+    public void Set(int year, int month, int date, int hourOfDay, int minute)
+    {
+        Set(year, month, date);
+        Set(HOUR_OF_DAY, hourOfDay);
+        Set(MINUTE, minute);
+    }
+
+    public void Set(int year, int month, int date, int hourOfDay, int minute, int second)
+    {
+        Set(year, month, date, hourOfDay, minute);
+        Set(SECOND, second);
+    }
+
+    /// <summary>clear: every field unset, the time too; the next get computes from 1970-01-01 00:00 in the zone.</summary>
+    public void Clear()
+    {
+        Array.Clear(fields);
+        Array.Clear(stamp);
+        isTimeSet = false;
+        areFieldsSet = false;
+    }
+
+    public void Clear(int field)
+    {
+        fields[field] = 0;
+        stamp[field] = Unset;
+        isTimeSet = false;
+        areFieldsSet = false;
+    }
+
+    public bool IsSet(int field) => stamp[field] != Unset;
+
+    public JavaDate GetTime() => new(GetTimeInMillis());
+
+    public void SetTime(JavaDate date) => SetTimeInMillis(date.GetTime());
+
+    public long GetTimeInMillis()
+    {
+        if (!isTimeSet) UpdateTime();
+        return time;
+    }
+
+    public void SetTimeInMillis(long millis)
+    {
+        time = millis;
+        isTimeSet = true;
+        ComputeFields();
+        for (int i = 0; i < FIELD_COUNT; i++) stamp[i] = Computed;
+        areFieldsSet = true;
+    }
+
+    public JavaTimeZone GetTimeZone() => zone;
+
+    public void SetTimeZone(JavaTimeZone value)
+    {
+        zone = value;
+        areFieldsSet = false;
+    }
+
+    public bool IsLenient() => lenient;
+
+    public void SetLenient(bool value) => lenient = value;
+
+    public int GetFirstDayOfWeek() => SUNDAY;
+
+    public int GetMinimalDaysInFirstWeek() => 1;
+
+    /// <summary>add: YEAR and MONTH keep the day, pinned to the new month's length; days keep the wall time; the
+    /// rest are a span of time.</summary>
+    public virtual void Add(int field, int amount)
+    {
+        if (amount == 0) return;
+        Complete();
+        switch (field)
+        {
+            case YEAR:
+            case MONTH:
+            {
+                long months = (long) fields[MONTH] + (field == YEAR ? 12L * amount : amount);
+                int year = Year() + (int) Math.Floor(months / 12.0);
+                int month = (int) (((months % 12) + 12) % 12);
+                int day = Math.Min(fields[DAY_OF_MONTH], DaysInMonth(year, month + 1));
+                SetLocal(year, month, day);
+                break;
+            }
+            case DAY_OF_MONTH:
+            case DAY_OF_YEAR:
+            case DAY_OF_WEEK:
+                AddDays(amount);
+                break;
+            case WEEK_OF_YEAR:
+            case WEEK_OF_MONTH:
+            case DAY_OF_WEEK_IN_MONTH:
+                AddDays(7L * amount);
+                break;
+            case AM_PM:
+                SetTimeInMillis(time + 43200000L * amount);
+                break;
+            case HOUR:
+            case HOUR_OF_DAY:
+                SetTimeInMillis(time + 3600000L * amount);
+                break;
+            case MINUTE:
+                SetTimeInMillis(time + 60000L * amount);
+                break;
+            case SECOND:
+                SetTimeInMillis(time + 1000L * amount);
+                break;
+            case MILLISECOND:
+                SetTimeInMillis(time + amount);
+                break;
+            case ZONE_OFFSET:
+            case DST_OFFSET:
+                SetTimeInMillis(time - amount);
+                break;
+            default:
+                throw new ArgumentException(nameof(field));
+        }
+    }
+
+    public int GetActualMaximum(int field)
+    {
+        Complete();
+        return field switch
+        {
+            DAY_OF_MONTH => DaysInMonth(Year(), fields[MONTH] + 1),
+            DAY_OF_YEAR => IsLeap(Year()) ? 366 : 365,
+            MONTH => DECEMBER,
+            DAY_OF_WEEK => SATURDAY,
+            HOUR_OF_DAY => 23,
+            HOUR => 11,
+            MINUTE or SECOND => 59,
+            MILLISECOND => 999,
+            _ => throw new ArgumentException(nameof(field)),
+        };
+    }
+
+    public int GetActualMinimum(int field) => field switch
+    {
+        DAY_OF_MONTH or DAY_OF_YEAR or DAY_OF_WEEK or WEEK_OF_YEAR => 1,
+        _ => 0,
+    };
+
+    public bool Before(object? when) => when is JavaCalendar c && GetTimeInMillis() < c.GetTimeInMillis();
+
+    public bool After(object? when) => when is JavaCalendar c && GetTimeInMillis() > c.GetTimeInMillis();
+
+    public int CompareTo(JavaCalendar? other) => GetTimeInMillis().CompareTo(other!.GetTimeInMillis());
+
+    public override bool Equals(object? obj) => obj is JavaCalendar c && GetTimeInMillis() == c.GetTimeInMillis()
+                                                && lenient == c.lenient && zone.HasSameRules(c.zone);
+
+    public override int GetHashCode()
+    {
+        long t = GetTimeInMillis();
+        return (lenient ? 1 : 0) ^ (int) t ^ (int) (t >> 32) ^ zone.GetRawOffset();
+    }
+
+    public virtual object Clone()
+    {
+        var copy = (JavaCalendar) MemberwiseClone();
+        copy.fields = (int[]) fields.Clone();
+        copy.stamp = (int[]) stamp.Clone();
+        copy.zone = (JavaTimeZone) zone.Clone();
+        return copy;
+    }
+
+    private void Complete()
+    {
+        if (!isTimeSet) UpdateTime();
+        if (!areFieldsSet)
+        {
+            ComputeFields();
+            areFieldsSet = true;
+        }
+    }
+
+    private void UpdateTime()
+    {
+        time = ComputeTime();
+        isTimeSet = true;
+        ComputeFields();
+        areFieldsSet = true;
+    }
+
+    private int Year() => fields[ERA] == 0 && stamp[ERA] != Unset ? 1 - fields[YEAR] : fields[YEAR];
+
+    private int Value(int field, int otherwise) => stamp[field] == Unset ? otherwise : fields[field];
+
+    /// <summary>The time of the fields: the latest of day of month and day of year chooses the date, of HOUR_OF_DAY
+    /// and HOUR with AM_PM the hour; a ZONE_OFFSET set by hand replaces the zone's.</summary>
+    private long ComputeTime()
+    {
+        int year = Value(YEAR, 1970);
+        if (stamp[ERA] != Unset && fields[ERA] == 0) year = 1 - year;
+        long days;
+        if (stamp[DAY_OF_YEAR] > Math.Max(stamp[MONTH], stamp[DAY_OF_MONTH]))
+        {
+            days = DaysFromCivil(year, 1, 1) + Value(DAY_OF_YEAR, 1) - 1;
+        }
+        else
+        {
+            long month = Value(MONTH, JANUARY);
+            year += (int) Math.Floor(month / 12.0);
+            month = ((month % 12) + 12) % 12;
+            days = DaysFromCivil(year, (int) month + 1, 1) + Value(DAY_OF_MONTH, 1) - 1;
+        }
+        long hourOfDay = Math.Max(stamp[HOUR], stamp[AM_PM]) > stamp[HOUR_OF_DAY]
+            ? 12L * Value(AM_PM, AM) + Value(HOUR, 0)
+            : Value(HOUR_OF_DAY, 0);
+        long local = days * DayMillis + hourOfDay * 3600000L + Value(MINUTE, 0) * 60000L + Value(SECOND, 0) * 1000L
+                     + Value(MILLISECOND, 0);
+        if (!lenient) Validate();
+        if (stamp[ZONE_OFFSET] >= 2 || stamp[DST_OFFSET] >= 2)
+        {
+            int offset = (stamp[ZONE_OFFSET] >= 2 ? fields[ZONE_OFFSET] : zone.GetRawOffset())
+                         + (stamp[DST_OFFSET] >= 2 ? fields[DST_OFFSET] : 0);
+            return local - offset;
+        }
+        // the zone's offset at the local time: first as if the raw offset held
+        long guess = local - zone.GetRawOffset();
+        return local - zone.GetOffset(local - zone.GetOffset(guess));
+    }
+
+    private void Validate()
+    {
+        void Check(int field, int min, int max)
+        {
+            if (stamp[field] >= 2 && (fields[field] < min || fields[field] > max)) throw new ArgumentException(FieldName(field));
+        }
+        Check(MONTH, 0, 11);
+        Check(HOUR_OF_DAY, 0, 23);
+        Check(HOUR, 0, 11);
+        Check(MINUTE, 0, 59);
+        Check(SECOND, 0, 59);
+        Check(MILLISECOND, 0, 999);
+        int year = Value(YEAR, 1970);
+        Check(DAY_OF_MONTH, 1, DaysInMonth(year, Math.Clamp(Value(MONTH, 0), 0, 11) + 1));
+        Check(DAY_OF_YEAR, 1, IsLeap(year) ? 366 : 365);
+    }
+
+    private static string FieldName(int field) => new[]
+    {
+        "ERA", "YEAR", "MONTH", "WEEK_OF_YEAR", "WEEK_OF_MONTH", "DAY_OF_MONTH", "DAY_OF_YEAR", "DAY_OF_WEEK",
+        "DAY_OF_WEEK_IN_MONTH", "AM_PM", "HOUR", "HOUR_OF_DAY", "MINUTE", "SECOND", "MILLISECOND", "ZONE_OFFSET",
+        "DST_OFFSET",
+    }[field];
+
+    private void ComputeFields()
+    {
+        int offset = zone.GetOffset(time);
+        int raw = zone.GetRawOffset();
+        long local = time + offset;
+        long days = FloorDiv(local, DayMillis);
+        long ms = local - days * DayMillis;
+        CivilFromDays(days, out int y, out int m, out int d);
+        fields[ERA] = y > 0 ? 1 : 0;
+        fields[YEAR] = y > 0 ? y : 1 - y;
+        fields[MONTH] = m - 1;
+        fields[DAY_OF_MONTH] = d;
+        int dayOfYear = (int) (days - DaysFromCivil(y, 1, 1)) + 1;
+        fields[DAY_OF_YEAR] = dayOfYear;
+        int dayOfWeek = (int) (((days + 4) % 7 + 7) % 7) + 1;
+        fields[DAY_OF_WEEK] = dayOfWeek;
+        fields[DAY_OF_WEEK_IN_MONTH] = (d - 1) / 7 + 1;
+        int firstOfMonth = ((dayOfWeek - 1 - (d - 1)) % 7 + 7) % 7;  // 0 = Sunday
+        fields[WEEK_OF_MONTH] = (d - 1 + firstOfMonth) / 7 + 1;
+        int firstOfYear = ((dayOfWeek - 1 - (dayOfYear - 1)) % 7 + 7) % 7;
+        long weekStart = days - (dayOfWeek - 1);
+        fields[WEEK_OF_YEAR] = weekStart + 6 >= DaysFromCivil(y + 1, 1, 1) ? 1 : (dayOfYear - 1 + firstOfYear) / 7 + 1;
+        int hour = (int) (ms / 3600000L);
+        fields[HOUR_OF_DAY] = hour;
+        fields[AM_PM] = hour / 12;
+        fields[HOUR] = hour % 12;
+        fields[MINUTE] = (int) (ms / 60000L % 60);
+        fields[SECOND] = (int) (ms / 1000L % 60);
+        fields[MILLISECOND] = (int) (ms % 1000L);
+        fields[ZONE_OFFSET] = raw;
+        fields[DST_OFFSET] = offset - raw;
+    }
+
+    private void SetLocal(int year, int month, int day)
+    {
+        Set(ERA, year > 0 ? 1 : 0);
+        Set(YEAR, year > 0 ? year : 1 - year);
+        Set(MONTH, month);
+        Set(DAY_OF_MONTH, day);
+        Complete();
+    }
+
+    private void AddDays(long amount)
+    {
+        long days = DaysFromCivil(Year(), fields[MONTH] + 1, fields[DAY_OF_MONTH]) + amount;
+        CivilFromDays(days, out int y, out int m, out int d);
+        SetLocal(y, m - 1, d);
+    }
+
+    protected static bool IsLeap(int year) => year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+
+    private static int DaysInMonth(int year, int month) =>
+        month == 2 ? (IsLeap(year) ? 29 : 28) : month is 4 or 6 or 9 or 11 ? 30 : 31;
+
+    private static long FloorDiv(long a, long b) => a / b - ((a % b != 0) && ((a < 0) != (b < 0)) ? 1 : 0);
+
+    /// <summary>Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's algorithm).</summary>
+    private static long DaysFromCivil(long y, int m, int d)
+    {
+        y -= m <= 2 ? 1 : 0;
+        long era = FloorDiv(y, 400);
+        long yoe = y - era * 400;
+        long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+        long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        return era * 146097 + doe - 719468;
+    }
+
+    private static void CivilFromDays(long z, out int y, out int m, out int d)
+    {
+        z += 719468;
+        long era = FloorDiv(z, 146097);
+        long doe = z - era * 146097;
+        long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        long mp = (5 * doy + 2) / 153;
+        d = (int) (doy - (153 * mp + 2) / 5 + 1);
+        m = (int) (mp < 10 ? mp + 3 : mp - 9);
+        y = (int) (yoe + era * 400 + (m <= 2 ? 1 : 0));
+    }
+}
+
+/// <summary>java.util.GregorianCalendar: JavaCalendar's, proleptic; setGregorianChange is kept, and changes nothing.</summary>
+public class JavaGregorianCalendar : JavaCalendar
+{
+    public const int BC = 0, AD = 1;
+
+    private JavaDate gregorianChange = new(-12219292800000L);
+
+    public JavaGregorianCalendar() : base(JavaTimeZone.GetDefault()) { }
+
+    public JavaGregorianCalendar(JavaTimeZone zone) : base(zone) { }
+
+    public JavaGregorianCalendar(CultureInfo locale) : base(JavaTimeZone.GetDefault()) { }
+
+    public JavaGregorianCalendar(JavaTimeZone zone, CultureInfo locale) : base(zone) { }
+
+    public JavaGregorianCalendar(int year, int month, int dayOfMonth) : this(year, month, dayOfMonth, 0, 0, 0) { }
+
+    public JavaGregorianCalendar(int year, int month, int dayOfMonth, int hourOfDay, int minute)
+        : this(year, month, dayOfMonth, hourOfDay, minute, 0) { }
+
+    public JavaGregorianCalendar(int year, int month, int dayOfMonth, int hourOfDay, int minute, int second)
+        : base(JavaTimeZone.GetDefault())
+    {
+        Clear();
+        Set(year, month, dayOfMonth, hourOfDay, minute, second);
+    }
+
+    public void SetGregorianChange(JavaDate date) => gregorianChange = date;
+
+    public JavaDate GetGregorianChange() => gregorianChange;
+
+    public bool IsLeapYear(int year) => IsLeap(year);
+}
+
 /// <summary>java.io.CharArrayWriter: a StringWriter, whose characters ToCharArray gives and Reset discards.</summary>
 public class CharArrayWriter : StringWriter
 {

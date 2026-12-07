@@ -297,6 +297,13 @@ pascal java.nio.ByteBuffer -> JavaByteBuffer using Maddi.JavaCompat
 # that a call through them, a GZIPOutputStream's, keeps OutputStream's rules
 type java.io.FilterInputStream -> JavaFilterInputStream using Maddi.JavaCompat
 type java.io.FilterOutputStream -> JavaFilterOutputStream using Maddi.JavaCompat
+# java.util's Date, Calendar, GregorianCalendar, TimeZone and SimpleTimeZone: JavaCompat's, Java's lazy, lenient fields
+# and numbering (JavaCalendar), proleptic Gregorian; Date.from and toInstant with an Instant, a DateTimeOffset
+pascal java.util.Date -> JavaDate using Maddi.JavaCompat
+pascal java.util.Calendar -> JavaCalendar using Maddi.JavaCompat
+pascal java.util.GregorianCalendar -> JavaGregorianCalendar using Maddi.JavaCompat
+pascal java.util.TimeZone -> JavaTimeZone using Maddi.JavaCompat
+pascal java.util.SimpleTimeZone -> JavaSimpleTimeZone using Maddi.JavaCompat
 pascal java.io.CharArrayWriter -> CharArrayWriter using Maddi.JavaCompat
 pascal java.io.CharArrayReader -> CharArrayReader using Maddi.JavaCompat
 pascal java.io.InterruptedIOException -> InterruptedIOException using Maddi.JavaCompat
@@ -1241,6 +1248,50 @@ member java.lang.ThreadLocal.withInitial/1 -> new ThreadLocal<{R0}>($1) using Sy
 member java.util.regex.Pattern.compile/1 -> new Regex($1) using System.Text.RegularExpressions
 member java.util.regex.Pattern.compile/2 -> JavaPatterns.Compile($1, $2) using Maddi.JavaCompat
 member java.util.regex.Pattern.flags/0 -> JavaPatterns.Flags($0) using Maddi.JavaCompat
+# Calendar's fields and constants: Java's numbers
+field java.util.Calendar.ERA -> JavaCalendar.ERA using Maddi.JavaCompat
+field java.util.Calendar.YEAR -> JavaCalendar.YEAR using Maddi.JavaCompat
+field java.util.Calendar.MONTH -> JavaCalendar.MONTH using Maddi.JavaCompat
+field java.util.Calendar.WEEK_OF_YEAR -> JavaCalendar.WEEK_OF_YEAR using Maddi.JavaCompat
+field java.util.Calendar.WEEK_OF_MONTH -> JavaCalendar.WEEK_OF_MONTH using Maddi.JavaCompat
+field java.util.Calendar.DATE -> JavaCalendar.DATE using Maddi.JavaCompat
+field java.util.Calendar.DAY_OF_MONTH -> JavaCalendar.DAY_OF_MONTH using Maddi.JavaCompat
+field java.util.Calendar.DAY_OF_YEAR -> JavaCalendar.DAY_OF_YEAR using Maddi.JavaCompat
+field java.util.Calendar.DAY_OF_WEEK -> JavaCalendar.DAY_OF_WEEK using Maddi.JavaCompat
+field java.util.Calendar.DAY_OF_WEEK_IN_MONTH -> JavaCalendar.DAY_OF_WEEK_IN_MONTH using Maddi.JavaCompat
+field java.util.Calendar.AM_PM -> JavaCalendar.AM_PM using Maddi.JavaCompat
+field java.util.Calendar.HOUR -> JavaCalendar.HOUR using Maddi.JavaCompat
+field java.util.Calendar.HOUR_OF_DAY -> JavaCalendar.HOUR_OF_DAY using Maddi.JavaCompat
+field java.util.Calendar.MINUTE -> JavaCalendar.MINUTE using Maddi.JavaCompat
+field java.util.Calendar.SECOND -> JavaCalendar.SECOND using Maddi.JavaCompat
+field java.util.Calendar.MILLISECOND -> JavaCalendar.MILLISECOND using Maddi.JavaCompat
+field java.util.Calendar.ZONE_OFFSET -> JavaCalendar.ZONE_OFFSET using Maddi.JavaCompat
+field java.util.Calendar.DST_OFFSET -> JavaCalendar.DST_OFFSET using Maddi.JavaCompat
+field java.util.Calendar.FIELD_COUNT -> JavaCalendar.FIELD_COUNT using Maddi.JavaCompat
+field java.util.Calendar.JANUARY -> JavaCalendar.JANUARY using Maddi.JavaCompat
+field java.util.Calendar.FEBRUARY -> JavaCalendar.FEBRUARY using Maddi.JavaCompat
+field java.util.Calendar.MARCH -> JavaCalendar.MARCH using Maddi.JavaCompat
+field java.util.Calendar.APRIL -> JavaCalendar.APRIL using Maddi.JavaCompat
+field java.util.Calendar.MAY -> JavaCalendar.MAY using Maddi.JavaCompat
+field java.util.Calendar.JUNE -> JavaCalendar.JUNE using Maddi.JavaCompat
+field java.util.Calendar.JULY -> JavaCalendar.JULY using Maddi.JavaCompat
+field java.util.Calendar.AUGUST -> JavaCalendar.AUGUST using Maddi.JavaCompat
+field java.util.Calendar.SEPTEMBER -> JavaCalendar.SEPTEMBER using Maddi.JavaCompat
+field java.util.Calendar.OCTOBER -> JavaCalendar.OCTOBER using Maddi.JavaCompat
+field java.util.Calendar.NOVEMBER -> JavaCalendar.NOVEMBER using Maddi.JavaCompat
+field java.util.Calendar.DECEMBER -> JavaCalendar.DECEMBER using Maddi.JavaCompat
+field java.util.Calendar.UNDECIMBER -> JavaCalendar.UNDECIMBER using Maddi.JavaCompat
+field java.util.Calendar.SUNDAY -> JavaCalendar.SUNDAY using Maddi.JavaCompat
+field java.util.Calendar.MONDAY -> JavaCalendar.MONDAY using Maddi.JavaCompat
+field java.util.Calendar.TUESDAY -> JavaCalendar.TUESDAY using Maddi.JavaCompat
+field java.util.Calendar.WEDNESDAY -> JavaCalendar.WEDNESDAY using Maddi.JavaCompat
+field java.util.Calendar.THURSDAY -> JavaCalendar.THURSDAY using Maddi.JavaCompat
+field java.util.Calendar.FRIDAY -> JavaCalendar.FRIDAY using Maddi.JavaCompat
+field java.util.Calendar.SATURDAY -> JavaCalendar.SATURDAY using Maddi.JavaCompat
+field java.util.Calendar.AM -> JavaCalendar.AM using Maddi.JavaCompat
+field java.util.Calendar.PM -> JavaCalendar.PM using Maddi.JavaCompat
+field java.util.GregorianCalendar.BC -> JavaGregorianCalendar.BC using Maddi.JavaCompat
+field java.util.GregorianCalendar.AD -> JavaGregorianCalendar.AD using Maddi.JavaCompat
 field java.util.regex.Pattern.UNIX_LINES -> JavaPatterns.UNIX_LINES using Maddi.JavaCompat
 field java.util.regex.Pattern.CASE_INSENSITIVE -> JavaPatterns.CASE_INSENSITIVE using Maddi.JavaCompat
 field java.util.regex.Pattern.COMMENTS -> JavaPatterns.COMMENTS using Maddi.JavaCompat
