@@ -10,10 +10,12 @@
 # compile, errors 3: AbstractResultMatrix<T>.CreateFixedSizedList x2, CS1503.
 # 2026-12-07, 38fc0c25c: a static method called through this (this.<T>createFixedSizedList): 53 compile, errors 1.
 # (compilingFiles 52 -> 53, errors 3 -> 1)
+# 2026-12-07, 7a50723bb: an enum's X? into a library collection of X cast (WellTaggedPdfConfig's
+# conformance.add after the null check): the module compiles whole, 54 files, errors 0.
 types	55
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	54
-compilingFiles	53
+compilingFiles	54
 unmappedJdkUses	0
-errors	1
+errors	0
