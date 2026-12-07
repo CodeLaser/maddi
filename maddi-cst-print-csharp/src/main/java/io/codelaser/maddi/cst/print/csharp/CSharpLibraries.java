@@ -287,7 +287,18 @@ public final class CSharpLibraries implements LibraryMapping {
 
     @Override
     public CodeMapping field(FieldInfo fieldInfo) {
-        return first(m -> m.field(fieldInfo));
+        // a field's row is written for its library's C# type of the owner: where another library's type is the one in
+        // use (sharpen's iText CRLReason, not JavaCompat's JavaCRLReason), that library's rows, or none
+        TypeMapping used = type(fieldInfo.owner());
+        for (LibraryMapping m : mappings) {
+            CodeMapping field = m.field(fieldInfo);
+            if (field == null) continue;
+            TypeMapping own = m.type(fieldInfo.owner());
+            if (used != null && own != null && !(used.template().equals(own.template())
+                                                 && Objects.equals(used.namespace(), own.namespace()))) continue;
+            return field;
+        }
+        return null;
     }
 
     @Override
