@@ -228,6 +228,39 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         assertFalse(cs.contains("IJavaIterator") || cs.contains("AsEnumerator"), cs);
     }
 
+    /**
+     * iterators=ienumerator: a class of the program that implements Iterator (iText's ReversedCharsIterator) is an
+     * IEnumerator over its own hasNext() and next(), as sharpen's hand-written one; used as a Java iterator, through its
+     * interface, and by its own methods. Java's run and .NET's print the same.
+     */
+    @Test
+    public void ownIteratorAsIEnumerator() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.choose("iterators=ienumerator"));
+        String cs = behaves("ownIteratorAsIEnumerator", """
+                package org.example.policies;
+                import java.util.Iterator;
+                public class Range implements Iterator<Integer> {
+                    private int at;
+                    private final int end;
+                    Range(int from, int end) { this.at = from; this.end = end; }
+                    @Override public boolean hasNext() { return at < end; }
+                    @Override public Integer next() { return at++; }
+                    static int sum(Iterator<Integer> it) {
+                        int s = 0;
+                        while (it.hasNext()) s += it.next();
+                        return s;
+                    }
+                    public static void main(String[] args) {
+                        Range own = new Range(0, 3);
+                        int first = own.next();
+                        System.out.println(sum(new Range(1, 5)) + " " + first + " " + own.hasNext());
+                    }
+                }
+                """);
+        contains(cs, "public sealed class Range : IEnumerator<int> {");
+        contains(cs, "public bool MoveNext() { if (!HasNext()) return false; Current = Next(); return true; }");
+    }
+
     /** ADAPTER: an interface with a lambda adapter; OPEN: no class sealed, every method virtual. */
     @Test
     public void adapterOpen() {

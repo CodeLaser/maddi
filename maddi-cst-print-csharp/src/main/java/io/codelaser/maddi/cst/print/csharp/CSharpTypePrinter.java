@@ -281,6 +281,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 .forEach(lt -> members.add(new CSharpTypePrinter(lt, formatter2).print(importData, true)));
         if (CSharpNames.librarySingleAbstractMethod(typeInfo) != null) members.add(librarySingleAbstractMethod(q));
         members.addAll(enumerable(q));
+        members.addAll(enumerator(q));
         if (record) members.addAll(accessorImplementations(components, q));
         if (record) members.addAll(recordHashCode(components));
         if (record) members.addAll(recordToString(components));
@@ -573,6 +574,39 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
      * A class implementing Java's Iterable is C#'s IEnumerable: its GetEnumerator walks its {@code iterator()}, so that
      * foreach and LINQ work on it.
      */
+    /**
+     * A class of the program that implements Java's Iterator where the mapping makes it .NET's IEnumerator
+     * ({@code iterators=ienumerator}, iText's ReversedCharsIterator): the enumerator over its own hasNext() and next(),
+     * as sharpen's hand-written one has it. MoveNext() takes the next element as Current.
+     */
+    private List<OutputBuilder> enumerator(Qualification q) {
+        if (typeInfo.isInterface() || !CSharpNames.translated(typeInfo)) return List.of();
+        ParameterizedType iterator = typeInfo.interfacesImplemented().stream()
+                .filter(i -> i.typeInfo() != null && "java.util.Iterator".equals(i.typeInfo().fullyQualifiedName()))
+                .findFirst().orElse(null);
+        if (iterator == null) return List.of();
+        LibraryMapping.TypeMapping mapping = CSharpContext.libraries().type(iterator.typeInfo());
+        if (mapping == null || !mapping.template().startsWith("IEnumerator")) return List.of();
+        String element = iterator.parameters().isEmpty() ? "object"
+                : CSharpTypeName.argument(iterator.parameters().getFirst(), q);
+        List<MethodInfo> methods = CstQueries.classChain(typeInfo).stream().flatMap(t -> t.methods().stream())
+                .filter(m -> !m.isStatic() && m.parameters().isEmpty()).toList();
+        String hasNext = methods.stream().filter(m -> "hasNext".equals(m.name())).findFirst()
+                .map(CSharpNames::method).orElse("HasNext");
+        String next = methods.stream().filter(m -> "next".equals(m.name())).findFirst()
+                .map(CSharpNames::method).orElse("Next");
+        boolean disposes = methods.stream().anyMatch(m -> "Dispose".equals(CSharpContext.libraries().overrideName(m)));
+        List<OutputBuilder> out = new ArrayList<>();
+        out.add(new OutputBuilderImpl().add(new TextImpl("public " + element + " Current { get; private set; }")));
+        out.add(new OutputBuilderImpl().add(new TextImpl(
+                "object System.Collections.IEnumerator.Current => Current;")));
+        out.add(new OutputBuilderImpl().add(new TextImpl("public bool MoveNext() { if (!" + hasNext
+                + "()) return false; Current = " + next + "(); return true; }")));
+        out.add(new OutputBuilderImpl().add(new TextImpl("public void Reset() => throw new System.NotSupportedException();")));
+        if (!disposes) out.add(new OutputBuilderImpl().add(new TextImpl("public void Dispose() { }")));
+        return out;
+    }
+
     private List<OutputBuilder> enumerable(Qualification q) {
         ParameterizedType iterable = typeInfo.interfacesImplemented().stream()
                 .filter(i -> i.typeInfo() != null && "java.lang.Iterable".equals(i.typeInfo().fullyQualifiedName()))
