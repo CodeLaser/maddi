@@ -665,6 +665,11 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
     }
 
     @Override
+    public int inlineArrayLength() {
+        return inspection.get().inlineArrayLength();
+    }
+
+    @Override
     public int anonymousTypes() {
         return inspection.get().anonymousTypes();
     }
@@ -934,6 +939,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         TypeInfo.Builder builder = typeInfo.builder();
         // comments and annotations: in phase 3, rewired, once every member they may name exists
         builder.setTypeNature(typeNature()).setZeroInstance(hasZeroInstance()).setStackOnly(isStackOnly())
+                .setInlineArrayLength(inlineArrayLength())
                 .setSource(rewireSource(infoMap))
                 .setSynthetic(isSynthetic())
                 .setParentClass(parentClass() == null ? null : parentClass().rewire(infoMap))
@@ -1241,6 +1247,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         b.setTypeNature(typeNature());
         b.setZeroInstance(hasZeroInstance());
         b.setStackOnly(isStackOnly());
+        b.setInlineArrayLength(inlineArrayLength());
         b.setParentClass(parentClass());
         b.setSource(source());
         b.setSynthetic(isSynthetic());

@@ -185,6 +185,11 @@ public class LocalVariableCreationImpl extends StatementImpl implements LocalVar
 
     @Override
     public OutputBuilder print(Qualification qualification) {
+        return printDeclaration(qualification).add(SymbolEnum.SEMICOLON);
+    }
+
+    /** The declaration without its semicolon: in C#'s {@code fixed (int* p = &a[0])} (FixedStatementImpl). */
+    public OutputBuilder printDeclaration(Qualification qualification) {
         // annotations
         OutputBuilder outputBuilder = outputBuilder(qualification);
 
@@ -225,7 +230,7 @@ public class LocalVariableCreationImpl extends StatementImpl implements LocalVar
             return ob;
         });
         outputBuilder.add(Stream.concat(Stream.of(first), rest).collect(OutputBuilderImpl.joining(SymbolEnum.COMMA)));
-        return outputBuilder.add(SymbolEnum.SEMICOLON);
+        return outputBuilder;
     }
 
     @Override

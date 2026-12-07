@@ -157,9 +157,17 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 out.add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(attribute)).add(SymbolEnum.RIGHT_BRACKET)
                         .add(SpaceEnum.NEWLINE);
             }
+            // an inline array (maddi#239): its element count, unless an attribute of its own says it
+            if (typeInfo.inlineArrayLength() > 0 && typeInfo.annotations().stream()
+                    .noneMatch(a -> a.typeInfo() != null && a.typeInfo().simpleName().startsWith("InlineArray"))) {
+                out.add(SymbolEnum.LEFT_BRACKET).add(new TextImpl("System.Runtime.CompilerServices.InlineArray("
+                        + typeInfo.inlineArrayLength() + ")")).add(SymbolEnum.RIGHT_BRACKET).add(SpaceEnum.NEWLINE);
+            }
             StringBuilder modifiers = new StringBuilder();
             String access = typeAccess();
             if (access != null) modifiers.append(access).append(' ');
+            // pointers in its members (maddi#239): the unsafe context C# requires
+            if (CSharpUnsafe.unsafe(typeInfo)) modifiers.append("unsafe ");
             boolean struct = CSharpContext.program().struct(typeInfo);
             if (struct) {
                 if (CSharpContext.program().readOnlyStruct(typeInfo)) modifiers.append("readonly ");

@@ -36,6 +36,7 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
     private final TypeNature typeNature;
     private final boolean zeroInstance;
     private final boolean stackOnly;
+    private final int inlineArrayLength;
     private final MethodInfo singleAbstractMethod;
     private final List<ParameterizedType> interfacesImplemented;
     private final List<TypeParameter> typeParameters;
@@ -60,6 +61,7 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
                               TypeNature typeNature,
                               boolean zeroInstance,
                               boolean stackOnly,
+                              int inlineArrayLength,
                               MethodInfo singleAbstractMethod,
                               List<ParameterizedType> interfacesImplemented,
                               List<TypeParameter> typeParameters,
@@ -79,6 +81,7 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
         this.typeNature = typeNature;
         this.zeroInstance = zeroInstance;
         this.stackOnly = stackOnly;
+        this.inlineArrayLength = inlineArrayLength;
         this.singleAbstractMethod = singleAbstractMethod;
         this.interfacesImplemented = interfacesImplemented;
         assert interfacesImplemented.size() == interfacesImplemented.stream().distinct().count()
@@ -161,6 +164,11 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
     }
 
     @Override
+    public int inlineArrayLength() {
+        return inlineArrayLength;
+    }
+
+    @Override
     public ParameterizedType parentClass() {
         return parentClass;
     }
@@ -217,6 +225,7 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
         private TypeNature typeNature;
         private boolean zeroInstance;
         private boolean stackOnly;
+        private int inlineArrayLength;
         private MethodInfo singleAbstractMethod;
         private final TypeInfoImpl typeInfo;
         private MethodInfo enclosingMethod;
@@ -363,6 +372,18 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
         }
 
         @Override
+        public TypeInfo.Builder setInlineArrayLength(int inlineArrayLength) {
+            assert inlineArrayLength >= 0;
+            this.inlineArrayLength = inlineArrayLength;
+            return this;
+        }
+
+        @Override
+        public int inlineArrayLength() {
+            return inlineArrayLength;
+        }
+
+        @Override
         public TypeInfo.Builder setParentClass(ParameterizedType parentClass) {
             this.parentClass = parentClass;
             return this;
@@ -404,7 +425,7 @@ public class TypeInspectionImpl extends InspectionImpl implements TypeInspection
         public void commit() {
             List<TypeInfo> sortedSubTypes = subTypes.stream().sorted(Comparator.comparing(TypeInfo::simpleName)).toList();
             TypeInspection ti = new TypeInspectionImpl(this, Set.copyOf(typeModifiers), List.copyOf(methods),
-                    List.copyOf(constructors), List.copyOf(fields), List.copyOf(properties), parentClass, typeNature, zeroInstance, stackOnly, singleAbstractMethod,
+                    List.copyOf(constructors), List.copyOf(fields), List.copyOf(properties), parentClass, typeNature, zeroInstance, stackOnly, inlineArrayLength, singleAbstractMethod,
                     List.copyOf(interfacesImplemented), List.copyOf(typeParameters), sortedSubTypes,
                     enclosingMethod, List.copyOf(permittedWhenSealed),
                     // unmodifiable: the product's getter hands the set out, and a caller could otherwise change a

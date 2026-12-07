@@ -27,7 +27,9 @@ import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.element.Source;
 import io.codelaser.maddi.cst.api.element.Visitor;
 import io.codelaser.maddi.cst.api.expression.*;
+import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.InfoMapView;
+import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.output.OutputBuilder;
 import io.codelaser.maddi.cst.api.output.Qualification;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
@@ -86,12 +88,24 @@ public class DependentVariableImpl extends VariableImpl implements DependentVari
             pt = parameterizedType;
         } else if (arrayExpression.parameterizedType().arrays() > 0) {
             pt = arrayExpression.parameterizedType().copyWithOneFewerArrays();
+        } else if (arrayExpression.parameterizedType().isPointer()) {
+            // C#'s p[i], *p (maddi#239): what the pointer points at
+            pt = arrayExpression.parameterizedType().pointee();
+        } else if (inlineArrayElement(arrayExpression.parameterizedType()) instanceof ParameterizedType element) {
+            // C#'s s[i] of an inline array (maddi#239): its single instance field's type
+            pt = element;
         } else {
             // not statically an array (e.g. an Object-typed slot standing in for an array after translation):
             // the element type cannot be derived; keep the slot's type rather than failing
             pt = arrayExpression.parameterizedType();
         }
         return new DependentVariableImpl(arrayExpression, av, indexExpression, iv, pt);
+    }
+
+    private static ParameterizedType inlineArrayElement(ParameterizedType type) {
+        TypeInfo typeInfo = type.arrays() == 0 && type.pointers() == 0 ? type.typeInfo() : null;
+        if (typeInfo == null || !typeInfo.hasBeenInspected() || typeInfo.inlineArrayLength() == 0) return null;
+        return typeInfo.fields().stream().filter(f -> !f.isStatic()).map(FieldInfo::type).findFirst().orElse(null);
     }
 
     private static Variable extractVariable(Expression e) {

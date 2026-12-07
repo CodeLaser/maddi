@@ -501,6 +501,17 @@ public interface TypeInfo extends NamedType, Info {
         return false;
     }
 
+    /**
+     * The element count of an inline array (CodeLaser/maddi#239), required to represent C#'s
+     * {@code [InlineArray(N)] struct S { E e0; }}: a value type of N elements of the type of its single instance
+     * field, stored in the value itself. An element is an element of the struct's variable, as of an array
+     * ({@code DependentVariable}, {@code s[i]}): writing it writes the variable that holds the value, not an object
+     * the variable refers to, and a copy of the value copies every element. 0, the default, for any other type.
+     */
+    default int inlineArrayLength() {
+        return 0;
+    }
+
     /** Returns the number of anonymous class declarations inside this type's body. */
     int anonymousTypes();
 
@@ -642,6 +653,10 @@ public interface TypeInfo extends NamedType, Info {
         /** A value type that lives only on the stack ({@link TypeInfo#isStackOnly()}); false, the default, otherwise. */
         @Fluent
         Builder setStackOnly(boolean stackOnly);
+
+        /** An inline array's element count ({@link TypeInfo#inlineArrayLength()}); 0, the default, otherwise. */
+        @Fluent
+        Builder setInlineArrayLength(int inlineArrayLength);
 
         /**
          * Returns {@code true} if the supertype hierarchy has not yet been resolved
