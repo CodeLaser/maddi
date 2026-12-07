@@ -23,10 +23,11 @@
 # 2026-12-07, 7574abf4e: StringTokenizer as the compatibility library's JavaStringTokenizer (67bd7add0, 74 of the
 # unmapped uses), Character.UnicodeScript: 178 compile, errors 263, unmapped uses 178.
 # 2026-12-07, 2f0d74a90: errors 261, unmapped uses 174; likely the Charset rows (forName, name, CharsetEncoder).
+# 2026-12-07, ca6a21a20: errors 257, unmapped uses 171; likely the Integer.valueOf, Float.valueOf and exception rows.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
 compilingFiles	178
-unmappedJdkUses	174
-errors	261
+unmappedJdkUses	171
+errors	257

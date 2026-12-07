@@ -19,10 +19,12 @@
 # 2026-12-07, maddi 2f0d74a90: 118 compile, errors 933, unmapped uses 585; likely the Charset and Appendable rows.
 # 2026-12-07, maddi 5a24d8eaf: Pattern.compile with flags, String.regionMatches (2 unmapped uses): errors 931,
 # unmapped uses 583.
+# 2026-12-07, maddi ca6a21a20: errors 922, unmapped uses 578; likely the Integer.valueOf, Float.valueOf and exception
+# rows.
 types	212
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	212
 compilingFiles	118
-unmappedJdkUses	583
-errors	931
+unmappedJdkUses	578
+errors	922

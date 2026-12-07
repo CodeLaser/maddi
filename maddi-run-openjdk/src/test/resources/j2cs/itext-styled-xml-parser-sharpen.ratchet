@@ -18,10 +18,14 @@
 # string.regionMatches x3, Regex.compile, PartialClone x2, the AttributesStubs' Iterator.
 # 2026-12-07, 5a24d8eaf: a template's ambiguous leading type qualified (iText.Commons.Utils.StringUtil.Split),
 # String.regionMatches, Pattern.compile with flags: 226 compile, errors 17, unmapped uses 15.
+# 2026-12-07, ca6a21a20: Float.valueOf, Integer.valueOf radix, isSpaceChar, PatternSyntaxException and
+# MalformedURLException, partialClone's calls MemberwiseClone(), Attributes qualified beside Element.Attributes():
+# 233 compile, errors 7, unmapped uses 7. Left: the AttributesStubs' Iterator (IAttributes), IdentityDictionary.Put,
+# IList where an IReadOnlyCollection is expected (x2).
 types	253
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	238
-compilingFiles	226
-unmappedJdkUses	15
-errors	17
+compilingFiles	233
+unmappedJdkUses	7
+errors	7
