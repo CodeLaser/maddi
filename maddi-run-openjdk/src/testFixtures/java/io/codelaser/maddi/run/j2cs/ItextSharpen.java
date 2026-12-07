@@ -222,6 +222,14 @@ public record ItextSharpen(String mapping, List<Path> handWritten, List<String> 
             packages.forEach(p -> sb.append("nuget ").append(p).append('\n'));
             sb.append(directives.lines());
             Collections.sort(handWritten);
+            // the hand-written C#'s types are in scope where a using names their namespace (iText.Commons.Utils'
+            // StringUtil): a translated type of the same name is ambiguous there, so it is qualified
+            Set<String> handWrittenNames = new TreeSet<>();
+            for (Path cs : handWritten) {
+                Matcher td = TYPE_DECLARATION.matcher(Files.readString(cs));
+                while (td.find()) handWrittenNames.add(td.group(1));
+            }
+            handWrittenNames.forEach(n -> sb.append("name ").append(n).append('\n'));
             return new ItextSharpen(sb.toString(), List.copyOf(handWritten), List.copyOf(notFound), directives.summary(),
                     directives.unsignedBytes() ? CSharpProgram.Bytes.UNSIGNED : CSharpProgram.Bytes.SIGNED,
                     Collections.unmodifiableMap(dotnet), Collections.unmodifiableMap(translations));
