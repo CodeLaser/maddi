@@ -23,10 +23,12 @@
 # 2026-12-07, 38fc0c25c: compilingFiles 467 -> 473, errors 540 -> 501: likely the String constructors of bytes, a
 # static method called through this, Pattern.split and Charset.newDecoder (e7aca441a..38fc0c25c).
 # 2026-12-07, a4cd3c014: Stack JavaCompat's JavaStack, a List: errors 500.
+# 2026-12-07, fcba60374: compilingFiles 473 -> 485, unmappedJdkUses 363 -> 361, errors 500 -> 420: likely the Java stream bases (JavaInputStream, JavaOutputStream, Filter, Buffered), array reads -1 at the end, ByteBuffer,
+# EOFException, readers that mark.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	473
-unmappedJdkUses	363
-errors	500
+compilingFiles	485
+unmappedJdkUses	361
+errors	420

@@ -104,7 +104,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  * {@code ?name ?other}, applies only when they all hold; the rules of one key are tried in their order. The guards are
  * named predicates of a call: {@code arguments=N}, {@code lastArgumentThrowable}, {@code receiver=fqn} (that
  * type), {@code receiverSubtype=fqn} (that type or a subtype),
- * {@code methodReference}. An annotation's rule applies when its guards all hold, {@code ?on=target},
+ * {@code methodReference}, {@code superReceiver}, {@code signedBytes} (Java's byte is printed as sbyte), {@code javaArrayList}. An annotation's rule applies when its guards all hold, {@code ?on=target},
  * {@code ?element} (the use has it) and {@code ?element=value}, and the use has every element its attributes write
  * ({@code $value}); the rules of one annotation are tried in their order.
  * <p>
@@ -122,6 +122,10 @@ public final class CSharpMappingFile implements LibraryMapping {
             "lastArgumentThrowable", (method, call) -> call != null && !call.parameterExpressions().isEmpty()
                                                        && throwable(call.parameterExpressions().getLast()),
             "methodReference", (method, call) -> call == null,
+            // Java's byte is sbyte: JavaCompat's JavaInputStream and JavaOutputStream, Java's stream methods beside the Stream's
+            "signedBytes", (method, call) -> !CSharpTypeName.unsignedBytes(),
+            // a program class that extends ArrayList, or super in one: JavaArrayList's virtual methods
+            "javaArrayList", (method, call) -> CSharpBcl.javaArrayListReceiver(call),
             // super.close(): base, whose Close() a Stream's Dispose() would call back
             "superReceiver", (method, call) -> call != null
                     && call.object() instanceof io.codelaser.maddi.cst.api.expression.VariableExpression ve

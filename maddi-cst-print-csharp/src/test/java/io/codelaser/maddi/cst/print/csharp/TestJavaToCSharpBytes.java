@@ -78,14 +78,13 @@ import java.io.ByteArrayInputStream;
     /**
      * A stream's close() is C#'s virtual Close() (Stream.Dispose() is not virtual), and its super.close() is
      * base.Close(), not the base.Dispose() that would call Close() back; write(int) writes the low 8 bits of its
-     * operand.
+     * operand. A Java OutputStream's subclass extends JavaCompat's JavaOutputStream, whose write(int) it overrides.
      */
     @Test
     public void stream() {
-        // not judged: a Java OutputStream's subclass is a C# Stream's, which has abstract members Java's has not
-        // (Read, Seek, CanWrite, ...: CS0534), a gap of its own
-        compile = false;
         String cs = translate("stream", STREAM);
+        contains(cs, "class Shorts : JavaOutputStream {");
+        contains(cs, "public override void Write(int b) {");
         contains(cs, "public override void Close() {");
         contains(cs, "base.Close();");
         contains(cs, "@out.WriteByte(unchecked((byte) ((v >> 8) & 255)));");

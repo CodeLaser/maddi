@@ -1248,6 +1248,16 @@ public static class JavaCharacter
     public static int GetType(int c) =>
         Types[(int)CharUnicodeInfo.GetUnicodeCategory(c)];
 
+    /// <summary>Character.isValidCodePoint: 0 to 0x10FFFF.</summary>
+    public static bool IsValidCodePoint(int c) => (uint) c <= 0x10FFFF;
+
+    /// <summary>Character.forDigit: the digit in the radix, its letters lower case; '\0' for a digit or radix out of range.</summary>
+    public static char ForDigit(int digit, int radix)
+    {
+        if (digit < 0 || digit >= radix || radix < 2 || radix > 36) return '\0';
+        return (char) (digit < 10 ? '0' + digit : 'a' - 10 + digit);
+    }
+
     public static bool IsJavaIdentifierStart(int c)
     {
         if (c == '$' || c == '_') return true;
@@ -1686,6 +1696,21 @@ public static class JavaArrays
         sorted.CopyTo(a, from);
     }
 
+    /// <summary>
+    /// Arrays.binarySearch: Java's natural order (ordinal for strings) or the comparator's; absent, -(insertion point) - 1,
+    /// as Array.BinarySearch's complement is.
+    /// </summary>
+    public static int BinarySearch<T>(T[] a, T key, Comparison<T>? comparison = null) =>
+        Array.BinarySearch(a, key, comparison == null ? JavaComparer<T>.Natural : Comparer<T>.Create(comparison));
+
+    public static int BinarySearch<T>(T[] a, int from, int to, T key, Comparison<T>? comparison = null)
+    {
+        if (from < 0 || to > a.Length) throw new IndexOutOfRangeException("Array index out of range: " + (from < 0 ? from : to));
+        if (from > to) throw new ArgumentException("fromIndex(" + from + ") > toIndex(" + to + ")");
+        return Array.BinarySearch(a, from, to - from, key,
+            comparison == null ? JavaComparer<T>.Natural : Comparer<T>.Create(comparison));
+    }
+
     /// <summary>Arrays.deepEquals, Objects.deepEquals: arrays element by element, nested ones too.</summary>
     public static bool DeepEquals(object? a, object? b)
     {
@@ -1807,6 +1832,9 @@ public class ByteArrayInputStream : MemoryStream
     public ByteArrayInputStream(JavaByte[] bytes, int offset, int length) : base(bytes.AsUnsigned(), offset, length, false)
     {
     }
+
+    /// <summary>Closing a ByteArrayInputStream has no effect, as in Java: it reads on.</summary>
+    protected override void Dispose(bool disposing) { }
 }
 
 /// <summary>java.io.ByteArrayOutputStream: a MemoryStream that gives a Java byte[].</summary>
@@ -1833,6 +1861,16 @@ public class ByteArrayOutputStream : MemoryStream
 
     /// <summary>ByteArrayOutputStream.reset: empty again, the buffer kept.</summary>
     public void Reset() => SetLength(0);
+
+    /// <summary>toString: the bytes in the default charset, UTF-8 as Java's is since 18; or in the one named or given.</summary>
+    public override string ToString() => Encoding.UTF8.GetString(ToArray());
+
+    public string ToString(string charsetName) => JavaCharsets.ForName(charsetName).GetString(ToArray());
+
+    public string ToString(Encoding charset) => charset.GetString(ToArray());
+
+    /// <summary>Closing a ByteArrayOutputStream has no effect, as in Java: its bytes stay, and it writes on.</summary>
+    protected override void Dispose(bool disposing) { }
 }
 
 /// <summary>java.io.DataInputStream: big-endian reads, Java's modified UTF-8.</summary>
@@ -1919,6 +1957,1195 @@ public class DataInputStream : IDisposable
         Close();
         GC.SuppressFinalize(this);
     }
+}
+
+#if !MADDI_UNSIGNED_BYTES
+/// <summary>
+/// java.io.InputStream's subclasses' base: Java's read(), its array reads, skip, available, mark and reset, virtual as
+/// Java's, its default implementations Java's; and a Stream on them, whose Read gives 0 at the end, where Java's -1.
+/// </summary>
+public abstract class JavaInputStream : Stream
+{
+    public abstract int Read();
+
+    public virtual int Read(JavaByte[] b) => Read(b, 0, b.Length);
+
+    public virtual int Read(JavaByte[] b, int off, int len)
+    {
+        if (off < 0 || len < 0 || len > b.Length - off) throw new ArgumentOutOfRangeException(nameof(off));
+        if (len == 0) return 0;
+        int c = Read();
+        if (c == -1) return -1;
+        b[off] = unchecked((JavaByte) c);
+        int i = 1;
+        try
+        {
+            for (; i < len; i++)
+            {
+                c = Read();
+                if (c == -1) break;
+                b[off + i] = unchecked((JavaByte) c);
+            }
+        }
+        catch (IOException)
+        {
+            // what was read before the failure counts, as in Java
+        }
+        return i;
+    }
+
+    public virtual long Skip(long n)
+    {
+        long remaining = n;
+        if (n <= 0) return 0;
+        var buffer = new JavaByte[(int) Math.Min(2048, remaining)];
+        while (remaining > 0)
+        {
+            int nr = Read(buffer, 0, (int) Math.Min(buffer.Length, remaining));
+            if (nr < 0) break;
+            remaining -= nr;
+        }
+        return n - remaining;
+    }
+
+    public virtual int Available() => 0;
+
+    public virtual bool MarkSupported() => false;
+
+    public virtual void Mark(int readLimit) { }
+
+    public virtual void Reset() => throw new IOException("mark/reset not supported");
+
+    public override bool CanRead => true;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => false;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    public override void Flush() { }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        int n = Read(buffer.AsSigned(), offset, count);
+        return n < 0 ? 0 : n;
+    }
+
+    public override int ReadByte() => Read();
+}
+
+/// <summary>java.io.FilterInputStream: Java's reads, skip, available, mark and reset of the stream in @in.</summary>
+public class JavaFilterInputStream : JavaInputStream
+{
+    protected volatile Stream @in;
+
+    protected JavaFilterInputStream(Stream @in) => this.@in = @in;
+
+    public override int Read() => @in.ReadByte();
+
+    public override int Read(JavaByte[] b, int off, int len) => JavaStreams.Read(@in, b, off, len);
+
+    public override long Skip(long n) => JavaStreams.Skip(@in, n);
+
+    public override int Available() => JavaStreams.Available(@in);
+
+    public override bool MarkSupported() => JavaStreams.MarkSupported(@in);
+
+    public override void Mark(int readLimit) => JavaStreams.Mark(@in, readLimit);
+
+    public override void Reset() => JavaStreams.Reset(@in);
+
+    public override void Close()
+    {
+        @in.Dispose();
+        base.Close();
+    }
+}
+
+/// <summary>
+/// java.io.BufferedInputStream's subclasses' base, Java's algorithm: buf holds count bytes, pos the next; a mark at
+/// markpos keeps the bytes after it, the buffer growing up to marklimit; fields protected as Java's are.
+/// </summary>
+public class JavaBufferedInputStream : JavaFilterInputStream
+{
+    protected volatile JavaByte[] buf;
+    protected int count;
+    protected int pos;
+    protected int markpos = -1;
+    protected int marklimit;
+
+    public JavaBufferedInputStream(Stream @in) : this(@in, 8192) { }
+
+    public JavaBufferedInputStream(Stream @in, int size) : base(@in)
+    {
+        if (size <= 0) throw new ArgumentException("Buffer size <= 0");
+        buf = new JavaByte[size];
+    }
+
+    private void Fill()
+    {
+        if (markpos == -1) pos = 0;
+        else if (pos >= buf.Length)
+        {
+            if (markpos > 0)
+            {
+                int sz = pos - markpos;
+                System.Array.Copy(buf, markpos, buf, 0, sz);
+                pos = sz;
+                markpos = 0;
+            }
+            else if (buf.Length >= marklimit)
+            {
+                markpos = -1;
+                pos = 0;
+            }
+            else
+            {
+                int nsz = (int) Math.Min((long) pos * 2, marklimit);
+                var nbuf = new JavaByte[nsz];
+                System.Array.Copy(buf, 0, nbuf, 0, pos);
+                buf = nbuf;
+            }
+        }
+        count = pos;
+        int n = JavaStreams.Read(@in, buf, pos, buf.Length - pos);
+        if (n > 0) count = n + pos;
+    }
+
+    public override int Read()
+    {
+        if (pos >= count)
+        {
+            Fill();
+            if (pos >= count) return -1;
+        }
+        return buf[pos++] & 0xFF;
+    }
+
+    private int Read1(JavaByte[] b, int off, int len)
+    {
+        int avail = count - pos;
+        if (avail <= 0)
+        {
+            if (len >= buf.Length && markpos == -1) return JavaStreams.Read(@in, b, off, len);
+            Fill();
+            avail = count - pos;
+            if (avail <= 0) return -1;
+        }
+        int cnt = Math.Min(avail, len);
+        System.Array.Copy(buf, pos, b, off, cnt);
+        pos += cnt;
+        return cnt;
+    }
+
+    public override int Read(JavaByte[] b, int off, int len)
+    {
+        if (off < 0 || len < 0 || len > b.Length - off) throw new ArgumentOutOfRangeException(nameof(off));
+        if (len == 0) return 0;
+        int n = 0;
+        while (true)
+        {
+            int nread = Read1(b, off + n, len - n);
+            if (nread <= 0) return n == 0 ? nread : n;
+            n += nread;
+            if (n >= len) return n;
+            // more only when the stream has it at hand, as Java's
+            if (JavaStreams.Available(@in) <= 0) return n;
+        }
+    }
+
+    public override long Skip(long n)
+    {
+        if (n <= 0) return 0;
+        long avail = count - pos;
+        if (avail <= 0)
+        {
+            if (markpos == -1) return JavaStreams.Skip(@in, n);
+            Fill();
+            avail = count - pos;
+            if (avail <= 0) return 0;
+        }
+        long skipped = Math.Min(avail, n);
+        pos += (int) skipped;
+        return skipped;
+    }
+
+    public override int Available()
+    {
+        int n = count - pos;
+        int avail = JavaStreams.Available(@in);
+        return n > int.MaxValue - avail ? int.MaxValue : n + avail;
+    }
+
+    public override bool MarkSupported() => true;
+
+    public override void Mark(int readLimit)
+    {
+        marklimit = readLimit;
+        markpos = pos;
+    }
+
+    public override void Reset()
+    {
+        if (markpos < 0) throw new IOException("Resetting to invalid mark");
+        pos = markpos;
+    }
+}
+
+/// <summary>
+/// java.io.OutputStream's subclasses' base: Java's write(int), its array writes and flush, virtual as Java's, the
+/// array writes byte by byte as Java's are; and a Stream on them. Its WriteByte passes the byte, 0 to 255, where a
+/// Java caller's write(int) passes the int whose low 8 bits are written.
+/// </summary>
+public abstract class JavaOutputStream : Stream
+{
+    public abstract void Write(int b);
+
+    public virtual void Write(JavaByte[] b) => Write(b, 0, b.Length);
+
+    public virtual void Write(JavaByte[] b, int off, int len)
+    {
+        if (off < 0 || len < 0 || len > b.Length - off) throw new ArgumentOutOfRangeException(nameof(off));
+        for (int i = 0; i < len; i++) Write((int) b[off + i]);
+    }
+
+    public override void Flush() { }
+
+    public override bool CanRead => false;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => true;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSigned(), offset, count);
+
+    public override void WriteByte(byte value) => Write((int) value);
+}
+
+/// <summary>
+/// java.io.FilterOutputStream: writes to the stream in @out, byte by byte through write(int) as Java's does; close
+/// flushes, then closes @out, once.
+/// </summary>
+public class JavaFilterOutputStream : JavaOutputStream
+{
+    protected Stream @out;
+    private bool closed;
+
+    public JavaFilterOutputStream(Stream @out) => this.@out = @out;
+
+    public override void Write(int b) => @out.WriteByte(unchecked((byte) b));
+
+    public override void Flush() => @out.Flush();
+
+    public override void Close()
+    {
+        if (closed) return;
+        closed = true;
+        try
+        {
+            Flush();
+        }
+        finally
+        {
+            @out.Dispose();
+            base.Close();
+        }
+    }
+}
+#endif
+
+/// <summary>
+/// java.nio.Buffer: a position, a limit and a capacity, and a mark to go back to; Java's under- and overflows are
+/// InvalidOperationException here, a write to a read-only buffer NotSupportedException (UnsupportedOperationException).
+/// </summary>
+public abstract class JavaBuffer
+{
+    private int position;
+    private int limit;
+    private int mark = -1;
+    private readonly int capacity;
+
+    protected JavaBuffer(int capacity, int position, int limit)
+    {
+        this.capacity = capacity;
+        this.position = position;
+        this.limit = limit;
+    }
+
+    public int Capacity() => capacity;
+
+    public int Position() => position;
+
+    public JavaBuffer Position(int newPosition)
+    {
+        if (newPosition > limit || newPosition < 0) throw new ArgumentException("newPosition > limit: (" + newPosition + " > " + limit + ")");
+        if (mark > newPosition) mark = -1;
+        position = newPosition;
+        return this;
+    }
+
+    public int Limit() => limit;
+
+    public JavaBuffer Limit(int newLimit)
+    {
+        if (newLimit > capacity || newLimit < 0) throw new ArgumentException("newLimit > capacity: (" + newLimit + " > " + capacity + ")");
+        limit = newLimit;
+        if (position > newLimit) position = newLimit;
+        if (mark > newLimit) mark = -1;
+        return this;
+    }
+
+    public JavaBuffer Mark()
+    {
+        mark = position;
+        return this;
+    }
+
+    public JavaBuffer Reset()
+    {
+        if (mark < 0) throw new InvalidOperationException("InvalidMarkException");
+        position = mark;
+        return this;
+    }
+
+    public JavaBuffer Clear()
+    {
+        position = 0;
+        limit = capacity;
+        mark = -1;
+        return this;
+    }
+
+    public JavaBuffer Flip()
+    {
+        limit = position;
+        position = 0;
+        mark = -1;
+        return this;
+    }
+
+    public JavaBuffer Rewind()
+    {
+        position = 0;
+        mark = -1;
+        return this;
+    }
+
+    public int Remaining() => Math.Max(limit - position, 0);
+
+    public bool HasRemaining() => position < limit;
+
+    public abstract bool IsReadOnly();
+
+    public abstract bool IsDirect();
+
+    /// <summary>The position, moved on by n, before the move: under the limit, or an underflow (overflow, writing).</summary>
+    protected int Next(int n, bool writing)
+    {
+        if (limit - position < n) throw new InvalidOperationException(writing ? "BufferOverflowException" : "BufferUnderflowException");
+        int p = position;
+        position += n;
+        return p;
+    }
+
+    protected int Check(int index, int n)
+    {
+        if (index < 0 || n > limit - index) throw new IndexOutOfRangeException("Index " + index + " out of bounds for length " + limit);
+        return index;
+    }
+}
+
+/// <summary>
+/// java.nio.ByteBuffer on an array of Java's bytes, which wrap shares and array gives; big-endian, Java's default
+/// order (order() itself is not offered). A duplicate, a slice and a read-only view share the bytes.
+/// </summary>
+public sealed class JavaByteBuffer : JavaBuffer
+{
+    private readonly JavaByte[] hb;
+    private readonly int offset;
+    private readonly bool readOnly;
+    private readonly bool direct;
+
+    private JavaByteBuffer(JavaByte[] hb, int offset, int capacity, int position, int limit, bool readOnly, bool direct)
+        : base(capacity, position, limit)
+    {
+        this.hb = hb;
+        this.offset = offset;
+        this.readOnly = readOnly;
+        this.direct = direct;
+    }
+
+    public static JavaByteBuffer Allocate(int capacity)
+    {
+        if (capacity < 0) throw new ArgumentException("capacity < 0: (" + capacity + " < 0)");
+        return new JavaByteBuffer(new JavaByte[capacity], 0, capacity, 0, capacity, false, false);
+    }
+
+    public static JavaByteBuffer AllocateDirect(int capacity)
+    {
+        if (capacity < 0) throw new ArgumentException("capacity < 0: (" + capacity + " < 0)");
+        return new JavaByteBuffer(new JavaByte[capacity], 0, capacity, 0, capacity, false, true);
+    }
+
+    public static JavaByteBuffer Wrap(JavaByte[] array) => Wrap(array, 0, array.Length);
+
+    public static JavaByteBuffer Wrap(JavaByte[] array, int offset, int length)
+    {
+        if (offset < 0 || length < 0 || offset > array.Length - length) throw new IndexOutOfRangeException();
+        return new JavaByteBuffer(array, 0, array.Length, offset, offset + length, false, false);
+    }
+
+    public override bool IsReadOnly() => readOnly;
+
+    public override bool IsDirect() => direct;
+
+    public bool HasArray() => !readOnly;
+
+    public JavaByte[] Array()
+    {
+        if (readOnly) throw new NotSupportedException();
+        return hb;
+    }
+
+    public int ArrayOffset()
+    {
+        if (readOnly) throw new NotSupportedException();
+        return offset;
+    }
+
+    public new JavaByteBuffer Position(int newPosition) => (JavaByteBuffer) base.Position(newPosition);
+
+    public new JavaByteBuffer Limit(int newLimit) => (JavaByteBuffer) base.Limit(newLimit);
+
+    public new JavaByteBuffer Mark() => (JavaByteBuffer) base.Mark();
+
+    public new JavaByteBuffer Reset() => (JavaByteBuffer) base.Reset();
+
+    public new JavaByteBuffer Clear() => (JavaByteBuffer) base.Clear();
+
+    public new JavaByteBuffer Flip() => (JavaByteBuffer) base.Flip();
+
+    public new JavaByteBuffer Rewind() => (JavaByteBuffer) base.Rewind();
+
+    public JavaByteBuffer Duplicate() =>
+        new(hb, offset, Capacity(), Position(), Limit(), readOnly, direct);
+
+    public JavaByteBuffer AsReadOnlyBuffer() =>
+        new(hb, offset, Capacity(), Position(), Limit(), true, direct);
+
+    public JavaByteBuffer Slice()
+    {
+        int remaining = Remaining();
+        return new JavaByteBuffer(hb, offset + Position(), remaining, 0, remaining, readOnly, direct);
+    }
+
+    public JavaByte Get() => hb[offset + Next(1, false)];
+
+    public JavaByte Get(int index) => hb[offset + Check(index, 1)];
+
+    public JavaByteBuffer Get(JavaByte[] dst) => Get(dst, 0, dst.Length);
+
+    public JavaByteBuffer Get(JavaByte[] dst, int off, int length)
+    {
+        if (off < 0 || length < 0 || off > dst.Length - length) throw new IndexOutOfRangeException();
+        System.Array.Copy(hb, offset + Next(length, false), dst, off, length);
+        return this;
+    }
+
+    public JavaByteBuffer Put(JavaByte b)
+    {
+        Writable();
+        hb[offset + Next(1, true)] = b;
+        return this;
+    }
+
+    public JavaByteBuffer Put(int index, JavaByte b)
+    {
+        Writable();
+        hb[offset + Check(index, 1)] = b;
+        return this;
+    }
+
+    public JavaByteBuffer Put(JavaByte[] src) => Put(src, 0, src.Length);
+
+    public JavaByteBuffer Put(JavaByte[] src, int off, int length)
+    {
+        Writable();
+        if (off < 0 || length < 0 || off > src.Length - length) throw new IndexOutOfRangeException();
+        System.Array.Copy(src, off, hb, offset + Next(length, true), length);
+        return this;
+    }
+
+    public JavaByteBuffer Put(JavaByteBuffer src)
+    {
+        if (ReferenceEquals(src, this)) throw new ArgumentException("The source buffer is this buffer");
+        int n = src.Remaining();
+        Writable();
+        System.Array.Copy(src.hb, src.offset + src.Next(n, false), hb, offset + Next(n, true), n);
+        return this;
+    }
+
+    public short GetShort() => (short) (Unsigned(Get()) << 8 | Unsigned(Get()));
+
+    public int GetInt() => Unsigned(Get()) << 24 | Unsigned(Get()) << 16 | Unsigned(Get()) << 8 | Unsigned(Get());
+
+    public long GetLong() => (long) GetInt() << 32 | (uint) GetInt();
+
+    public JavaByteBuffer PutShort(short v) => Put(unchecked((JavaByte) (v >> 8))).Put(unchecked((JavaByte) v));
+
+    public JavaByteBuffer PutInt(int v) => PutShort((short) (v >> 16)).PutShort(unchecked((short) v));
+
+    public JavaByteBuffer PutLong(long v) => PutInt((int) (v >> 32)).PutInt(unchecked((int) v));
+
+    /// <summary>The remaining bytes, as the BCL takes them.</summary>
+    public ArraySegment<byte> RemainingSegment() =>
+        new(hb.AsUnsigned(), offset + Position(), Remaining());
+
+    private static int Unsigned(JavaByte b) => b & 0xFF;
+
+    private void Writable()
+    {
+        if (readOnly) throw new NotSupportedException();
+    }
+
+    public override string ToString() =>
+        "java.nio.HeapByteBuffer[pos=" + Position() + " lim=" + Limit() + " cap=" + Capacity() + "]";
+}
+
+/// <summary>
+/// java.util.Date: milliseconds since 1970-01-01T00:00:00Z. Its toString is Java's "EEE MMM dd HH:mm:ss zzz yyyy" in
+/// the default time zone, the zone written as GMT+hh:mm where Java writes an abbreviation (CET), but for UTC and GMT.
+/// </summary>
+public class JavaDate : IComparable<JavaDate>, ICloneable
+{
+    private long fastTime;
+
+    public JavaDate() : this(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) { }
+
+    public JavaDate(long date) => fastTime = date;
+
+    public long GetTime() => fastTime;
+
+    public void SetTime(long time) => fastTime = time;
+
+    public bool Before(JavaDate when) => fastTime < when.fastTime;
+
+    public bool After(JavaDate when) => fastTime > when.fastTime;
+
+    public int CompareTo(JavaDate? other) => fastTime.CompareTo(other!.fastTime);
+
+    public override bool Equals(object? obj) => obj is JavaDate d && d.fastTime == fastTime;
+
+    public override int GetHashCode() => (int) fastTime ^ (int) (fastTime >> 32);
+
+    public object Clone() => new JavaDate(fastTime);
+
+    /// <summary>Date.from(Instant) and toInstant: an Instant is a DateTimeOffset.</summary>
+    public static JavaDate From(DateTimeOffset instant) => new(instant.ToUnixTimeMilliseconds());
+
+    public DateTimeOffset ToInstant() => DateTimeOffset.FromUnixTimeMilliseconds(fastTime);
+
+    private static readonly string[] Days = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+    private static readonly string[] Months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+
+    public override string ToString()
+    {
+        var c = new JavaGregorianCalendar();
+        c.SetTimeInMillis(fastTime);
+        int offset = c.Get(JavaCalendar.ZONE_OFFSET) + c.Get(JavaCalendar.DST_OFFSET);
+        string id = c.GetTimeZone().GetID();
+        string zone = offset == 0 && (id == "UTC" || id == "GMT") ? id
+            : "GMT" + (offset < 0 ? "-" : "+") + (Math.Abs(offset) / 3600000).ToString("00") + ":"
+              + (Math.Abs(offset) / 60000 % 60).ToString("00");
+        return Days[c.Get(JavaCalendar.DAY_OF_WEEK) - 1] + " " + Months[c.Get(JavaCalendar.MONTH)] + " "
+               + c.Get(JavaCalendar.DAY_OF_MONTH).ToString("00") + " " + c.Get(JavaCalendar.HOUR_OF_DAY).ToString("00") + ":"
+               + c.Get(JavaCalendar.MINUTE).ToString("00") + ":" + c.Get(JavaCalendar.SECOND).ToString("00") + " " + zone + " "
+               + c.Get(JavaCalendar.YEAR);
+    }
+}
+
+/// <summary>
+/// java.util.TimeZone: an id, a raw offset and the offset at an instant, from .NET's TimeZoneInfo (IANA ids on every
+/// platform), or fixed. An id Java does not know is GMT, as in Java; GMT+hh:mm is a fixed zone.
+/// </summary>
+public class JavaTimeZone : ICloneable
+{
+    private static JavaTimeZone? defaultZone;
+    private readonly TimeZoneInfo? info;
+    private readonly int rawOffset;
+    private string id;
+
+    protected JavaTimeZone(string id, int rawOffset)
+    {
+        this.id = id;
+        this.rawOffset = rawOffset;
+    }
+
+    private JavaTimeZone(TimeZoneInfo info, string id)
+    {
+        this.info = info;
+        this.id = id;
+        rawOffset = (int) info.BaseUtcOffset.TotalMilliseconds;
+    }
+
+    public static JavaTimeZone GetTimeZone(string id)
+    {
+        if (id == "UTC" || id == "GMT" || id == "Z") return new JavaTimeZone(id == "Z" ? "UTC" : id, 0);
+        var custom = Regex.Match(id, @"^GMT([+-])(\d{1,2}):?(\d{2})?$");
+        if (custom.Success)
+        {
+            int ms = (int.Parse(custom.Groups[2].Value) * 60 + (custom.Groups[3].Success ? int.Parse(custom.Groups[3].Value) : 0)) * 60000;
+            if (custom.Groups[1].Value == "-") ms = -ms;
+            return new JavaTimeZone("GMT" + custom.Groups[1].Value + (Math.Abs(ms) / 3600000).ToString("00") + ":"
+                                    + (Math.Abs(ms) / 60000 % 60).ToString("00"), ms);
+        }
+        try
+        {
+            return new JavaTimeZone(TimeZoneInfo.FindSystemTimeZoneById(id), id);
+        }
+        catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return new JavaTimeZone("GMT", 0);
+        }
+    }
+
+    public static JavaTimeZone GetDefault()
+    {
+        var zone = defaultZone ?? new JavaTimeZone(TimeZoneInfo.Local, TimeZoneInfo.Local.Id);
+        return (JavaTimeZone) zone.Clone();
+    }
+
+    public static void SetDefault(JavaTimeZone? zone) => defaultZone = zone;
+
+    public string GetID() => id;
+
+    public void SetID(string id) => this.id = id;
+
+    public virtual int GetRawOffset() => rawOffset;
+
+    /// <summary>The offset from UTC at the instant, daylight saving time included.</summary>
+    public virtual int GetOffset(long date)
+    {
+        if (info == null) return rawOffset;
+        // TimeZoneInfo knows years 1 to 9999: outside them, the raw offset
+        if (date < -62135596800000L || date > 253402300799999L) return rawOffset;
+        return (int) info.GetUtcOffset(DateTimeOffset.FromUnixTimeMilliseconds(date)).TotalMilliseconds;
+    }
+
+    public bool UseDaylightTime() => info != null && info.SupportsDaylightSavingTime;
+
+    public bool InDaylightTime(JavaDate date) => GetOffset(date.GetTime()) != GetRawOffset();
+
+    public int GetDSTSavings() => UseDaylightTime() ? 3600000 : 0;
+
+    public bool HasSameRules(JavaTimeZone? other) =>
+        other != null && rawOffset == other.rawOffset && (info?.Id == other.info?.Id);
+
+    public virtual object Clone() => MemberwiseClone();
+
+    public override string ToString() => GetType().Name + "[id=\"" + id + "\",offset=" + rawOffset + "]";
+}
+
+/// <summary>java.util.SimpleTimeZone of a raw offset and an id: a fixed offset, no daylight saving time.</summary>
+public class JavaSimpleTimeZone : JavaTimeZone
+{
+    public JavaSimpleTimeZone(int rawOffset, string id) : base(id, rawOffset) { }
+}
+
+/// <summary>
+/// java.util.Calendar, its fields Java's numbers and lazy as Java's: set marks a field, and the time is computed from
+/// the fields at the next get, lenient (January 32 is February 1); then every field is computed from the time in the
+/// calendar's zone. add pins the day to the month's length for YEAR and MONTH, as Java's does. Dates are proleptic
+/// Gregorian, as GregorianCalendar.setGregorianChange(new Date(Long.MIN_VALUE)) makes Java's: before 1582-10-15 Java's
+/// default calendar is Julian. Weeks start on Sunday, the first week holding January 1 (Locale.US).
+/// </summary>
+public abstract class JavaCalendar : IComparable<JavaCalendar>, ICloneable
+{
+    public const int ERA = 0, YEAR = 1, MONTH = 2, WEEK_OF_YEAR = 3, WEEK_OF_MONTH = 4, DATE = 5, DAY_OF_MONTH = 5,
+        DAY_OF_YEAR = 6, DAY_OF_WEEK = 7, DAY_OF_WEEK_IN_MONTH = 8, AM_PM = 9, HOUR = 10, HOUR_OF_DAY = 11, MINUTE = 12,
+        SECOND = 13, MILLISECOND = 14, ZONE_OFFSET = 15, DST_OFFSET = 16, FIELD_COUNT = 17;
+
+    public const int JANUARY = 0, FEBRUARY = 1, MARCH = 2, APRIL = 3, MAY = 4, JUNE = 5, JULY = 6, AUGUST = 7,
+        SEPTEMBER = 8, OCTOBER = 9, NOVEMBER = 10, DECEMBER = 11, UNDECIMBER = 12;
+
+    public const int SUNDAY = 1, MONDAY = 2, TUESDAY = 3, WEDNESDAY = 4, THURSDAY = 5, FRIDAY = 6, SATURDAY = 7;
+
+    public const int AM = 0, PM = 1;
+
+    private const long DayMillis = 86400000L;
+    private const int Unset = 0, Computed = 1;
+
+    private int[] fields = new int[FIELD_COUNT];
+    private int[] stamp = new int[FIELD_COUNT];
+    private int nextStamp = 2;
+    private long time;
+    private bool isTimeSet;
+    private bool areFieldsSet;
+    private JavaTimeZone zone;
+    private bool lenient = true;
+
+    protected JavaCalendar(JavaTimeZone zone)
+    {
+        this.zone = zone;
+        SetTimeInMillis(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    }
+
+    public static JavaCalendar GetInstance() => new JavaGregorianCalendar();
+
+    public static JavaCalendar GetInstance(JavaTimeZone zone) => new JavaGregorianCalendar(zone);
+
+    /// <summary>The locale chooses no calendar here: Gregorian, weeks as Locale.US's.</summary>
+    public static JavaCalendar GetInstance(CultureInfo locale) => new JavaGregorianCalendar();
+
+    public static JavaCalendar GetInstance(JavaTimeZone zone, CultureInfo locale) => new JavaGregorianCalendar(zone);
+
+    public int Get(int field)
+    {
+        Complete();
+        return fields[field];
+    }
+
+    public void Set(int field, int value)
+    {
+        if (areFieldsSet && !isTimeSet) Complete();
+        fields[field] = value;
+        stamp[field] = nextStamp++;
+        isTimeSet = false;
+        areFieldsSet = false;
+    }
+
+    public void Set(int year, int month, int date)
+    {
+        Set(YEAR, year);
+        Set(MONTH, month);
+        Set(DATE, date);
+    }
+
+    public void Set(int year, int month, int date, int hourOfDay, int minute)
+    {
+        Set(year, month, date);
+        Set(HOUR_OF_DAY, hourOfDay);
+        Set(MINUTE, minute);
+    }
+
+    public void Set(int year, int month, int date, int hourOfDay, int minute, int second)
+    {
+        Set(year, month, date, hourOfDay, minute);
+        Set(SECOND, second);
+    }
+
+    /// <summary>clear: every field unset, the time too; the next get computes from 1970-01-01 00:00 in the zone.</summary>
+    public void Clear()
+    {
+        Array.Clear(fields);
+        Array.Clear(stamp);
+        isTimeSet = false;
+        areFieldsSet = false;
+    }
+
+    public void Clear(int field)
+    {
+        fields[field] = 0;
+        stamp[field] = Unset;
+        isTimeSet = false;
+        areFieldsSet = false;
+    }
+
+    public bool IsSet(int field) => stamp[field] != Unset;
+
+    public JavaDate GetTime() => new(GetTimeInMillis());
+
+    public void SetTime(JavaDate date) => SetTimeInMillis(date.GetTime());
+
+    public long GetTimeInMillis()
+    {
+        if (!isTimeSet) UpdateTime();
+        return time;
+    }
+
+    public void SetTimeInMillis(long millis)
+    {
+        time = millis;
+        isTimeSet = true;
+        ComputeFields();
+        for (int i = 0; i < FIELD_COUNT; i++) stamp[i] = Computed;
+        areFieldsSet = true;
+    }
+
+    public JavaTimeZone GetTimeZone() => zone;
+
+    public void SetTimeZone(JavaTimeZone value)
+    {
+        zone = value;
+        areFieldsSet = false;
+    }
+
+    public bool IsLenient() => lenient;
+
+    public void SetLenient(bool value) => lenient = value;
+
+    public int GetFirstDayOfWeek() => SUNDAY;
+
+    public int GetMinimalDaysInFirstWeek() => 1;
+
+    /// <summary>add: YEAR and MONTH keep the day, pinned to the new month's length; days keep the wall time; the
+    /// rest are a span of time.</summary>
+    public virtual void Add(int field, int amount)
+    {
+        if (amount == 0) return;
+        Complete();
+        switch (field)
+        {
+            case YEAR:
+            case MONTH:
+            {
+                long months = (long) fields[MONTH] + (field == YEAR ? 12L * amount : amount);
+                int year = Year() + (int) Math.Floor(months / 12.0);
+                int month = (int) (((months % 12) + 12) % 12);
+                int day = Math.Min(fields[DAY_OF_MONTH], DaysInMonth(year, month + 1));
+                SetLocal(year, month, day);
+                break;
+            }
+            case DAY_OF_MONTH:
+            case DAY_OF_YEAR:
+            case DAY_OF_WEEK:
+                AddDays(amount);
+                break;
+            case WEEK_OF_YEAR:
+            case WEEK_OF_MONTH:
+            case DAY_OF_WEEK_IN_MONTH:
+                AddDays(7L * amount);
+                break;
+            case AM_PM:
+                SetTimeInMillis(time + 43200000L * amount);
+                break;
+            case HOUR:
+            case HOUR_OF_DAY:
+                SetTimeInMillis(time + 3600000L * amount);
+                break;
+            case MINUTE:
+                SetTimeInMillis(time + 60000L * amount);
+                break;
+            case SECOND:
+                SetTimeInMillis(time + 1000L * amount);
+                break;
+            case MILLISECOND:
+                SetTimeInMillis(time + amount);
+                break;
+            case ZONE_OFFSET:
+            case DST_OFFSET:
+                SetTimeInMillis(time - amount);
+                break;
+            default:
+                throw new ArgumentException(nameof(field));
+        }
+    }
+
+    public int GetActualMaximum(int field)
+    {
+        Complete();
+        return field switch
+        {
+            DAY_OF_MONTH => DaysInMonth(Year(), fields[MONTH] + 1),
+            DAY_OF_YEAR => IsLeap(Year()) ? 366 : 365,
+            MONTH => DECEMBER,
+            DAY_OF_WEEK => SATURDAY,
+            HOUR_OF_DAY => 23,
+            HOUR => 11,
+            MINUTE or SECOND => 59,
+            MILLISECOND => 999,
+            _ => throw new ArgumentException(nameof(field)),
+        };
+    }
+
+    public int GetActualMinimum(int field) => field switch
+    {
+        DAY_OF_MONTH or DAY_OF_YEAR or DAY_OF_WEEK or WEEK_OF_YEAR => 1,
+        _ => 0,
+    };
+
+    public bool Before(object? when) => when is JavaCalendar c && GetTimeInMillis() < c.GetTimeInMillis();
+
+    public bool After(object? when) => when is JavaCalendar c && GetTimeInMillis() > c.GetTimeInMillis();
+
+    public int CompareTo(JavaCalendar? other) => GetTimeInMillis().CompareTo(other!.GetTimeInMillis());
+
+    public override bool Equals(object? obj) => obj is JavaCalendar c && GetTimeInMillis() == c.GetTimeInMillis()
+                                                && lenient == c.lenient && zone.HasSameRules(c.zone);
+
+    public override int GetHashCode()
+    {
+        long t = GetTimeInMillis();
+        return (lenient ? 1 : 0) ^ (int) t ^ (int) (t >> 32) ^ zone.GetRawOffset();
+    }
+
+    public virtual object Clone()
+    {
+        var copy = (JavaCalendar) MemberwiseClone();
+        copy.fields = (int[]) fields.Clone();
+        copy.stamp = (int[]) stamp.Clone();
+        copy.zone = (JavaTimeZone) zone.Clone();
+        return copy;
+    }
+
+    private void Complete()
+    {
+        if (!isTimeSet) UpdateTime();
+        if (!areFieldsSet)
+        {
+            ComputeFields();
+            areFieldsSet = true;
+        }
+    }
+
+    private void UpdateTime()
+    {
+        time = ComputeTime();
+        isTimeSet = true;
+        ComputeFields();
+        areFieldsSet = true;
+    }
+
+    private int Year() => fields[ERA] == 0 && stamp[ERA] != Unset ? 1 - fields[YEAR] : fields[YEAR];
+
+    private int Value(int field, int otherwise) => stamp[field] == Unset ? otherwise : fields[field];
+
+    /// <summary>The time of the fields: the latest of day of month and day of year chooses the date, of HOUR_OF_DAY
+    /// and HOUR with AM_PM the hour; a ZONE_OFFSET set by hand replaces the zone's.</summary>
+    private long ComputeTime()
+    {
+        int year = Value(YEAR, 1970);
+        if (stamp[ERA] != Unset && fields[ERA] == 0) year = 1 - year;
+        long days;
+        if (stamp[DAY_OF_YEAR] > Math.Max(stamp[MONTH], stamp[DAY_OF_MONTH]))
+        {
+            days = DaysFromCivil(year, 1, 1) + Value(DAY_OF_YEAR, 1) - 1;
+        }
+        else
+        {
+            long month = Value(MONTH, JANUARY);
+            year += (int) Math.Floor(month / 12.0);
+            month = ((month % 12) + 12) % 12;
+            days = DaysFromCivil(year, (int) month + 1, 1) + Value(DAY_OF_MONTH, 1) - 1;
+        }
+        long hourOfDay = Math.Max(stamp[HOUR], stamp[AM_PM]) > stamp[HOUR_OF_DAY]
+            ? 12L * Value(AM_PM, AM) + Value(HOUR, 0)
+            : Value(HOUR_OF_DAY, 0);
+        long local = days * DayMillis + hourOfDay * 3600000L + Value(MINUTE, 0) * 60000L + Value(SECOND, 0) * 1000L
+                     + Value(MILLISECOND, 0);
+        if (!lenient) Validate();
+        if (stamp[ZONE_OFFSET] >= 2 || stamp[DST_OFFSET] >= 2)
+        {
+            int offset = (stamp[ZONE_OFFSET] >= 2 ? fields[ZONE_OFFSET] : zone.GetRawOffset())
+                         + (stamp[DST_OFFSET] >= 2 ? fields[DST_OFFSET] : 0);
+            return local - offset;
+        }
+        // the zone's offset at the local time: first as if the raw offset held
+        long guess = local - zone.GetRawOffset();
+        return local - zone.GetOffset(local - zone.GetOffset(guess));
+    }
+
+    private void Validate()
+    {
+        void Check(int field, int min, int max)
+        {
+            if (stamp[field] >= 2 && (fields[field] < min || fields[field] > max)) throw new ArgumentException(FieldName(field));
+        }
+        Check(MONTH, 0, 11);
+        Check(HOUR_OF_DAY, 0, 23);
+        Check(HOUR, 0, 11);
+        Check(MINUTE, 0, 59);
+        Check(SECOND, 0, 59);
+        Check(MILLISECOND, 0, 999);
+        int year = Value(YEAR, 1970);
+        Check(DAY_OF_MONTH, 1, DaysInMonth(year, Math.Clamp(Value(MONTH, 0), 0, 11) + 1));
+        Check(DAY_OF_YEAR, 1, IsLeap(year) ? 366 : 365);
+    }
+
+    private static string FieldName(int field) => new[]
+    {
+        "ERA", "YEAR", "MONTH", "WEEK_OF_YEAR", "WEEK_OF_MONTH", "DAY_OF_MONTH", "DAY_OF_YEAR", "DAY_OF_WEEK",
+        "DAY_OF_WEEK_IN_MONTH", "AM_PM", "HOUR", "HOUR_OF_DAY", "MINUTE", "SECOND", "MILLISECOND", "ZONE_OFFSET",
+        "DST_OFFSET",
+    }[field];
+
+    private void ComputeFields()
+    {
+        int offset = zone.GetOffset(time);
+        int raw = zone.GetRawOffset();
+        long local = time + offset;
+        long days = FloorDiv(local, DayMillis);
+        long ms = local - days * DayMillis;
+        CivilFromDays(days, out int y, out int m, out int d);
+        fields[ERA] = y > 0 ? 1 : 0;
+        fields[YEAR] = y > 0 ? y : 1 - y;
+        fields[MONTH] = m - 1;
+        fields[DAY_OF_MONTH] = d;
+        int dayOfYear = (int) (days - DaysFromCivil(y, 1, 1)) + 1;
+        fields[DAY_OF_YEAR] = dayOfYear;
+        int dayOfWeek = (int) (((days + 4) % 7 + 7) % 7) + 1;
+        fields[DAY_OF_WEEK] = dayOfWeek;
+        fields[DAY_OF_WEEK_IN_MONTH] = (d - 1) / 7 + 1;
+        int firstOfMonth = ((dayOfWeek - 1 - (d - 1)) % 7 + 7) % 7;  // 0 = Sunday
+        fields[WEEK_OF_MONTH] = (d - 1 + firstOfMonth) / 7 + 1;
+        int firstOfYear = ((dayOfWeek - 1 - (dayOfYear - 1)) % 7 + 7) % 7;
+        long weekStart = days - (dayOfWeek - 1);
+        fields[WEEK_OF_YEAR] = weekStart + 6 >= DaysFromCivil(y + 1, 1, 1) ? 1 : (dayOfYear - 1 + firstOfYear) / 7 + 1;
+        int hour = (int) (ms / 3600000L);
+        fields[HOUR_OF_DAY] = hour;
+        fields[AM_PM] = hour / 12;
+        fields[HOUR] = hour % 12;
+        fields[MINUTE] = (int) (ms / 60000L % 60);
+        fields[SECOND] = (int) (ms / 1000L % 60);
+        fields[MILLISECOND] = (int) (ms % 1000L);
+        fields[ZONE_OFFSET] = raw;
+        fields[DST_OFFSET] = offset - raw;
+    }
+
+    private void SetLocal(int year, int month, int day)
+    {
+        Set(ERA, year > 0 ? 1 : 0);
+        Set(YEAR, year > 0 ? year : 1 - year);
+        Set(MONTH, month);
+        Set(DAY_OF_MONTH, day);
+        Complete();
+    }
+
+    private void AddDays(long amount)
+    {
+        long days = DaysFromCivil(Year(), fields[MONTH] + 1, fields[DAY_OF_MONTH]) + amount;
+        CivilFromDays(days, out int y, out int m, out int d);
+        SetLocal(y, m - 1, d);
+    }
+
+    protected static bool IsLeap(int year) => year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+
+    private static int DaysInMonth(int year, int month) =>
+        month == 2 ? (IsLeap(year) ? 29 : 28) : month is 4 or 6 or 9 or 11 ? 30 : 31;
+
+    private static long FloorDiv(long a, long b) => a / b - ((a % b != 0) && ((a < 0) != (b < 0)) ? 1 : 0);
+
+    /// <summary>Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's algorithm).</summary>
+    private static long DaysFromCivil(long y, int m, int d)
+    {
+        y -= m <= 2 ? 1 : 0;
+        long era = FloorDiv(y, 400);
+        long yoe = y - era * 400;
+        long doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+        long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        return era * 146097 + doe - 719468;
+    }
+
+    private static void CivilFromDays(long z, out int y, out int m, out int d)
+    {
+        z += 719468;
+        long era = FloorDiv(z, 146097);
+        long doe = z - era * 146097;
+        long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+        long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        long mp = (5 * doy + 2) / 153;
+        d = (int) (doy - (153 * mp + 2) / 5 + 1);
+        m = (int) (mp < 10 ? mp + 3 : mp - 9);
+        y = (int) (yoe + era * 400 + (m <= 2 ? 1 : 0));
+    }
+}
+
+/// <summary>java.util.GregorianCalendar: JavaCalendar's, proleptic; setGregorianChange is kept, and changes nothing.</summary>
+public class JavaGregorianCalendar : JavaCalendar
+{
+    public const int BC = 0, AD = 1;
+
+    private JavaDate gregorianChange = new(-12219292800000L);
+
+    public JavaGregorianCalendar() : base(JavaTimeZone.GetDefault()) { }
+
+    public JavaGregorianCalendar(JavaTimeZone zone) : base(zone) { }
+
+    public JavaGregorianCalendar(CultureInfo locale) : base(JavaTimeZone.GetDefault()) { }
+
+    public JavaGregorianCalendar(JavaTimeZone zone, CultureInfo locale) : base(zone) { }
+
+    public JavaGregorianCalendar(int year, int month, int dayOfMonth) : this(year, month, dayOfMonth, 0, 0, 0) { }
+
+    public JavaGregorianCalendar(int year, int month, int dayOfMonth, int hourOfDay, int minute)
+        : this(year, month, dayOfMonth, hourOfDay, minute, 0) { }
+
+    public JavaGregorianCalendar(int year, int month, int dayOfMonth, int hourOfDay, int minute, int second)
+        : base(JavaTimeZone.GetDefault())
+    {
+        Clear();
+        Set(year, month, dayOfMonth, hourOfDay, minute, second);
+    }
+
+    public void SetGregorianChange(JavaDate date) => gregorianChange = date;
+
+    public JavaDate GetGregorianChange() => gregorianChange;
+
+    public bool IsLeapYear(int year) => IsLeap(year);
+}
+
+/// <summary>java.io.CharArrayWriter: a StringWriter, whose characters ToCharArray gives and Reset discards.</summary>
+public class CharArrayWriter : StringWriter
+{
+    public CharArrayWriter() { }
+
+    public CharArrayWriter(int initialSize) : base(new StringBuilder(initialSize)) { }
+
+    public char[] ToCharArray() => GetStringBuilder().ToString().ToCharArray();
+
+    public void Reset() => GetStringBuilder().Clear();
+
+    public int Size() => GetStringBuilder().Length;
+}
+
+/// <summary>java.io.CharArrayReader: a StringReader of the array's characters, from offset, length of them.</summary>
+public class CharArrayReader : StringReader
+{
+    public CharArrayReader(char[] buf) : base(new string(buf)) { }
+
+    public CharArrayReader(char[] buf, int offset, int length) : base(new string(buf, offset, length)) { }
+}
+
+/// <summary>java.io.InterruptedIOException, and java.net.SocketTimeoutException, an IOException as in Java.</summary>
+public class InterruptedIOException : IOException
+{
+    public InterruptedIOException() { }
+
+    public InterruptedIOException(string? message) : base(message) { }
+}
+
+public class SocketTimeoutException : InterruptedIOException
+{
+    public SocketTimeoutException() { }
+
+    public SocketTimeoutException(string? message) : base(message) { }
 }
 
 /// <summary>
@@ -2533,10 +3760,57 @@ public static class JavaStreams
 
     public static long Skip(Stream s, long n)
     {
+#if !MADDI_UNSIGNED_BYTES
+        if (s is JavaInputStream j) return j.Skip(n);
+#endif
         long skipped = 0;
         while (skipped < n && s.ReadByte() >= 0) skipped++;
         return skipped;
     }
+
+    /// <summary>InputStream.read of an array: -1 at the end, where a Stream's Read gives 0.</summary>
+    public static int Read(Stream s, JavaByte[] b) => Read(s, b, 0, b.Length);
+
+    public static int Read(Stream s, JavaByte[] b, int off, int len)
+    {
+#if !MADDI_UNSIGNED_BYTES
+        if (s is JavaInputStream j) return j.Read(b, off, len);
+#endif
+        int n = s.Read((byte[]) (object) b, off, len);
+        return n == 0 && len > 0 ? -1 : n;
+    }
+
+    /// <summary>InputStream.available: a Java stream's own; what a seekable stream has left; 0 otherwise.</summary>
+    public static int Available(Stream s)
+    {
+#if !MADDI_UNSIGNED_BYTES
+        if (s is JavaInputStream j) return j.Available();
+#endif
+        return s.CanSeek ? (int) Math.Min(int.MaxValue, Math.Max(0L, s.Length - s.Position)) : 0;
+    }
+
+#if !MADDI_UNSIGNED_BYTES
+    private static readonly ConditionalWeakTable<Stream, StrongBox<long>> Marks = new();
+
+    /// <summary>
+    /// InputStream.markSupported, mark and reset: a Java stream's own; a seekable stream goes back to its mark, the
+    /// start without one, as a ByteArrayInputStream does; another stream cannot.
+    /// </summary>
+    public static bool MarkSupported(Stream s) => s is JavaInputStream j ? j.MarkSupported() : s.CanSeek;
+
+    public static void Mark(Stream s, int readLimit)
+    {
+        if (s is JavaInputStream j) j.Mark(readLimit);
+        else if (s.CanSeek) Marks.AddOrUpdate(s, new StrongBox<long>(s.Position));
+    }
+
+    public static void Reset(Stream s)
+    {
+        if (s is JavaInputStream j) j.Reset();
+        else if (s.CanSeek) s.Position = Marks.TryGetValue(s, out var mark) ? mark.Value : 0L;
+        else throw new IOException("mark/reset not supported");
+    }
+#endif
 
     /// <summary>java.io.RandomAccessFile's constructor: "r" opens to read, "rw" (and "rws", "rwd") to read and write,
     /// creating the file.</summary>
@@ -3326,6 +4600,28 @@ public class JavaArrayList<E> : List<E>
         return items.Count > 0;
     }
 
+    public virtual bool AddAll(int index, ICollection<E> items)
+    {
+        InsertRange(index, items);
+        return items.Count > 0;
+    }
+
+    /// <summary>removeAll and retainAll of a collection: what it contains, by Equals, as Java's contains.</summary>
+    public virtual bool RemoveAll(System.Collections.IEnumerable c)
+    {
+        var those = c.Cast<object?>().ToList();
+        return RemoveAll(e => those.Contains(e)) > 0;
+    }
+
+    public virtual bool RetainAll(System.Collections.IEnumerable c)
+    {
+        var those = c.Cast<object?>().ToList();
+        return RemoveAll(e => !those.Contains(e)) > 0;
+    }
+
+    /// <summary>AbstractList.removeRange(from, to), which C#'s RemoveRange(index, count) is not, virtual as Java's.</summary>
+    protected virtual void RemoveRangeTo(int fromIndex, int toIndex) => RemoveRange(fromIndex, toIndex - fromIndex);
+
     public virtual bool Remove(object? item) => item is E e && base.Remove(e);
 
     public virtual E Remove(int index)
@@ -3355,7 +4651,30 @@ public class JavaArrayList<E> : List<E>
 
     public new virtual void Clear() => base.Clear();
 
-    public virtual JavaArrayList<E> Clone() => new JavaArrayList<E>(this);
+    /// <summary>AbstractCollection.toString: "[a, b]", each element as String.valueOf.</summary>
+    public override string ToString() => "[" + string.Join(", ", this.Select(e => JavaString.ValueOf(e))) + "]";
+
+    /// <summary>ArrayList.clone: a shallow copy, an object as Java's is; an override may return its own type (covariant).</summary>
+    public virtual object Clone() => new JavaArrayList<E>(this);
+}
+
+/// <summary>
+/// A java.lang.ThreadLocal subclass's base: a ThreadLocal whose value starts, on each thread, as InitialValue gives it,
+/// which the subclass overrides as Java's initialValue. The factory reaches the instance through a holder, as a
+/// constructor's base call cannot name this; it runs at the first read, after the constructor.
+/// </summary>
+public class JavaThreadLocal<T> : ThreadLocal<T>
+{
+    private sealed class Holder
+    {
+        internal JavaThreadLocal<T>? Owner;
+    }
+
+    public JavaThreadLocal() : this(new Holder()) { }
+
+    private JavaThreadLocal(Holder holder) : base(() => holder.Owner!.InitialValue()!) => holder.Owner = this;
+
+    protected virtual T? InitialValue() => default;
 }
 
 /// <summary>Java's WeakReference, on C#'s generic one: get() is the referent or null, clear() lets it go.</summary>
@@ -3373,6 +4692,153 @@ public static class JavaReaders
     {
         int n = reader.Read(buffer, offset, length);
         return n == 0 && length > 0 ? -1 : n;
+    }
+
+    /// <summary>Reader.markSupported: the readers that can go back, JavaStringReader and JavaBufferedReader.</summary>
+    public static bool MarkSupported(TextReader reader) => reader is IJavaMarkableReader;
+
+    public static void Mark(TextReader reader, int readAheadLimit)
+    {
+        if (reader is not IJavaMarkableReader markable) throw new IOException("mark() not supported");
+        markable.Mark(readAheadLimit);
+    }
+
+    public static void Reset(TextReader reader)
+    {
+        if (reader is not IJavaMarkableReader markable) throw new IOException("reset() not supported");
+        markable.Reset();
+    }
+
+    /// <summary>Reader.skip: reads past at most n characters, and says how many there were.</summary>
+    public static long Skip(TextReader reader, long n)
+    {
+        if (n < 0L) throw new ArgumentException("skip value is negative");
+        long skipped = 0;
+        while (skipped < n && reader.Read() != -1) skipped++;
+        return skipped;
+    }
+}
+
+/// <summary>A reader that can go back to a mark, as Java's StringReader and BufferedReader can.</summary>
+public interface IJavaMarkableReader
+{
+    void Mark(int readAheadLimit);
+
+    void Reset();
+}
+
+/// <summary>
+/// java.io.StringReader: a string's characters, which mark and reset can read again; reset without a mark goes back
+/// to the start, as Java's does.
+/// </summary>
+public class JavaStringReader : TextReader, IJavaMarkableReader
+{
+    private readonly string s;
+    private int pos;
+    private int mark;
+
+    public JavaStringReader(string s) => this.s = s ?? throw new NullReferenceException();
+
+    public override int Peek() => pos < s.Length ? s[pos] : -1;
+
+    public override int Read() => pos < s.Length ? s[pos++] : -1;
+
+    public override int Read(char[] buffer, int index, int count) => Read(buffer.AsSpan(index, count));
+
+    public override int Read(Span<char> buffer)
+    {
+        int n = Math.Min(buffer.Length, s.Length - pos);
+        s.AsSpan(pos, n).CopyTo(buffer);
+        pos += n;
+        return n;
+    }
+
+    public override string ReadToEnd()
+    {
+        var rest = s[pos..];
+        pos = s.Length;
+        return rest;
+    }
+
+    public void Mark(int readAheadLimit)
+    {
+        if (readAheadLimit < 0) throw new ArgumentException("Read-ahead limit < 0");
+        mark = pos;
+    }
+
+    public void Reset() => pos = mark;
+}
+
+/// <summary>
+/// java.io.BufferedReader around any reader: after mark, the characters read are kept, and reset reads them again
+/// before the reader's next ones. The read-ahead limit is not enforced: a reset beyond it, which Java refuses, works.
+/// </summary>
+public class JavaBufferedReader : TextReader, IJavaMarkableReader
+{
+    private readonly TextReader inner;
+    private StringBuilder? recorded;
+    private string? replay;
+    private int replayPos;
+
+    public JavaBufferedReader(TextReader inner) => this.inner = inner ?? throw new NullReferenceException();
+
+    public JavaBufferedReader(TextReader inner, int size) : this(inner)
+    {
+        if (size <= 0) throw new ArgumentException("Buffer size <= 0");
+    }
+
+    public override int Peek() => replay != null && replayPos < replay.Length ? replay[replayPos] : inner.Peek();
+
+    public override int Read()
+    {
+        int c;
+        if (replay != null && replayPos < replay.Length) c = replay[replayPos++];
+        else
+        {
+            replay = null;
+            c = inner.Read();
+        }
+        if (c != -1) recorded?.Append((char) c);
+        return c;
+    }
+
+    public override int Read(char[] buffer, int index, int count) => Read(buffer.AsSpan(index, count));
+
+    public override int Read(Span<char> buffer)
+    {
+        if (recorded == null && replay == null) return inner.Read(buffer);
+        int n = 0;
+        // what is left to replay, then what the reader has at hand: one read of it, as Java's read does not wait twice
+        while (n < buffer.Length && replay != null && replayPos < replay.Length) buffer[n++] = (char) Read();
+        if (n < buffer.Length)
+        {
+            replay = null;
+            int more = inner.Read(buffer[n..]);
+            recorded?.Append(buffer.Slice(n, more));
+            n += more;
+        }
+        return n;
+    }
+
+    public void Mark(int readAheadLimit)
+    {
+        if (readAheadLimit < 0) throw new ArgumentException("Read-ahead limit < 0");
+        recorded = new StringBuilder();
+    }
+
+    public void Reset()
+    {
+        if (recorded == null) throw new IOException("Stream not marked");
+        string rest = replay != null ? replay[replayPos..] : "";
+        replay = recorded + rest;
+        replayPos = 0;
+        recorded = new StringBuilder();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) inner.Dispose();
+        base.Dispose(disposing);
     }
 }
 
@@ -4180,6 +5646,54 @@ public static class JavaServiceLoader
 }
 
 /// <summary>
+/// java.net.URL's parts on a Uri. getFile is the path and the query, getRef the fragment without its '#' (null when
+/// there is none), getPort -1 when the URL names none: a Uri knows only that its port is the scheme's default, so an
+/// explicit default port (http://h:80/) also gives -1, where Java gives 80.
+/// </summary>
+public static class JavaUrls
+{
+    public static Uri New(string protocol, string host, int port, string file) =>
+        new(protocol + "://" + host + (port == -1 ? "" : ":" + port) + file);
+
+    public static string GetFile(Uri u) => u.PathAndQuery;
+
+    public static string? GetRef(Uri u) => u.Fragment.Length == 0 ? null : u.Fragment[1..];
+
+    public static int GetPort(Uri u) => u.IsDefaultPort ? -1 : u.Port;
+}
+
+/// <summary>java.nio.file.Path's operations on a FileInfo, the path as written (ToString).</summary>
+public static class JavaPaths
+{
+    /// <summary>Path.isAbsolute: rooted, and on Windows with its drive too.</summary>
+    public static bool IsAbsolute(FileInfo p) => Path.IsPathFullyQualified(p.ToString());
+
+    /// <summary>Path.toUri: the absolute path's file: URI.</summary>
+    public static Uri ToUri(FileInfo p) => new(p.FullName);
+
+    /// <summary>
+    /// Path.normalize: without "." segments, and a name followed by ".." without either; a ".." at the start of a
+    /// relative path stays. Not made absolute.
+    /// </summary>
+    public static FileInfo Normalize(FileInfo p)
+    {
+        var path = p.ToString();
+        var separator = Path.DirectorySeparatorChar;
+        var root = Path.GetPathRoot(path) ?? "";
+        var names = new List<string>();
+        foreach (var name in path[root.Length..].Split(separator, Path.AltDirectorySeparatorChar))
+        {
+            if (name.Length == 0 || name == ".") continue;
+            if (name == ".." && names.Count > 0 && names[^1] != "..") names.RemoveAt(names.Count - 1);
+            else if (name != ".." || root.Length == 0) names.Add(name);
+        }
+        // Java's empty path ("a/.." normalized) is ".": a FileInfo holds no empty path
+        var normalized = root + string.Join(separator, names);
+        return new FileInfo(normalized.Length == 0 ? "." : normalized);
+    }
+}
+
+/// <summary>
 /// Java's resources, Class.getResource and ClassLoader.getResourceAsStream, as an assembly's embedded resources. A
 /// resource is found by its Java path: the manifest name that is the path (an EmbeddedResource with that LogicalName),
 /// or that ends with it, with dots for slashes as MSBuild names them. A name without a leading slash is relative to
@@ -4848,6 +6362,20 @@ public static class JavaCharsets
     /// <summary>CharsetDecoder.decode of a wrapped array: its bytes as text.</summary>
     public static string Decode(Encoding decoder, ArraySegment<byte> bytes) =>
         decoder.GetString(bytes.Array!, bytes.Offset, bytes.Count);
+
+    /// <summary>
+    /// Charset.decode and CharsetDecoder.decode of a ByteBuffer: its remaining bytes as text, which it is read past. A
+    /// string, where Java's is a CharBuffer, whose toString it is.
+    /// </summary>
+    public static string Decode(Encoding decoder, JavaByteBuffer bytes)
+    {
+        string text = Decode(decoder, bytes.RemainingSegment());
+        bytes.Position(bytes.Limit());
+        return text;
+    }
+
+    /// <summary>Charset.canEncode: every encoding .NET offers encodes, where Java has a few charsets that only decode.</summary>
+    public static bool CanEncode(Encoding encoding) => true;
 }
 
 /// <summary>

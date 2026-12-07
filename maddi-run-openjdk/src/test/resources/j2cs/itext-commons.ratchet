@@ -17,10 +17,13 @@
 # 2026-12-07, 38fc0c25c: compilingFiles 205 -> 206, errors 293 -> 276: likely the String constructors of bytes, a
 # static method called through this, Pattern.split and Charset.newDecoder (e7aca441a..38fc0c25c).
 # 2026-12-07, c3529fcef: errors 275, unmapped uses 236; likely java.time's comparisons (isBefore, isAfter).
+# 2026-12-07, 2de088970: unmappedJdkUses 236 -> 235, errors 275 -> 274: likely one of 2de088970's JDK mappings.
+# 2026-12-07, fcba60374: unmappedJdkUses 235 -> 226, errors 274 -> 251: likely the Java stream bases (JavaInputStream, JavaOutputStream, Filter, Buffered), array reads -1 at the end, ByteBuffer,
+# EOFException, readers that mark.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	243
 compilingFiles	206
-unmappedJdkUses	236
-errors	275
+unmappedJdkUses	226
+errors	251

@@ -118,6 +118,8 @@ type java.io.RandomAccessFile -> FileStream using System.IO
 # from the bottom: C#'s Stack goes from the top, and is no list)
 type java.util.Stack -> JavaStack using Maddi.JavaCompat
 type java.util.zip.InflaterInputStream -> ZLibStream using System.IO.Compression
+type java.util.zip.GZIPInputStream -> GZipStream using System.IO.Compression
+type java.util.zip.GZIPOutputStream -> GZipStream using System.IO.Compression
 type java.io.FileOutputStream -> FileStream using System.IO
 type java.io.BufferedInputStream -> BufferedStream using System.IO
 type java.io.BufferedOutputStream -> BufferedStream using System.IO
@@ -271,19 +273,41 @@ type java.lang.InterruptedException -> ThreadInterruptedException using System.T
 type java.util.concurrent.CancellationException -> OperationCanceledException using System
 # Encoding.GetEncoding's, of a name it does not know
 type java.io.UnsupportedEncodingException -> ArgumentException using System
+type java.nio.charset.IllegalCharsetNameException -> ArgumentException using System
+type java.nio.charset.UnsupportedCharsetException -> ArgumentException using System
 type java.util.NoSuchElementException -> InvalidOperationException using System
 type java.io.IOException -> IOException using System.IO
 type java.io.UncheckedIOException -> IOException using System.IO
 type java.io.FileNotFoundException -> FileNotFoundException using System.IO
+# an IOException, as Java's is
+type java.io.EOFException -> EndOfStreamException using System.IO
 type java.io.InputStream -> Stream using System.IO
 type java.io.OutputStream -> Stream using System.IO
 type java.io.PrintStream -> TextWriter using System.IO
 type java.io.PrintWriter -> TextWriter using System.IO
 type java.io.Writer -> TextWriter using System.IO
 type java.io.StringWriter -> StringWriter using System.IO
-type java.io.StringReader -> StringReader using System.IO
+# a StringReader that marks, as Java's does (JavaReaders.MarkSupported)
+type java.io.StringReader -> JavaStringReader using Maddi.JavaCompat
 pascal java.io.DataInputStream -> DataInputStream using Maddi.JavaCompat
 pascal java.io.DataOutputStream -> DataOutputStream using Maddi.JavaCompat
+pascal java.nio.Buffer -> JavaBuffer using Maddi.JavaCompat
+pascal java.nio.ByteBuffer -> JavaByteBuffer using Maddi.JavaCompat
+# FilterInputStream and FilterOutputStream: JavaCompat's, their streams @in and @out (signed bytes only); type lines, so
+# that a call through them, a GZIPOutputStream's, keeps OutputStream's rules
+type java.io.FilterInputStream -> JavaFilterInputStream using Maddi.JavaCompat
+type java.io.FilterOutputStream -> JavaFilterOutputStream using Maddi.JavaCompat
+# java.util's Date, Calendar, GregorianCalendar, TimeZone and SimpleTimeZone: JavaCompat's, Java's lazy, lenient fields
+# and numbering (JavaCalendar), proleptic Gregorian; Date.from and toInstant with an Instant, a DateTimeOffset
+pascal java.util.Date -> JavaDate using Maddi.JavaCompat
+pascal java.util.Calendar -> JavaCalendar using Maddi.JavaCompat
+pascal java.util.GregorianCalendar -> JavaGregorianCalendar using Maddi.JavaCompat
+pascal java.util.TimeZone -> JavaTimeZone using Maddi.JavaCompat
+pascal java.util.SimpleTimeZone -> JavaSimpleTimeZone using Maddi.JavaCompat
+pascal java.io.CharArrayWriter -> CharArrayWriter using Maddi.JavaCompat
+pascal java.io.CharArrayReader -> CharArrayReader using Maddi.JavaCompat
+pascal java.io.InterruptedIOException -> InterruptedIOException using Maddi.JavaCompat
+pascal java.net.SocketTimeoutException -> SocketTimeoutException using Maddi.JavaCompat
 pascal java.io.ByteArrayInputStream -> ByteArrayInputStream using Maddi.JavaCompat
 pascal java.io.ByteArrayOutputStream -> ByteArrayOutputStream using Maddi.JavaCompat
 pascal java.util.BitSet -> BitSet using Maddi.JavaCompat
@@ -319,6 +343,22 @@ member java.lang.Iterable.iterator/0 -> $0.Iterator() using Maddi.JavaCompat
 member java.util.Collection.iterator/0 -> $0.Iterator() using Maddi.JavaCompat
 member java.util.List.listIterator/0 -> $0.Iterator() using Maddi.JavaCompat
 member java.util.List.listIterator/1 -> $0.Iterator($1) using Maddi.JavaCompat
+# a program class that extends ArrayList, or super in one, is a JavaArrayList: its virtual methods, which the
+# class's overrides are, not List's or the compatibility library's extensions
+member java.util.ArrayList.add/1 ?javaArrayList -> $0.Add($1)
+statement java.util.ArrayList.add/1 ?javaArrayList -> $0.Add($1)
+member java.util.ArrayList.add/2 ?javaArrayList -> $0.Add($1, $2)
+member java.util.ArrayList.remove(Object) ?javaArrayList -> $0.Remove((object) $1)
+statement java.util.ArrayList.remove(Object) ?javaArrayList -> $0.Remove((object) $1)
+member java.util.ArrayList.addAll/1 ?javaArrayList -> $0.AddAll($1)
+statement java.util.ArrayList.addAll/1 ?javaArrayList -> $0.AddAll($1)
+member java.util.ArrayList.addAll/2 ?javaArrayList -> $0.AddAll($1, $2)
+statement java.util.ArrayList.addAll/2 ?javaArrayList -> $0.AddAll($1, $2)
+member java.util.ArrayList.removeAll/1 ?javaArrayList -> $0.RemoveAll($1)
+statement java.util.ArrayList.removeAll/1 ?javaArrayList -> $0.RemoveAll($1)
+member java.util.ArrayList.retainAll/1 ?javaArrayList -> $0.RetainAll($1)
+statement java.util.ArrayList.retainAll/1 ?javaArrayList -> $0.RetainAll($1)
+member java.util.ArrayList.removeRange/2 -> $0.RemoveRangeTo($1, $2)
 member java.util.List.add/2 -> $0.Insert($1, $2)
 # a List's SequencedCollection methods, as a Deque's
 member java.util.List.addFirst/1 -> $0.Insert(0, $1)
@@ -554,6 +594,10 @@ member java.util.Collections.unmodifiableSortedSet/1 -> $1
 member java.util.Collections.unmodifiableSortedMap/1 -> $1
 member java.util.Collections.reverseOrder/1 -> $1.Reversed() using Maddi.JavaCompat
 member java.util.Arrays.fill/4 -> Array.Fill($1, $4, @2, @3 - @2) using System
+member java.util.Arrays.binarySearch/2 -> JavaArrays.BinarySearch($1, $2) using Maddi.JavaCompat
+member java.util.Arrays.binarySearch/3 -> JavaArrays.BinarySearch($1, $2, $3) using Maddi.JavaCompat
+member java.util.Arrays.binarySearch/4 -> JavaArrays.BinarySearch($1, $2, $3, $4) using Maddi.JavaCompat
+member java.util.Arrays.binarySearch/5 -> JavaArrays.BinarySearch($1, $2, $3, $4, $5) using Maddi.JavaCompat
 member java.util.Arrays.deepEquals/2 -> JavaArrays.DeepEquals($1, $2) using Maddi.JavaCompat
 member java.util.Arrays.deepHashCode/1 -> JavaArrays.DeepHashCode($1) using Maddi.JavaCompat
 member java.util.Objects.deepEquals/2 -> JavaArrays.DeepEquals($1, $2) using Maddi.JavaCompat
@@ -686,11 +730,12 @@ member java.nio.charset.Charset.newEncoder/0 -> $0
 member java.nio.charset.CharsetEncoder.charset/0 -> $0
 member java.nio.charset.CharsetEncoder.canEncode/1 -> JavaCharsets.CanEncode($0, $1) using Maddi.JavaCompat
 # a CharsetDecoder is its Encoding, strict: malformed input throws DecoderFallbackException, Java's
-# CharacterCodingException. ByteBuffer.wrap only as decode's argument (PdfAXMPUtil's UTF-8 check), an ArraySegment; the type
-# itself is not mapped: its other members (array, get, remaining) have no ArraySegment counterpart
+# CharacterCodingException. A ByteBuffer is JavaCompat's JavaByteBuffer, decoded past its remaining bytes; Charset's
+# decode replaces malformed input, as Java's does; the result is a string, where Java's is a CharBuffer
 member java.nio.charset.Charset.newDecoder/0 -> JavaCharsets.NewDecoder($0) using Maddi.JavaCompat
 member java.nio.charset.CharsetDecoder.decode/1 -> JavaCharsets.Decode($0, $1) using Maddi.JavaCompat
-member java.nio.ByteBuffer.wrap/1 -> new ArraySegment<byte>((byte[]) (object) $1) using System
+member java.nio.charset.Charset.decode/1 -> JavaCharsets.Decode($0, $1) using Maddi.JavaCompat
+member java.nio.charset.Charset.canEncode/0 -> JavaCharsets.CanEncode($0) using Maddi.JavaCompat
 member java.lang.Enum.compareTo/1 -> $0.CompareTo($1)
 member java.lang.Character.isDigit/1 -> char.IsDigit((char) $1)
 member java.lang.Character.isLetter/1 -> char.IsLetter((char) $1)
@@ -714,6 +759,8 @@ member java.lang.Character.getType/1 -> JavaCharacter.GetType($1) using Maddi.Ja
 type java.lang.Character.UnicodeScript -> JavaUnicodeScript using Maddi.JavaCompat
 member java.lang.Character.UnicodeScript.of/1 -> JavaUnicodeScripts.Of($1) using Maddi.JavaCompat
 member java.lang.Character.UnicodeScript.forName/1 -> JavaUnicodeScripts.ForName($1) using Maddi.JavaCompat
+member java.lang.Character.isValidCodePoint/1 -> JavaCharacter.IsValidCodePoint($1) using Maddi.JavaCompat
+member java.lang.Character.forDigit/2 -> JavaCharacter.ForDigit($1, $2) using Maddi.JavaCompat
 member java.lang.Character.charCount/1 -> (@1 >= 0x10000 ? 2 : 1)
 member java.lang.Character.toChars/1 -> char.ConvertFromUtf32($1).ToCharArray()
 
@@ -1081,16 +1128,35 @@ member java.io.InputStream.close/0 ?superReceiver -> $0.Close()
 member java.io.OutputStream.close/0 ?superReceiver -> $0.Close()
 member java.io.InputStream.close/0 -> $0.Dispose()
 member java.io.OutputStream.close/0 -> $0.Dispose()
+# super.write in a JavaOutputStream subclass: Java's write, not WriteByte, which calls the subclass's back
+member java.io.OutputStream.write(int) ?superReceiver ?signedBytes -> $0.Write($1)
+member java.io.OutputStream.write(byte[]) ?superReceiver ?signedBytes -> $0.Write($1)
+member java.io.OutputStream.write/3 ?superReceiver ?signedBytes -> $0.Write($1, $2, $3)
 member java.io.OutputStream.write(int) -> $0.WriteByte(unchecked((byte) @1))      # Java writes the low 8 bits
 member java.io.OutputStream.write(byte[]) -> $0.Write((byte[]) (object) $1)
 member java.io.OutputStream.write/3 -> $0.Write((byte[]) (object) $1, $2, $3)
 member java.io.OutputStream.flush/0 -> $0.Flush()
+# super's methods in a subclass of JavaCompat's JavaInputStream, JavaOutputStream (signed bytes): Java's, which do
+# not call the subclass's back, as the Stream's would (ReadByte calls Read(), WriteByte Write(int))
+member java.io.InputStream.read/0 ?superReceiver ?signedBytes -> $0.Read()
+member java.io.InputStream.read/1 ?superReceiver ?signedBytes -> $0.Read($1)
+member java.io.InputStream.read/3 ?superReceiver ?signedBytes -> $0.Read($1, $2, $3)
+member java.io.InputStream.skip/1 ?superReceiver ?signedBytes -> $0.Skip($1)
+member java.io.InputStream.available/0 ?superReceiver ?signedBytes -> $0.Available()
+member java.io.InputStream.markSupported/0 ?superReceiver ?signedBytes -> $0.MarkSupported()
+member java.io.InputStream.mark/1 ?superReceiver ?signedBytes -> $0.Mark($1)
+member java.io.InputStream.reset/0 ?superReceiver ?signedBytes -> $0.Reset()
 member java.io.InputStream.read/0 -> $0.ReadByte()
-member java.io.InputStream.read/1 -> $0.Read((byte[]) (object) $1)
-member java.io.InputStream.read/3 -> $0.Read((byte[]) (object) $1, $2, $3)
+# an array read gives -1 at the end, as Java's does, where a Stream's Read gives 0
+member java.io.InputStream.read/1 -> JavaStreams.Read($0, $1) using Maddi.JavaCompat
+member java.io.InputStream.read/3 -> JavaStreams.Read($0, $1, $2, $3) using Maddi.JavaCompat
+member java.io.InputStream.available/0 -> JavaStreams.Available($0) using Maddi.JavaCompat
+member java.io.InputStream.markSupported/0 ?signedBytes -> JavaStreams.MarkSupported($0) using Maddi.JavaCompat
+member java.io.InputStream.mark/1 ?signedBytes -> JavaStreams.Mark($0, $1) using Maddi.JavaCompat
+member java.io.InputStream.reset/0 ?signedBytes -> JavaStreams.Reset($0) using Maddi.JavaCompat
 # ByteArrayInputStream is the compatibility class's, a MemoryStream: InputStream's reads, not its PascalCase Read()
 member java.io.ByteArrayInputStream.read/0 -> $0.ReadByte()
-member java.io.ByteArrayInputStream.read/3 -> $0.Read((byte[]) (object) $1, $2, $3)
+member java.io.ByteArrayInputStream.read/3 -> JavaStreams.Read($0, $1, $2, $3) using Maddi.JavaCompat
 member java.io.InputStream.readAllBytes/0 -> JavaStreams.ReadAllBytes($0) using Maddi.JavaCompat
 member java.io.InputStream.skip/1 -> JavaStreams.Skip($0, $1) using Maddi.JavaCompat
 member java.io.Writer.write/1 -> $0.Write($1)
@@ -1103,6 +1169,10 @@ member java.io.Reader.close/0 -> $0.Dispose()
 member java.io.Reader.read/0 -> $0.Read()
 member java.io.Reader.read(char[],int,int) -> JavaReaders.Read($0, $1, $2, $3) using Maddi.JavaCompat
 member java.io.BufferedReader.readLine/0 -> $0.ReadLine()
+member java.io.Reader.markSupported/0 -> JavaReaders.MarkSupported($0) using Maddi.JavaCompat
+member java.io.Reader.mark/1 -> JavaReaders.Mark($0, $1) using Maddi.JavaCompat
+member java.io.Reader.reset/0 -> JavaReaders.Reset($0) using Maddi.JavaCompat
+member java.io.Reader.skip/1 -> JavaReaders.Skip($0, $1) using Maddi.JavaCompat
 # file streams: a java.io.File or a path
 # an EnumMap orders by its keys, as a SortedDictionary does; its Class argument is the key type's
 member java.util.EnumMap.new(Class) -> new {R}() using System.Collections.Generic
@@ -1126,6 +1196,8 @@ member java.util.Vector.removeAllElements/0 ?receiverSubtype=java.util.Stack -> 
 # a RandomAccessFile is a FileStream: its file pointer the Position
 # an InflaterInputStream of its default Inflater reads zlib's format, as ZLibStream does
 member java.util.zip.InflaterInputStream.new/1 -> new ZLibStream($1, CompressionMode.Decompress) using System.IO.Compression
+member java.util.zip.GZIPInputStream.new/1 -> new GZipStream($1, CompressionMode.Decompress) using System.IO.Compression
+member java.util.zip.GZIPOutputStream.new/1 -> new GZipStream($1, CompressionMode.Compress) using System.IO.Compression
 member java.io.RandomAccessFile.new(String,String) -> JavaStreams.RandomAccessFile($1, $2) using Maddi.JavaCompat
 member java.io.RandomAccessFile.new(File,String) -> JavaStreams.RandomAccessFile($1.ToString(), $2) using Maddi.JavaCompat
 member java.io.RandomAccessFile.length/0 -> $0.Length
@@ -1147,7 +1219,10 @@ member java.io.OutputStreamWriter.new/1 -> new StreamWriter($1) using System.IO
 member java.io.OutputStreamWriter.new/2 -> new StreamWriter($1, $2) using System.IO
 member java.io.InputStreamReader.new/1 -> new StreamReader($1) using System.IO
 member java.io.InputStreamReader.new/2 -> new StreamReader($1, $2) using System.IO
-member java.io.BufferedReader.new/1 -> $1
+member java.io.InputStreamReader.new(InputStream,String) -> new StreamReader($1, JavaCharsets.ForName($2)) using System.IO, Maddi.JavaCompat
+# a BufferedReader marks and resets (JavaBufferedReader); its buffer size is the reader's own business
+member java.io.BufferedReader.new/1 -> new JavaBufferedReader($1) using Maddi.JavaCompat
+member java.io.BufferedReader.new/2 -> new JavaBufferedReader($1, $2) using Maddi.JavaCompat
 # java.time, threads, regular expressions
 member java.time.Instant.now/0 -> DateTimeOffset.UtcNow using System
 member java.time.Instant.ofEpochSecond/1 -> DateTimeOffset.FromUnixTimeSeconds($1) using System
@@ -1173,6 +1248,50 @@ member java.lang.ThreadLocal.withInitial/1 -> new ThreadLocal<{R0}>($1) using Sy
 member java.util.regex.Pattern.compile/1 -> new Regex($1) using System.Text.RegularExpressions
 member java.util.regex.Pattern.compile/2 -> JavaPatterns.Compile($1, $2) using Maddi.JavaCompat
 member java.util.regex.Pattern.flags/0 -> JavaPatterns.Flags($0) using Maddi.JavaCompat
+# Calendar's fields and constants: Java's numbers
+field java.util.Calendar.ERA -> JavaCalendar.ERA using Maddi.JavaCompat
+field java.util.Calendar.YEAR -> JavaCalendar.YEAR using Maddi.JavaCompat
+field java.util.Calendar.MONTH -> JavaCalendar.MONTH using Maddi.JavaCompat
+field java.util.Calendar.WEEK_OF_YEAR -> JavaCalendar.WEEK_OF_YEAR using Maddi.JavaCompat
+field java.util.Calendar.WEEK_OF_MONTH -> JavaCalendar.WEEK_OF_MONTH using Maddi.JavaCompat
+field java.util.Calendar.DATE -> JavaCalendar.DATE using Maddi.JavaCompat
+field java.util.Calendar.DAY_OF_MONTH -> JavaCalendar.DAY_OF_MONTH using Maddi.JavaCompat
+field java.util.Calendar.DAY_OF_YEAR -> JavaCalendar.DAY_OF_YEAR using Maddi.JavaCompat
+field java.util.Calendar.DAY_OF_WEEK -> JavaCalendar.DAY_OF_WEEK using Maddi.JavaCompat
+field java.util.Calendar.DAY_OF_WEEK_IN_MONTH -> JavaCalendar.DAY_OF_WEEK_IN_MONTH using Maddi.JavaCompat
+field java.util.Calendar.AM_PM -> JavaCalendar.AM_PM using Maddi.JavaCompat
+field java.util.Calendar.HOUR -> JavaCalendar.HOUR using Maddi.JavaCompat
+field java.util.Calendar.HOUR_OF_DAY -> JavaCalendar.HOUR_OF_DAY using Maddi.JavaCompat
+field java.util.Calendar.MINUTE -> JavaCalendar.MINUTE using Maddi.JavaCompat
+field java.util.Calendar.SECOND -> JavaCalendar.SECOND using Maddi.JavaCompat
+field java.util.Calendar.MILLISECOND -> JavaCalendar.MILLISECOND using Maddi.JavaCompat
+field java.util.Calendar.ZONE_OFFSET -> JavaCalendar.ZONE_OFFSET using Maddi.JavaCompat
+field java.util.Calendar.DST_OFFSET -> JavaCalendar.DST_OFFSET using Maddi.JavaCompat
+field java.util.Calendar.FIELD_COUNT -> JavaCalendar.FIELD_COUNT using Maddi.JavaCompat
+field java.util.Calendar.JANUARY -> JavaCalendar.JANUARY using Maddi.JavaCompat
+field java.util.Calendar.FEBRUARY -> JavaCalendar.FEBRUARY using Maddi.JavaCompat
+field java.util.Calendar.MARCH -> JavaCalendar.MARCH using Maddi.JavaCompat
+field java.util.Calendar.APRIL -> JavaCalendar.APRIL using Maddi.JavaCompat
+field java.util.Calendar.MAY -> JavaCalendar.MAY using Maddi.JavaCompat
+field java.util.Calendar.JUNE -> JavaCalendar.JUNE using Maddi.JavaCompat
+field java.util.Calendar.JULY -> JavaCalendar.JULY using Maddi.JavaCompat
+field java.util.Calendar.AUGUST -> JavaCalendar.AUGUST using Maddi.JavaCompat
+field java.util.Calendar.SEPTEMBER -> JavaCalendar.SEPTEMBER using Maddi.JavaCompat
+field java.util.Calendar.OCTOBER -> JavaCalendar.OCTOBER using Maddi.JavaCompat
+field java.util.Calendar.NOVEMBER -> JavaCalendar.NOVEMBER using Maddi.JavaCompat
+field java.util.Calendar.DECEMBER -> JavaCalendar.DECEMBER using Maddi.JavaCompat
+field java.util.Calendar.UNDECIMBER -> JavaCalendar.UNDECIMBER using Maddi.JavaCompat
+field java.util.Calendar.SUNDAY -> JavaCalendar.SUNDAY using Maddi.JavaCompat
+field java.util.Calendar.MONDAY -> JavaCalendar.MONDAY using Maddi.JavaCompat
+field java.util.Calendar.TUESDAY -> JavaCalendar.TUESDAY using Maddi.JavaCompat
+field java.util.Calendar.WEDNESDAY -> JavaCalendar.WEDNESDAY using Maddi.JavaCompat
+field java.util.Calendar.THURSDAY -> JavaCalendar.THURSDAY using Maddi.JavaCompat
+field java.util.Calendar.FRIDAY -> JavaCalendar.FRIDAY using Maddi.JavaCompat
+field java.util.Calendar.SATURDAY -> JavaCalendar.SATURDAY using Maddi.JavaCompat
+field java.util.Calendar.AM -> JavaCalendar.AM using Maddi.JavaCompat
+field java.util.Calendar.PM -> JavaCalendar.PM using Maddi.JavaCompat
+field java.util.GregorianCalendar.BC -> JavaGregorianCalendar.BC using Maddi.JavaCompat
+field java.util.GregorianCalendar.AD -> JavaGregorianCalendar.AD using Maddi.JavaCompat
 field java.util.regex.Pattern.UNIX_LINES -> JavaPatterns.UNIX_LINES using Maddi.JavaCompat
 field java.util.regex.Pattern.CASE_INSENSITIVE -> JavaPatterns.CASE_INSENSITIVE using Maddi.JavaCompat
 field java.util.regex.Pattern.COMMENTS -> JavaPatterns.COMMENTS using Maddi.JavaCompat
@@ -1411,6 +1530,12 @@ member java.net.URL.getPath/0 -> $0.AbsolutePath
 member java.net.URL.getProtocol/0 -> $0.Scheme
 member java.net.URI.toURL/0 -> $0
 member java.net.URL.new(String) -> new Uri($1) using System
+# java.net.URL's file, ref, host and port (JavaUrls: an explicit default port reads as none)
+member java.net.URL.new(String,String,int,String) -> JavaUrls.New($1, $2, $3, $4) using Maddi.JavaCompat
+member java.net.URL.getFile/0 -> JavaUrls.GetFile($0) using Maddi.JavaCompat
+member java.net.URL.getRef/0 -> JavaUrls.GetRef($0) using Maddi.JavaCompat
+member java.net.URL.getHost/0 -> $0.Host
+member java.net.URL.getPort/0 -> JavaUrls.GetPort($0) using Maddi.JavaCompat
 member java.lang.ClassLoader.loadClass/1 -> $0.GetType($1, true)
 member java.lang.Class.asSubclass/1 -> $0
 member java.util.Optional.stream/0 -> $0.AsStream() using Maddi.JavaCompat
@@ -1419,6 +1544,9 @@ member java.nio.file.Path.getFileName/0 -> new FileInfo($0.Name) using System.IO
 member java.nio.file.Path.toFile/0 -> new JavaFile($0.ToString()) using Maddi.JavaCompat
 member java.nio.file.Path.toAbsolutePath/0 -> new FileInfo($0.FullName) using System.IO
 member java.nio.file.Path.getParent/0 -> $0.Directory is { } d ? new FileInfo(d.FullName) : null using System.IO
+member java.nio.file.Path.isAbsolute/0 -> JavaPaths.IsAbsolute($0) using Maddi.JavaCompat
+member java.nio.file.Path.toUri/0 -> JavaPaths.ToUri($0) using Maddi.JavaCompat
+member java.nio.file.Path.normalize/0 -> JavaPaths.Normalize($0) using Maddi.JavaCompat
 member java.nio.file.Path.resolve(String) -> new FileInfo(System.IO.Path.Combine($0.ToString(), $1)) using System.IO
 member java.nio.file.Paths.get/2 -> new FileInfo(System.IO.Path.Combine($*)) using System.IO
 member java.nio.file.Files.readAllBytes/1 -> ({B}[]) (object) File.ReadAllBytes($1.FullName) using System.IO
@@ -1485,6 +1613,13 @@ member java.util.concurrent.TimeUnit.toDays/1 -> $0.ToDays($1) using Maddi.JavaC
 member java.util.concurrent.TimeUnit.convert/2 -> $0.Convert($1, $2) using Maddi.JavaCompat
 member java.util.concurrent.TimeUnit.sleep/1 -> Thread.Sleep($0.ToTimeSpan($1)) using Maddi.JavaCompat, System.Threading
 # .NET delivers an interrupt at the next wait and does not let ask about it: a flag beside it
+# a thread started and joined; both are foreground threads, as Java's are not daemons
+member java.lang.Thread.start/0 -> $0.Start()
+member java.lang.Thread.join/0 -> $0.Join()
+member java.lang.Thread.join(long) -> $0.Join(TimeSpan.FromMilliseconds($1)) using System
+member java.lang.Thread.isAlive/0 -> $0.IsAlive
+member java.lang.Thread.setDaemon/1 -> $0.IsBackground = $1
+member java.lang.Thread.isDaemon/0 -> $0.IsBackground
 member java.lang.Thread.interrupt/0 -> JavaThreads.Interrupt($0) using Maddi.JavaCompat
 member java.lang.Thread.isInterrupted/0 -> JavaThreads.IsInterrupted($0) using Maddi.JavaCompat
 member java.lang.Thread.interrupted/0 -> JavaThreads.Interrupted() using Maddi.JavaCompat
@@ -1630,6 +1765,12 @@ field java.lang.Short.MIN_VALUE -> short.MinValue
 field java.lang.Byte.MAX_VALUE -> sbyte.MaxValue
 field java.lang.Byte.MIN_VALUE -> sbyte.MinValue
 field java.lang.Character.MAX_VALUE -> char.MaxValue
+field java.lang.Character.MIN_VALUE -> char.MinValue
+field java.lang.Character.MIN_CODE_POINT -> 0
+field java.lang.Character.MAX_CODE_POINT -> 0x10FFFF
+field java.lang.Character.MIN_SUPPLEMENTARY_CODE_POINT -> 0x10000
+field java.lang.Character.MIN_RADIX -> 2
+field java.lang.Character.MAX_RADIX -> 36
 field java.lang.Float.MAX_VALUE -> float.MaxValue
 field java.lang.Float.MIN_VALUE -> float.Epsilon
 field java.lang.Float.MIN_NORMAL -> 1.17549435E-38f
@@ -1731,6 +1872,9 @@ override java.io.Reader.close/0 -> Close
 override java.io.Writer.close/0 -> Close
 # an AbstractMap subclass extends JavaCompat's JavaMap, whose entries are JavaEntrySet: no clash with a nested EntrySet class
 override java.util.AbstractMap.entrySet/0 -> JavaEntrySet
+# removeRange(from, to): JavaArrayList's RemoveRangeTo, as List's RemoveRange(index, count) is another and not virtual
+override java.util.ArrayList.removeRange/2 -> RemoveRangeTo
+override java.util.AbstractList.removeRange/2 -> RemoveRangeTo
 # a translated method that overrides getMessage() of a Throwable is the property: public override string Message
 property java.lang.Throwable.getMessage/0 -> Message
 

@@ -186,6 +186,330 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * Java's stream subclasses: an InputStream that limits another, with read() and an array read that calls super's,
+     * skip and available; a FilterOutputStream that counts what passes, and calls super.write; an OutputStream that
+     * only writes; array reads loop until -1, as a Stream's Read, which gives 0, would not end (iText io's
+     * LimitedInputStream, ASCIIHexOutputStream and HighPrecisionOutputStream). Java's run and .NET's print the same.
+     */
+    @Test
+    public void streamSubclasses() {
+        String cs = behaves("streamSubclasses", """
+                package org.example.streams;
+                import java.io.ByteArrayInputStream;
+                import java.io.ByteArrayOutputStream;
+                import java.io.FilterOutputStream;
+                import java.io.IOException;
+                import java.io.InputStream;
+                import java.io.OutputStream;
+                public class Streams {
+                    static class Limited extends InputStream {
+                        private final InputStream in;
+                        private int left;
+                        Limited(InputStream in, int left) { this.in = in; this.left = left; }
+                        @Override public int read() throws IOException {
+                            if (left <= 0) return -1;
+                            int c = in.read();
+                            if (c != -1) left--;
+                            return c;
+                        }
+                        @Override public int read(byte[] b, int off, int len) throws IOException {
+                            return super.read(b, off, Math.min(len, 3));
+                        }
+                        @Override public int available() { return left; }
+                    }
+                    static class Counting extends FilterOutputStream {
+                        int count;
+                        Counting(OutputStream out) { super(out); }
+                        @Override public void write(int b) throws IOException {
+                            count++;
+                            super.write(b);
+                        }
+                    }
+                    static class Hex extends OutputStream {
+                        final StringBuilder sb = new StringBuilder();
+                        @Override public void write(int b) { sb.append(Integer.toHexString(b & 0xFF)).append(' '); }
+                    }
+                    public static void main(String[] args) throws IOException {
+                        byte[] data = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
+                        InputStream in = new Limited(new ByteArrayInputStream(data), 8);
+                        System.out.println(in.available() + " " + in.read() + " " + in.skip(2) + " " + in.available());
+                        byte[] buf = new byte[16];
+                        int n;
+                        StringBuilder chunks = new StringBuilder();
+                        while ((n = in.read(buf)) != -1) chunks.append(n).append(':').append(buf[0]).append(' ');
+                        System.out.println(chunks.toString().trim() + " " + in.read());
+                        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                        Counting counting = new Counting(bytes);
+                        counting.write(new byte[] { 7, -1, 9 }, 1, 2);
+                        counting.write(300);
+                        counting.close();
+                        System.out.println(counting.count + " " + bytes.size() + " " + bytes.toByteArray()[0] + " "
+                                           + bytes.toByteArray()[2]);
+                        Hex hex = new Hex();
+                        hex.write(new byte[] { -1, 16 });
+                        hex.write(10);
+                        hex.flush();
+                        System.out.println(hex.sb.toString().trim());
+                        InputStream plain = new ByteArrayInputStream(new byte[] { 1, 2 });
+                        int total = 0;
+                        while ((n = plain.read(buf, 0, 4)) != -1) total += n;
+                        System.out.println(total + " " + plain.markSupported());
+                    }
+                }
+                """);
+        contains(cs, ": JavaInputStream {");
+        contains(cs, ": JavaFilterOutputStream {");
+        contains(cs, "base.Read(b, off, Math.Min(len, 3))");
+    }
+
+    /**
+     * A class that implements Map.Entry, C#'s KeyValuePair, a struct: no base, an implicit conversion where an entry
+     * is expected, an iterator's next and a list of entries; its own methods stay its own (jsoup's Attribute in iText
+     * styled-xml-parser). Java's run and .NET's print the same.
+     */
+    @Test
+    public void mapEntryImplementation() {
+        String cs = behaves("mapEntryImplementation", """
+                package org.example.entries;
+                import java.util.ArrayList;
+                import java.util.Iterator;
+                import java.util.List;
+                import java.util.Map;
+                public class Entries {
+                    static final class Attr implements Map.Entry<String, String> {
+                        private final String key;
+                        private String value;
+                        Attr(String key, String value) { this.key = key; this.value = value; }
+                        @Override public String getKey() { return key; }
+                        @Override public String getValue() { return value; }
+                        @Override public String setValue(String v) { String old = value; value = v; return old; }
+                        String html() { return key + "=\\"" + value + "\\""; }
+                    }
+                    static final class Pair<K, V> implements Map.Entry<K, V> {
+                        final K k;
+                        final V v;
+                        Pair(K k, V v) { this.k = k; this.v = v; }
+                        public K getKey() { return k; }
+                        public V getValue() { return v; }
+                        public V setValue(V value) { throw new UnsupportedOperationException(); }
+                    }
+                    static Iterator<Map.Entry<String, String>> iterator(List<Attr> attrs) {
+                        Iterator<Attr> it = attrs.iterator();
+                        return new Iterator<Map.Entry<String, String>>() {
+                            public boolean hasNext() { return it.hasNext(); }
+                            public Map.Entry<String, String> next() { return it.next(); }
+                        };
+                    }
+                    public static void main(String[] args) {
+                        Attr a = new Attr("id", "x");
+                        System.out.println(a.setValue("y") + " " + a.html());
+                        List<Attr> attrs = List.of(a, new Attr("class", "c"));
+                        Iterator<Map.Entry<String, String>> it = iterator(attrs);
+                        StringBuilder sb = new StringBuilder();
+                        while (it.hasNext()) {
+                            Map.Entry<String, String> e = it.next();
+                            sb.append(e.getKey()).append(':').append(e.getValue()).append(' ');
+                        }
+                        System.out.println(sb.toString().trim());
+                        List<Map.Entry<Integer, String>> pairs = new ArrayList<>();
+                        pairs.add(new Pair<>(1, "one"));
+                        System.out.println(pairs.get(0).getKey() + pairs.get(0).getValue());
+                    }
+                }
+                """);
+        contains(cs, "public static implicit operator KeyValuePair<string, string>(Attr e) => new(e.GetKey(), e.GetValue());");
+    }
+
+    /**
+     * An ArrayList subclass that overrides every change, add, insert, remove of an element and at an index, addAll
+     * at the end and at an index, removeAll, retainAll and removeRange, each calling super's; calls through the
+     * subclass reach the overrides (jsoup's ChangeNotifyingArrayList in iText styled-xml-parser). Java's run and .NET's
+     * print the same.
+     */
+    @Test
+    public void arrayListChangeOverrides() {
+        String cs = behaves("arrayListChangeOverrides", """
+                package org.example.changes;
+                import java.util.ArrayList;
+                import java.util.Arrays;
+                import java.util.Collection;
+                import java.util.List;
+                public class Changes {
+                    static class Notifying<E> extends ArrayList<E> {
+                        int changes;
+                        @Override public boolean add(E e) { changes++; return super.add(e); }
+                        @Override public void add(int index, E e) { changes++; super.add(index, e); }
+                        @Override public E remove(int index) { changes++; return super.remove(index); }
+                        @Override public boolean remove(Object o) { changes++; return super.remove(o); }
+                        @Override public boolean addAll(Collection<? extends E> c) { changes++; return super.addAll(c); }
+                        @Override public boolean addAll(int index, Collection<? extends E> c) {
+                            changes++;
+                            return super.addAll(index, c);
+                        }
+                        @Override public boolean removeAll(Collection<?> c) { changes++; return super.removeAll(c); }
+                        @Override public boolean retainAll(Collection<?> c) { changes++; return super.retainAll(c); }
+                        @Override protected void removeRange(int from, int to) { changes++; super.removeRange(from, to); }
+                        void dropMiddle() { removeRange(1, size() - 1); }
+                    }
+                    public static void main(String[] args) {
+                        Notifying<String> list = new Notifying<>();
+                        boolean added = list.add("a");
+                        list.add("b");
+                        list.add(0, "z");
+                        list.addAll(Arrays.asList("c", "d", "e"));
+                        list.addAll(1, List.of("x", "y"));
+                        System.out.println(added + " " + list + " " + list.changes);
+                        System.out.println(list.remove("x") + " " + list.remove(0) + " " + list.remove("none"));
+                        list.removeAll(List.of("c", "q"));
+                        System.out.println(list + " " + list.changes);
+                        list.retainAll(Arrays.asList("y", "a", "b", "e"));
+                        list.dropMiddle();
+                        System.out.println(list + " " + list.changes);
+                        Notifying<Integer> ints = new Notifying<>();
+                        ints.addAll(List.of(5, 6, 7));
+                        ints.remove(0);
+                        System.out.println(ints + " " + ints.changes);
+                    }
+                }
+                """);
+        contains(cs, "base.AddAll(index, c)");
+        contains(cs, "protected override void RemoveRangeTo(int from, int to)");
+    }
+
+    /**
+     * A BufferedInputStream subclass that caps what it reads, marks, reads past a small buffer, resets and reads again,
+     * its reset using the protected markpos (jsoup's ConstrainableInputStream in iText styled-xml-parser). Java's run
+     * and .NET's print the same.
+     */
+    @Test
+    public void bufferedInputStreamSubclass() {
+        String cs = behaves("bufferedInputStreamSubclass", """
+                package org.example.capped;
+                import java.io.BufferedInputStream;
+                import java.io.ByteArrayInputStream;
+                import java.io.IOException;
+                import java.io.InputStream;
+                public class Capped extends BufferedInputStream {
+                    private final int max;
+                    private int remaining;
+                    Capped(InputStream in, int size, int max) {
+                        super(in, size);
+                        this.max = max;
+                        this.remaining = max;
+                    }
+                    @Override public int read(byte[] b, int off, int len) throws IOException {
+                        if (remaining <= 0) return -1;
+                        if (len > remaining) len = remaining;
+                        int read = super.read(b, off, len);
+                        remaining -= read;
+                        return read;
+                    }
+                    @Override public void reset() throws IOException {
+                        super.reset();
+                        remaining = max - markpos;
+                    }
+                    public static void main(String[] args) throws IOException {
+                        byte[] data = new byte[40];
+                        for (int i = 0; i < data.length; i++) data[i] = (byte) i;
+                        Capped in = new Capped(new ByteArrayInputStream(data), 4, 30);
+                        System.out.println(in.markSupported() + " " + in.read());
+                        in.mark(100);
+                        byte[] buf = new byte[10];
+                        StringBuilder sb = new StringBuilder();
+                        int n;
+                        while ((n = in.read(buf, 0, buf.length)) != -1) sb.append(n).append('@').append(buf[0]).append(' ');
+                        System.out.println(sb.toString().trim());
+                        in.reset();
+                        System.out.println(in.read(buf, 0, 3) + " " + buf[0] + " " + in.skip(5) + " " + in.read());
+                    }
+                }
+                """);
+        contains(cs, ": JavaBufferedInputStream {");
+        contains(cs, "markpos");
+    }
+
+    /**
+     * A ThreadLocal subclass's initialValue, each thread's own and set apart from the others' (jsoup's StringUtil in
+     * iText styled-xml-parser, a pool of builders). Java's run and .NET's print the same.
+     */
+    @Test
+    public void threadLocalInitialValue() {
+        String cs = behaves("threadLocalInitialValue", """
+                package org.example.locals;
+                import java.util.ArrayList;
+                import java.util.List;
+                public class Locals {
+                    static int created;
+                    static class Pool extends ThreadLocal<List<String>> {
+                        @Override
+                        protected List<String> initialValue() {
+                            created++;
+                            List<String> list = new ArrayList<>();
+                            list.add("start");
+                            return list;
+                        }
+                    }
+                    public static void main(String[] args) throws InterruptedException {
+                        Pool pool = new Pool();
+                        pool.get().add("main");
+                        Thread other = new Thread(() -> pool.get().add("other"));
+                        other.start();
+                        other.join();
+                        System.out.println(pool.get() + " " + created);
+                    }
+                }
+                """);
+        contains(cs, "JavaThreadLocal<");
+    }
+
+    /**
+     * ArrayList subclasses that override clone, one returning Object, as ArrayList's does, the other itself (jsoup's
+     * Elements in iText styled-xml-parser, a deep copy). Java's run and .NET's print the same.
+     */
+    @Test
+    public void arrayListSubclassClone() {
+        String cs = behaves("arrayListSubclassClone", """
+                package org.example.copies;
+                import java.util.ArrayList;
+                public class Copies {
+                    static class Cell {
+                        String v;
+                        Cell(String v) { this.v = v; }
+                    }
+                    static class Cells extends ArrayList<Cell> {
+                        @Override
+                        public Object clone() {
+                            Cells clone = new Cells();
+                            for (Cell c : this) clone.add(new Cell(c.v));
+                            return clone;
+                        }
+                    }
+                    static class Names extends ArrayList<String> {
+                        @Override
+                        public Names clone() {
+                            Names clone = new Names();
+                            clone.addAll(this);
+                            clone.add("copy");
+                            return clone;
+                        }
+                    }
+                    public static void main(String[] args) {
+                        Cells cells = new Cells();
+                        cells.add(new Cell("a"));
+                        Cells copy = (Cells) cells.clone();
+                        copy.get(0).v = "b";
+                        System.out.println(cells.get(0).v + " " + copy.get(0).v + " " + copy.size());
+                        Names names = new Names();
+                        names.add("x");
+                        Names more = names.clone();
+                        System.out.println(names.size() + " " + more.size() + " " + more.get(1));
+                    }
+                }
+                """);
+        contains(cs, "override object Clone()");
+    }
+
+    /**
      * A Stack's Vector side: indexed from the bottom, added to, iterated bottom to top, passed as a List; search counts
      * from the top (iText forms' Xml2Som). Java's run and .NET's print the same.
      */

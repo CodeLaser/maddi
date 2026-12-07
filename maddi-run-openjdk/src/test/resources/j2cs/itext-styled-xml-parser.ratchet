@@ -16,10 +16,16 @@
 # constructors of bytes, a static method called through this, Pattern.split and Charset.newDecoder
 # (e7aca441a..38fc0c25c).
 # 2026-12-07, a4cd3c014: an AbstractMap subclass extends JavaMap (jsoup's Attributes.Dataset), Stack JavaStack: errors 72.
+# 2026-12-07, 2de088970: compilingFiles 240 -> 247, unmappedJdkUses 55 -> 21, errors 72 -> 44: binarySearch,
+# Character's code points, URL's and Path's parts, CharArrayWriter/Reader, SocketTimeoutException, ArrayList's clone an
+# object, ThreadLocal's initialValue (JavaThreadLocal).
+# 2026-12-07, fcba60374: compilingFiles 247 -> 251, unmappedJdkUses 21 -> 1, errors 44 -> 3: readers that mark
+# (CharacterReader), ByteBuffer, BufferedInputStream's subclass (ConstrainableInputStream), ArrayList subclasses'
+# virtual calls (ChangeNotifyingArrayList).
 types	253
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	253
-compilingFiles	240
-unmappedJdkUses	55
-errors	72
+compilingFiles	251
+unmappedJdkUses	1
+errors	3

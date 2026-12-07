@@ -1239,6 +1239,312 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * Arrays.binarySearch in Java's order, ordinal for strings ("B" before "a", where a culture's comparison puts "a"
+     * first), a range and a comparator, absent as -(insertion point) - 1; Character.isValidCodePoint, forDigit and the
+     * code point constants (jsoup in iText styled-xml-parser). Java's run and .NET's print the same.
+     */
+    @Test
+    public void binarySearchAndCodePoints() {
+        String cs = behaves("binarySearchAndCodePoints", """
+                package org.example.search;
+                import java.util.Arrays;
+                import java.util.Comparator;
+                public class Search {
+                    public static void main(String[] args) {
+                        String[] keys = { "B", "a", "b" };
+                        System.out.println(Arrays.binarySearch(keys, "a") + " " + Arrays.binarySearch(keys, "A"));
+                        char[] chars = { '&', '<', '>' };
+                        System.out.println(Arrays.binarySearch(chars, '<') + " " + Arrays.binarySearch(chars, 'z'));
+                        int[] ints = { 1, 3, 5, 7, 9 };
+                        System.out.println(Arrays.binarySearch(ints, 1, 4, 7) + " " + Arrays.binarySearch(ints, 1, 4, 9));
+                        String[] reversed = { "c", "b", "a" };
+                        System.out.println(Arrays.binarySearch(reversed, "a", Comparator.reverseOrder()));
+                        System.out.println(Character.isValidCodePoint(0x10FFFF) + " " + Character.isValidCodePoint(-1)
+                                           + " " + Character.isValidCodePoint(Character.MAX_CODE_POINT + 1));
+                        System.out.println(Character.forDigit(11, 16) + "" + Character.forDigit(7, 10) + "|"
+                                           + (int) Character.forDigit(10, 10) + " " + Character.MIN_SUPPLEMENTARY_CODE_POINT
+                                           + " " + Character.MAX_RADIX);
+                    }
+                }
+                """);
+        contains(cs, "JavaArrays.BinarySearch(");
+        contains(cs, "JavaCharacter.ForDigit(");
+    }
+
+    /**
+     * Calendar and Date as Java's: fields set one by one, lenient (January 32 is February 1, MONTH before DAY_OF_MONTH
+     * does not roll over in between), read back in the calendar's zone, a fixed SimpleTimeZone's and UTC's; ZONE_OFFSET,
+     * DAY_OF_WEEK, DAY_OF_YEAR, WEEK_OF_YEAR; add pins the day to the month's length; Date's before, after, getTime and
+     * equals; a proleptic calendar's year 1000; clear (iText kernel's PdfDate and XMPDateTimeImpl, sign's Date
+     * comparisons). Java's run and .NET's print the same.
+     */
+    @Test
+    public void calendarAndDate() {
+        String cs = behaves("calendarAndDate", """
+                package org.example.dates;
+                import java.util.Calendar;
+                import java.util.Date;
+                import java.util.GregorianCalendar;
+                import java.util.Locale;
+                import java.util.SimpleTimeZone;
+                import java.util.TimeZone;
+                public class Dates {
+                    static String show(Calendar c) {
+                        return c.get(Calendar.YEAR) + "-" + (c.get(Calendar.MONTH) + 1) + "-" + c.get(Calendar.DAY_OF_MONTH)
+                               + " " + c.get(Calendar.HOUR_OF_DAY) + ":" + c.get(Calendar.MINUTE) + ":" + c.get(Calendar.SECOND)
+                               + "." + c.get(Calendar.MILLISECOND) + " dow" + c.get(Calendar.DAY_OF_WEEK)
+                               + " doy" + c.get(Calendar.DAY_OF_YEAR) + " w" + c.get(Calendar.WEEK_OF_YEAR)
+                               + " z" + (c.get(Calendar.ZONE_OFFSET) + c.get(Calendar.DST_OFFSET)) / 60000;
+                    }
+                    public static void main(String[] args) {
+                        TimeZone utc = TimeZone.getTimeZone("UTC");
+                        GregorianCalendar c = new GregorianCalendar(utc);
+                        c.setTimeInMillis(0L);
+                        System.out.println(show(c) + " " + c.getTimeInMillis());
+                        c.set(Calendar.YEAR, 2024);
+                        c.set(Calendar.MONTH, Calendar.FEBRUARY);
+                        c.set(Calendar.DAY_OF_MONTH, 29);
+                        c.set(Calendar.HOUR_OF_DAY, 13);
+                        System.out.println(show(c));
+                        c.set(Calendar.DAY_OF_MONTH, 31);
+                        System.out.println(show(c));
+                        c.set(2023, Calendar.JANUARY, 31, 23, 59, 58);
+                        c.add(Calendar.MONTH, 1);
+                        System.out.println(show(c));
+                        c.add(Calendar.SECOND, 3);
+                        c.add(Calendar.DAY_OF_MONTH, 30);
+                        System.out.println(show(c));
+                        c.set(2026, Calendar.DECEMBER, 31, 0, 0, 0);
+                        System.out.println(show(c));
+                        Calendar plus = new GregorianCalendar(new SimpleTimeZone(5 * 3600000 + 30 * 60000, "ZPDF"));
+                        plus.setTime(new Date(c.getTimeInMillis()));
+                        System.out.println(show(plus) + " " + plus.getTimeZone().getRawOffset());
+                        GregorianCalendar old = (GregorianCalendar) Calendar.getInstance(utc, Locale.US);
+                        old.setGregorianChange(new Date(Long.MIN_VALUE));
+                        old.clear();
+                        old.set(1000, Calendar.MARCH, 1);
+                        System.out.println(show(old) + " " + old.getTimeInMillis());
+                        Date a = new Date(1000L);
+                        Date b = new Date(2000L);
+                        System.out.println(a.before(b) + " " + a.after(b) + " " + a.equals(new Date(1000L)) + " "
+                                           + b.getTime() + " " + a.compareTo(b));
+                        Calendar now = Calendar.getInstance();
+                        System.out.println(Math.abs(now.getTimeInMillis() - new Date().getTime()) < 60000);
+                    }
+                }
+                """);
+        contains(cs, "JavaCalendar.YEAR");
+        contains(cs, "new JavaGregorianCalendar(");
+    }
+
+    /**
+     * A ByteBuffer allocated, put to, flipped, read with a mark and a rewind, wrapped around part of an array that it
+     * shares, sliced, made read-only, decoded past its remaining bytes, its big-endian ints; a gzipped stream read back;
+     * an EOFException is an IOException (jsoup's DataUtil in iText styled-xml-parser, iText io's brotli dictionary and
+     * RandomAccessFileOrArray). Java's run and .NET's print the same.
+     */
+    @Test
+    public void byteBufferAndGzip() {
+        String cs = behaves("byteBufferAndGzip", """
+                package org.example.bytes;
+                import java.io.ByteArrayInputStream;
+                import java.io.ByteArrayOutputStream;
+                import java.io.EOFException;
+                import java.io.IOException;
+                import java.io.InputStream;
+                import java.nio.Buffer;
+                import java.nio.ByteBuffer;
+                import java.nio.charset.StandardCharsets;
+                import java.util.zip.GZIPInputStream;
+                import java.util.zip.GZIPOutputStream;
+                public class Bytes {
+                    public static void main(String[] args) throws IOException {
+                        ByteBuffer b = ByteBuffer.allocate(8);
+                        b.put((byte) 1).put(new byte[] { 2, -3 });
+                        System.out.println(b.position() + " " + b.remaining() + " " + b.capacity());
+                        b.flip();
+                        Buffer view = b;
+                        view.mark();
+                        byte[] two = new byte[2];
+                        b.get(two);
+                        System.out.println(two[0] + " " + two[1] + " " + b.remaining() + " " + b.get(2));
+                        view.rewind();
+                        System.out.println(b.get() + " " + b.hasRemaining() + " " + b.limit());
+                        byte[] array = { 0, 0, 1, 2, 'h', 'i', -1 };
+                        ByteBuffer w = ByteBuffer.wrap(array, 2, 4);
+                        System.out.println(w.position() + " " + w.limit() + " " + w.getShort());
+                        ByteBuffer rest = w.slice();
+                        array[4] = (byte) 'H';
+                        System.out.println(rest.remaining() + " " + (char) rest.get(0) + " " + rest.isReadOnly()
+                                           + " " + rest.asReadOnlyBuffer().isReadOnly() + " " + ByteBuffer.allocateDirect(1).isDirect());
+                        System.out.println(StandardCharsets.UTF_8.decode(w).toString() + " " + w.remaining());
+                        ByteBuffer ints = ByteBuffer.allocate(12);
+                        ints.putInt(-2).putLong(1L << 40);
+                        ints.flip();
+                        System.out.println(ints.getInt() + " " + ints.getLong());
+                        try {
+                            ints.get();
+                        } catch (RuntimeException e) {
+                            System.out.println("underflow");
+                        }
+                        ByteArrayOutputStream zipped = new ByteArrayOutputStream();
+                        try (GZIPOutputStream gz = new GZIPOutputStream(zipped)) {
+                            gz.write("zipped text".getBytes(StandardCharsets.UTF_8));
+                        }
+                        byte[] z = zipped.toByteArray();
+                        System.out.println((z[0] & 0xFF) + " " + (z[1] & 0xFF));
+                        InputStream in = new GZIPInputStream(new ByteArrayInputStream(z));
+                        ByteArrayOutputStream unzipped = new ByteArrayOutputStream();
+                        int c;
+                        while ((c = in.read()) != -1) unzipped.write(c);
+                        System.out.println(unzipped.toString("UTF-8"));
+                        try {
+                            throw new EOFException();
+                        } catch (IOException e) {
+                            System.out.println("eof is io");
+                        }
+                    }
+                }
+                """);
+        contains(cs, "JavaByteBuffer.Wrap(");
+        contains(cs, "new GZipStream(");
+    }
+
+    /**
+     * Readers that go back: a StringReader and a BufferedReader marked, read, reset and read again, skipped, read in
+     * blocks across a reset; an InputStreamReader cannot mark (jsoup's CharacterReader in iText styled-xml-parser).
+     * Java's run and .NET's print the same.
+     */
+    @Test
+    public void readerMarkReset() {
+        String cs = behaves("readerMarkReset", """
+                package org.example.marks;
+                import java.io.BufferedReader;
+                import java.io.ByteArrayInputStream;
+                import java.io.IOException;
+                import java.io.InputStreamReader;
+                import java.io.Reader;
+                import java.io.StringReader;
+                public class Marks {
+                    static String block(Reader r, int n) throws IOException {
+                        char[] buf = new char[n];
+                        int read = r.read(buf, 0, n);
+                        return read == -1 ? "<end>" : new String(buf, 0, read);
+                    }
+                    public static void main(String[] args) throws IOException {
+                        Reader s = new StringReader("abcdefgh");
+                        System.out.println(s.markSupported() + " " + s.skip(2) + " " + (char) s.read());
+                        s.mark(10);
+                        System.out.println(block(s, 3));
+                        s.reset();
+                        System.out.println(block(s, 10) + " " + block(s, 2));
+                        s.reset();
+                        System.out.println(s.skip(100) + " " + s.read());
+                        Reader b = new BufferedReader(new InputStreamReader(new ByteArrayInputStream("0123456789".getBytes()),
+                                "UTF-8"), 4);
+                        System.out.println(b.markSupported() + " " + (char) b.read());
+                        b.mark(100);
+                        System.out.println(block(b, 3) + " " + (char) b.read());
+                        b.reset();
+                        System.out.println(block(b, 2));
+                        b.mark(100);
+                        System.out.println(block(b, 4));
+                        b.reset();
+                        System.out.println(block(b, 20) + " " + block(b, 1));
+                        Reader plain = new InputStreamReader(new ByteArrayInputStream(new byte[0]));
+                        System.out.println(plain.markSupported());
+                        try {
+                            plain.mark(1);
+                        } catch (IOException e) {
+                            System.out.println("no mark");
+                        }
+                    }
+                }
+                """);
+        contains(cs, "new JavaBufferedReader(");
+        contains(cs, "JavaReaders.Reset(");
+    }
+
+    /**
+     * A CharArrayWriter written, read as an array, reset; a CharArrayReader of part of an array; a
+     * SocketTimeoutException is an IOException; an illegal charset name throws what is caught (iText styled-xml-parser's
+     * UriEncodeUtil, jsoup's DataUtil and ConstrainableInputStream). Java's run and .NET's print the same.
+     */
+    @Test
+    public void charArrayWriterAndTimeout() {
+        String cs = behaves("charArrayWriterAndTimeout", """
+                package org.example.chars;
+                import java.io.CharArrayReader;
+                import java.io.CharArrayWriter;
+                import java.io.IOException;
+                import java.net.SocketTimeoutException;
+                import java.nio.charset.Charset;
+                import java.nio.charset.IllegalCharsetNameException;
+                public class Chars {
+                    public static void main(String[] args) throws IOException {
+                        CharArrayWriter writer = new CharArrayWriter();
+                        writer.write('a');
+                        writer.write("bc");
+                        System.out.println(new String(writer.toCharArray()) + " " + writer.size());
+                        writer.reset();
+                        writer.write('z');
+                        System.out.println(writer.toString() + " " + writer.size());
+                        CharArrayReader reader = new CharArrayReader("hello".toCharArray(), 1, 3);
+                        System.out.println((char) reader.read() + "" + (char) reader.read() + (char) reader.read() + " "
+                                           + reader.read());
+                        try {
+                            throw new SocketTimeoutException("Read timeout");
+                        } catch (IOException e) {
+                            System.out.println("io: " + e.getMessage());
+                        }
+                        try {
+                            Charset.forName("no such charset!");
+                            System.out.println("found");
+                        } catch (IllegalCharsetNameException e) {
+                            System.out.println("illegal");
+                        }
+                    }
+                }
+                """);
+        contains(cs, "new CharArrayWriter()");
+        contains(cs, "new SocketTimeoutException(");
+    }
+
+    /**
+     * A URL's file (path and query), ref, host and port, -1 when it names none, and one built from its parts; a Path's
+     * isAbsolute, normalize and toUri (jsoup's StringUtil.resolve, iText styled-xml-parser's UriResolver). Java's run
+     * and .NET's print the same.
+     */
+    @Test
+    public void urlAndPathParts() {
+        String cs = behaves("urlAndPathParts", """
+                package org.example.url;
+                import java.net.MalformedURLException;
+                import java.net.URL;
+                import java.nio.file.Path;
+                import java.nio.file.Paths;
+                public class Parts {
+                    public static void main(String[] args) throws MalformedURLException {
+                        URL url = new URL("http://example.org:8080/a/b.html?q=1#top");
+                        System.out.println(url.getFile() + " " + url.getRef() + " " + url.getHost() + " " + url.getPort());
+                        URL plain = new URL("https://example.org/c");
+                        System.out.println(plain.getFile() + " " + (plain.getRef() == null) + " " + plain.getPort());
+                        URL built = new URL(url.getProtocol(), url.getHost(), url.getPort(), "/x/y?z#r");
+                        System.out.println(built.toExternalForm() + " " + built.getRef());
+                        Path relative = Paths.get("a/./b/../c");
+                        System.out.println(relative.isAbsolute() + " " + relative.normalize());
+                        Path absolute = Paths.get("/tmp/../usr/./lib/x.txt");
+                        System.out.println(absolute.isAbsolute() + " " + absolute.normalize() + " "
+                                           + Paths.get("/no/such/file.txt").toUri());
+                        System.out.println(Paths.get("../d/../e").normalize());
+                    }
+                }
+                """);
+        contains(cs, "JavaUrls.GetRef(");
+        contains(cs, "JavaPaths.Normalize(");
+    }
+
+    /**
      * A String of bytes, decoded by a charset, a named one or UTF-8; a static method called through this
      * (iText pdfua's AbstractResultMatrix, this.<T>createFixedSizedList). Java's run and .NET's print the same.
      */
