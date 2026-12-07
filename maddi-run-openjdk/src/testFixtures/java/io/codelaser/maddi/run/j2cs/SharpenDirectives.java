@@ -136,6 +136,8 @@ final class SharpenDirectives {
     /** {@code addCustomUsingDeclaration}'s aliases, {@code Paths = List<List<IntPoint>>}: the name to the type. */
     private final Map<String, String> aliases = new HashMap<>();
     private final Set<String> keys = new HashSet<>();
+    /** mapMethod of a program method to a .NET protocol member (MemberwiseClone), not a rename by itself. */
+    private final Map<String, String> protocolRenames = new HashMap<>();
     private final StringBuilder lines = new StringBuilder();
     private final Map<String, int[]> counts = new TreeMap<>();
     private boolean unsignedBytes;
@@ -389,6 +391,9 @@ final class SharpenDirectives {
             // not a .NET protocol's member, which maddi's own rules decide (close, iterator, clone)
             if (Set.of("Dispose", "GetEnumerator", "MemberwiseClone", "Equals", "GetHashCode", "ToString")
                     .contains(a.get(1))) {
+                // unless removeMethod leaves the method out, its calls kept: then they are that member's
+                String key = programMethodKey(spec);
+                if (key != null) protocolRenames.put(key, a.get(1));
                 return false;
             }
             String key = programMethodKey(spec);
@@ -525,6 +530,9 @@ final class SharpenDirectives {
         if (a.isEmpty() || a.size() > 2) return false;
         String key = programMethodKey(a.getFirst());
         if (key == null || !keys.add("remove " + key)) return false;
+        // jsoup's private partialClone, left out, its calls MemberwiseClone()
+        String protocol = a.size() == 2 && "true".equals(a.get(1).strip()) ? protocolRenames.get(key) : null;
+        if (protocol != null && keys.add("rename " + key)) line("rename " + key + " -> " + protocol);
         return line("remove " + key);
     }
 

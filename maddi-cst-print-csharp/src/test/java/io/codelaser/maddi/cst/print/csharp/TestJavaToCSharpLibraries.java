@@ -451,6 +451,35 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A left-out type, written by its rule, named in a type with a method of that name (jsoup's Element.attributes()
+     * and its hand-written Attributes): qualified, as C# finds the method first (CS0119).
+     */
+    @Test
+    public void mappedTypeHiddenByMember() {
+        compile = false; // the hand-written C# is not here
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:hidden
+                exclude com.example.nodes.Attributes
+                pascal com.example.nodes.Attributes -> Attributes using Example.Nodes
+                """, "hidden.csmap")));
+        String cs = translate("Hidden", parseAll("""
+                package com.example.el;
+                import com.example.nodes.Attributes;
+                public class Element {
+                    private static final String BASE = Attributes.internalKey("baseUri");
+                    private Attributes attributes;
+                    public Attributes attributes(boolean create) { return attributes; }
+                }
+                """, """
+                package com.example.nodes;
+                public class Attributes {
+                    public static String internalKey(String key) { return "/" + key; }
+                }
+                """));
+        contains(cs, "Example.Nodes.Attributes.InternalKey(\"baseUri\")");
+    }
+
+    /**
      * A static nested type a mapping hoists (sharpen's mapType of Document.OutputSettings to a namespace-level name):
      * declared beside its primary type, used by its new name everywhere, while a method of the enclosing type may have
      * the nested type's name; a nested type renamed in its enclosing type stays there.

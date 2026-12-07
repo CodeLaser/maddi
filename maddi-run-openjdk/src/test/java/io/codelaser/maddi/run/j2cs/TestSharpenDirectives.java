@@ -66,6 +66,9 @@ public class TestSharpenDirectives {
                             Collections.singletonList("iText.Commons.Internal.Runtime")));
                     configurator.mapMethod("java.io.InputStream.read(byte[],int,int)", "JRead");
                     configurator.mapMethod("java.util.LinkedList.add", "AddLast");
+                    configurator.mapMethod("com.itextpdf.a.Node.partialClone", "MemberwiseClone");
+                    configurator.removeMethod("com.itextpdf.a.Node.partialClone", true);
+                    configurator.mapMethod("com.itextpdf.a.Node.clone", "MemberwiseClone");
                 }
             }
             """;
@@ -73,7 +76,7 @@ public class TestSharpenDirectives {
     @Test
     public void parse() {
         List<SharpenDirectives.Call> calls = SharpenDirectives.parse(CONFIG);
-        assertEquals(25, calls.size());
+        assertEquals(28, calls.size());
         assertEquals(new SharpenDirectives.Call("addCustomUsingForMethodInvocation", List.of("java.util.Map.get",
                 "Collections.singletonList(\"iText.Commons.Internal.Runtime\")")), calls.get(1));
         assertEquals(new SharpenDirectives.Call("mapMethod", List.of("java.util.Arrays.binarySearch",
@@ -101,6 +104,9 @@ public class TestSharpenDirectives {
         assertTrue(!lines.contains("member java.io.InputStream.read"), lines);
         // maddi's LinkedList is a List, whose Add is Collection.add's: not sharpen's AddLast
         assertTrue(!lines.contains("member java.util.LinkedList.add"), lines);
+        // a mapMethod to a .NET protocol member renames the calls of a method removeMethod leaves out, and only those
+        assertTrue(lines.contains("rename com.itextpdf.a.Node.partialClone -> MemberwiseClone\nremove com.itextpdf.a.Node.partialClone\n"), lines);
+        assertTrue(!lines.contains("rename com.itextpdf.a.Node.clone"), lines);
         assertTrue(!lines.contains("member java.util.Map.Entry.getKey") && !lines.contains("member java.util.Map.containsValue"), lines);
         assertTrue(lines.contains("member java.lang.String.new(byte[],Charset) -> JavaUtil.GetStringForBytes($*) using iText.Commons.Utils\n"), lines);
         // a static method: all its arities in one line
@@ -117,7 +123,7 @@ public class TestSharpenDirectives {
         // a JDK enum maddi knows, which sharpen gives iText's counterpart: sharpen's (no utility class)
         assertTrue(lines.contains("pascal java.lang.Character.UnicodeScript -> UnicodeScript using iText.Commons.Utils\n"), lines);
         assertEquals("iText.A.IAsn1Object", d.counterparts().get("com.itextpdf.a.IASN1Primitive"));
-        assertTrue(d.summary().contains("removeMethod 1 converted, 0 not"), d.summary());
+        assertTrue(d.summary().contains("removeMethod 2 converted, 0 not"), d.summary());
         assertTrue(lines.contains("remove com.itextpdf.io.source.RandomAccessFileOrArray.readUTF\n"), lines);
         CSharpMappingFile.parse("mapping t:t\n" + lines, "t.csmap");
     }

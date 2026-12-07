@@ -665,7 +665,9 @@ public final class CSharpTypeName {
         int cut = template.indexOf('<');
         String name = cut < 0 ? template : template.substring(0, cut);
         if (name.indexOf('.') >= 0) return template;
-        boolean ambiguous = CSharpContext.program().ambiguous(name) || CSharpContext.libraries().ambiguous(name);
+        boolean ambiguous = CSharpContext.program().ambiguous(name) || CSharpContext.libraries().ambiguous(name)
+                            // a member hides it: jsoup's Element.Attributes() and its left-out Attributes type
+                            || CSharpContext.currentType() != null && memberNamed(List.of(name), EXPRESSION.get());
         return ambiguous ? bcl.namespace() + "." + template : template;
     }
 
@@ -780,6 +782,14 @@ public final class CSharpTypeName {
         List<String> names = expression
                 ? List.of(CSharpNames.type(CSharpNames.topLevel(typeInfo)), CSharpNames.type(typeInfo))
                 : List.of(CSharpNames.type(CSharpNames.topLevel(typeInfo)));
+        return memberNamed(names, expression);
+    }
+
+    /**
+     * A member of the type being printed, of a type it is nested in, or of their superclasses, has one of these
+     * names (in an expression, a property's too): C# finds the member before a type of that name.
+     */
+    private static boolean memberNamed(List<String> names, boolean expression) {
         CSharpProgram program = CSharpContext.program();
         for (TypeInfo t = CSharpContext.currentType(); t != null; t = CstQueries.enclosing(t)) {
             for (TypeInfo c : CstQueries.classChain(t)) {

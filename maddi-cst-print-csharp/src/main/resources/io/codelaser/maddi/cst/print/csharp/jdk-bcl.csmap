@@ -257,6 +257,10 @@ type java.lang.StringIndexOutOfBoundsException -> ArgumentOutOfRangeException us
 type java.lang.ArrayIndexOutOfBoundsException -> IndexOutOfRangeException using System
 type java.lang.ClassCastException -> InvalidCastException using System
 type java.lang.NumberFormatException -> FormatException using System
+# what .NET's Regex throws for a bad pattern (its RegexParseException, an ArgumentException, is not netstandard2.0's)
+type java.util.regex.PatternSyntaxException -> ArgumentException using System
+# what new Uri throws for a malformed one
+type java.net.MalformedURLException -> UriFormatException using System
 type java.lang.ArithmeticException -> ArithmeticException using System
 type java.lang.CloneNotSupportedException -> NotSupportedException using System
 type java.lang.InterruptedException -> ThreadInterruptedException using System.Threading
@@ -677,6 +681,8 @@ member java.lang.Character.isHighSurrogate/1 -> char.IsHighSurrogate($1)
 member java.lang.Character.isLowSurrogate/1 -> char.IsLowSurrogate($1)
 member java.lang.Character.isLetterOrDigit/1 -> char.IsLetterOrDigit((char) $1)
 member java.lang.Character.isWhitespace/1 -> char.IsWhiteSpace((char) $1)
+# Unicode's space, line and paragraph separators, as Java's isSpaceChar
+member java.lang.Character.isSpaceChar/1 -> char.IsSeparator((char) $1)
 member java.lang.Character.isUpperCase/1 -> char.IsUpper((char) $1)
 member java.lang.Character.isLowerCase/1 -> char.IsLower((char) $1)
 member java.lang.Character.toUpperCase/1 -> char.ToUpperInvariant($1)
@@ -735,12 +741,14 @@ member java.lang.Float.new(float) -> $1
 member java.lang.Boolean.new(boolean) -> $1
 member java.lang.Character.new(char) -> $1
 member java.lang.Integer.valueOf(String) -> int.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
+member java.lang.Integer.valueOf(String,int) -> JavaNumbers.ParseInt($1, $2) using Maddi.JavaCompat
 member java.lang.Long.valueOf(long) -> $1
 member java.lang.Boolean.valueOf(boolean) -> $1
 member java.lang.Boolean.toString/1 -> JavaString.ValueOf($1) using Maddi.JavaCompat
 member java.lang.Double.valueOf(double) -> $1
 member java.lang.Double.valueOf(String) -> double.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
 member java.lang.Float.valueOf(float) -> $1
+member java.lang.Float.valueOf(String) -> float.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
 member java.lang.Integer.toHexString/1 -> Convert.ToString($1, 16) using System
 member java.lang.Integer.toBinaryString/1 -> Convert.ToString($1, 2) using System
 member java.lang.Long.toHexString/1 -> Convert.ToString($1, 16) using System
