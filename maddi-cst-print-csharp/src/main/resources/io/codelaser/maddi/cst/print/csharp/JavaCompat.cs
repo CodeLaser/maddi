@@ -2509,6 +2509,70 @@ public static class JavaDigest
     };
 }
 
+/// <summary>
+/// java.util.StringTokenizer: the tokens between delimiter chars (by default space, tab, newline, carriage return,
+/// form feed), and the delimiters themselves as tokens with returnDelims; nextToken(delim) changes the set.
+/// </summary>
+public class JavaStringTokenizer : IJavaEnumeration<object>
+{
+    private readonly string str;
+    private string delimiters;
+    private readonly bool returnDelims;
+    private int position;
+
+    public JavaStringTokenizer(string str, string delim = " \t\n\r\f", bool returnDelims = false)
+    {
+        this.str = str ?? throw new NullReferenceException();
+        delimiters = delim;
+        this.returnDelims = returnDelims;
+    }
+
+    private bool IsDelimiter(char c) => delimiters != null && delimiters.IndexOf(c) >= 0;
+
+    private int SkipDelimiters(int at)
+    {
+        if (returnDelims) return at;
+        while (at < str.Length && IsDelimiter(str[at])) at++;
+        return at;
+    }
+
+    private int ScanToken(int at)
+    {
+        int start = at;
+        while (at < str.Length && !IsDelimiter(str[at])) at++;
+        if (returnDelims && at == start && at < str.Length) at++;
+        return at;
+    }
+
+    public bool HasMoreTokens() => SkipDelimiters(position) < str.Length;
+
+    public string NextToken()
+    {
+        position = SkipDelimiters(position);
+        if (position >= str.Length) throw new InvalidOperationException("no more tokens"); // NoSuchElementException
+        int start = position;
+        position = ScanToken(position);
+        return str.Substring(start, position - start);
+    }
+
+    public string NextToken(string delim)
+    {
+        delimiters = delim;
+        return NextToken();
+    }
+
+    public int CountTokens()
+    {
+        int count = 0;
+        for (int at = SkipDelimiters(position); at < str.Length; at = SkipDelimiters(ScanToken(at))) count++;
+        return count;
+    }
+
+    public bool HasMoreElements() => HasMoreTokens();
+
+    public object NextElement() => NextToken();
+}
+
 /// <summary>java.util.Enumeration, which a class of the program implements too (iText's TernaryTreeIterator).</summary>
 public interface IJavaEnumeration<out T>
 {

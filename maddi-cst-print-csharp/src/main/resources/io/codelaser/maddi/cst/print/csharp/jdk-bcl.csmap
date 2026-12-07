@@ -111,6 +111,7 @@ type java.security.NoSuchAlgorithmException -> CryptographicException using Syst
 type java.lang.ThreadLocal -> ThreadLocal using System.Threading
 type java.util.regex.Pattern -> Regex using System.Text.RegularExpressions
 pascal java.util.regex.Matcher -> JavaMatcher using Maddi.JavaCompat
+pascal java.util.StringTokenizer -> JavaStringTokenizer using Maddi.JavaCompat
 type java.io.FileInputStream -> FileStream using System.IO
 type java.io.RandomAccessFile -> FileStream using System.IO
 # a Stack: its push, pop and peek; NOT its Vector side (get(i), an iteration from the bottom: C#'s goes from the top)

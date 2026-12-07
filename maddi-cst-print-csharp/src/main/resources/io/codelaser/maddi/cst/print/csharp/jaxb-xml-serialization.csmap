@@ -88,6 +88,22 @@ member org.w3c.dom.Document.createElementNS/2 -> $0.CreateElement($2, $1)
 member org.w3c.dom.Document.createTextNode/1 -> $0.CreateTextNode($1)
 member org.w3c.dom.Document.getElementsByTagName/1 -> $0.GetElementsByTagName($1)
 member org.w3c.dom.Document.renameNode/3 -> JavaDom.RenameNode($0, $1, $2, $3) using Maddi.JavaCompat
+member org.w3c.dom.Document.importNode/2 -> $0.ImportNode($1, $2)
+# createAttributeNS(namespaceURI, qualifiedName): CreateAttribute(qualifiedName, namespaceURI)
+member org.w3c.dom.Document.createAttributeNS/2 -> $0.CreateAttribute($2, $1)
+member org.w3c.dom.Node.setNodeValue/1 -> $0.Value = $1
+member org.w3c.dom.Node.replaceChild/2 -> $0.ReplaceChild($1, $2)
+member org.w3c.dom.Element.getAttributeNS/2 -> $0.GetAttribute($2, $1 ?? "")
+member org.w3c.dom.Element.hasAttributeNS/2 -> $0.HasAttribute($2, $1 ?? "")
+# NamedNodeMap: XmlNamedNodeMap's, null where Java's is; a namespace null is .NET's none, ""
+member org.w3c.dom.NamedNodeMap.getLength/0 -> $0.Count
+member org.w3c.dom.NamedNodeMap.item/1 ->? $0.Item($1)
+member org.w3c.dom.NamedNodeMap.getNamedItem/1 ->? $0.GetNamedItem($1)
+member org.w3c.dom.NamedNodeMap.getNamedItemNS/2 ->? $0.GetNamedItem($2, $1 ?? "")
+member org.w3c.dom.NamedNodeMap.setNamedItem/1 ->? $0.SetNamedItem($1)
+member org.w3c.dom.NamedNodeMap.setNamedItemNS/1 ->? $0.SetNamedItem($1)
+member org.w3c.dom.NamedNodeMap.removeNamedItem/1 ->? $0.RemoveNamedItem($1)
+member org.w3c.dom.NamedNodeMap.removeNamedItemNS/2 ->? $0.RemoveNamedItem($2, $1 ?? "")
 field org.w3c.dom.Node.ELEMENT_NODE -> XmlNodeType.Element using System.Xml
 field org.w3c.dom.Node.ATTRIBUTE_NODE -> XmlNodeType.Attribute using System.Xml
 field org.w3c.dom.Node.TEXT_NODE -> XmlNodeType.Text using System.Xml

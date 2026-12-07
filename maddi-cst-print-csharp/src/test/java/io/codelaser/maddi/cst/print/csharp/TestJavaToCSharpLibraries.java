@@ -882,4 +882,70 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(newtonsoft, "[JsonObject(ItemNullValueHandling = NullValueHandling.Ignore)]");
         contains(newtonsoft, "(node.Type == JTokenType.Object) ? node[\"year\"].Value<int>() : 0");
     }
+
+    /**
+     * The DOM's attributes as System.Xml's (iText forms' XFA): NamedNodeMap as XmlAttributeCollection, by index, by
+     * name, by namespace; importNode, replaceChild, setNodeValue. Java's run and .NET's print the same.
+     */
+    @Test
+    public void domAttributes() {
+        String cs = behaves("domAttributes", """
+                package org.example.dom;
+                import java.io.StringReader;
+                import javax.xml.parsers.DocumentBuilderFactory;
+                import org.w3c.dom.Attr;
+                import org.w3c.dom.Document;
+                import org.w3c.dom.Element;
+                import org.w3c.dom.NamedNodeMap;
+                import org.w3c.dom.Node;
+                import org.xml.sax.InputSource;
+                public class Attrs {
+                    public static void main(String[] args) throws Exception {
+                        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+                        f.setNamespaceAware(true);
+                        Document d = f.newDocumentBuilder().parse(new InputSource(new StringReader(
+                                "<r xmlns:x='urn:x' a='1' x:b='2'><c/></r>")));
+                        Element r = d.getDocumentElement();
+                        NamedNodeMap m = r.getAttributes();
+                        StringBuilder sb = new StringBuilder();
+                        sb.append(m.getLength()).append(' ').append(m.item(0) != null).append(' ').append(m.item(9) == null);
+                        sb.append(' ').append(m.getNamedItem("a").getNodeValue());
+                        sb.append(' ').append(m.getNamedItemNS("urn:x", "b").getNodeValue());
+                        sb.append(' ').append(m.getNamedItem("zz") == null);
+                        Attr extra = d.createAttributeNS("urn:x", "x:e");
+                        extra.setNodeValue("3");
+                        m.setNamedItemNS(extra);
+                        m.removeNamedItemNS(null, "a");
+                        sb.append(' ').append(m.getLength()).append(' ').append(r.getAttributeNS("urn:x", "e"));
+                        Node c = r.getFirstChild();
+                        r.replaceChild(d.importNode(d.createElement("n"), true), c);
+                        sb.append(' ').append(r.getFirstChild().getNodeName());
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "m.GetNamedItem(\"b\", \"urn:x\" ?? \"\")");
+    }
+
+    /** StringTokenizer as the compatibility library's: its delimiters, returnDelims, nextToken(delim), countTokens. */
+    @Test
+    public void stringTokenizer() {
+        behaves("stringTokenizer", """
+                package org.example.tokens;
+                import java.util.StringTokenizer;
+                public class Tokens {
+                    public static void main(String[] args) {
+                        StringBuilder sb = new StringBuilder();
+                        StringTokenizer t = new StringTokenizer("  a b\tc  ");
+                        sb.append(t.countTokens()).append(':');
+                        while (t.hasMoreTokens()) sb.append(t.nextToken()).append('|');
+                        StringTokenizer u = new StringTokenizer("x=1;y=2", "=;", true);
+                        while (u.hasMoreElements()) sb.append(u.nextElement()).append('|');
+                        StringTokenizer v = new StringTokenizer("p.q,r", ".");
+                        sb.append(v.nextToken()).append('/').append(v.nextToken(",")).append('/').append(v.nextToken());
+                        System.out.println(sb);
+                    }
+                }
+                """);
+    }
 }
