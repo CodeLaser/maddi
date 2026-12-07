@@ -1,0 +1,17 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=sign/main: itext-core's sign module printed as C# by
+# maddi-cst-print-csharp and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc), the modules it
+# depends on translated and compiled with it, not counted. Lower is better for printerCrashes, syntaxErrors,
+# unmappedJdkUses and errors, higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better
+# value here in the commit that earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at 82ea34218: the default translation, none of iText's sharpen
+# configuration. 86 of 193 files compile, errors 1043, 931 of them names unknown: java.security's X509Certificate
+# (359), Certificate (280), X509CRL, CRL, KeyStore, PrivateKey, Signature, GeneralSecurityException, and Date (66),
+# Calendar; unmapped uses 566. A printer crash in formatter2's Line.carryOutSplit (QualifiedValidator).
+types	193
+printerCrashes	1
+syntaxErrors	0
+syntaxCleanFiles	192
+compilingFiles	86
+unmappedJdkUses	566
+errors	1043

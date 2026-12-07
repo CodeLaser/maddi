@@ -1,0 +1,17 @@
+# TestJavaToCSharpItext.sharpen with J2CS_ITEXT_MAIN=pdfua/main: itext-core's pdfua module printed as C# by
+# maddi-cst-print-csharp with what iText's own translation knows (ItextSharpen: its namespaces, the files
+# sharpenConfiguration.xml leaves out, itext-dotnet's hand-written C# compiled with the translation and not counted,
+# the src/sharpenconfig directives, sharpen's conventions), the modules it depends on translated with it, judged by
+# Roslyn as the netstandard2.0 build. Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and errors,
+# higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better value here in the commit that
+# earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at 82ea34218: 1 of the 55 types left out; 52 of 54 files
+# compile, errors 3: AbstractResultMatrix<T>.CreateFixedSizedList x2, CS1503.
+types	55
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	54
+compilingFiles	52
+unmappedJdkUses	0
+errors	3

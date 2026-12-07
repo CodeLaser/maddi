@@ -1,0 +1,19 @@
+# TestJavaToCSharpItext.sharpen with J2CS_ITEXT_MAIN=sign/main: itext-core's sign module printed as C# by
+# maddi-cst-print-csharp with what iText's own translation knows (ItextSharpen: its namespaces, the files
+# sharpenConfiguration.xml leaves out, itext-dotnet's hand-written C# compiled with the translation and not counted,
+# the src/sharpenconfig directives, sharpen's conventions), the modules it depends on translated with it, judged by
+# Roslyn as the netstandard2.0 build. Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and errors,
+# higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better value here in the commit that
+# earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at 82ea34218: 18 of the 193 types left out; 142 of 174 files
+# compile, errors 76: CS1061 x32 (Date as DateTime: before/after x16, getTime; ISigner.Sign/Verify; bouncy-castle
+# adapter members), names unknown x17, a static class or abstract type created (CS0712 x5, CS0144 x5), CS0508 x4;
+# unmapped uses 59. A printer crash in formatter2's Line.carryOutSplit (QualifiedValidator).
+types	193
+printerCrashes	1
+syntaxErrors	0
+syntaxCleanFiles	174
+compilingFiles	142
+unmappedJdkUses	59
+errors	76
