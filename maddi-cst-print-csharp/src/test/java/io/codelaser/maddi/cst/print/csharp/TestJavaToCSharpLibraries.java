@@ -1383,6 +1383,120 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * javax.crypto's AES as JavaCompat's: CBC with PKCS5Padding in parts (update gives whole blocks, a padded decryption
+     * keeps its last block back, an empty update is null) and in one, the cipher reset after doFinal; NoPadding and its
+     * length check; ECB ("AES"); a wrong key's bad padding; KeyGenerator's default and 128-bit keys; parameters
+     * of an IV, encoded and used to init (the AES-CBC OIDs, BouncyCastle's names, the JDK lacks); a cipher's IV; unknown padding and algorithm (iText kernel's AESCipher,
+     * AESCipherCBCnoPad and EncryptionUtils). Java's run and .NET's print the same.
+     */
+    @Test
+    public void aesCipher() {
+        String cs = behaves("aesCipher", """
+                package org.example.ciphers;
+                import java.nio.charset.StandardCharsets;
+                import java.security.AlgorithmParameters;
+                import java.security.GeneralSecurityException;
+                import java.security.NoSuchAlgorithmException;
+                import javax.crypto.BadPaddingException;
+                import javax.crypto.Cipher;
+                import javax.crypto.IllegalBlockSizeException;
+                import javax.crypto.KeyGenerator;
+                import javax.crypto.NoSuchPaddingException;
+                import javax.crypto.SecretKey;
+                import javax.crypto.spec.IvParameterSpec;
+                import javax.crypto.spec.SecretKeySpec;
+                public class Ciphers {
+                    static String hex(byte[] b) {
+                        if (b == null) return "null";
+                        StringBuilder sb = new StringBuilder();
+                        for (byte x : b) sb.append(String.format("%02x", x & 0xFF));
+                        return sb.toString();
+                    }
+                    static byte[] bytes(int n, int start) {
+                        byte[] b = new byte[n];
+                        for (int i = 0; i < n; i++) b[i] = (byte) (start + i * 7);
+                        return b;
+                    }
+                    public static void main(String[] args) throws GeneralSecurityException, java.io.IOException {
+                        SecretKeySpec key = new SecretKeySpec(bytes(16, 3), "AES");
+                        IvParameterSpec iv = new IvParameterSpec(bytes(16, 100));
+                        byte[] text = "The quick brown fox jumps over the lazy dog".getBytes(StandardCharsets.US_ASCII);
+                        Cipher enc = Cipher.getInstance("AES/CBC/PKCS5Padding");
+                        enc.init(Cipher.ENCRYPT_MODE, key, iv);
+                        byte[] a = enc.update(text, 0, 10);
+                        byte[] b = enc.update(text, 10, 20);
+                        byte[] c = enc.doFinal(text, 30, text.length - 30);
+                        System.out.println(a.length + " " + b.length + " " + c.length + " " + hex(b) + hex(c));
+                        byte[] whole = enc.doFinal(text);
+                        System.out.println(hex(whole).equals(hex(b) + hex(c)) + " " + enc.getOutputSize(5) + " "
+                                           + hex(enc.getIV()) + " " + (enc.update(new byte[0]) == null));
+                        Cipher dec = Cipher.getInstance("AES/CBC/PKCS5Padding");
+                        dec.init(Cipher.DECRYPT_MODE, key, iv);
+                        byte[] p1 = dec.update(whole, 0, 32);
+                        byte[] p2 = dec.doFinal(whole, 32, whole.length - 32);
+                        System.out.println(p1.length + " " + p2.length + " "
+                                           + new String(p1, StandardCharsets.US_ASCII) + new String(p2, StandardCharsets.US_ASCII));
+
+                        Cipher raw = Cipher.getInstance("AES/CBC/NoPadding");
+                        raw.init(Cipher.ENCRYPT_MODE, key, iv);
+                        System.out.println(hex(raw.doFinal(bytes(32, 1))));
+                        try {
+                            raw.doFinal(bytes(20, 1));
+                        } catch (IllegalBlockSizeException e) {
+                            System.out.println("not a multiple of 16");
+                        }
+                        Cipher ecb = Cipher.getInstance("AES");
+                        ecb.init(Cipher.ENCRYPT_MODE, key);
+                        System.out.println(hex(ecb.doFinal(bytes(16, 9))) + " " + (ecb.getIV() == null));
+
+                        Cipher wrong = Cipher.getInstance("AES/CBC/PKCS5Padding");
+                        wrong.init(Cipher.DECRYPT_MODE, new SecretKeySpec(bytes(16, 4), "AES"), iv);
+                        try {
+                            wrong.doFinal(whole);
+                            System.out.println("unpadded");
+                        } catch (BadPaddingException e) {
+                            System.out.println("bad padding");
+                        }
+
+                        KeyGenerator generator = KeyGenerator.getInstance("AES");
+                        SecretKey k256 = generator.generateKey();
+                        generator.init(128);
+                        SecretKey k128 = generator.generateKey();
+                        System.out.println(k256.getEncoded().length + " " + k128.getEncoded().length + " " + k128.getAlgorithm()
+                                           + " " + k128.getFormat());
+
+                        AlgorithmParameters parameters = AlgorithmParameters.getInstance("AES");
+                        parameters.init(new IvParameterSpec(bytes(16, 50)));
+                        byte[] encoded = parameters.getEncoded("ASN.1");
+                        Cipher withParameters = Cipher.getInstance("AES/CBC/PKCS5Padding");
+                        withParameters.init(Cipher.ENCRYPT_MODE, k256, parameters);
+                        byte[] sealed = withParameters.doFinal(text);
+                        Cipher open = Cipher.getInstance("AES/CBC/PKCS5Padding");
+                        open.init(Cipher.DECRYPT_MODE, k256, new IvParameterSpec(withParameters.getIV()));
+                        System.out.println(encoded.length + " " + encoded[0] + " " + encoded[1] + " " + sealed.length + " "
+                                           + new String(open.doFinal(sealed), StandardCharsets.US_ASCII).length());
+
+                        try {
+                            Cipher.getInstance("AES/CBC/FooPadding");
+                        } catch (NoSuchPaddingException e) {
+                            System.out.println("no such padding");
+                        } catch (NoSuchAlgorithmException e) {
+                            System.out.println("no such algorithm (padding)");
+                        }
+                        try {
+                            Cipher.getInstance("Foo/CBC/PKCS5Padding");
+                        } catch (NoSuchAlgorithmException e) {
+                            System.out.println("no such algorithm");
+                        } catch (NoSuchPaddingException e) {
+                            System.out.println("no such padding (algorithm)");
+                        }
+                    }
+                }
+                """);
+        contains(cs, "JavaCipher.GetInstance(\"AES/CBC/PKCS5Padding\")");
+    }
+
+    /**
      * A field's row belongs to its library's C# type of the owner: where a mapping ahead of maddi's maps CRLReason to
      * its own type (sharpen's iText CRLReason), maddi's JavaCRLReason.REMOVE_FROM_CRL gives way, and the field is the
      * other type's; Integer.MAX_VALUE, whose owner the other mapping leaves alone, keeps maddi's int.MaxValue, and

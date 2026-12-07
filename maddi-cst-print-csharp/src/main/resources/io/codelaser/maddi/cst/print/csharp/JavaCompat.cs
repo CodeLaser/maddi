@@ -6468,6 +6468,11 @@ public static class JavaDecimals
 /// </summary>
 public static class JavaSecureRandoms
 {
+    /// <summary>SecureRandom.getSeed: random bytes of the given length.</summary>
+    public static JavaByte[] GetSeed(int numBytes) => RandomNumberGenerator.GetBytes(numBytes).AsSigned();
+
+    public static JavaByte[] GenerateSeed(this RandomNumberGenerator rng, int numBytes) => GetSeed(numBytes);
+
     public static int Next(this RandomNumberGenerator rng) => RandomNumberGenerator.GetInt32(int.MaxValue);
 
     public static int Next(this RandomNumberGenerator rng, int bound) => RandomNumberGenerator.GetInt32(bound);
@@ -8580,4 +8585,433 @@ public static class JavaBigIntegers
         }
         return negative ? "-" + digits : digits.ToString();
     }
+}
+
+// ------------------------------------------------------------------------------------------------------- javax.crypto
+
+public class JavaNoSuchPaddingException : JavaGeneralSecurityException
+{
+    public JavaNoSuchPaddingException() { }
+
+    public JavaNoSuchPaddingException(string? message) : base(message) { }
+}
+
+public class JavaIllegalBlockSizeException : JavaGeneralSecurityException
+{
+    public JavaIllegalBlockSizeException() { }
+
+    public JavaIllegalBlockSizeException(string? message) : base(message) { }
+}
+
+public class JavaBadPaddingException : JavaGeneralSecurityException
+{
+    public JavaBadPaddingException() { }
+
+    public JavaBadPaddingException(string? message) : base(message) { }
+}
+
+/// <summary>javax.crypto.SecretKey: a symmetric key.</summary>
+public interface IJavaSecretKey : IJavaKey { }
+
+/// <summary>javax.crypto.spec.SecretKeySpec: a key's raw bytes and its algorithm.</summary>
+public class JavaSecretKeySpec : IJavaSecretKey, IJavaAlgorithmParameterSpec
+{
+    private readonly byte[] key;
+    private readonly string algorithm;
+
+    public JavaSecretKeySpec(JavaByte[] key, string algorithm) : this(key, 0, key?.Length ?? 0, algorithm) { }
+
+    public JavaSecretKeySpec(JavaByte[] key, int offset, int len, string algorithm)
+    {
+        if (key == null || algorithm == null) throw new ArgumentException("Missing argument");
+        if (key.Length == 0) throw new ArgumentException("Empty key");
+        this.key = key.AsUnsigned().AsSpan(offset, len).ToArray();
+        this.algorithm = algorithm;
+    }
+
+    internal byte[] Raw => key;
+
+    public string GetAlgorithm() => algorithm;
+
+    public string GetFormat() => "RAW";
+
+    public JavaByte[] GetEncoded() => ((byte[]) key.Clone()).AsSigned();
+
+    public override bool Equals(object? other) => other is JavaSecretKeySpec k
+                                                  && string.Equals(algorithm, k.algorithm, StringComparison.OrdinalIgnoreCase)
+                                                  && key.AsSpan().SequenceEqual(k.key);
+
+    public override int GetHashCode() => JavaDer.HashCode(key) ^ algorithm.ToLowerInvariant().GetHashCode();
+}
+
+/// <summary>javax.crypto.spec.IvParameterSpec: an initialization vector.</summary>
+public class JavaIvParameterSpec : IJavaAlgorithmParameterSpec
+{
+    private readonly byte[] iv;
+
+    public JavaIvParameterSpec(JavaByte[] iv) : this(iv, 0, iv.Length) { }
+
+    public JavaIvParameterSpec(JavaByte[] iv, int offset, int len) => this.iv = iv.AsUnsigned().AsSpan(offset, len).ToArray();
+
+    public JavaByte[] GetIV() => ((byte[]) iv.Clone()).AsSigned();
+
+    internal byte[] Raw => iv;
+}
+
+/// <summary>The AES names Java's providers accept: AES, AES_128/192/256, and the AES-CBC OIDs (aes128/192/256-CBC).</summary>
+internal static class JavaAes
+{
+    /// <summary>The key size in bits a name fixes; 0 for AES's any; -1 for no AES name.</summary>
+    internal static int KeySize(string name) => name.ToUpperInvariant() switch
+    {
+        "AES" => 0,
+        "AES_128" or "2.16.840.1.101.3.4.1.2" or "2.16.840.1.101.3.4.1.1" => 128,
+        "AES_192" or "2.16.840.1.101.3.4.1.22" or "2.16.840.1.101.3.4.1.21" => 192,
+        "AES_256" or "2.16.840.1.101.3.4.1.42" or "2.16.840.1.101.3.4.1.41" => 256,
+        _ => -1,
+    };
+}
+
+/// <summary>javax.crypto.KeyGenerator for AES: random keys of 128, 192 or 256 bits, 256 by default (Java 19's).</summary>
+public class JavaKeyGenerator
+{
+    private readonly string algorithm;
+    private int keySize;
+
+    private JavaKeyGenerator(string algorithm)
+    {
+        int size = JavaAes.KeySize(algorithm);
+        if (size < 0) throw new JavaNoSuchAlgorithmException(algorithm + " KeyGenerator not available");
+        this.algorithm = algorithm;
+        keySize = size == 0 ? 256 : size;
+    }
+
+    public static JavaKeyGenerator GetInstance(string algorithm) => new(algorithm);
+
+    public static JavaKeyGenerator GetInstance(string algorithm, string provider)
+    {
+        if (JavaSecurity.GetProvider(provider) == null) throw new JavaNoSuchProviderException("no such provider: " + provider);
+        return new JavaKeyGenerator(algorithm);
+    }
+
+    public static JavaKeyGenerator GetInstance(string algorithm, JavaProvider provider) => new(algorithm);
+
+    public string GetAlgorithm() => algorithm;
+
+    public void Init(RandomNumberGenerator random) { }
+
+    public void Init(int keysize) => Init(keysize, null);
+
+    public void Init(int keysize, RandomNumberGenerator? random)
+    {
+        if (keysize is not (128 or 192 or 256))
+            throw new ArgumentException("Wrong keysize: must be equal to 128, 192 or 256");
+        keySize = keysize;
+    }
+
+    public IJavaSecretKey GenerateKey() =>
+        new JavaSecretKeySpec(RandomNumberGenerator.GetBytes(keySize / 8).AsSigned(), "AES");
+}
+
+/// <summary>java.security.AlgorithmParameters for AES: an IV, encoded as Java's, a DER OCTET STRING.</summary>
+public class JavaAlgorithmParameters
+{
+    private readonly string algorithm;
+    private byte[]? iv;
+
+    private JavaAlgorithmParameters(string algorithm) => this.algorithm = algorithm;
+
+    internal JavaAlgorithmParameters(string algorithm, byte[] iv) : this(algorithm) => this.iv = iv;
+
+    public static JavaAlgorithmParameters GetInstance(string algorithm)
+    {
+        if (JavaAes.KeySize(algorithm) < 0) throw new JavaNoSuchAlgorithmException(algorithm + " AlgorithmParameters not available");
+        return new JavaAlgorithmParameters(algorithm);
+    }
+
+    public static JavaAlgorithmParameters GetInstance(string algorithm, string provider) => GetInstance(algorithm);
+
+    public static JavaAlgorithmParameters GetInstance(string algorithm, JavaProvider provider) => GetInstance(algorithm);
+
+    public string GetAlgorithm() => algorithm;
+
+    public void Init(IJavaAlgorithmParameterSpec spec)
+    {
+        if (spec is not JavaIvParameterSpec ivSpec) throw new JavaInvalidParameterSpecException("Inappropriate parameter specification");
+        iv = (byte[]) ivSpec.Raw.Clone();
+    }
+
+    public void Init(JavaByte[] encoded) => iv = new AsnReader(encoded.AsUnsigned(), AsnEncodingRules.BER).ReadOctetString();
+
+    public void Init(JavaByte[] encoded, string format) => Init(encoded);
+
+    internal byte[] IV => iv ?? throw new InvalidOperationException("AlgorithmParameters not initialized");
+
+    public JavaByte[] GetEncoded() => JavaDer.OctetString(IV);
+
+    public JavaByte[] GetEncoded(string format) => GetEncoded();
+
+    public override string ToString() => iv == null ? "" : "\n    iv:\n[" + JavaDer.Hex(iv) + "]\n";
+}
+
+public class JavaInvalidParameterSpecException : JavaGeneralSecurityException
+{
+    public JavaInvalidParameterSpecException() { }
+
+    public JavaInvalidParameterSpecException(string? message) : base(message) { }
+}
+
+/// <summary>java.security.AlgorithmParameterGenerator for AES: a random 16-byte IV.</summary>
+public class JavaAlgorithmParameterGenerator
+{
+    private readonly string algorithm;
+
+    private JavaAlgorithmParameterGenerator(string algorithm) => this.algorithm = algorithm;
+
+    public static JavaAlgorithmParameterGenerator GetInstance(string algorithm)
+    {
+        if (JavaAes.KeySize(algorithm) < 0)
+            throw new JavaNoSuchAlgorithmException(algorithm + " AlgorithmParameterGenerator not available");
+        return new JavaAlgorithmParameterGenerator(algorithm);
+    }
+
+    public static JavaAlgorithmParameterGenerator GetInstance(string algorithm, string provider) => GetInstance(algorithm);
+
+    public static JavaAlgorithmParameterGenerator GetInstance(string algorithm, JavaProvider provider) => GetInstance(algorithm);
+
+    public string GetAlgorithm() => algorithm;
+
+    public void Init(int size) { }
+
+    public void Init(int size, RandomNumberGenerator random) { }
+
+    public JavaAlgorithmParameters GenerateParameters() => new(algorithm, RandomNumberGenerator.GetBytes(16));
+}
+
+/// <summary>
+/// javax.crypto.Cipher for AES: ECB or CBC, PKCS5Padding or NoPadding ("AES" is AES/ECB/PKCS5Padding), multi-part as
+/// Java's: update gives the whole blocks so far (a padded decryption keeps its last block back), doFinal the rest and
+/// resets to the state after init; Java's exceptions for a bad length or bad padding.
+/// </summary>
+public class JavaCipher
+{
+    public const int ENCRYPT_MODE = 1;
+    public const int DECRYPT_MODE = 2;
+    public const int WRAP_MODE = 3;
+    public const int UNWRAP_MODE = 4;
+
+    private const int Block = 16;
+
+    private readonly string transformation;
+    private readonly bool cbc;
+    private readonly bool padding;
+    private readonly int fixedKeySize;
+    private int opmode;
+    private byte[]? key;
+    private byte[]? iv;
+    private ICryptoTransform? transform;
+    private readonly List<byte> pending = new();
+
+    private JavaCipher(string transformation)
+    {
+        this.transformation = transformation;
+        string[] parts = transformation.Split('/');
+        if (parts.Length is not (1 or 3)) throw new JavaNoSuchAlgorithmException("Invalid transformation format:" + transformation);
+        fixedKeySize = JavaAes.KeySize(parts[0]);
+        if (fixedKeySize < 0) throw new JavaNoSuchAlgorithmException("Cannot find any provider supporting " + transformation);
+        string mode = parts.Length == 3 ? parts[1].ToUpperInvariant() : "ECB";
+        string pad = parts.Length == 3 ? parts[2].ToUpperInvariant() : "PKCS5PADDING";
+        cbc = mode switch
+        {
+            "CBC" => true,
+            "ECB" => false,
+            _ => throw new JavaNoSuchAlgorithmException("Cannot find any provider supporting " + transformation),
+        };
+        padding = pad switch
+        {
+            "PKCS5PADDING" or "PKCS7PADDING" => true,
+            "NOPADDING" => false,
+            // Java's getInstance finds no provider for the whole transformation: NoSuchAlgorithmException
+            _ => throw new JavaNoSuchAlgorithmException("Cannot find any provider supporting " + transformation),
+        };
+    }
+
+    public static JavaCipher GetInstance(string transformation) => new(transformation);
+
+    public static JavaCipher GetInstance(string transformation, string provider)
+    {
+        if (string.IsNullOrEmpty(provider)) throw new ArgumentException("Missing provider");
+        if (JavaSecurity.GetProvider(provider) == null) throw new JavaNoSuchProviderException("Provider '" + provider + "' not found");
+        return new JavaCipher(transformation);
+    }
+
+    public static JavaCipher GetInstance(string transformation, JavaProvider provider) => new(transformation);
+
+    public string GetAlgorithm() => transformation;
+
+    public int GetBlockSize() => Block;
+
+    public JavaByte[]? GetIV() => iv == null ? null : ((byte[]) iv.Clone()).AsSigned();
+
+    public JavaAlgorithmParameters? GetParameters() => iv == null ? null : new JavaAlgorithmParameters("AES", (byte[]) iv.Clone());
+
+    public int GetOutputSize(int inputLen)
+    {
+        int total = pending.Count + inputLen;
+        return opmode == ENCRYPT_MODE && padding ? (total / Block + 1) * Block : total;
+    }
+
+    public void Init(int opmode, IJavaKey key) => Init(opmode, key, (byte[]?) null);
+
+    public void Init(int opmode, IJavaKey key, RandomNumberGenerator random) => Init(opmode, key);
+
+    public void Init(int opmode, IJavaKey key, IJavaAlgorithmParameterSpec? parameters)
+    {
+        if (parameters != null && parameters is not JavaIvParameterSpec)
+            throw new JavaInvalidAlgorithmParameterException("Wrong parameter type: IV expected");
+        Init(opmode, key, (parameters as JavaIvParameterSpec)?.Raw);
+    }
+
+    public void Init(int opmode, IJavaKey key, IJavaAlgorithmParameterSpec? parameters, RandomNumberGenerator random) =>
+        Init(opmode, key, parameters);
+
+    public void Init(int opmode, IJavaKey key, JavaAlgorithmParameters? parameters) => Init(opmode, key, parameters?.IV);
+
+    public void Init(int opmode, IJavaKey key, JavaAlgorithmParameters? parameters, RandomNumberGenerator random) =>
+        Init(opmode, key, parameters);
+
+    public void Init(int opmode, JavaCertificate certificate) =>
+        throw new JavaInvalidKeyException("No installed provider supports this key: (null)");
+
+    private void Init(int opmode, IJavaKey key, byte[]? iv)
+    {
+        if (opmode is not (ENCRYPT_MODE or DECRYPT_MODE)) throw new JavaInvalidParameterException("Invalid operation mode");
+        byte[] raw = key is JavaSecretKeySpec spec ? spec.Raw
+            : key.GetEncoded()?.AsUnsigned() ?? throw new JavaInvalidKeyException("Key has no encoding");
+        if (raw.Length is not (16 or 24 or 32)) throw new JavaInvalidKeyException("Invalid AES key length: " + raw.Length + " bytes");
+        if (fixedKeySize > 0 && raw.Length * 8 != fixedKeySize)
+            throw new JavaInvalidKeyException("The key must be " + fixedKeySize + " bits");
+        if (cbc)
+        {
+            if (iv == null)
+            {
+                if (opmode == DECRYPT_MODE) throw new JavaInvalidKeyException("Parameters missing");
+                iv = RandomNumberGenerator.GetBytes(Block);
+            }
+            else if (iv.Length != Block) throw new JavaInvalidAlgorithmParameterException("Wrong IV length: must be 16 bytes long");
+        }
+        else if (iv != null) throw new JavaInvalidAlgorithmParameterException("ECB mode cannot use IV");
+        this.opmode = opmode;
+        this.key = (byte[]) raw.Clone();
+        this.iv = iv == null ? null : (byte[]) iv.Clone();
+        Reset();
+    }
+
+    private void Reset()
+    {
+        pending.Clear();
+        transform?.Dispose();
+        using Aes aes = Aes.Create();
+        aes.Mode = cbc ? CipherMode.CBC : CipherMode.ECB;
+        aes.Padding = PaddingMode.None;
+        aes.Key = key!;
+        if (cbc) aes.IV = iv!;
+        transform = opmode == ENCRYPT_MODE ? aes.CreateEncryptor() : aes.CreateDecryptor();
+    }
+
+    private void Initialized()
+    {
+        if (transform == null) throw new InvalidOperationException("Cipher not initialized");
+    }
+
+    public JavaByte[]? Update(JavaByte[] input) => Update(input, 0, input.Length);
+
+    public JavaByte[]? Update(JavaByte[] input, int offset, int len)
+    {
+        Initialized();
+        if (len == 0) return null;
+        pending.AddRange(input.AsUnsigned().AsSpan(offset, len).ToArray());
+        int count = pending.Count / Block * Block;
+        // a padded decryption keeps its last block back, for doFinal to unpad
+        if (opmode == DECRYPT_MODE && padding && count == pending.Count) count -= Block;
+        return Process(count).AsSigned();
+    }
+
+    public int Update(JavaByte[] input, int offset, int len, JavaByte[] output) => Update(input, offset, len, output, 0);
+
+    public int Update(JavaByte[] input, int offset, int len, JavaByte[] output, int outputOffset)
+    {
+        JavaByte[] result = Update(input, offset, len) ?? Array.Empty<JavaByte>();
+        Array.Copy(result, 0, output, outputOffset, result.Length);
+        return result.Length;
+    }
+
+    private byte[] Process(int count)
+    {
+        if (count <= 0) return Array.Empty<byte>();
+        byte[] block = pending.GetRange(0, count).ToArray();
+        pending.RemoveRange(0, count);
+        var result = new byte[count];
+        transform!.TransformBlock(block, 0, count, result, 0);
+        return result;
+    }
+
+    public JavaByte[] DoFinal() => DoFinal(Array.Empty<JavaByte>(), 0, 0);
+
+    public JavaByte[] DoFinal(JavaByte[] input) => DoFinal(input, 0, input.Length);
+
+    public JavaByte[] DoFinal(JavaByte[] input, int offset, int len)
+    {
+        Initialized();
+        try
+        {
+            pending.AddRange(input.AsUnsigned().AsSpan(offset, len).ToArray());
+            if (opmode == ENCRYPT_MODE)
+            {
+                if (padding)
+                {
+                    int pad = Block - pending.Count % Block;
+                    for (int i = 0; i < pad; i++) pending.Add((byte) pad);
+                }
+                else if (pending.Count % Block != 0)
+                    throw new JavaIllegalBlockSizeException("Input length not multiple of 16 bytes");
+                return Process(pending.Count).AsSigned();
+            }
+            if (pending.Count % Block != 0)
+                throw new JavaIllegalBlockSizeException(padding
+                    ? "Input length must be multiple of 16 when decrypting with padded cipher"
+                    : "Input length not multiple of 16 bytes");
+            byte[] plain = Process(pending.Count);
+            if (!padding) return plain.AsSigned();
+            int n = plain.Length == 0 ? 0 : plain[^1];
+            if (n < 1 || n > Block || n > plain.Length || plain.AsSpan(plain.Length - n).ContainsAnyExcept((byte) n))
+                throw new JavaBadPaddingException("Given final block not properly padded. Such issues can arise if a bad key is used during decryption.");
+            return plain.AsSpan(0, plain.Length - n).ToArray().AsSigned();
+        }
+        finally
+        {
+            Reset();
+        }
+    }
+
+    public int DoFinal(JavaByte[] output, int outputOffset)
+    {
+        JavaByte[] result = DoFinal();
+        Array.Copy(result, 0, output, outputOffset, result.Length);
+        return result.Length;
+    }
+
+    public override string ToString() => "Cipher." + transformation + ", mode: " + opmode switch
+    {
+        ENCRYPT_MODE => "encryption",
+        DECRYPT_MODE => "decryption",
+        _ => "not initialized",
+    } + ", algorithm from: SunJCE";
+}
+
+public class JavaInvalidParameterException : ArgumentException
+{
+    public JavaInvalidParameterException() { }
+
+    public JavaInvalidParameterException(string? message) : base(message) { }
 }

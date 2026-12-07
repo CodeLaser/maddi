@@ -175,6 +175,25 @@ field java.security.cert.CRLReason.REMOVE_FROM_CRL -> JavaCRLReason.REMOVE_FROM_
 field java.security.cert.CRLReason.PRIVILEGE_WITHDRAWN -> JavaCRLReason.PRIVILEGE_WITHDRAWN using Maddi.JavaCompat
 field java.security.cert.CRLReason.AA_COMPROMISE -> JavaCRLReason.AA_COMPROMISE using Maddi.JavaCompat
 member java.math.BigInteger.toString/1 -> JavaBigIntegers.ToString($0, $1) using Maddi.JavaCompat
+# javax.crypto: JavaCompat's AES (ECB, CBC; PKCS5Padding, NoPadding), keys, IVs and parameters
+pascal javax.crypto.Cipher -> JavaCipher using Maddi.JavaCompat
+pascal javax.crypto.KeyGenerator -> JavaKeyGenerator using Maddi.JavaCompat
+pascal javax.crypto.SecretKey -> IJavaSecretKey using Maddi.JavaCompat
+pascal javax.crypto.spec.SecretKeySpec -> JavaSecretKeySpec using Maddi.JavaCompat
+pascal javax.crypto.spec.IvParameterSpec -> JavaIvParameterSpec using Maddi.JavaCompat
+pascal javax.crypto.NoSuchPaddingException -> JavaNoSuchPaddingException using Maddi.JavaCompat
+pascal javax.crypto.IllegalBlockSizeException -> JavaIllegalBlockSizeException using Maddi.JavaCompat
+pascal javax.crypto.BadPaddingException -> JavaBadPaddingException using Maddi.JavaCompat
+pascal java.security.AlgorithmParameters -> JavaAlgorithmParameters using Maddi.JavaCompat
+pascal java.security.AlgorithmParameterGenerator -> JavaAlgorithmParameterGenerator using Maddi.JavaCompat
+pascal java.security.spec.InvalidParameterSpecException -> JavaInvalidParameterSpecException using Maddi.JavaCompat
+pascal java.security.InvalidParameterException -> JavaInvalidParameterException using Maddi.JavaCompat
+field javax.crypto.Cipher.ENCRYPT_MODE -> JavaCipher.ENCRYPT_MODE using Maddi.JavaCompat
+field javax.crypto.Cipher.DECRYPT_MODE -> JavaCipher.DECRYPT_MODE using Maddi.JavaCompat
+field javax.crypto.Cipher.WRAP_MODE -> JavaCipher.WRAP_MODE using Maddi.JavaCompat
+field javax.crypto.Cipher.UNWRAP_MODE -> JavaCipher.UNWRAP_MODE using Maddi.JavaCompat
+member java.security.SecureRandom.getSeed/1 -> JavaSecureRandoms.GetSeed($1) using Maddi.JavaCompat
+member java.security.SecureRandom.generateSeed/1 -> $0.GenerateSeed($1) using Maddi.JavaCompat
 type java.lang.ThreadLocal -> ThreadLocal using System.Threading
 type java.util.regex.Pattern -> Regex using System.Text.RegularExpressions
 pascal java.util.regex.Matcher -> JavaMatcher using Maddi.JavaCompat
