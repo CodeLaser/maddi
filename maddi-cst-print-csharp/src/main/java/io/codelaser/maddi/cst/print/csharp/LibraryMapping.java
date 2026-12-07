@@ -131,8 +131,10 @@ public interface LibraryMapping {
             return new Rule(value, statement, namespaces, true);
         }
 
+        /** The template, its leading type qualified where its name is ambiguous ({@link CSharpTemplate#qualifiedLead}). */
         public String template(boolean asStatement) {
-            return asStatement && statement != null || value == null ? statement : value;
+            return CSharpTemplate.qualifiedLead(asStatement && statement != null || value == null ? statement : value,
+                    namespaces);
         }
 
         /** The value is an atom, which needs no parentheses as an operand or a receiver ({@link CSharpTemplate#atomic}). */

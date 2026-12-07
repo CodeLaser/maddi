@@ -479,6 +479,24 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
      * True for a template whose result is an atom; false for one with an operator outside brackets, a cast or a prefix
      * operator ({@code -@0}), whose result needs parentheses as a receiver or operand.
      */
+    /** A template's leading type: {@code StringUtil} of {@code StringUtil.Split($0, $1)}, of {@code new Regex($1)}. */
+    private static final Pattern LEADING_TYPE = Pattern.compile("^(new\\s+)?([A-Z]\\w*)\\s*([.<(])");
+
+    /**
+     * The template, its leading type qualified with the rule's namespace where C# would find that name ambiguous: the
+     * program or another mapping has a type of that name ({@code iText.Commons.Utils.StringUtil.Split} beside jsoup's
+     * StringUtil, CS0104).
+     */
+    static String qualifiedLead(String template, List<String> namespaces) {
+        if (template == null || namespaces.isEmpty()) return template;
+        java.util.regex.Matcher m = LEADING_TYPE.matcher(template);
+        if (!m.find() || "(".equals(m.group(3)) && m.group(1) == null) return template;
+        String name = m.group(2);
+        CSharpProgram program = CSharpContext.program();
+        if (!program.ambiguous(name) && !program.libraries().ambiguous(name)) return template;
+        return template.substring(0, m.start(2)) + namespaces.getFirst() + "." + template.substring(m.start(2));
+    }
+
     static boolean atomic(String template) {
         // an object creation, new FileInfo($1): C# takes new X(…).Member as the member of the creation
         if (template.startsWith("new ") && template.length() > 4 && Character.isLetter(template.charAt(4))

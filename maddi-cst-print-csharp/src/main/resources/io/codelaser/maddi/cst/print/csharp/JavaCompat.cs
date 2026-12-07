@@ -928,6 +928,26 @@ public static class JavaString
     public static void GetChars(string s, int srcBegin, int srcEnd, char[] dst, int dstBegin) =>
         s.CopyTo(srcBegin, dst, dstBegin, srcEnd - srcBegin);
 
+    /// <summary>String.regionMatches: len chars of s from toffset equal other's from ooffset; false out of range.</summary>
+    public static bool RegionMatches(string s, int toffset, string other, int ooffset, int len) =>
+        RegionMatches(s, false, toffset, other, ooffset, len);
+
+    /// <summary>String.regionMatches, ignoring case as Java does: each char's upper case, or its lower case, equal.</summary>
+    public static bool RegionMatches(string s, bool ignoreCase, int toffset, string other, int ooffset, int len)
+    {
+        if (ooffset < 0 || toffset < 0 || toffset > (long) s.Length - len || ooffset > (long) other.Length - len)
+            return false;
+        for (int i = 0; i < len; i++)
+        {
+            char c1 = s[toffset + i], c2 = other[ooffset + i];
+            if (c1 == c2) continue;
+            if (!ignoreCase) return false;
+            char u1 = char.ToUpperInvariant(c1), u2 = char.ToUpperInvariant(c2);
+            if (u1 != u2 && char.ToLowerInvariant(u1) != char.ToLowerInvariant(u2)) return false;
+        }
+        return true;
+    }
+
     /// <summary>String.indent: each line n spaces more, or up to -n leading white space less; each ends in \n.</summary>
     public static string Indent(string s, int n)
     {
@@ -4442,6 +4462,36 @@ public static class JavaNumbers
 
     private static int Digit(char c) =>
         c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'z' ? c - 'a' + 10 : c >= 'A' && c <= 'Z' ? c - 'A' + 10 : -1;
+}
+
+/// <summary>
+/// java.util.regex.Pattern's flags, as Java declares them, and compile with flags: .NET's RegexOptions of them.
+/// </summary>
+public static class JavaPatterns
+{
+    public const int UNIX_LINES = 1, CASE_INSENSITIVE = 2, COMMENTS = 4, MULTILINE = 8, LITERAL = 16, DOTALL = 32,
+        UNICODE_CASE = 64, CANON_EQ = 128, UNICODE_CHARACTER_CLASS = 256;
+
+    public static Regex Compile(string regex, int flags)
+    {
+        var options = RegexOptions.None;
+        if ((flags & CASE_INSENSITIVE) != 0) options |= RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        if ((flags & COMMENTS) != 0) options |= RegexOptions.IgnorePatternWhitespace;
+        if ((flags & MULTILINE) != 0) options |= RegexOptions.Multiline;
+        if ((flags & DOTALL) != 0) options |= RegexOptions.Singleline;
+        return new Regex((flags & LITERAL) != 0 ? Regex.Escape(regex) : regex, options);
+    }
+
+    /// <summary>Pattern.flags: those Compile kept, as Java's.</summary>
+    public static int Flags(Regex regex)
+    {
+        int flags = 0;
+        if ((regex.Options & RegexOptions.IgnoreCase) != 0) flags |= CASE_INSENSITIVE;
+        if ((regex.Options & RegexOptions.IgnorePatternWhitespace) != 0) flags |= COMMENTS;
+        if ((regex.Options & RegexOptions.Multiline) != 0) flags |= MULTILINE;
+        if ((regex.Options & RegexOptions.Singleline) != 0) flags |= DOTALL;
+        return flags;
+    }
 }
 
 /// <summary>

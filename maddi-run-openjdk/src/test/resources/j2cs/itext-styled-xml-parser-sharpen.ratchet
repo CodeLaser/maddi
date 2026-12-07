@@ -13,10 +13,13 @@
 # 2026-12-07, 2f0d74a90: Appendable as StringBuilder, CharsetEncoder, jsoup's hand-written Attribute's Key and Value,
 # LinkedList.add maddi's List.Add: 224 compile, errors 42, unmapped uses 20. Left: StringUtil ambiguous x20 (jsoup's
 # and iText.Commons.Utils', both hand-written), PatternSyntaxException, string.regionMatches.
+# 2026-12-07, 5aa7ba9d1: the hand-written C#'s type names with their namespaces (name ... using), so jsoup's
+# left-out StringUtil is written qualified beside iText.Commons.Utils': errors 23. Left: PatternSyntaxException x3,
+# string.regionMatches x3, Regex.compile, PartialClone x2, the AttributesStubs' Iterator.
 types	253
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	238
 compilingFiles	224
 unmappedJdkUses	20
-errors	42
+errors	23

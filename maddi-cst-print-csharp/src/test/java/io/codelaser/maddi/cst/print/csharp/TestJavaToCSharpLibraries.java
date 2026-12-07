@@ -416,7 +416,8 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                 }
                 """));
         contains(cs, "Com.Example.Internal.StringUtil.Borrow()");
-        contains(cs, "StringUtil.ReplaceAll(s, \"a\", \"b\")");
+        // and the template's, as both are in scope
+        contains(cs, "Example.Utils.StringUtil.ReplaceAll(s,");
     }
 
     /**
@@ -1053,6 +1054,31 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                 """);
         contains(cs, "Encoding e = c;");
         contains(cs, "JavaCharsets.CanEncode(e, \"€\")");
+    }
+
+    /** String.regionMatches, with and without case; Pattern.compile with Java's flags: Java's run and .NET's print the same. */
+    @Test
+    public void regionMatchesAndPatternFlags() {
+        String cs = behaves("regionMatchesAndPatternFlags", """
+                package org.example.re;
+                import java.util.regex.Pattern;
+                public class Re {
+                    private static final Pattern NTH = Pattern.compile("(([+-])?(\\\\d+)?)n", Pattern.CASE_INSENSITIVE);
+                    public static void main(String[] args) {
+                        String s = "Hello World";
+                        System.out.println(s.regionMatches(6, "World", 0, 5) + " " + s.regionMatches(6, "world", 0, 5)
+                                           + " " + s.regionMatches(true, 6, "WORLD!", 0, 5)
+                                           + " " + s.regionMatches(true, 8, "World", 0, 5)
+                                           + " " + s.regionMatches(-1, "H", 0, 1)
+                                           + " " + NTH.matcher("+2N").matches()
+                                           + " " + Pattern.compile("a.b", Pattern.DOTALL).matcher("a\\nb").matches()
+                                           + " " + Pattern.compile("a.b").matcher("a\\nb").matches()
+                                           + " " + ((NTH.flags() & Pattern.CASE_INSENSITIVE) != 0));
+                    }
+                }
+                """);
+        contains(cs, "JavaPatterns.Compile(");
+        contains(cs, "JavaString.RegionMatches(s, true, 6, \"WORLD!\", 0, 5)");
     }
 
     /** Appendable as StringBuilder (sharpen's choice): append of a CharSequence, a char, a range; Java's run and .NET's print the same. */

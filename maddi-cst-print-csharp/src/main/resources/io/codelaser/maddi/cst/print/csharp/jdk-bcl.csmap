@@ -609,6 +609,8 @@ member java.lang.String.compareTo/1 -> string.CompareOrdinal($0, $1)
 member java.lang.String.compareToIgnoreCase/1 -> JavaString.CompareToIgnoreCase($0, $1) using Maddi.JavaCompat
 member java.lang.String.toCharArray/0 -> $0.ToCharArray()
 member java.lang.String.getChars/4 -> JavaString.GetChars($0, $1, $2, $3, $4) using Maddi.JavaCompat
+member java.lang.String.regionMatches/4 -> JavaString.RegionMatches($0, $1, $2, $3, $4) using Maddi.JavaCompat
+member java.lang.String.regionMatches/5 -> JavaString.RegionMatches($0, $1, $2, $3, $4, $5) using Maddi.JavaCompat
 member java.lang.String.concat/1 -> $0 + $1
 member java.lang.String.intern/0 -> string.Intern($0)
 member java.lang.String.join/2 -> string.Join($*)
@@ -1122,6 +1124,17 @@ member java.lang.ThreadLocal.set/1 -> $0.Value = $1
 member java.lang.ThreadLocal.remove/0 -> $0.Value = default
 member java.lang.ThreadLocal.withInitial/1 -> new ThreadLocal<{R0}>($1) using System.Threading
 member java.util.regex.Pattern.compile/1 -> new Regex($1) using System.Text.RegularExpressions
+member java.util.regex.Pattern.compile/2 -> JavaPatterns.Compile($1, $2) using Maddi.JavaCompat
+member java.util.regex.Pattern.flags/0 -> JavaPatterns.Flags($0) using Maddi.JavaCompat
+field java.util.regex.Pattern.UNIX_LINES -> JavaPatterns.UNIX_LINES using Maddi.JavaCompat
+field java.util.regex.Pattern.CASE_INSENSITIVE -> JavaPatterns.CASE_INSENSITIVE using Maddi.JavaCompat
+field java.util.regex.Pattern.COMMENTS -> JavaPatterns.COMMENTS using Maddi.JavaCompat
+field java.util.regex.Pattern.MULTILINE -> JavaPatterns.MULTILINE using Maddi.JavaCompat
+field java.util.regex.Pattern.LITERAL -> JavaPatterns.LITERAL using Maddi.JavaCompat
+field java.util.regex.Pattern.DOTALL -> JavaPatterns.DOTALL using Maddi.JavaCompat
+field java.util.regex.Pattern.UNICODE_CASE -> JavaPatterns.UNICODE_CASE using Maddi.JavaCompat
+field java.util.regex.Pattern.CANON_EQ -> JavaPatterns.CANON_EQ using Maddi.JavaCompat
+field java.util.regex.Pattern.UNICODE_CHARACTER_CLASS -> JavaPatterns.UNICODE_CHARACTER_CLASS using Maddi.JavaCompat
 member java.util.regex.Pattern.matcher/1 -> new JavaMatcher($0, $1) using Maddi.JavaCompat
 member java.util.regex.Pattern.matches/2 -> Regex.IsMatch($2, "^(?:" + $1 + ")\\z") using System.Text.RegularExpressions
 member java.util.regex.Pattern.quote/1 -> Regex.Escape($1) using System.Text.RegularExpressions
