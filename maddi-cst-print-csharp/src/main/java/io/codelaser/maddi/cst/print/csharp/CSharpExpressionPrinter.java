@@ -2407,6 +2407,12 @@ public final class CSharpExpressionPrinter {
         }
         // the library type's own T as the receiver has it: reduce(NONE, …) of a Stream<DefaultBiJoiner<A, B>> and a raw NONE
         ParameterizedType seen = asReceiverHasIt(mc, type);
+        // an enum's X? into a library collection of X (a List<WellTaggedPdfConformance>'s add, after a null check):
+        // cast, as C# has no flow typing of Nullable<X> (CSharpValueNulls)
+        if (seen != null && CSharpValueNulls.unboxes(inner, seen)) {
+            return CSharpNullability.intoParameter(value, method, i, elementOrKey,
+                    unboxCast(CSharpTypeName.of(seen, q), value, q));
+        }
         if (seen != null && (rawIntoGeneric(inner, seen) || wildcardIntoGeneric(inner, seen))) type = seen;
         return CSharpNullability.intoParameter(value, method, i, elementOrKey, converted(value, type, q));
     }

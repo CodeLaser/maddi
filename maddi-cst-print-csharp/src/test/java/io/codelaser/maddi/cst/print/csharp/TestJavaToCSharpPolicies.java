@@ -168,6 +168,12 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
                         if (t == Script.LATIN || t == null) return "-";
                         else return NAMES.getByKey(t);
                     }
+                    static int collected(Script s) {
+                        java.util.List<Script> list = new java.util.ArrayList<>();
+                        if (s == null) return -1;
+                        list.add(s);
+                        return list.size();
+                    }
                     static String entry(TreeMap<Float, String> stops, float x) {
                         Map.Entry<Float, String> e = null;
                         if (stops != null) e = stops.higherEntry(x);
@@ -183,7 +189,7 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
                         System.out.println(first("abz") + " " + first("") + " " + ranges("ab") + " " + ranges("")
                                            + " " + p.overflow(false) + " " + p.overflow(true) + " " + entry(stops, 2f)
                                            + " " + (entry(stops, 6f) == null) + " " + name(null) + " "
-                                           + name(Script.GREEK));
+                                           + name(Script.GREEK) + " " + collected(null) + " " + collected(Script.LATIN));
                     }
                 }
                 """);
@@ -197,6 +203,8 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         contains(cs, "internal Range(Script? script, int end)");
         contains(cs, "KeyValuePair<float, string>? e = null;");
         contains(cs, "NAMES.GetByKey((Script) t)");
+        // a library collection of Script: the Script? read after the null check is cast too
+        contains(cs, "list.Add((Script) s)");
     }
 
     /** AS_DECLARED keeps Java's name, as sharpen does. */
