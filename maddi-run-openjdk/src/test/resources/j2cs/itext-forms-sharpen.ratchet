@@ -10,10 +10,12 @@
 # 13 errors (CS1503 x10, Action.Execute, IList<string>.LastIndexOf); unmapped uses 1 (Xml2Som.inverseSearch).
 # 2026-12-07, ab6ba881e: new Float(String) as float.Parse (9), List.lastIndexOf on an IList, CheckBoxType? cast into
 # TwoWayHashMap.GetByKey: 96 compile, errors 1 (Action.Execute in FormsMetaInfoStaticContainer).
+# 2026-12-07, 1415270a9: commons' Action a delegate (mapFunctionalInterfaceToDelegate), action.execute() is action():
+# the module compiles whole, 97 files, errors 0.
 types	101
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	97
-compilingFiles	96
+compilingFiles	97
 unmappedJdkUses	1
-errors	1
+errors	0
