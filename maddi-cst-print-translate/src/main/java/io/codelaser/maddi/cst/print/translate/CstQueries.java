@@ -25,6 +25,8 @@ import java.util.stream.Stream;
 
 import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.expression.BinaryOperator;
+import io.codelaser.maddi.cst.api.expression.Cast;
+import io.codelaser.maddi.cst.api.expression.IntConstant;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
 import io.codelaser.maddi.cst.api.expression.EnclosedExpression;
 import io.codelaser.maddi.cst.api.expression.Expression;
@@ -197,14 +199,23 @@ public final class CstQueries {
      * Kotlin's {@code const val}, C#'s {@code const}.
      */
     public static boolean constantInitializer(FieldInfo fieldInfo) {
-        return constantInitializer(fieldInfo, new HashSet<>());
+        return constantInitializer(fieldInfo, false);
     }
 
-    private static boolean constantInitializer(FieldInfo fieldInfo, Set<FieldInfo> visiting) {
+    /**
+     * As {@link #constantInitializer(FieldInfo)}, and with {@code casts}, a cast to a primitive type of a constant too,
+     * as JLS 15.29 and C#'s {@code const} have it ({@code static final char START_A = (char) 103}): to char, or a
+     * widening one.
+     */
+    public static boolean constantInitializer(FieldInfo fieldInfo, boolean casts) {
+        return constantInitializer(fieldInfo, casts, new HashSet<>());
+    }
+
+    private static boolean constantInitializer(FieldInfo fieldInfo, boolean casts, Set<FieldInfo> visiting) {
         ParameterizedType t = fieldInfo.type();
         if (fieldInfo.initializer() == null || fieldInfo.initializer().isEmpty() || t.arrays() != 0
             || !(t.isPrimitiveExcludingVoid() || t.isJavaLangString()) || !visiting.add(fieldInfo)) return false;
-        return constantExpression(fieldInfo.initializer(), t.isJavaLangString(), visiting);
+        return constantExpression(fieldInfo.initializer(), t.isJavaLangString(), casts, visiting);
     }
 
     /**
@@ -213,20 +224,31 @@ public final class CstQueries {
      * {@code String ENDPOINT_PLACEHOLDER = "${" + PREFIX + ENDPOINT + ":}"}, an annotation parameter's default). A
      * String one concatenates Strings only: Kotlin folds {@code "a" + 1} at no compile time.
      */
-    private static boolean constantExpression(Expression e, boolean string, Set<FieldInfo> visiting) {
+    private static boolean constantExpression(Expression e, boolean string, boolean casts, Set<FieldInfo> visiting) {
         while (e instanceof EnclosedExpression ee) e = ee.inner();
         if (e.isConstant()) return !string || e.parameterizedType() != null && e.parameterizedType().isJavaLangString();
         if (e instanceof BinaryOperator bo) {
-            return constantExpression(bo.lhs(), string, visiting) && constantExpression(bo.rhs(), string, visiting);
+            return constantExpression(bo.lhs(), string, casts, visiting)
+                   && constantExpression(bo.rhs(), string, casts, visiting);
         }
         if (!string && e instanceof UnaryOperator uo) {
-            return constantExpression(uo.expression(), false, visiting);
+            return constantExpression(uo.expression(), false, casts, visiting);
+        }
+        // to char, or widening: a narrowing one ((byte) 0xFF) overflows, which a C# constant may not
+        if (casts && !string && e instanceof Cast c && c.parameterizedType() != null
+            && c.parameterizedType().arrays() == 0 && c.parameterizedType().typeInfo() != null) {
+            TypeInfo to = c.parameterizedType().typeInfo();
+            Expression inner = c.expression();
+            while (inner instanceof EnclosedExpression ee) inner = ee.inner();
+            // (char) 103: a literal in char's range; (char) -1 overflows
+            if (to.isChar()) return inner instanceof IntConstant ic && ic.constant() >= 0 && ic.constant() <= 0xFFFF;
+            return (to.isLong() || to.isFloat() || to.isDouble()) && constantExpression(inner, false, true, visiting);
         }
         if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr) {
             FieldInfo f = fr.fieldInfo();
             boolean isFinal = f.isFinal() || f.owner().isInterface() || f.owner().typeNature().isAnnotation();
             return f.isStatic() && isFinal && (!string || f.type().isJavaLangString())
-                   && constantInitializer(f, visiting);
+                   && constantInitializer(f, casts, visiting);
         }
         return false;
     }

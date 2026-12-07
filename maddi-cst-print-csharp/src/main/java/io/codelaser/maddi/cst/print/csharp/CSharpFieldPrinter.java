@@ -146,9 +146,9 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
                || !fieldInfo.isStatic() && CSharpContext.program().readOnlyStruct(fieldInfo.owner());
     }
 
-    /** A static final primitive or String with a constant initializer. */
+    /** A static final primitive or String with a constant initializer, a primitive cast of one included. */
     static boolean isConst(FieldInfo fieldInfo) {
         return (fieldInfo.isStatic() || fieldInfo.owner().isInterface()) && isFinal(fieldInfo)
-               && CstQueries.constantInitializer(fieldInfo);
+               && CstQueries.constantInitializer(fieldInfo, true);
     }
 }

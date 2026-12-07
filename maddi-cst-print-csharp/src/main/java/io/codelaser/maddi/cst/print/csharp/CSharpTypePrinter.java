@@ -481,12 +481,14 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         boolean anyMember = false;
         for (FieldInfo f : typeInfo.fields()) {
             if (f.isSynthetic()) continue;
-            if (!f.isStatic()) return false;
+            // its own instances, which the private constructor makes (EncodeHintType.ERROR_CORRECTION): no utility class
+            if (!f.isStatic() || f.type().typeInfo() == typeInfo) return false;
             anyMember = true;
         }
         for (MethodInfo m : typeInfo.methods()) {
             if (m.isSynthetic()) continue;
-            if (!m.isStatic() && !m.isStaticInitializer()) return false;
+            if (!m.isStatic() && !m.isStaticInitializer() || m.returnType().typeInfo() == typeInfo
+                || m.parameters().stream().anyMatch(p -> p.parameterizedType().typeInfo() == typeInfo)) return false;
             anyMember = true;
         }
         return anyMember;

@@ -391,6 +391,35 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A type of the program named as the type a mapping's member template starts with, which its using brings in
+     * (iText's jsoup StringUtil and sharpen's {@code iText.Commons.Utils.StringUtil.ReplaceAll}): qualified, C# would
+     * find the name ambiguous.
+     */
+    @Test
+    public void memberTemplateTypeAmbiguous() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:util
+                member java.lang.String.replaceAll -> StringUtil.ReplaceAll($0, $*) using Example.Utils
+                """, "util.csmap")));
+        compile = false; // Example.Utils is the mapping's, not here
+        String cs = translate("Ambiguous", parseAll("""
+                package com.example.select;
+                import com.example.internal.StringUtil;
+                public class Query {
+                    String q(String s) { return StringUtil.borrow().append(s.replaceAll("a", "b")).toString(); }
+                }
+                """, """
+                package com.example.internal;
+                public final class StringUtil {
+                    private StringUtil() { }
+                    public static StringBuilder borrow() { return new StringBuilder(); }
+                }
+                """));
+        contains(cs, "Com.Example.Internal.StringUtil.Borrow()");
+        contains(cs, "StringUtil.ReplaceAll(s, \"a\", \"b\")");
+    }
+
+    /**
      * A static nested type a mapping hoists (sharpen's mapType of Document.OutputSettings to a namespace-level name):
      * declared beside its primary type, used by its new name everywhere, while a method of the enclosing type may have
      * the nested type's name; a nested type renamed in its enclosing type stays there.
