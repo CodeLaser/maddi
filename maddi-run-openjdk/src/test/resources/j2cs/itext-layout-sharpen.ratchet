@@ -8,10 +8,13 @@
 # 2026-12-07, first record (CodeLaser/maddi#245) at a62267593, against itext-dotnet 139067fdb: 3 of the 271 types left
 # out; 260 of 268 files compile, 45 errors, unmapped uses 90. The API against itext-dotnet's: 2336 members same,
 # 39 missing, 44 extra.
+# 2026-12-07, 0750edac3: as the default's, and UnicodeScript.name() as ToString(), a class implementing Iterator as an
+# IEnumerator: 265 compile, errors 6, unmapped uses 85. The 6 are null reaching a value type (a local, an argument,
+# a KeyValuePair), which sharpen writes X?.
 types	271
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	268
-compilingFiles	260
-unmappedJdkUses	90
-errors	45
+compilingFiles	265
+unmappedJdkUses	85
+errors	6

@@ -16,10 +16,11 @@
 # 2026-12-07, 7044a33c2: Reader's close() as Close() and read(char[], int, int), an override's getter of a written
 # field computed: 463 compile, errors 569, unmapped uses 395.
 # 2026-12-07, d000e426b: the boxing constructors (new Integer(int), ...) as the value: 464 compile, errors 568.
+# 2026-12-07, 960fd7c80: an int constant where a char is expected cast (XMPUtilsImpl): 465 compile, errors 567.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	464
+compilingFiles	465
 unmappedJdkUses	395
-errors	568
+errors	567

@@ -6,10 +6,13 @@
 #
 # 2026-12-07, first record (CodeLaser/maddi#245) at a62267593: the default translation, none of iText's sharpen
 # configuration. 252 of 271 files compile; 176 errors (120 of the names unknown are Character); unmapped uses 116.
+# 2026-12-07, 0750edac3: int constants into char cast, String.getChars, Collections.binarySearch, a mapped namespace's
+# segment as a type name qualified, an abstract Closeable's Dispose(), Enumeration as IJavaEnumeration: 256 compile,
+# errors 150, unmapped uses 111 (Character.UnicodeScript still unmapped).
 types	271
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	271
-compilingFiles	252
-unmappedJdkUses	116
-errors	176
+compilingFiles	256
+unmappedJdkUses	111
+errors	150
