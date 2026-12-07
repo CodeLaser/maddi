@@ -183,11 +183,6 @@ public class ParameterizedTypeImpl implements ParameterizedType {
                 annotations, component, pointers);
     }
 
-    // a copy made from this type's parts keeps its pointers
-    private ParameterizedType keepPointers(ParameterizedTypeImpl copy) {
-        return pointers == 0 ? copy : copy.withPointers(pointers);
-    }
-
     // no array and no pointer: what the predicates of a single type (isInt(), isPrimitiveExcludingVoid()) need
     private boolean plain() {
         return arrays == 0 && pointers == 0;
@@ -438,7 +433,8 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     @Override
     public ParameterizedType erased() {
         if (arrays == 0 && wildcard == null && parameters.isEmpty()) return this;
-        return keepPointers(new ParameterizedTypeImpl(typeInfo, typeParameter, List.of(), arrays, null));
+        return new ParameterizedTypeImpl(typeInfo, typeParameter, List.of(), arrays, null,
+                NullableState.UNSPECIFIED, List.of(), null, pointers);
     }
 
     @Override
@@ -451,7 +447,8 @@ public class ParameterizedTypeImpl implements ParameterizedType {
         }
         // simple type
         if (arrays == 0 && wildcard == null && parameters.isEmpty()) return this;
-        return keepPointers(new ParameterizedTypeImpl(typeInfo, null, List.of(), arrays, null));
+        return new ParameterizedTypeImpl(typeInfo, null, List.of(), arrays, null,
+                NullableState.UNSPECIFIED, List.of(), null, pointers);
     }
 
     @Override
@@ -469,19 +466,21 @@ public class ParameterizedTypeImpl implements ParameterizedType {
         // the following check is important to maintain object '==' for the static types like NULL_CONSTANT
         if (arrays == this.arrays) return this;
         assert arrays >= 0;
-        return keepPointers(new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard,
-                nullable, annotations));
+        return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard,
+                nullable, annotations, null, pointers);
     }
 
     @Override
     public ParameterizedType copyWithOneFewerArrays() {
         assert arrays > 0;
-        return keepPointers(new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays - 1, wildcard));
+        return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays - 1, wildcard,
+                NullableState.UNSPECIFIED, List.of(), null, pointers);
     }
 
     @Override
     public ParameterizedType copyWithOneMoreArray() {
-        return keepPointers(new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays + 1, wildcard));
+        return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays + 1, wildcard,
+                NullableState.UNSPECIFIED, List.of(), null, pointers);
     }
 
     @Override
@@ -495,12 +494,14 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     @Override
     public ParameterizedType copyWithFewerArrays(int n) {
         assert arrays >= n;
-        return keepPointers(new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays - n, wildcard));
+        return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays - n, wildcard,
+                NullableState.UNSPECIFIED, List.of(), null, pointers);
     }
 
     @Override
     public ParameterizedType copyWithoutArrays() {
-        return keepPointers(new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, 0, wildcard));
+        return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, 0, wildcard,
+                NullableState.UNSPECIFIED, List.of(), null, pointers);
     }
 
     @Override
@@ -1030,7 +1031,8 @@ public class ParameterizedTypeImpl implements ParameterizedType {
         if (stablePt.typeInfo() == null) {
             throw new UnsupportedOperationException("? input " + stablePt + " has no type");
         }
-        return keepPointers(new ParameterizedTypeImpl(stablePt.typeInfo(), null, recursivelyMappedParameters, arrays, wildcard));
+        return new ParameterizedTypeImpl(stablePt.typeInfo(), null, recursivelyMappedParameters, arrays, wildcard,
+                NullableState.UNSPECIFIED, List.of(), null, pointers);
     }
 
     private static ParameterizedType selfReference(PredefinedWithoutParameterizedType primitives, Map<NamedType, ParameterizedType> translate, ParameterizedType pt, ParameterizedType newPt) {
@@ -1114,14 +1116,14 @@ public class ParameterizedTypeImpl implements ParameterizedType {
 
     @Override
     public ParameterizedType withWildcard(Wildcard wildcard) {
-        return keepPointers(new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard,
-                nullable, annotations));
+        return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard,
+                nullable, annotations, null, pointers);
     }
 
     @Override
     public ParameterizedType withParameters(List<ParameterizedType> parameters) {
-        return keepPointers(new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard,
-                nullable, annotations));
+        return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard,
+                nullable, annotations, null, pointers);
     }
 
     @Override
@@ -1203,7 +1205,8 @@ public class ParameterizedTypeImpl implements ParameterizedType {
 
     @Override
     public ParameterizedType replaceTypeParameter(TypeParameter oldTp, TypeParameter newPt) {
-        if (oldTp.equals(typeParameter)) return keepPointers(new ParameterizedTypeImpl(newPt, arrays));
+        if (oldTp.equals(typeParameter)) return new ParameterizedTypeImpl(null, newPt, List.of(), arrays, null,
+                NullableState.UNSPECIFIED, List.of(), null, pointers);
         if (!parameters.isEmpty()) {
             return withParameters(parameters.stream().map(pt -> pt.replaceTypeParameter(oldTp, newPt)).toList());
         }
