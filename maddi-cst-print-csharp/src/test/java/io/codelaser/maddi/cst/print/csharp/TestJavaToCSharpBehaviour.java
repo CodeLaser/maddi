@@ -263,6 +263,64 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A class that implements Map.Entry, C#'s KeyValuePair, a struct: no base, an implicit conversion where an entry
+     * is expected, an iterator's next and a list of entries; its own methods stay its own (jsoup's Attribute in iText
+     * styled-xml-parser). Java's run and .NET's print the same.
+     */
+    @Test
+    public void mapEntryImplementation() {
+        String cs = behaves("mapEntryImplementation", """
+                package org.example.entries;
+                import java.util.ArrayList;
+                import java.util.Iterator;
+                import java.util.List;
+                import java.util.Map;
+                public class Entries {
+                    static final class Attr implements Map.Entry<String, String> {
+                        private final String key;
+                        private String value;
+                        Attr(String key, String value) { this.key = key; this.value = value; }
+                        @Override public String getKey() { return key; }
+                        @Override public String getValue() { return value; }
+                        @Override public String setValue(String v) { String old = value; value = v; return old; }
+                        String html() { return key + "=\\"" + value + "\\""; }
+                    }
+                    static final class Pair<K, V> implements Map.Entry<K, V> {
+                        final K k;
+                        final V v;
+                        Pair(K k, V v) { this.k = k; this.v = v; }
+                        public K getKey() { return k; }
+                        public V getValue() { return v; }
+                        public V setValue(V value) { throw new UnsupportedOperationException(); }
+                    }
+                    static Iterator<Map.Entry<String, String>> iterator(List<Attr> attrs) {
+                        Iterator<Attr> it = attrs.iterator();
+                        return new Iterator<Map.Entry<String, String>>() {
+                            public boolean hasNext() { return it.hasNext(); }
+                            public Map.Entry<String, String> next() { return it.next(); }
+                        };
+                    }
+                    public static void main(String[] args) {
+                        Attr a = new Attr("id", "x");
+                        System.out.println(a.setValue("y") + " " + a.html());
+                        List<Attr> attrs = List.of(a, new Attr("class", "c"));
+                        Iterator<Map.Entry<String, String>> it = iterator(attrs);
+                        StringBuilder sb = new StringBuilder();
+                        while (it.hasNext()) {
+                            Map.Entry<String, String> e = it.next();
+                            sb.append(e.getKey()).append(':').append(e.getValue()).append(' ');
+                        }
+                        System.out.println(sb.toString().trim());
+                        List<Map.Entry<Integer, String>> pairs = new ArrayList<>();
+                        pairs.add(new Pair<>(1, "one"));
+                        System.out.println(pairs.get(0).getKey() + pairs.get(0).getValue());
+                    }
+                }
+                """);
+        contains(cs, "public static implicit operator KeyValuePair<string, string>(Attr e) => new(e.GetKey(), e.GetValue());");
+    }
+
+    /**
      * An ArrayList subclass that overrides every change, add, insert, remove of an element and at an index, addAll
      * at the end and at an index, removeAll, retainAll and removeRange, each calling super's; calls through the
      * subclass reach the overrides (jsoup's ChangeNotifyingArrayList in iText styled-xml-parser). Java's run and .NET's

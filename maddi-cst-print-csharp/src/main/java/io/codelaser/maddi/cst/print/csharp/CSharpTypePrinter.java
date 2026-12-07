@@ -302,6 +302,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         if (record) members.addAll(recordToString(components));
         if (!typeInfo.isInterface()) members.addAll(covariantImplementations(q));
         if (!typeInfo.isInterface()) members.addAll(comparableBridge(q));
+        if (!typeInfo.isInterface()) members.addAll(entryConversion(q));
         if (!typeInfo.isInterface() && typeInfo.isAbstract()) members.addAll(abstractRedeclarations(q));
         if (CSharpWildcardInterfaces.has(typeInfo)) members.addAll(CSharpWildcardInterfaces.bridges(typeInfo, q));
         members.addAll(CSharpErasures.members(typeInfo, q));
@@ -436,6 +437,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 .filter(i -> i.typeInfo() == null || !CSharpBcl.MARKERS.contains(i.typeInfo().fullyQualifiedName())
                              && !CSharpTypeName.libraryDelegate(i.typeInfo())
                              && !CSharpContext.libraries().ignoresInterface(i.typeInfo()))
+                // Map.Entry is C#'s KeyValuePair, a struct, which no class derives from: entryConversion converts
+                .filter(i -> i.typeInfo() == null || !MAP_ENTRY.equals(i.typeInfo().fullyQualifiedName()))
                 .forEach(i -> {
                     if (directSet && "java.util.Set".equals(i.typeInfo().fullyQualifiedName())) {
                         CSharpContext.using(CSharpCompat.NAMESPACE);
@@ -446,6 +449,35 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                     }
                 });
         return supers;
+    }
+
+    private static final String MAP_ENTRY = "java.util.Map.Entry";
+
+    /**
+     * A class that implements Map.Entry, which is C#'s KeyValuePair, a struct: no base, but an implicit conversion to
+     * the KeyValuePair of its key and value, where an entry is expected. A copy, as every entry of a C# dictionary is:
+     * setValue on it does not reach the class.
+     */
+    private List<OutputBuilder> entryConversion(Qualification q) {
+        ParameterizedType entry = typeInfo.interfacesImplemented().stream()
+                .filter(i -> i.typeInfo() != null && MAP_ENTRY.equals(i.typeInfo().fullyQualifiedName()))
+                .findFirst().orElse(null);
+        if (entry == null) return List.of();
+        MethodInfo getKey = entryMethod("getKey");
+        MethodInfo getValue = entryMethod("getValue");
+        if (getKey == null || getValue == null) return List.of();
+        String pair = CSharpTypeName.of(entry, q);
+        String self = CSharpNames.type(typeInfo) + (typeInfo.typeParameters().isEmpty() ? "" : "<" + typeInfo.typeParameters()
+                .stream().map(CSharpNames::typeParameter).collect(Collectors.joining(", ")) + ">");
+        return List.of(new OutputBuilderImpl().add(new TextImpl("public static implicit operator " + pair + "(" + self
+                + " e) => new(e." + CSharpNames.method(getKey) + "(), e." + CSharpNames.method(getValue) + "());")));
+    }
+
+    /** The class's getKey() or getValue(), its own or a superclass's. */
+    private MethodInfo entryMethod(String name) {
+        return CstQueries.classChain(typeInfo).stream().flatMap(t -> t.methods().stream())
+                .filter(m -> name.equals(m.name()) && m.parameters().isEmpty() && !m.isStatic())
+                .findFirst().orElse(null);
     }
 
     /**
