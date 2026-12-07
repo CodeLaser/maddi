@@ -157,6 +157,40 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         assertFalse(cs.contains("AddRange"), cs);
     }
 
+    /**
+     * The library option sets=icollection: Java's Set is C#'s ICollection, as sharpen has it; add as a value asks the
+     * set (false for an element it has), addAll and retainAll as statements are the compatibility library's. Java's run
+     * and .NET's print the same.
+     */
+    @Test
+    public void setsAsICollection() {
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.choose("sets=icollection"));
+        String cs = behaves("setsAsICollection", """
+                package org.example.policies;
+                import java.util.HashSet;
+                import java.util.List;
+                import java.util.Set;
+                public class SetsAsCollections {
+                    static Set<String> union(Set<String> a, Set<String> b) {
+                        Set<String> u = new HashSet<>(a);
+                        u.addAll(b);
+                        return u;
+                    }
+                    public static void main(String[] args) {
+                        Set<String> s = new HashSet<>();
+                        boolean first = s.add("x");
+                        boolean again = s.add("x");
+                        Set<String> u = union(s, Set.of("y"));
+                        u.retainAll(List.of("y"));
+                        System.out.println(first + " " + again + " " + s.size() + " " + u.size());
+                    }
+                }
+                """);
+        contains(cs, "static ICollection<string> Union(ICollection<string> a, ICollection<string> b)");
+        contains(cs, "s.AddReturning(\"x\")");
+        assertFalse(cs.contains("UnionWith") || cs.contains("IntersectWith") || cs.contains("ISet<"), cs);
+    }
+
     /** ADAPTER: an interface with a lambda adapter; OPEN: no class sealed, every method virtual. */
     @Test
     public void adapterOpen() {

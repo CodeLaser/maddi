@@ -307,9 +307,13 @@ public static class JavaCollections
 
     public static bool AddAll<T>(this ICollection<T> c, params T[] items) => c.AddAll((IEnumerable<T>)items);
 
-    /// <summary>Java's add on a List, always true, where C#'s Add is void: for a call whose value is used.</summary>
+    /// <summary>
+    /// Java's add, where C#'s Add is void, for a call whose value is used: always true on a List, a set's own answer.
+    /// </summary>
     public static bool AddReturning<T>(this ICollection<T> c, T item)
     {
+        // a set says whether it added: Java's add of an element a set has is false
+        if (c is ISet<T> set) return set.Add(item);
         c.Add(item);
         return true;
     }

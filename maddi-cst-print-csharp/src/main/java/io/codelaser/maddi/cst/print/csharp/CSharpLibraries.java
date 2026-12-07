@@ -53,6 +53,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  *   <li>{@code jaxb}: {@code xml-serialization}, System.Xml.Serialization's XmlSerializer;</li>
  *   <li>{@code lists}: {@code list}, Java's List as C#'s concrete List; {@code ilist}, as its interface IList (sharpen's
  *   choice);</li>
+ *   <li>{@code sets}: {@code iset}, Java's Set as C#'s ISet; {@code icollection}, as ICollection (sharpen's choice);</li>
  *   <li>{@code jdk}: {@code bcl}, the BCL with the compatibility library where Java's behaviour differs.</li>
  * </ul>
  * Option {@code none} leaves a library untranslated. {@link #choose} picks options, {@code slf4j=serilog,jackson=none}.
@@ -82,6 +83,11 @@ public final class CSharpLibraries implements LibraryMapping {
         lists.put("list", List::of);
         lists.put("ilist", () -> List.of(CSharpMappingFile.resource("jdk-ilist.csmap")));
         options.put("lists", lists);
+        // Java's Set: C#'s ISet, or ICollection (in front of the JDK's mapping)
+        Map<String, Supplier<List<LibraryMapping>>> sets = new LinkedHashMap<>();
+        sets.put("iset", List::of);
+        sets.put("icollection", () -> List.of(CSharpMappingFile.resource("jdk-icollection.csmap")));
+        options.put("sets", sets);
         options.put("jdk", Map.of("bcl", () -> List.of(CSharpBcl.JDK)));
         return Collections.unmodifiableMap(options);
     }

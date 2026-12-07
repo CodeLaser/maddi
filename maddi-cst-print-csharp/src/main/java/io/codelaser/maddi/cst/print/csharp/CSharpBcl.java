@@ -267,7 +267,9 @@ final class CSharpBcl implements LibraryMapping {
                 ? rule("$0.Contains($1)", LINQ) : rule("$0.Contains($1)"));
         // add(E) is a value in Java, always true on a List; C#'s List.Add and ICollection.Add are void, a set's Add
         // is the boolean: the compatibility library's AddReturning where the value is used
-        chooser("java.util.Collection.add/1", (method, call) -> call != null && !setReceiver(call) && valueUsed(call)
+        // (sets=icollection: a Set is an ICollection too, AddReturning asks the set)
+        chooser("java.util.Collection.add/1", (method, call) -> call != null && !(setReceiver(call) && setsAreISets(call))
+                                                                  && valueUsed(call)
                 ? rule("$0.AddReturning($1)", COMPAT) : rule("$0.Add($1)"));
         // toArray(new T[0]), or of the list's size: a new array of the elements, LINQ's; toArray(a) of an array that
         // exists, Java's rule of filling it when it holds them, the compatibility library's
@@ -494,6 +496,15 @@ final class CSharpBcl implements LibraryMapping {
         MethodInfo m = call.methodInfo();
         return Stream.concat(Stream.of(m), m.overrides().stream())
                 .anyMatch(o -> "java.util.Set".equals(o.typeInfo().fullyQualifiedName()));
+    }
+
+    /** Java's Set is C#'s ISet, whose Add says whether it added: not under sets=icollection. */
+    private static boolean setsAreISets(MethodCall call) {
+        MethodInfo m = call.methodInfo();
+        TypeInfo set = Stream.concat(Stream.of(m), m.overrides().stream()).map(MethodInfo::typeInfo)
+                .filter(t -> "java.util.Set".equals(t.fullyQualifiedName())).findFirst().orElse(null);
+        LibraryMapping.TypeMapping mapping = set == null ? null : CSharpContext.libraries().type(set);
+        return mapping == null || "ISet".equals(mapping.name());
     }
 
     /** The call is not the statement it is in: its value goes somewhere. */
