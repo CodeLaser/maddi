@@ -106,7 +106,6 @@ public final class CSharpProgram {
     public enum Accessors {
         PROPERTIES,
         DECLARED,
-        @SuppressWarnings("unused") // kept: the alternative to PROPERTIES; --translate does not expose it yet
         METHODS,
     }
 
@@ -163,7 +162,6 @@ public final class CSharpProgram {
             return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
         }
 
-        @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
         public Policy withAccessors(Accessors accessors) {
             return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames);
         }

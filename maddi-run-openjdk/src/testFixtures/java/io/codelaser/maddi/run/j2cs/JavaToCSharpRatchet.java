@@ -139,6 +139,12 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
                 defines, apiReference);
     }
 
+    /** This ratchet with getters and setters as {@code accessors} says ({@link CSharpProgram.Accessors}). */
+    public JavaToCSharpRatchet withAccessors(CSharpProgram.Accessors accessors) {
+        return new JavaToCSharpRatchet(name, ratchetFile, policy.withAccessors(accessors), upstream, handWritten,
+                defines, apiReference);
+    }
+
     /** This ratchet with translated interfaces named as {@code names} says ({@link CSharpProgram.InterfaceNames}). */
     public JavaToCSharpRatchet withInterfaceNames(CSharpProgram.InterfaceNames names) {
         return new JavaToCSharpRatchet(name, ratchetFile, policy.withInterfaceNames(names), upstream, handWritten,

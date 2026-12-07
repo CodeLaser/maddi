@@ -105,6 +105,8 @@ public class TestJavaToCSharpItext {
                 // sharpen keeps Java's inheritance: every class Java lets be extended is open, every method it lets be
                 // overridden virtual, as itext-dotnet's API has them
                 .withInheritance(CSharpProgram.Inheritance.OPEN)
+                // and Java's getters and setters as methods: GetName(), not a property Name
+                .withAccessors(CSharpProgram.Accessors.METHODS)
                 // net10's counterpart is itext-dotnet's netstandard2.0 build, without System.Drawing's overloads
                 .withDefines("NETSTANDARD2_0")
                 // step 3: the API against itext-dotnet's, sharpen's translation of the same files
