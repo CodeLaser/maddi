@@ -184,6 +184,10 @@ public class TestJavaToCSharpFacts extends CommonJavaToCSharp {
                     static final class Score extends Leaf implements Scoring { public int size() { return 0; } }
                     abstract static class Range { abstract boolean contains(BigInteger big); }
                     static final class Big extends Range { boolean contains(BigInteger big) { return big != null; } }
+                    abstract static class Generic<T> { abstract boolean has(T value); }
+                    static final class BigGeneric extends Generic<BigInteger> {
+                        boolean has(BigInteger big) { return big != null; }
+                    }
                 }
                 """);
         contains(cs, "void Collect(ISet<string> set);");
@@ -191,6 +195,8 @@ public class TestJavaToCSharpFacts extends CommonJavaToCSharp {
         assertFalse(cs.contains("IReadOnlySet"), cs);
         contains(cs, "internal abstract bool Contains(BigInteger? big);");
         contains(cs, "internal override bool Contains(BigInteger? big) => big != null;");
+        // a generic method's override is of the type argument itself: BigInteger, not BigInteger?
+        contains(cs, "internal override bool Has(BigInteger big)");
     }
 
     /**

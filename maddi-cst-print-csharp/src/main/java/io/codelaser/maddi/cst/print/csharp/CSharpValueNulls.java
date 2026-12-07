@@ -353,9 +353,13 @@ final class CSharpValueNulls {
                         pinned.addAll(m.parameters());
                         continue;
                     }
+                    // contains(BigInteger) of AbstractValueRange<BigInteger>'s contains(T): C#'s override is of the
+                    // type argument itself, never its X?
+                    if (!m.isConstructor() && !candidate(o.returnType())) pinned.add(m);
                     edge(m, o);
                     edge(o, m);
                     for (int i = 0; i < Math.min(m.parameters().size(), o.parameters().size()); i++) {
+                        if (!candidate(o.parameters().get(i).parameterizedType())) pinned.add(m.parameters().get(i));
                         edge(m.parameters().get(i), o.parameters().get(i));
                         edge(o.parameters().get(i), m.parameters().get(i));
                     }
