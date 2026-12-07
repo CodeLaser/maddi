@@ -1239,6 +1239,118 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * Arrays.binarySearch in Java's order, ordinal for strings ("B" before "a", where a culture's comparison puts "a"
+     * first), a range and a comparator, absent as -(insertion point) - 1; Character.isValidCodePoint, forDigit and the
+     * code point constants (jsoup in iText styled-xml-parser). Java's run and .NET's print the same.
+     */
+    @Test
+    public void binarySearchAndCodePoints() {
+        String cs = behaves("binarySearchAndCodePoints", """
+                package org.example.search;
+                import java.util.Arrays;
+                import java.util.Comparator;
+                public class Search {
+                    public static void main(String[] args) {
+                        String[] keys = { "B", "a", "b" };
+                        System.out.println(Arrays.binarySearch(keys, "a") + " " + Arrays.binarySearch(keys, "A"));
+                        char[] chars = { '&', '<', '>' };
+                        System.out.println(Arrays.binarySearch(chars, '<') + " " + Arrays.binarySearch(chars, 'z'));
+                        int[] ints = { 1, 3, 5, 7, 9 };
+                        System.out.println(Arrays.binarySearch(ints, 1, 4, 7) + " " + Arrays.binarySearch(ints, 1, 4, 9));
+                        String[] reversed = { "c", "b", "a" };
+                        System.out.println(Arrays.binarySearch(reversed, "a", Comparator.reverseOrder()));
+                        System.out.println(Character.isValidCodePoint(0x10FFFF) + " " + Character.isValidCodePoint(-1)
+                                           + " " + Character.isValidCodePoint(Character.MAX_CODE_POINT + 1));
+                        System.out.println(Character.forDigit(11, 16) + "" + Character.forDigit(7, 10) + "|"
+                                           + (int) Character.forDigit(10, 10) + " " + Character.MIN_SUPPLEMENTARY_CODE_POINT
+                                           + " " + Character.MAX_RADIX);
+                    }
+                }
+                """);
+        contains(cs, "JavaArrays.BinarySearch(");
+        contains(cs, "JavaCharacter.ForDigit(");
+    }
+
+    /**
+     * A CharArrayWriter written, read as an array, reset; a CharArrayReader of part of an array; a
+     * SocketTimeoutException is an IOException; an illegal charset name throws what is caught (iText styled-xml-parser's
+     * UriEncodeUtil, jsoup's DataUtil and ConstrainableInputStream). Java's run and .NET's print the same.
+     */
+    @Test
+    public void charArrayWriterAndTimeout() {
+        String cs = behaves("charArrayWriterAndTimeout", """
+                package org.example.chars;
+                import java.io.CharArrayReader;
+                import java.io.CharArrayWriter;
+                import java.io.IOException;
+                import java.net.SocketTimeoutException;
+                import java.nio.charset.Charset;
+                import java.nio.charset.IllegalCharsetNameException;
+                public class Chars {
+                    public static void main(String[] args) throws IOException {
+                        CharArrayWriter writer = new CharArrayWriter();
+                        writer.write('a');
+                        writer.write("bc");
+                        System.out.println(new String(writer.toCharArray()) + " " + writer.size());
+                        writer.reset();
+                        writer.write('z');
+                        System.out.println(writer.toString() + " " + writer.size());
+                        CharArrayReader reader = new CharArrayReader("hello".toCharArray(), 1, 3);
+                        System.out.println((char) reader.read() + "" + (char) reader.read() + (char) reader.read() + " "
+                                           + reader.read());
+                        try {
+                            throw new SocketTimeoutException("Read timeout");
+                        } catch (IOException e) {
+                            System.out.println("io: " + e.getMessage());
+                        }
+                        try {
+                            Charset.forName("no such charset!");
+                            System.out.println("found");
+                        } catch (IllegalCharsetNameException e) {
+                            System.out.println("illegal");
+                        }
+                    }
+                }
+                """);
+        contains(cs, "new CharArrayWriter()");
+        contains(cs, "new SocketTimeoutException(");
+    }
+
+    /**
+     * A URL's file (path and query), ref, host and port, -1 when it names none, and one built from its parts; a Path's
+     * isAbsolute, normalize and toUri (jsoup's StringUtil.resolve, iText styled-xml-parser's UriResolver). Java's run
+     * and .NET's print the same.
+     */
+    @Test
+    public void urlAndPathParts() {
+        String cs = behaves("urlAndPathParts", """
+                package org.example.url;
+                import java.net.MalformedURLException;
+                import java.net.URL;
+                import java.nio.file.Path;
+                import java.nio.file.Paths;
+                public class Parts {
+                    public static void main(String[] args) throws MalformedURLException {
+                        URL url = new URL("http://example.org:8080/a/b.html?q=1#top");
+                        System.out.println(url.getFile() + " " + url.getRef() + " " + url.getHost() + " " + url.getPort());
+                        URL plain = new URL("https://example.org/c");
+                        System.out.println(plain.getFile() + " " + (plain.getRef() == null) + " " + plain.getPort());
+                        URL built = new URL(url.getProtocol(), url.getHost(), url.getPort(), "/x/y?z#r");
+                        System.out.println(built.toExternalForm() + " " + built.getRef());
+                        Path relative = Paths.get("a/./b/../c");
+                        System.out.println(relative.isAbsolute() + " " + relative.normalize());
+                        Path absolute = Paths.get("/tmp/../usr/./lib/x.txt");
+                        System.out.println(absolute.isAbsolute() + " " + absolute.normalize() + " "
+                                           + Paths.get("/no/such/file.txt").toUri());
+                        System.out.println(Paths.get("../d/../e").normalize());
+                    }
+                }
+                """);
+        contains(cs, "JavaUrls.GetRef(");
+        contains(cs, "JavaPaths.Normalize(");
+    }
+
+    /**
      * A String of bytes, decoded by a charset, a named one or UTF-8; a static method called through this
      * (iText pdfua's AbstractResultMatrix, this.<T>createFixedSizedList). Java's run and .NET's print the same.
      */

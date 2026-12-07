@@ -271,6 +271,8 @@ type java.lang.InterruptedException -> ThreadInterruptedException using System.T
 type java.util.concurrent.CancellationException -> OperationCanceledException using System
 # Encoding.GetEncoding's, of a name it does not know
 type java.io.UnsupportedEncodingException -> ArgumentException using System
+type java.nio.charset.IllegalCharsetNameException -> ArgumentException using System
+type java.nio.charset.UnsupportedCharsetException -> ArgumentException using System
 type java.util.NoSuchElementException -> InvalidOperationException using System
 type java.io.IOException -> IOException using System.IO
 type java.io.UncheckedIOException -> IOException using System.IO
@@ -284,6 +286,10 @@ type java.io.StringWriter -> StringWriter using System.IO
 type java.io.StringReader -> StringReader using System.IO
 pascal java.io.DataInputStream -> DataInputStream using Maddi.JavaCompat
 pascal java.io.DataOutputStream -> DataOutputStream using Maddi.JavaCompat
+pascal java.io.CharArrayWriter -> CharArrayWriter using Maddi.JavaCompat
+pascal java.io.CharArrayReader -> CharArrayReader using Maddi.JavaCompat
+pascal java.io.InterruptedIOException -> InterruptedIOException using Maddi.JavaCompat
+pascal java.net.SocketTimeoutException -> SocketTimeoutException using Maddi.JavaCompat
 pascal java.io.ByteArrayInputStream -> ByteArrayInputStream using Maddi.JavaCompat
 pascal java.io.ByteArrayOutputStream -> ByteArrayOutputStream using Maddi.JavaCompat
 pascal java.util.BitSet -> BitSet using Maddi.JavaCompat
@@ -554,6 +560,10 @@ member java.util.Collections.unmodifiableSortedSet/1 -> $1
 member java.util.Collections.unmodifiableSortedMap/1 -> $1
 member java.util.Collections.reverseOrder/1 -> $1.Reversed() using Maddi.JavaCompat
 member java.util.Arrays.fill/4 -> Array.Fill($1, $4, @2, @3 - @2) using System
+member java.util.Arrays.binarySearch/2 -> JavaArrays.BinarySearch($1, $2) using Maddi.JavaCompat
+member java.util.Arrays.binarySearch/3 -> JavaArrays.BinarySearch($1, $2, $3) using Maddi.JavaCompat
+member java.util.Arrays.binarySearch/4 -> JavaArrays.BinarySearch($1, $2, $3, $4) using Maddi.JavaCompat
+member java.util.Arrays.binarySearch/5 -> JavaArrays.BinarySearch($1, $2, $3, $4, $5) using Maddi.JavaCompat
 member java.util.Arrays.deepEquals/2 -> JavaArrays.DeepEquals($1, $2) using Maddi.JavaCompat
 member java.util.Arrays.deepHashCode/1 -> JavaArrays.DeepHashCode($1) using Maddi.JavaCompat
 member java.util.Objects.deepEquals/2 -> JavaArrays.DeepEquals($1, $2) using Maddi.JavaCompat
@@ -714,6 +724,8 @@ member java.lang.Character.getType/1 -> JavaCharacter.GetType($1) using Maddi.Ja
 type java.lang.Character.UnicodeScript -> JavaUnicodeScript using Maddi.JavaCompat
 member java.lang.Character.UnicodeScript.of/1 -> JavaUnicodeScripts.Of($1) using Maddi.JavaCompat
 member java.lang.Character.UnicodeScript.forName/1 -> JavaUnicodeScripts.ForName($1) using Maddi.JavaCompat
+member java.lang.Character.isValidCodePoint/1 -> JavaCharacter.IsValidCodePoint($1) using Maddi.JavaCompat
+member java.lang.Character.forDigit/2 -> JavaCharacter.ForDigit($1, $2) using Maddi.JavaCompat
 member java.lang.Character.charCount/1 -> (@1 >= 0x10000 ? 2 : 1)
 member java.lang.Character.toChars/1 -> char.ConvertFromUtf32($1).ToCharArray()
 
@@ -1411,6 +1423,12 @@ member java.net.URL.getPath/0 -> $0.AbsolutePath
 member java.net.URL.getProtocol/0 -> $0.Scheme
 member java.net.URI.toURL/0 -> $0
 member java.net.URL.new(String) -> new Uri($1) using System
+# java.net.URL's file, ref, host and port (JavaUrls: an explicit default port reads as none)
+member java.net.URL.new(String,String,int,String) -> JavaUrls.New($1, $2, $3, $4) using Maddi.JavaCompat
+member java.net.URL.getFile/0 -> JavaUrls.GetFile($0) using Maddi.JavaCompat
+member java.net.URL.getRef/0 -> JavaUrls.GetRef($0) using Maddi.JavaCompat
+member java.net.URL.getHost/0 -> $0.Host
+member java.net.URL.getPort/0 -> JavaUrls.GetPort($0) using Maddi.JavaCompat
 member java.lang.ClassLoader.loadClass/1 -> $0.GetType($1, true)
 member java.lang.Class.asSubclass/1 -> $0
 member java.util.Optional.stream/0 -> $0.AsStream() using Maddi.JavaCompat
@@ -1419,6 +1437,9 @@ member java.nio.file.Path.getFileName/0 -> new FileInfo($0.Name) using System.IO
 member java.nio.file.Path.toFile/0 -> new JavaFile($0.ToString()) using Maddi.JavaCompat
 member java.nio.file.Path.toAbsolutePath/0 -> new FileInfo($0.FullName) using System.IO
 member java.nio.file.Path.getParent/0 -> $0.Directory is { } d ? new FileInfo(d.FullName) : null using System.IO
+member java.nio.file.Path.isAbsolute/0 -> JavaPaths.IsAbsolute($0) using Maddi.JavaCompat
+member java.nio.file.Path.toUri/0 -> JavaPaths.ToUri($0) using Maddi.JavaCompat
+member java.nio.file.Path.normalize/0 -> JavaPaths.Normalize($0) using Maddi.JavaCompat
 member java.nio.file.Path.resolve(String) -> new FileInfo(System.IO.Path.Combine($0.ToString(), $1)) using System.IO
 member java.nio.file.Paths.get/2 -> new FileInfo(System.IO.Path.Combine($*)) using System.IO
 member java.nio.file.Files.readAllBytes/1 -> ({B}[]) (object) File.ReadAllBytes($1.FullName) using System.IO
@@ -1485,6 +1506,13 @@ member java.util.concurrent.TimeUnit.toDays/1 -> $0.ToDays($1) using Maddi.JavaC
 member java.util.concurrent.TimeUnit.convert/2 -> $0.Convert($1, $2) using Maddi.JavaCompat
 member java.util.concurrent.TimeUnit.sleep/1 -> Thread.Sleep($0.ToTimeSpan($1)) using Maddi.JavaCompat, System.Threading
 # .NET delivers an interrupt at the next wait and does not let ask about it: a flag beside it
+# a thread started and joined; both are foreground threads, as Java's are not daemons
+member java.lang.Thread.start/0 -> $0.Start()
+member java.lang.Thread.join/0 -> $0.Join()
+member java.lang.Thread.join(long) -> $0.Join(TimeSpan.FromMilliseconds($1)) using System
+member java.lang.Thread.isAlive/0 -> $0.IsAlive
+member java.lang.Thread.setDaemon/1 -> $0.IsBackground = $1
+member java.lang.Thread.isDaemon/0 -> $0.IsBackground
 member java.lang.Thread.interrupt/0 -> JavaThreads.Interrupt($0) using Maddi.JavaCompat
 member java.lang.Thread.isInterrupted/0 -> JavaThreads.IsInterrupted($0) using Maddi.JavaCompat
 member java.lang.Thread.interrupted/0 -> JavaThreads.Interrupted() using Maddi.JavaCompat
@@ -1630,6 +1658,12 @@ field java.lang.Short.MIN_VALUE -> short.MinValue
 field java.lang.Byte.MAX_VALUE -> sbyte.MaxValue
 field java.lang.Byte.MIN_VALUE -> sbyte.MinValue
 field java.lang.Character.MAX_VALUE -> char.MaxValue
+field java.lang.Character.MIN_VALUE -> char.MinValue
+field java.lang.Character.MIN_CODE_POINT -> 0
+field java.lang.Character.MAX_CODE_POINT -> 0x10FFFF
+field java.lang.Character.MIN_SUPPLEMENTARY_CODE_POINT -> 0x10000
+field java.lang.Character.MIN_RADIX -> 2
+field java.lang.Character.MAX_RADIX -> 36
 field java.lang.Float.MAX_VALUE -> float.MaxValue
 field java.lang.Float.MIN_VALUE -> float.Epsilon
 field java.lang.Float.MIN_NORMAL -> 1.17549435E-38f

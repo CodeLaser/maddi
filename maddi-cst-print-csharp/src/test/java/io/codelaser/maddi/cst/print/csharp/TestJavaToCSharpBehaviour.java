@@ -186,6 +186,87 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A ThreadLocal subclass's initialValue, each thread's own and set apart from the others' (jsoup's StringUtil in
+     * iText styled-xml-parser, a pool of builders). Java's run and .NET's print the same.
+     */
+    @Test
+    public void threadLocalInitialValue() {
+        String cs = behaves("threadLocalInitialValue", """
+                package org.example.locals;
+                import java.util.ArrayList;
+                import java.util.List;
+                public class Locals {
+                    static int created;
+                    static class Pool extends ThreadLocal<List<String>> {
+                        @Override
+                        protected List<String> initialValue() {
+                            created++;
+                            List<String> list = new ArrayList<>();
+                            list.add("start");
+                            return list;
+                        }
+                    }
+                    public static void main(String[] args) throws InterruptedException {
+                        Pool pool = new Pool();
+                        pool.get().add("main");
+                        Thread other = new Thread(() -> pool.get().add("other"));
+                        other.start();
+                        other.join();
+                        System.out.println(pool.get() + " " + created);
+                    }
+                }
+                """);
+        contains(cs, "JavaThreadLocal<");
+    }
+
+    /**
+     * ArrayList subclasses that override clone, one returning Object, as ArrayList's does, the other itself (jsoup's
+     * Elements in iText styled-xml-parser, a deep copy). Java's run and .NET's print the same.
+     */
+    @Test
+    public void arrayListSubclassClone() {
+        String cs = behaves("arrayListSubclassClone", """
+                package org.example.copies;
+                import java.util.ArrayList;
+                public class Copies {
+                    static class Cell {
+                        String v;
+                        Cell(String v) { this.v = v; }
+                    }
+                    static class Cells extends ArrayList<Cell> {
+                        @Override
+                        public Object clone() {
+                            Cells clone = new Cells();
+                            for (Cell c : this) clone.add(new Cell(c.v));
+                            return clone;
+                        }
+                    }
+                    static class Names extends ArrayList<String> {
+                        @Override
+                        public Names clone() {
+                            Names clone = new Names();
+                            clone.addAll(this);
+                            clone.add("copy");
+                            return clone;
+                        }
+                    }
+                    public static void main(String[] args) {
+                        Cells cells = new Cells();
+                        cells.add(new Cell("a"));
+                        Cells copy = (Cells) cells.clone();
+                        copy.get(0).v = "b";
+                        System.out.println(cells.get(0).v + " " + copy.get(0).v + " " + copy.size());
+                        Names names = new Names();
+                        names.add("x");
+                        Names more = names.clone();
+                        System.out.println(names.size() + " " + more.size() + " " + more.get(1));
+                    }
+                }
+                """);
+        contains(cs, "override object Clone()");
+    }
+
+    /**
      * A Stack's Vector side: indexed from the bottom, added to, iterated bottom to top, passed as a List; search counts
      * from the top (iText forms' Xml2Som). Java's run and .NET's print the same.
      */

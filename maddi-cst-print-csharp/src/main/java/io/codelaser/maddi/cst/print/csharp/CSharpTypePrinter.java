@@ -400,6 +400,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 CSharpContext.using(CSharpCompat.NAMESPACE);
                 supers.add("JavaMap<" + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
                         .collect(Collectors.joining(", ")) + ">");
+            } else if ("java.lang.ThreadLocal".equals(parent.typeInfo().fullyQualifiedName())) {
+                // C#'s ThreadLocal has no initialValue() to override: the compatibility library's JavaThreadLocal,
+                // a ThreadLocal whose values start as its virtual InitialValue
+                CSharpContext.using(CSharpCompat.NAMESPACE);
+                supers.add("JavaThreadLocal<" + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
+                        .collect(Collectors.joining(", ")) + ">");
             } else if ("java.lang.Number".equals(parent.typeInfo().fullyQualifiedName())) {
                 // a Number is C#'s IConvertible, which has no intValue() to override: the compatibility library's
                 // JavaNumber, which has them abstract and implements IConvertible on them

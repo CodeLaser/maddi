@@ -1248,6 +1248,16 @@ public static class JavaCharacter
     public static int GetType(int c) =>
         Types[(int)CharUnicodeInfo.GetUnicodeCategory(c)];
 
+    /// <summary>Character.isValidCodePoint: 0 to 0x10FFFF.</summary>
+    public static bool IsValidCodePoint(int c) => (uint) c <= 0x10FFFF;
+
+    /// <summary>Character.forDigit: the digit in the radix, its letters lower case; '\0' for a digit or radix out of range.</summary>
+    public static char ForDigit(int digit, int radix)
+    {
+        if (digit < 0 || digit >= radix || radix < 2 || radix > 36) return '\0';
+        return (char) (digit < 10 ? '0' + digit : 'a' - 10 + digit);
+    }
+
     public static bool IsJavaIdentifierStart(int c)
     {
         if (c == '$' || c == '_') return true;
@@ -1686,6 +1696,21 @@ public static class JavaArrays
         sorted.CopyTo(a, from);
     }
 
+    /// <summary>
+    /// Arrays.binarySearch: Java's natural order (ordinal for strings) or the comparator's; absent, -(insertion point) - 1,
+    /// as Array.BinarySearch's complement is.
+    /// </summary>
+    public static int BinarySearch<T>(T[] a, T key, Comparison<T>? comparison = null) =>
+        Array.BinarySearch(a, key, comparison == null ? JavaComparer<T>.Natural : Comparer<T>.Create(comparison));
+
+    public static int BinarySearch<T>(T[] a, int from, int to, T key, Comparison<T>? comparison = null)
+    {
+        if (from < 0 || to > a.Length) throw new IndexOutOfRangeException("Array index out of range: " + (from < 0 ? from : to));
+        if (from > to) throw new ArgumentException("fromIndex(" + from + ") > toIndex(" + to + ")");
+        return Array.BinarySearch(a, from, to - from, key,
+            comparison == null ? JavaComparer<T>.Natural : Comparer<T>.Create(comparison));
+    }
+
     /// <summary>Arrays.deepEquals, Objects.deepEquals: arrays element by element, nested ones too.</summary>
     public static bool DeepEquals(object? a, object? b)
     {
@@ -1919,6 +1944,43 @@ public class DataInputStream : IDisposable
         Close();
         GC.SuppressFinalize(this);
     }
+}
+
+/// <summary>java.io.CharArrayWriter: a StringWriter, whose characters ToCharArray gives and Reset discards.</summary>
+public class CharArrayWriter : StringWriter
+{
+    public CharArrayWriter() { }
+
+    public CharArrayWriter(int initialSize) : base(new StringBuilder(initialSize)) { }
+
+    public char[] ToCharArray() => GetStringBuilder().ToString().ToCharArray();
+
+    public void Reset() => GetStringBuilder().Clear();
+
+    public int Size() => GetStringBuilder().Length;
+}
+
+/// <summary>java.io.CharArrayReader: a StringReader of the array's characters, from offset, length of them.</summary>
+public class CharArrayReader : StringReader
+{
+    public CharArrayReader(char[] buf) : base(new string(buf)) { }
+
+    public CharArrayReader(char[] buf, int offset, int length) : base(new string(buf, offset, length)) { }
+}
+
+/// <summary>java.io.InterruptedIOException, and java.net.SocketTimeoutException, an IOException as in Java.</summary>
+public class InterruptedIOException : IOException
+{
+    public InterruptedIOException() { }
+
+    public InterruptedIOException(string? message) : base(message) { }
+}
+
+public class SocketTimeoutException : InterruptedIOException
+{
+    public SocketTimeoutException() { }
+
+    public SocketTimeoutException(string? message) : base(message) { }
 }
 
 /// <summary>
@@ -3355,7 +3417,27 @@ public class JavaArrayList<E> : List<E>
 
     public new virtual void Clear() => base.Clear();
 
-    public virtual JavaArrayList<E> Clone() => new JavaArrayList<E>(this);
+    /// <summary>ArrayList.clone: a shallow copy, an object as Java's is; an override may return its own type (covariant).</summary>
+    public virtual object Clone() => new JavaArrayList<E>(this);
+}
+
+/// <summary>
+/// A java.lang.ThreadLocal subclass's base: a ThreadLocal whose value starts, on each thread, as InitialValue gives it,
+/// which the subclass overrides as Java's initialValue. The factory reaches the instance through a holder, as a
+/// constructor's base call cannot name this; it runs at the first read, after the constructor.
+/// </summary>
+public class JavaThreadLocal<T> : ThreadLocal<T>
+{
+    private sealed class Holder
+    {
+        internal JavaThreadLocal<T>? Owner;
+    }
+
+    public JavaThreadLocal() : this(new Holder()) { }
+
+    private JavaThreadLocal(Holder holder) : base(() => holder.Owner!.InitialValue()!) => holder.Owner = this;
+
+    protected virtual T? InitialValue() => default;
 }
 
 /// <summary>Java's WeakReference, on C#'s generic one: get() is the referent or null, clear() lets it go.</summary>
@@ -4176,6 +4258,54 @@ public static class JavaServiceLoader
                 yield return (T) Activator.CreateInstance(t)!;
             }
         }
+    }
+}
+
+/// <summary>
+/// java.net.URL's parts on a Uri. getFile is the path and the query, getRef the fragment without its '#' (null when
+/// there is none), getPort -1 when the URL names none: a Uri knows only that its port is the scheme's default, so an
+/// explicit default port (http://h:80/) also gives -1, where Java gives 80.
+/// </summary>
+public static class JavaUrls
+{
+    public static Uri New(string protocol, string host, int port, string file) =>
+        new(protocol + "://" + host + (port == -1 ? "" : ":" + port) + file);
+
+    public static string GetFile(Uri u) => u.PathAndQuery;
+
+    public static string? GetRef(Uri u) => u.Fragment.Length == 0 ? null : u.Fragment[1..];
+
+    public static int GetPort(Uri u) => u.IsDefaultPort ? -1 : u.Port;
+}
+
+/// <summary>java.nio.file.Path's operations on a FileInfo, the path as written (ToString).</summary>
+public static class JavaPaths
+{
+    /// <summary>Path.isAbsolute: rooted, and on Windows with its drive too.</summary>
+    public static bool IsAbsolute(FileInfo p) => Path.IsPathFullyQualified(p.ToString());
+
+    /// <summary>Path.toUri: the absolute path's file: URI.</summary>
+    public static Uri ToUri(FileInfo p) => new(p.FullName);
+
+    /// <summary>
+    /// Path.normalize: without "." segments, and a name followed by ".." without either; a ".." at the start of a
+    /// relative path stays. Not made absolute.
+    /// </summary>
+    public static FileInfo Normalize(FileInfo p)
+    {
+        var path = p.ToString();
+        var separator = Path.DirectorySeparatorChar;
+        var root = Path.GetPathRoot(path) ?? "";
+        var names = new List<string>();
+        foreach (var name in path[root.Length..].Split(separator, Path.AltDirectorySeparatorChar))
+        {
+            if (name.Length == 0 || name == ".") continue;
+            if (name == ".." && names.Count > 0 && names[^1] != "..") names.RemoveAt(names.Count - 1);
+            else if (name != ".." || root.Length == 0) names.Add(name);
+        }
+        // Java's empty path ("a/.." normalized) is ".": a FileInfo holds no empty path
+        var normalized = root + string.Join(separator, names);
+        return new FileInfo(normalized.Length == 0 ? "." : normalized);
     }
 }
 
