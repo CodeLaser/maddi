@@ -1,0 +1,17 @@
+# TestJavaToCSharpItext.sharpen with J2CS_ITEXT_MAIN=layout/main: itext-core's layout module printed as C# by
+# maddi-cst-print-csharp with what iText's own translation knows (ItextSharpen: its namespaces, the files
+# sharpenConfiguration.xml leaves out, itext-dotnet's hand-written C# compiled with the translation and not counted,
+# the src/sharpenconfig directives, sharpen's conventions), commons, io and kernel translated with it, judged by Roslyn
+# as the netstandard2.0 build. Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and errors, higher for
+# syntaxCleanFiles and compilingFiles; `types` must not move. Write a better value here in the commit that earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at a62267593, against itext-dotnet 139067fdb: 3 of the 271 types left
+# out; 260 of 268 files compile, 45 errors, unmapped uses 90. The API against itext-dotnet's: 2336 members same,
+# 39 missing, 44 extra.
+types	271
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	268
+compilingFiles	260
+unmappedJdkUses	90
+errors	45
