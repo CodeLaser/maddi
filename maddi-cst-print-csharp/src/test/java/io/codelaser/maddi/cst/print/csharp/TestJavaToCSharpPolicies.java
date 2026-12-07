@@ -213,6 +213,7 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
     private static final String LISTS = """
             package org.example.policies;
             import java.util.ArrayList;
+            import java.util.Collection;
             import java.util.Collections;
             import java.util.List;
             public class Lists {
@@ -226,6 +227,8 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
                 public List<String> head(int n) { return names.subList(0, n); }
                 static int count(List<? extends CharSequence> xs) { return xs.size(); }
                 public int counted() { return count(names); }
+                static int total(Collection<? extends CharSequence> xs) { return xs.size(); }
+                public int totalled() { return total(names); }
                 public List<String> view() { return Collections.unmodifiableList(names); }
                 public static void main(String[] args) {
                     Lists l = new Lists();
@@ -246,8 +249,10 @@ public class TestJavaToCSharpPolicies extends CommonJavaToCSharp {
         contains(cs, "public IList<string> Head(int n) => Names.SubList(0, n);");
         // List<? extends CharSequence> is IReadOnlyList, which no IList is: the list as one
         contains(cs, "Count(Names.AsReadOnlyList())");
+        // Collection<? extends CharSequence> is IReadOnlyCollection, which no IList is either (iText's insertChildren)
+        contains(cs, "Total(Names.AsReadOnlyList())");
         // not a library method's argument, which its rule may give back as the result: an IList is expected there
-        assertEquals(1, cs.split("AsReadOnlyList", -1).length - 1, cs);
+        assertEquals(2, cs.split("AsReadOnlyList", -1).length - 1, cs);
         assertFalse(cs.contains("AddRange"), cs);
     }
 

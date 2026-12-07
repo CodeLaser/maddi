@@ -1680,7 +1680,8 @@ public final class CSharpExpressionPrinter {
     /** A Java List printed as C#'s IList, where the covariant {@code List<? extends T>}, IReadOnlyList, is expected. */
     private static boolean iListToReadOnly(Expression inner, ParameterizedType target) {
         if (inner instanceof NullConstant || target.arrays() != 0 || target.typeInfo() == null
-            || !"java.util.List".equals(target.typeInfo().fullyQualifiedName()) || target.parameters().size() != 1
+            || !Set.of("java.util.List", "java.util.Collection").contains(target.typeInfo().fullyQualifiedName())
+            || target.parameters().size() != 1
             || target.parameters().getFirst().wildcard() == null || !target.parameters().getFirst().wildcard().isExtends()) {
             return false;
         }
@@ -2273,7 +2274,8 @@ public final class CSharpExpressionPrinter {
                     adapted(mr.parameterizedType(), methodReference(mr, inferred, q), q));
         }
         // a List that is C#'s IList (lists=ilist) where a program method's List<? extends T> is expected, C#'s
-        // IReadOnlyList<T>: IList is none, the list it is may be; AsReadOnlyList() gives it as one, covariant. Not a
+        // IReadOnlyList<T> (or Collection<? extends T>, IReadOnlyCollection<T>): IList is none, the list it is may be;
+        // AsReadOnlyList() gives it as one, covariant. Not a
         // library method's: its rule may pass the argument on as its result (Collections.unmodifiableList)
         if (target != null && method != null && CSharpNames.translated(method.typeInfo())
             && iListToReadOnly(unwrap(value), target)) {

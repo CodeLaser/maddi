@@ -659,6 +659,17 @@ public final class CSharpTypeName {
      * where the program has an {@code IOException} of its own, or another mapping writes one (where both usings are
      * in scope C# finds the name ambiguous, CS0104).
      */
+    /** {@link #qualified} where the type is an expression, a static call's owner: a member of its name hides it. */
+    static String qualifiedInExpression(LibraryMapping.TypeMapping bcl) {
+        boolean outer = EXPRESSION.get();
+        EXPRESSION.set(true);
+        try {
+            return qualified(bcl);
+        } finally {
+            EXPRESSION.set(outer);
+        }
+    }
+
     static String qualified(LibraryMapping.TypeMapping bcl) {
         String template = bcl.template();
         if (bcl.namespace() == null || template.isEmpty() || !Character.isUpperCase(template.charAt(0))) return template;
@@ -666,8 +677,9 @@ public final class CSharpTypeName {
         String name = cut < 0 ? template : template.substring(0, cut);
         if (name.indexOf('.') >= 0) return template;
         boolean ambiguous = CSharpContext.program().ambiguous(name) || CSharpContext.libraries().ambiguous(name)
-                            // a member hides it: jsoup's Element.Attributes() and its left-out Attributes type
-                            || CSharpContext.currentType() != null && memberNamed(List.of(name), EXPRESSION.get());
+                            // in an expression a member hides it (jsoup's Element.Attributes() and its left-out
+                            // Attributes type); a type's position looks for types only (Type Type())
+                            || EXPRESSION.get() && CSharpContext.currentType() != null && memberNamed(List.of(name), true);
         return ambiguous ? bcl.namespace() + "." + template : template;
     }
 

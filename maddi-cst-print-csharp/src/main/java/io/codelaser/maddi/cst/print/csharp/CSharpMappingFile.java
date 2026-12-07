@@ -606,7 +606,8 @@ public final class CSharpMappingFile implements LibraryMapping {
             TypeMapping mapping = types.get(candidate.typeInfo().fullyQualifiedName());
             if (mapping != null && mapping.compat()) {
                 String name = CSharpNames.pascal(candidate.name());
-                String template = CSharpTypeName.qualified(mapping);
+                String template = candidate.isStatic() ? CSharpTypeName.qualifiedInExpression(mapping)
+                        : CSharpTypeName.qualified(mapping);
                 String owner = template.contains("<") ? template.substring(0, template.indexOf('<')) : template;
                 return new Rule(candidate.isStatic() ? owner + "." + name + "($*)" : "$0." + name + "($*)", null,
                         mapping.namespace() == null ? List.of() : List.of(mapping.namespace()));
