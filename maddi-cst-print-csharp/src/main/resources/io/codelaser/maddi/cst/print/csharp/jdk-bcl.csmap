@@ -114,8 +114,9 @@ pascal java.util.regex.Matcher -> JavaMatcher using Maddi.JavaCompat
 pascal java.util.StringTokenizer -> JavaStringTokenizer using Maddi.JavaCompat
 type java.io.FileInputStream -> FileStream using System.IO
 type java.io.RandomAccessFile -> FileStream using System.IO
-# a Stack: its push, pop and peek; NOT its Vector side (get(i), an iteration from the bottom: C#'s goes from the top)
-type java.util.Stack -> Stack using System.Collections.Generic
+# a Stack: JavaCompat's, a List with push, pop and peek at its end; its Vector side the List's (get(i), add, an iteration
+# from the bottom: C#'s Stack goes from the top, and is no list)
+type java.util.Stack -> JavaStack using Maddi.JavaCompat
 type java.util.zip.InflaterInputStream -> ZLibStream using System.IO.Compression
 type java.io.FileOutputStream -> FileStream using System.IO
 type java.io.BufferedInputStream -> BufferedStream using System.IO
@@ -1116,7 +1117,8 @@ member java.util.Stack.push/1 -> $0.Push($1)
 member java.util.Stack.pop/0 -> $0.Pop()
 member java.util.Stack.peek/0 -> $0.Peek()
 member java.util.Stack.empty/0 -> $0.Count == 0
-# Stack's Vector side, on C#'s Stack
+member java.util.Stack.search/1 -> $0.Search($1)
+# Stack's Vector side, written so that it holds on C#'s Stack too (sharpen's)
 member java.util.Vector.isEmpty/0 ?receiverSubtype=java.util.Stack -> $0.Count == 0
 member java.util.Vector.size/0 ?receiverSubtype=java.util.Stack -> $0.Count
 member java.util.Vector.clear/0 ?receiverSubtype=java.util.Stack -> $0.Clear()

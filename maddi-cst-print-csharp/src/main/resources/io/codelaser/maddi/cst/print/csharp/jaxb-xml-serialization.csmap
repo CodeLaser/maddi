@@ -112,6 +112,8 @@ field org.w3c.dom.Node.COMMENT_NODE -> XmlNodeType.Comment using System.Xml
 field org.w3c.dom.Node.DOCUMENT_NODE -> XmlNodeType.Document using System.Xml
 pascal org.xml.sax.InputSource -> JavaInputSource using Maddi.JavaCompat
 pascal org.xml.sax.SAXException -> JavaSaxException using Maddi.JavaCompat
+# SAXException declares its own getMessage (a wrapped exception's toString() when it has no message): JavaSaxException's Message
+member org.xml.sax.SAXException.getMessage/0 -> $0.Message
 pascal org.xml.sax.SAXParseException -> JavaSaxParseException using Maddi.JavaCompat
 pascal org.xml.sax.SAXNotSupportedException -> JavaSaxNotSupportedException using Maddi.JavaCompat
 pascal org.xml.sax.SAXNotRecognizedException -> JavaSaxNotRecognizedException using Maddi.JavaCompat

@@ -404,6 +404,9 @@ public static class JavaCollections
     /// <summary>Stack.clone: a shallow copy, the same top.</summary>
     public static Stack<T> CloneStack<T>(Stack<T> s) => new Stack<T>(s.Reverse());
 
+    /// <summary>Stack.clone of a JavaStack: a shallow copy, bottom to top.</summary>
+    public static JavaStack<T> CloneStack<T>(JavaStack<T> s) => new JavaStack<T>(s);
+
     /// <summary>Collections.max: the greatest element, in natural order (ordinal for strings) or the comparator's; the first of equals; empty: NoSuchElementException.</summary>
     public static T Max<T>(IEnumerable<T> c, Comparison<T>? comparison = null) => Extreme(c, comparison, 1);
 
@@ -3152,6 +3155,44 @@ public abstract class JavaSet<E> : ISet<E>, IReadOnlyCollection<E>
     bool ISet<E>.Overlaps(IEnumerable<E> other) => other.Any(e => Contains(e!));
 
     bool ISet<E>.SetEquals(IEnumerable<E> other) => new HashSet<E>(this).SetEquals(other);
+}
+
+/// <summary>
+/// java.util.Stack: a list whose end is the top, as Java's is a Vector (get(i), add, an iteration from the bottom). An
+/// empty one's pop and peek throw InvalidOperationException, as C#'s Stack does for Java's EmptyStackException.
+/// </summary>
+public class JavaStack<T> : List<T>
+{
+    public JavaStack()
+    {
+    }
+
+    public JavaStack(IEnumerable<T> items) : base(items)
+    {
+    }
+
+    public T Push(T item)
+    {
+        Add(item);
+        return item;
+    }
+
+    public T Pop()
+    {
+        var top = Peek();
+        RemoveAt(Count - 1);
+        return top;
+    }
+
+    public T Peek() => Count == 0 ? throw new InvalidOperationException("Stack empty.") : this[Count - 1];
+
+    /// <summary>The 1-based distance from the top of the topmost element equal to o, -1 if none.</summary>
+    public int Search(object? o)
+    {
+        for (var i = Count - 1; i >= 0; i--)
+            if (Equals(this[i], o)) return Count - i;
+        return -1;
+    }
 }
 
 public class JavaArrayList<E> : List<E>

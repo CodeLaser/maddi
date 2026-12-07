@@ -118,6 +118,34 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
         contains(cs, "JavaCollections.CloneStack(s)");
     }
 
+    /**
+     * A Stack's Vector side: indexed from the bottom, added to, iterated bottom to top, passed as a List; search counts
+     * from the top (iText forms' Xml2Som). Java's run and .NET's print the same.
+     */
+    @Test
+    public void stackAsList() {
+        String cs = behaves("StackList", """
+                package a;
+                import java.util.List;
+                import java.util.Stack;
+                class StackList {
+                    static String joined(List<String> parts) { return String.join(".", parts); }
+                    public static void main(String[] args) {
+                        Stack<String> s = new Stack<>();
+                        s.push("a");
+                        s.add("b");
+                        s.push("c");
+                        StringBuilder sb = new StringBuilder();
+                        for (String x : s) sb.append(x);
+                        System.out.println(sb + " " + s.get(0) + " " + s.peek() + " " + joined(s) + " " + s.search("a")
+                                           + " " + s.search("z"));
+                        System.out.println(s.pop() + " " + s.size() + " " + s.empty());
+                    }
+                }
+                """);
+        contains(cs, "new JavaStack<string>()");
+    }
+
     /** Collections.min and max: natural order (ordinal for strings), or the comparator's. */
     @Test
     public void collectionsMinMax() {

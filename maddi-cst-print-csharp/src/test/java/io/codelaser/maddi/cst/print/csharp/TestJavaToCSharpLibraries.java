@@ -1177,6 +1177,26 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A SAXException's own getMessage, its Message (iText forms' XfaForm). Java's run and .NET's print the same. (A
+     * wrapped exception's is its toString(), whose type names are the platform's.)
+     */
+    @Test
+    public void saxExceptionMessage() {
+        String cs = behaves("saxExceptionMessage", """
+                package org.example.sax;
+                import org.xml.sax.SAXException;
+                public class Sax {
+                    static String message(SAXException e) { return e.getMessage(); }
+                    public static void main(String[] args) {
+                        System.out.println(message(new SAXException("bad")) + " "
+                                           + message(new SAXException("worse", new IllegalStateException("inner"))));
+                    }
+                }
+                """);
+        contains(cs, "e.Message");
+    }
+
+    /**
      * A DataOutputStream's big-endian numbers and modified UTF-8 (iText sign's SignatureIdentifier), read back by a
      * DataInputStream: the bytes and the values. Java's run and .NET's print the same.
      */

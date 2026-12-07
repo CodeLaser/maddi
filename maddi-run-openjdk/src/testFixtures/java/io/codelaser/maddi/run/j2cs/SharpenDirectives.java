@@ -245,6 +245,9 @@ final class SharpenDirectives {
             new String[]{"member java.util.Calendar.getTime/0", "$0"},
             new String[]{"member java.util.Date.before/1", "($0 < $1)"},
             new String[]{"member java.util.Date.after/1", "($0 > $1)"},
+            // sharpen's Stack is C#'s, which iText's hand-written C# takes and gives (PdfCanvas' gsStack); maddi's own is
+            // JavaCompat's list
+            new String[]{"type java.util.Stack", "Stack using System.Collections.Generic"},
             // sharpen's AWT is System.Drawing, in methods compiled under #if !NETSTANDARD2_0
             new String[]{"type java.awt.Image", "Image using System.Drawing"},
             new String[]{"type java.awt.Color", "Color using System.Drawing"});
