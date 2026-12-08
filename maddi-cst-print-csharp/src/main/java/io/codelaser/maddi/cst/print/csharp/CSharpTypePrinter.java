@@ -212,7 +212,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                         .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
                                 SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.generatorForParameterDeclaration()))));
             }
-            List<String> supers = new ArrayList<>(superTypes(q));
+            // C# resolves the base list outside the type: its own nested types qualified, IntegrationTest<Test.Initializer>
+            List<String> supers = new ArrayList<>(CSharpTypeName.inHeader(typeInfo, () -> superTypes(q)));
             // the record's own IEquatable<T>, which the compiler declares with its Equals(T)
             if (written) supers.removeIf(st -> st.replace(" ", "").startsWith("IEquatable<" + CSharpNames.type(typeInfo)));
             // the wildcard interface of a self-bounded type (CSharpWildcardInterfaces)

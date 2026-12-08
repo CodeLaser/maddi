@@ -179,7 +179,7 @@ public final class CSharpTypeName {
     /** The record whose positional parameter list is printed ({@link #inHeader}); null otherwise. */
     private static final ThreadLocal<TypeInfo> HEADER = new ThreadLocal<>();
 
-    /** {@code header}'s positional parameter list, printed by {@code print}: its own nested types qualified. */
+    /** {@code header}'s positional parameter list or base list, printed by {@code print}: its own nested types qualified. */
     static <T> T inHeader(TypeInfo header, Supplier<T> print) {
         TypeInfo outer = HEADER.get();
         HEADER.set(header);
