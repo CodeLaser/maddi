@@ -4463,6 +4463,120 @@ public class JavaProperties : Dictionary<object, object>
     }
 }
 
+/// <summary>java.util.logging.Level: a name and Java's value.</summary>
+public sealed class JavaJulLevel
+{
+    public static readonly JavaJulLevel Off = new("OFF", int.MaxValue);
+    public static readonly JavaJulLevel Severe = new("SEVERE", 1000);
+    public static readonly JavaJulLevel Warning = new("WARNING", 900);
+    public static readonly JavaJulLevel Info = new("INFO", 800);
+    public static readonly JavaJulLevel Config = new("CONFIG", 700);
+    public static readonly JavaJulLevel Fine = new("FINE", 500);
+    public static readonly JavaJulLevel Finer = new("FINER", 400);
+    public static readonly JavaJulLevel Finest = new("FINEST", 300);
+    public static readonly JavaJulLevel All = new("ALL", int.MinValue);
+
+    private readonly string name;
+    private readonly int value;
+
+    private JavaJulLevel(string name, int value)
+    {
+        this.name = name;
+        this.value = value;
+    }
+
+    public string GetName() => name;
+
+    public int IntValue() => value;
+
+    public override string ToString() => name;
+}
+
+/// <summary>
+/// java.util.logging.Logger, one per name: a record at its level or above (INFO by default, as the root logger's)
+/// goes to standard error as "LEVEL: message", where Java's console handler adds a line of time and source first.
+/// </summary>
+public sealed class JavaJulLogger
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, JavaJulLogger> Loggers = new();
+
+    private readonly string name;
+    private JavaJulLevel? level;
+
+    private JavaJulLogger(string name) => this.name = name;
+
+    public static JavaJulLogger GetLogger(string name) => Loggers.GetOrAdd(name, n => new JavaJulLogger(n));
+
+    public static JavaJulLogger GetGlobal() => GetLogger("global");
+
+    public string GetName() => name;
+
+    public JavaJulLevel? GetLevel() => level;
+
+    public void SetLevel(JavaJulLevel? newLevel) => level = newLevel;
+
+    public bool IsLoggable(JavaJulLevel l) =>
+        l.IntValue() >= (level ?? JavaJulLevel.Info).IntValue() && (level ?? JavaJulLevel.Info) != JavaJulLevel.Off;
+
+    public void Log(JavaJulLevel l, string? message)
+    {
+        if (IsLoggable(l)) Console.Error.WriteLine(l.GetName() + ": " + message);
+    }
+
+    public void Log(JavaJulLevel l, string? message, Exception? thrown)
+    {
+        if (!IsLoggable(l)) return;
+        Console.Error.WriteLine(l.GetName() + ": " + message);
+        if (thrown != null) Console.Error.WriteLine(thrown);
+    }
+
+    public void Log(JavaJulLevel l, Func<string> message)
+    {
+        if (IsLoggable(l)) Log(l, message());
+    }
+
+    public void Severe(string? message) => Log(JavaJulLevel.Severe, message);
+
+    public void Warning(string? message) => Log(JavaJulLevel.Warning, message);
+
+    public void Info(string? message) => Log(JavaJulLevel.Info, message);
+
+    public void Config(string? message) => Log(JavaJulLevel.Config, message);
+
+    public void Fine(string? message) => Log(JavaJulLevel.Fine, message);
+
+    public void Finer(string? message) => Log(JavaJulLevel.Finer, message);
+
+    public void Finest(string? message) => Log(JavaJulLevel.Finest, message);
+
+    public void Severe(Func<string> message) => Log(JavaJulLevel.Severe, message);
+
+    public void Warning(Func<string> message) => Log(JavaJulLevel.Warning, message);
+
+    public void Info(Func<string> message) => Log(JavaJulLevel.Info, message);
+
+    public void Fine(Func<string> message) => Log(JavaJulLevel.Fine, message);
+
+    public void Finer(Func<string> message) => Log(JavaJulLevel.Finer, message);
+
+    public void Finest(Func<string> message) => Log(JavaJulLevel.Finest, message);
+
+    /// <summary>A method's entry, at FINER: "ENTRY" and its parameters.</summary>
+    public void Entering(string? sourceClass, string? sourceMethod) => Log(JavaJulLevel.Finer, "ENTRY");
+
+    public void Entering(string? sourceClass, string? sourceMethod, object? param) =>
+        Log(JavaJulLevel.Finer, "ENTRY " + param);
+
+    public void Entering(string? sourceClass, string? sourceMethod, object?[]? parameters) =>
+        Log(JavaJulLevel.Finer, "ENTRY" + (parameters == null ? "" : " " + string.Join(" ", parameters)));
+
+    /// <summary>A method's return, at FINER: "RETURN" and its result.</summary>
+    public void Exiting(string? sourceClass, string? sourceMethod) => Log(JavaJulLevel.Finer, "RETURN");
+
+    public void Exiting(string? sourceClass, string? sourceMethod, object? result) =>
+        Log(JavaJulLevel.Finer, "RETURN " + result);
+}
+
 /// <summary>java.util.regex.Matcher: a Regex applied to an input, step by step.</summary>
 public class JavaMatcher
 {

@@ -405,6 +405,18 @@ pascal java.io.ByteArrayInputStream -> ByteArrayInputStream using Maddi.JavaComp
 pascal java.io.ByteArrayOutputStream -> ByteArrayOutputStream using Maddi.JavaCompat
 pascal java.util.BitSet -> BitSet using Maddi.JavaCompat
 pascal java.util.Properties -> JavaProperties using Maddi.JavaCompat
+# java.util.logging: JavaCompat's Logger, to standard error from INFO (iText kernel's Clipper)
+pascal java.util.logging.Logger -> JavaJulLogger using Maddi.JavaCompat
+pascal java.util.logging.Level -> JavaJulLevel using Maddi.JavaCompat
+field java.util.logging.Level.OFF -> JavaJulLevel.Off using Maddi.JavaCompat
+field java.util.logging.Level.SEVERE -> JavaJulLevel.Severe using Maddi.JavaCompat
+field java.util.logging.Level.WARNING -> JavaJulLevel.Warning using Maddi.JavaCompat
+field java.util.logging.Level.INFO -> JavaJulLevel.Info using Maddi.JavaCompat
+field java.util.logging.Level.CONFIG -> JavaJulLevel.Config using Maddi.JavaCompat
+field java.util.logging.Level.FINE -> JavaJulLevel.Fine using Maddi.JavaCompat
+field java.util.logging.Level.FINER -> JavaJulLevel.Finer using Maddi.JavaCompat
+field java.util.logging.Level.FINEST -> JavaJulLevel.Finest using Maddi.JavaCompat
+field java.util.logging.Level.ALL -> JavaJulLevel.All using Maddi.JavaCompat
 # an interface, which the program's iterators implement
 pascal java.util.Iterator -> IJavaIterator using Maddi.JavaCompat
 pascal java.util.ListIterator -> IJavaListIterator using Maddi.JavaCompat

@@ -1357,6 +1357,41 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * java.util.logging's Logger (iText kernel's Clipper): one per name, entering, exiting and finest below the default
+     * INFO, isLoggable by level and after setLevel. Java's run and .NET's print the same (to standard output; the
+     * records themselves go to standard error, whose format differs).
+     */
+    @Test
+    public void julLogger() {
+        String cs = behaves("julLogger", """
+                package org.example.jul;
+                import java.util.logging.Level;
+                import java.util.logging.Logger;
+                public class Jul {
+                    private static final Logger LOGGER = Logger.getLogger(Jul.class.getName());
+                    static int work(int x) {
+                        LOGGER.entering(Jul.class.getName(), "work", x);
+                        LOGGER.finest("working");
+                        LOGGER.exiting(Jul.class.getName(), "work", x * 2);
+                        return x * 2;
+                    }
+                    public static void main(String[] args) {
+                        StringBuilder sb = new StringBuilder();
+                        sb.append(work(3)).append(' ').append(LOGGER == Logger.getLogger(Jul.class.getName())).append(' ')
+                          .append(LOGGER.isLoggable(Level.INFO)).append(LOGGER.isLoggable(Level.FINE)).append(' ');
+                        LOGGER.setLevel(Level.FINEST);
+                        sb.append(LOGGER.isLoggable(Level.FINEST)).append(' ').append(LOGGER.getLevel()).append(' ')
+                          .append(Level.WARNING.intValue());
+                        LOGGER.setLevel(Level.OFF);
+                        sb.append(' ').append(LOGGER.isLoggable(Level.SEVERE));
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "LOGGER.Entering(typeof(Jul).FullName, \"work\", x);");
+    }
+
+    /**
      * java.util.Properties loaded from a stream in Java's format (iText io's CjkResourceLoader): comments, the three
      * separators, continued lines, escapes; getProperty with defaults, its entries as a map's. Java's run and .NET's
      * print the same.
