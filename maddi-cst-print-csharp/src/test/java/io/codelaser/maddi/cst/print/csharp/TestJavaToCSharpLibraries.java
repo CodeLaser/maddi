@@ -1455,6 +1455,44 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A PrintWriter over a writer is the writer itself, over a stream a StreamWriter (C#'s TextWriter is abstract;
+     * iText kernel's XmlDomWriter); an OutputStreamWriter of a charset's name has JavaCharsets.ForName's encoding,
+     * without a byte order mark (XMPSerializerRDF). Java's run and .NET's print the same.
+     */
+    @Test
+    public void printWriters() {
+        String cs = behaves("Writers", """
+                package org.example.writers;
+                import java.io.ByteArrayOutputStream;
+                import java.io.OutputStreamWriter;
+                import java.io.PrintWriter;
+                import java.io.StringWriter;
+                public class Writers {
+                    public static void main(String[] args) throws Exception {
+                        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                        OutputStreamWriter osw = new OutputStreamWriter(bytes, "UTF-8");
+                        PrintWriter out = new PrintWriter(osw);
+                        out.print("h\u00e9");
+                        out.print(7);
+                        out.flush();
+                        StringWriter sw = new StringWriter();
+                        PrintWriter pw = new PrintWriter(sw);
+                        pw.print("text ");
+                        pw.print(true);
+                        pw.flush();
+                        ByteArrayOutputStream raw = new ByteArrayOutputStream();
+                        PrintWriter direct = new PrintWriter(raw);
+                        direct.print("abc");
+                        direct.flush();
+                        System.out.println(bytes.size() + " " + sw + " " + raw.size());
+                    }
+                }
+                """);
+        contains(cs, "new StreamWriter(bytes, JavaCharsets.ForName(\"UTF-8\"))");
+        contains(cs, "var pw = sw;");
+    }
+
+    /**
      * A RandomAccessFile's FileChannel (iText io's RandomAccessSourceFactory, MappedChannelRandomAccessSource): one per
      * file, its size, a read-only mapping of a region read through the buffer, a positional read, a lock, closed by
      * close. Java's run and .NET's print the same.

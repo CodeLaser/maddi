@@ -1342,7 +1342,15 @@ member java.io.BufferedInputStream.new/1 -> new BufferedStream($1) using System.
 member java.io.OutputStreamWriter.new/1 -> new StreamWriter($1) using System.IO
 # Java writes no byte order mark; a charset by name has none already (JavaCharsets.ForName)
 member java.io.OutputStreamWriter.new(OutputStream,Charset) -> new StreamWriter($1, JavaCharsets.ForWriter($2)) using System.IO, Maddi.JavaCompat
+# a charset's name: JavaCharsets.ForName, Java's names, without a byte order mark (iText kernel's XMPSerializerRDF)
+member java.io.OutputStreamWriter.new(OutputStream,String) -> new StreamWriter($1, JavaCharsets.ForName($2)) using System.IO, Maddi.JavaCompat
 member java.io.OutputStreamWriter.new/2 -> new StreamWriter($1, $2) using System.IO
+# a PrintWriter is C#'s TextWriter, which is abstract: over a writer, the writer itself; over a stream or a file, a
+# StreamWriter, UTF-8 without a byte order mark as Java's (iText kernel's XmlDomWriter)
+member java.io.PrintWriter.new(Writer) -> $1
+member java.io.PrintWriter.new(Writer,boolean) -> $1
+member java.io.PrintWriter.new(OutputStream) -> new StreamWriter($1) using System.IO
+member java.io.PrintWriter.new(String) -> new StreamWriter($1) using System.IO
 member java.io.InputStreamReader.new/1 -> new StreamReader($1) using System.IO
 member java.io.InputStreamReader.new/2 -> new StreamReader($1, $2) using System.IO
 member java.io.InputStreamReader.new(InputStream,String) -> new StreamReader($1, JavaCharsets.ForName($2)) using System.IO, Maddi.JavaCompat
