@@ -23,10 +23,13 @@
 # rows.
 # 2026-12-07, 38fc0c25c: compilingFiles 118 -> 119, errors 922 -> 918: likely the String constructors of bytes, a
 # static method called through this, Pattern.split and Charset.newDecoder (e7aca441a..38fc0c25c).
+# 2026-12-08, 0b8656c38: compilingFiles 119 -> 134, unmappedJdkUses 578 -> 365, errors 918 -> 757: first measured since 2026-12-07: the JDK rows and
+# printer fixes of CodeLaser/maddi#245 in between (Files, StringJoiner, HttpURLConnection, InetAddress, URLEncoder, ...);
+# not bisected.
 types	212
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	212
-compilingFiles	119
-unmappedJdkUses	578
-errors	918
+compilingFiles	134
+unmappedJdkUses	365
+errors	757

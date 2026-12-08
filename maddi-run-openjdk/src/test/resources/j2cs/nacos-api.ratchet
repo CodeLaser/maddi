@@ -16,10 +16,12 @@
 # 2026-12-08, 22b077bb2: errors 471 -> 470: likely one attribute for a field and its getter (ServiceInfo's JsonIgnore); not bisected.
 # 2026-12-08, 5e457e740: compilingFiles 246 -> 252, unmappedJdkUses 465 -> 441, errors 470 -> 449: likely InetAddress and NetworkInterface, Files'
 # attributes, StringJoiner, Class.getConstructor and Character.toString; not bisected.
+# 2026-12-08, 0b8656c38: compilingFiles 252 -> 255, unmappedJdkUses 441 -> 437, errors 449 -> 444: likely URLEncoder, Serializable, Object.wait(timeout)
+# and the raw interface's abstract redeclarations; not bisected.
 types	274
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	274
-compilingFiles	252
-unmappedJdkUses	441
-errors	449
+compilingFiles	255
+unmappedJdkUses	437
+errors	444
