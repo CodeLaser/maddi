@@ -25,10 +25,13 @@
 # (X509Certificate, PrivateKey, Provider).
 # 2026-12-08, d6b5562a7: unmappedJdkUses 167 -> 166, errors 161 -> 158: likely GetTypeValue (kernel's PdfObject),
 # Java's ByteArrayOutputStream, DecimalFormat.applyPattern, Character/signum/Modifier/FileFilter, FileChannel.
+# 2026-12-08, f6468abb5: compilingFiles 227 -> 230, unmappedJdkUses 166 -> 125, errors 158 -> 124: likely JavaFiles,
+# System.getenv, SecurityException, JavaTimer, JavaRuntime and JavaProcess, the encoder's unmappable action,
+# PrintWriter, GZIP_MAGIC, ParseException; not bisected.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	243
-compilingFiles	227
-unmappedJdkUses	166
-errors	158
+compilingFiles	230
+unmappedJdkUses	125
+errors	124

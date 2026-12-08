@@ -18,10 +18,12 @@
 # 2026-12-07, a4cd3c014: likely Stack JavaCompat's JavaStack, a List: errors 26.
 # 2026-12-08, ca89c9047: unmappedJdkUses 98 -> 85, errors 26 -> 20: likely JavaCompat's SAX over XmlReader
 # and DOM's short node types, DocumentType, ProcessingInstruction, isEqualNode, setAttributeNS.
+# 2026-12-08, f6468abb5: compilingFiles 265 -> 266, errors 20 -> 8: likely JavaCollection for AbstractCollection
+# (FontSetCollection, 12 of them).
 types	271
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	271
-compilingFiles	265
+compilingFiles	266
 unmappedJdkUses	85
-errors	20
+errors	8

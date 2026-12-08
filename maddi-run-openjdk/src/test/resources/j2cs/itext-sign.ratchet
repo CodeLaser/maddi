@@ -19,10 +19,13 @@
 # X509CRL, X500Principal, CertificateFactory, KeyStore, Signature, keys and GeneralSecurityException's exceptions.
 # 2026-12-08, ca89c9047: compilingFiles 172 -> 174, unmappedJdkUses 46 -> 37, errors 70 -> 66: likely JavaCompat's SAX over XmlReader
 # and DOM's short node types, DocumentType, ProcessingInstruction, isEqualNode, setAttributeNS.
+# 2026-12-08, f6468abb5: compilingFiles 174 -> 186, unmappedJdkUses 37 -> 27, errors 66 -> 18: likely commons's Action
+# named in full beside System.Action (SafeCalling's lambdas), JavaEnumSets, toList() into a supertype list, an enum X?
+# into singletonList, Duration.ofDays, ParseException, Timer; not bisected.
 types	193
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	193
-compilingFiles	174
-unmappedJdkUses	37
-errors	66
+compilingFiles	186
+unmappedJdkUses	27
+errors	18

@@ -40,10 +40,13 @@
 # 2026-12-08, 023f802b7: compilingFiles 538 -> 543, unmappedJdkUses 52 -> 12, errors 45 -> 33: likely java.util.logging's
 # Logger and Level (Clipper), [MethodImpl] on a synchronized property's get, a byte array element's |= 255, Encoding.Latin1 in
 # full beside an Encoding property (64c965d37, 9877bb33b, 657c49576, 023f802b7), not bisected.
+# 2026-12-08, f6468abb5: compilingFiles 543 -> 551, errors 33 -> 10: likely JavaCollection for AbstractCollection
+# (PdfDictionaryValues), PrintWriter and OutputStreamWriter by charset name (XmlDomWriter, XMPSerializerRDF), public
+# signatures' types made public (XMPNode, Clipper's OutRec), GetValueOrDefault's import (PdfStructIdTree); not bisected.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	543
+compilingFiles	551
 unmappedJdkUses	12
-errors	33
+errors	10
