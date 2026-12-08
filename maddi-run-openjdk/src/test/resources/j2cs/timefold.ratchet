@@ -278,10 +278,11 @@
 # wildcard-parameter method reached through a wildcard) and a method named as a nested type; not bisected.
 # 2026-12-08, 5e457e740: compilingFiles 1402 -> 1405, unmappedJdkUses 87 -> 81, errors 351 -> 338: likely Enum.valueOf of a class, BigDecimal.valueOf with a scale, getDeclaredAnnotationsByType and
 # Class.forName/3 (5e457e740); not bisected.
+# 2026-12-08, 1642a1eba: compilingFiles 1405 -> 1406, errors 338 -> 337: likely ResultValue of a hoisted nested type or the unboxed lambda result; not bisected.
 types	1583
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	1565
-compilingFiles	1405
+compilingFiles	1406
 unmappedJdkUses	81
-errors	338
+errors	337

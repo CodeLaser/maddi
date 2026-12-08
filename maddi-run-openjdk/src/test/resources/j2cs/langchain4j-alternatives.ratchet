@@ -63,10 +63,13 @@
 # 2026-12-08, 1c53b70c0: compilingFiles 307 -> 308, errors 146 -> 144: likely the wildcard interfaces (a parameter of a wildcard type, a wildcard-parameter method reached
 # through a wildcard); not bisected.
 # 2026-12-08, 5e457e740: unmappedJdkUses 137 -> 135, errors 144 -> 141: likely URI.normalize and URLConnection's content type guesses (4694d3e6d); not bisected.
+# 2026-12-08, 1642a1eba: compilingFiles 308 -> 321, errors 141 -> 111: likely a type named as a namespace segment (Exceptions, 2041692e8), ResultValue of a hoisted nested type,
+# Objects.hash of more than eight values, Supplier::get through a program interface and the unboxed lambda result;
+# not bisected.
 types	346
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	346
-compilingFiles	308
+compilingFiles	321
 unmappedJdkUses	135
-errors	141
+errors	111
