@@ -627,12 +627,19 @@ final class CSharpBcl implements LibraryMapping {
         return call != null && CSharpContext.program().readOnly(call.object());
     }
 
-    /** The receiver is declared as a Number: C#'s IConvertible. */
+    /**
+     * The receiver is declared as a Number, C#'s IConvertible, or as a type parameter or wildcard of one (a
+     * {@code Point<?>}'s field, an interface's IConvertible): anything but a boxed number, whose value is the cast's.
+     */
     private static boolean numberTyped(MethodCall call) {
-        return call != null && call.object() != null && call.object().parameterizedType() != null
-               && call.object().parameterizedType().typeInfo() != null
-               && "java.lang.Number".equals(call.object().parameterizedType().typeInfo().fullyQualifiedName());
+        if (call == null || call.object() == null || call.object().parameterizedType() == null) return false;
+        ParameterizedType t = call.object().parameterizedType();
+        return t.typeInfo() == null || t.isTypeParameter() || t.wildcard() != null
+               || !BOXED.contains(t.typeInfo().fullyQualifiedName());
     }
+
+    private static final Set<String> BOXED = Set.of("java.lang.Integer", "java.lang.Long", "java.lang.Double",
+            "java.lang.Float", "java.lang.Short", "java.lang.Byte");
 
     private static boolean arrayTyped(Expression e) {
         return e != null && e.parameterizedType() != null && e.parameterizedType().arrays() > 0;

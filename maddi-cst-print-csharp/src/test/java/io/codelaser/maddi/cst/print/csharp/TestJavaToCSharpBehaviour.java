@@ -1095,6 +1095,43 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
                 """);
     }
 
+    /**
+     * A wildcard that says no more than the type parameter's own bounds, {@code Point<? extends Number>} of
+     * {@code Point<T extends Number & Comparable<T>>} (iText kernel's Clipper), is captured with those bounds:
+     * {@code Close<T, T2>(Point<T> a, Point<T2> b) where T : IConvertible, IComparable<T> where T2 : ...}, which a
+     * LongPoint and a DoublePoint both are. Java's run and .NET's print the same.
+     */
+    @Test
+    public void wildcardOfOwnBound() {
+        String cs = behaves("Points", """
+                package org.example.points;
+                public class Points {
+                    abstract static class Point<T extends Number & Comparable<T>> {
+                        protected T x;
+                        protected T y;
+                        Point(T x, T y) { this.x = x; this.y = y; }
+                        boolean less(Point<T> other) { return x.compareTo(other.x) < 0; }
+                    }
+                    static final class LongPoint extends Point<Long> { LongPoint(long x, long y) { super(x, y); } }
+                    static final class DoublePoint extends Point<Double> { DoublePoint(double x, double y) { super(x, y); } }
+                    static double distance(Point<? extends Number> a, Point<? extends Number> b) {
+                        double dx = a.x.doubleValue() - b.x.doubleValue();
+                        double dy = a.y.doubleValue() - b.y.doubleValue();
+                        return Math.sqrt(dx * dx + dy * dy);
+                    }
+                    static boolean close(Point<?> a, double limit) { return a.x.doubleValue() < limit; }
+                    public static void main(String[] args) {
+                        LongPoint p = new LongPoint(3, 4);
+                        DoublePoint q = new DoublePoint(0.0, 0.0);
+                        System.out.println(distance(p, q) + " " + distance(q, q) + " " + close(p, 5) + " "
+                                           + p.less(new LongPoint(4, 0)));
+                    }
+                }
+                """);
+        contains(cs, "where T : IConvertible, IComparable<T>");
+        contains(cs, "where T2 : IConvertible, IComparable<T2>");
+    }
+
     @Test
     public void lambdasAndCapture() {
         behaves("Lambdas", """

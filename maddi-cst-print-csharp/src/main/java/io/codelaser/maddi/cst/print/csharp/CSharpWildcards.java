@@ -23,6 +23,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
@@ -82,7 +84,18 @@ final class CSharpWildcards {
                 taken.add(unique);
                 forParameter.add(unique);
                 List<ParameterizedType> bounds = bounds(declared, a);
-                if (!constrainable(bounds)) ok = false;
+                if (!constrainable(bounds)) {
+                    // the generic type's own constraints of the type parameter, which its declaration prints
+                    if (!ownBounds(pt, declared, a)) {
+                        ok = false;
+                    } else if (q != null) {
+                        String own = "(?<![\\w.])" + Pattern.quote(CSharpNames.typeParameter(declared)) + "\\b";
+                        String replacement = Matcher.quoteReplacement(unique);
+                        CSharpTypeName.constraints(List.of(declared), q)
+                                .forEach(c -> forConstraints.add(c.replaceAll(own, replacement)));
+                    }
+                    continue;
+                }
                 // the generic type's own is a dictionary's key (CSharpNotNullKeys): the capture is, as it goes there
                 boolean notNull = q != null && CSharpContext.program().notNullKey(declared)
                                   && bounds.stream().noneMatch(b -> b.typeInfo() != null && !b.typeInfo().isInterface());
@@ -139,7 +152,8 @@ final class CSharpWildcards {
         if (!capturable(pt)) return false;
         for (int k = 0; k < pt.parameters().size(); k++) {
             ParameterizedType a = pt.parameters().get(k);
-            if (a.wildcard() != null && !constrainable(bounds(pt.typeInfo().typeParameters().get(k), a))) return false;
+            TypeParameter declared = pt.typeInfo().typeParameters().get(k);
+            if (a.wildcard() != null && !constrainable(bounds(declared, a)) && !ownBounds(pt, declared, a)) return false;
         }
         return true;
     }
@@ -148,6 +162,27 @@ final class CSharpWildcards {
     private static List<ParameterizedType> bounds(TypeParameter declared, ParameterizedType a) {
         return a.wildcard().isExtends() && !a.isJavaLangObject() ? List.of(a.withWildcard(null))
                 : declared.typeBounds().stream().filter(b -> !b.isJavaLangObject()).toList();
+    }
+
+    /**
+     * A wildcard that says no more than the type parameter's own bounds ({@code Point<? extends Number>} of
+     * {@code Point<T extends Number & Comparable<T>>}, or {@code ?}), which mention no other type parameter: the capture
+     * has the constraints the generic type's declaration prints for it, {@code where T2 : IConvertible, IComparable<T2>}.
+     * Not for a type whose wildcard interface the wildcard may be.
+     */
+    private static boolean ownBounds(ParameterizedType pt, TypeParameter declared, ParameterizedType a) {
+        if (CSharpWildcardInterfaces.isWildcardUse(pt)) return false;
+        List<ParameterizedType> own = declared.typeBounds().stream().filter(b -> !b.isJavaLangObject()).toList();
+        if (own.isEmpty() || own.stream().anyMatch(b -> mentionsOther(b, declared))) return false;
+        if (!a.wildcard().isExtends() || a.isJavaLangObject()) return true;
+        TypeInfo bound = a.typeInfo();
+        return a.arrays() == 0 && a.parameters().isEmpty() && bound != null
+               && own.stream().anyMatch(b -> b.typeInfo() == bound && b.arrays() == 0);
+    }
+
+    private static boolean mentionsOther(ParameterizedType t, TypeParameter declared) {
+        if (t.isTypeParameter() && t.typeParameter() != declared) return true;
+        return t.parameters().stream().anyMatch(p -> mentionsOther(p, declared));
     }
 
     private static boolean constrainable(List<ParameterizedType> bounds) {
