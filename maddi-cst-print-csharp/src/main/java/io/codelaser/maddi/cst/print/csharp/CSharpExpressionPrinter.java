@@ -716,7 +716,48 @@ public final class CSharpExpressionPrinter {
         PropertyInfo declared = CSharpContext.program().declaredProperty(mc.methodInfo());
         if (declared != null) return declaredAccess(mc, declared, q);
         if (operatorCall(mc.methodInfo())) return operatorCall(mc, q);
+        OutputBuilder extension = extensionCall(mc, q);
+        if (extension != null) return extension;
         return member(mc, qualifier(mc, q), q);
+    }
+
+    /**
+     * {@code builder.Register(x)}: an extension method's call as it was written (EXTENSION_CALL, maddi#239), its first
+     * argument the receiver, without naming the static class, which another namespace in scope may name too. Null
+     * for any other call, and where a type token or a mapped parameter order rearranges the arguments.
+     */
+    /**
+     * An extension of an enum or a struct: its receiver parameter may print nullable ({@code this NewLine? n}), which a
+     * static call converts its argument to and a receiver does not (CS1929). Such a call stays static.
+     */
+    private static boolean valueReceiver(MethodInfo method) {
+        TypeInfo receiver = method.parameters().getFirst().parameterizedType().typeInfo();
+        return receiver != null && method.parameters().getFirst().parameterizedType().arrays() == 0
+               && (receiver.typeNature().isEnum() || receiver.hasZeroInstance());
+    }
+
+    private static OutputBuilder extensionCall(MethodCall mc, Qualification q) {
+        MethodInfo method = mc.methodInfo();
+        List<Expression> args = mc.parameterExpressions();
+        if (!marked(mc, DetailedSources.EXTENSION_CALL) || !method.isStatic() || !method.isExtension() || args.isEmpty()
+            || !(mc.object() instanceof TypeExpression) || CSharpContext.program().typeToken(method) >= 0
+            || CSharpContext.libraries().parameterOrder(method) != null || valueReceiver(method)) {
+            return null;
+        }
+        unmapped(method, mc);
+        // the static class unnamed, its namespace still in scope: C# finds the extension through it
+        LibraryMapping.TypeMapping mapped = CSharpContext.libraries().type(method.typeInfo());
+        if (mapped != null) {
+            if (mapped.namespace() != null) CSharpContext.using(mapped.namespace());
+        } else {
+            CSharpContext.referenced(method.typeInfo());
+        }
+        OutputBuilder b = new OutputBuilderImpl().add(receiver(args.getFirst(), q)).add(SymbolEnum.DOT)
+                .add(text(CSharpNames.method(method) + typeArguments(mc, q)));
+        if (args.size() == 1) return b.add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
+        return b.add(IntStream.range(1, args.size()).mapToObj(i -> argument(args.get(i), method, i, q))
+                .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
+                        SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator())));
     }
 
     /**

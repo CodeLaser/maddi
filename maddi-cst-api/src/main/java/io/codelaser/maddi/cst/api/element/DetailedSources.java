@@ -196,6 +196,12 @@ public interface DetailedSources {
      * initializer's members, as an object initializer's does. The value is the position of the {@code with} keyword.
      */
     Object WITH = new Object();
+    /**
+     * A C# extension method called as a member of its first argument, {@code builder.Register(x)}, on the static
+     * {@code MethodCall} it is, {@code RegistrationExtensions.Register(builder, x)} (maddi#239). A printer of C# writes
+     * it so again: the class it names is not always one C# can name unambiguously where the call is.
+     */
+    Object EXTENSION_CALL = new Object();
     /** An index-access operator (e.g. Kotlin {@code a[i]}) on the {@code get}/{@code set} call it expands to. */
     Object INDEX_ACCESS = new Object();
     /** A non-null assertion (e.g. Kotlin {@code a!!}) on the asserted expression. */
