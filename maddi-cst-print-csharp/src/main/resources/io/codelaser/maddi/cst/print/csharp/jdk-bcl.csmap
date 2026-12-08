@@ -113,6 +113,13 @@ pascal java.security.MessageDigest -> JavaMessageDigest using Maddi.JavaCompat
 # exceptions under JavaGeneralSecurityException, as Java's under GeneralSecurityException
 pascal java.security.GeneralSecurityException -> JavaGeneralSecurityException using Maddi.JavaCompat
 pascal java.text.ParseException -> JavaParseException using Maddi.JavaCompat
+# DateFormat, SimpleDateFormat and MessageFormat: JavaCompat's, Java's pattern letters and message elements; the
+# static MessageFormat.format is FormatPattern, apart from the instance's Format(arguments)
+pascal java.text.DateFormat -> JavaDateFormat using Maddi.JavaCompat
+pascal java.text.SimpleDateFormat -> JavaSimpleDateFormat using Maddi.JavaCompat
+pascal java.text.MessageFormat -> JavaMessageFormat using Maddi.JavaCompat
+member java.text.MessageFormat.format/2 -> JavaMessageFormat.FormatPattern($*) using Maddi.JavaCompat
+member java.text.Format.format/1 -> $0.Format($1)
 pascal java.security.NoSuchAlgorithmException -> JavaNoSuchAlgorithmException using Maddi.JavaCompat
 pascal java.security.NoSuchProviderException -> JavaNoSuchProviderException using Maddi.JavaCompat
 pascal java.security.KeyException -> JavaKeyException using Maddi.JavaCompat
@@ -1736,7 +1743,6 @@ member java.util.Random.nextGaussian/2 -> $0.NextGaussian($1, $2) using Maddi.Ja
 member java.util.Random.nextBytes/1 -> $0.NextBytes($1) using Maddi.JavaCompat
 member java.security.SecureRandom.new/0 -> RandomNumberGenerator.Create() using System.Security.Cryptography
 member java.security.SecureRandom.nextBytes/1 -> $0.NextBytes($1) using Maddi.JavaCompat
-member java.text.MessageFormat.format -> JavaMessageFormat.Format($*) using Maddi.JavaCompat
 member java.util.random.RandomGenerator.nextDouble/2 -> $0.NextDouble($1, $2) using Maddi.JavaCompat
 member java.util.random.RandomGenerator.nextFloat/1 -> $0.NextSingle($1) using Maddi.JavaCompat
 member java.util.random.RandomGenerator.nextFloat/2 -> $0.NextSingle($1, $2) using Maddi.JavaCompat

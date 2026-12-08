@@ -648,7 +648,7 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
                     }
                 }
                 """);
-        contains(cs, "JavaMessageFormat.Format(\"{1} then {0}\", \"a\", \"b\")");
+        contains(cs, "JavaMessageFormat.FormatPattern(\"{1} then {0}\", \"a\", \"b\")");
     }
 
     /** A SecureRandom is .NET's RandomNumberGenerator, with java.util.Random's members. */
@@ -2061,6 +2061,60 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
                             count++;
                         }
                         System.out.println(count);
+                    }
+                }
+                """);
+    }
+
+    /**
+     * SimpleDateFormat, DateFormat and MessageFormat (iText commons's DateTimeUtil and MessageFormatUtil, nacos's
+     * DateFormatUtils): JavaCompat's, with Java's pattern letters, quoted text, a parse that reads abutting number
+     * fields by their width and a zone as an offset, a non-lenient parse that fails, and a message's {n}, number and
+     * quotes, the static format and the instance's. Java's run and .NET's print the same.
+     */
+    @Test
+    public void simpleDateAndMessageFormat() {
+        behaves("Formats", """
+                package org.example.formats;
+                import java.text.DateFormat;
+                import java.text.MessageFormat;
+                import java.text.ParseException;
+                import java.text.SimpleDateFormat;
+                import java.util.Date;
+                import java.util.GregorianCalendar;
+                import java.util.Locale;
+                import java.util.TimeZone;
+                public class Formats {
+                    static DateFormat utc(String pattern) {
+                        SimpleDateFormat f = new SimpleDateFormat(pattern, Locale.US);
+                        f.setTimeZone(TimeZone.getTimeZone("UTC"));
+                        return f;
+                    }
+                    public static void main(String[] args) throws ParseException {
+                        Date d = new Date(1700000000123L);
+                        System.out.println(utc("yyyy-MM-dd'T'HH:mm:ss.SSS z").format(d));
+                        System.out.println(utc("EEE, d MMM yyyy hh:mm a 'o''clock' Z").format(d));
+                        System.out.println(utc("EEEE MMMM dd yy D XXX").format(d));
+                        System.out.println(utc("yyyyMMddHHmmss").parse("20240229123456").getTime());
+                        System.out.println(utc("yyyy-MM-dd HH:mm Z").parse("2023-11-14 23:13 +0130").getTime());
+                        System.out.println(utc("dd MMM yyyy hh:mm a").parse("05 Mar 2021 07:08 PM").getTime());
+                        DateFormat strict = utc("yyyy-MM-dd");
+                        strict.setLenient(false);
+                        try {
+                            strict.parse("2023-02-30");
+                            System.out.println("parsed");
+                        } catch (ParseException e) {
+                            System.out.println("unparseable");
+                        }
+                        System.out.println(utc("yyyy-MM-dd").parse("2023-02-30").getTime());
+                        try {
+                            utc("yyyy-MM-dd").parse("x2023");
+                        } catch (ParseException e) {
+                            System.out.println("at " + e.getErrorOffset());
+                        }
+                        System.out.println(MessageFormat.format("{0} has {1} items, '{2}' and ''{1}''", "list", 12345));
+                        System.out.println(new MessageFormat("{1}-{0} {2,number,integer} {3} {4}", Locale.ROOT)
+                            .format(new Object[] { "a", "b", 2.6, null, 1.5 }));
                     }
                 }
                 """);

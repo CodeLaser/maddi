@@ -8106,50 +8106,6 @@ public static class JavaCharsets
     public static bool CanEncode(Encoding encoding) => true;
 }
 
-/// <summary>
-/// java.text.MessageFormat.format: {n} is argument n, as String.valueOf writes it, a whole number with Java's
-/// grouping (1,234); text between single quotes is literal, and '' is a quote.
-/// </summary>
-public static class JavaMessageFormat
-{
-    public static string Format(string pattern, params object?[] args)
-    {
-        var sb = new StringBuilder();
-        bool quoted = false;
-        for (int i = 0; i < pattern.Length; i++)
-        {
-            char c = pattern[i];
-            if (c == '\'')
-            {
-                if (i + 1 < pattern.Length && pattern[i + 1] == '\'') { sb.Append('\''); i++; }
-                else quoted = !quoted;
-            }
-            else if (c == '{' && !quoted)
-            {
-                int close = pattern.IndexOf('}', i);
-                if (close < 0) throw new ArgumentException("Unmatched braces in the pattern.");
-                string spec = pattern.Substring(i + 1, close - i - 1);
-                int comma = spec.IndexOf(',');
-                int n = int.Parse(comma < 0 ? spec : spec.Substring(0, comma), CultureInfo.InvariantCulture);
-                sb.Append(n < args.Length ? Arg(args[n]) : "{" + n + "}");
-                i = close;
-            }
-            else sb.Append(c);
-        }
-        return sb.ToString();
-    }
-
-    private static string Arg(object? o) => o switch
-    {
-        null => "null",
-        sbyte or byte or short or ushort or int or uint or long or ulong =>
-            Convert.ToInt64(o, CultureInfo.InvariantCulture).ToString("#,##0", CultureInfo.InvariantCulture),
-        float or double or decimal =>
-            Convert.ToDouble(o, CultureInfo.InvariantCulture).ToString("#,##0.###", CultureInfo.InvariantCulture),
-        _ => JavaString.ValueOf(o),
-    };
-}
-
 /// <summary>Java's seeded and split random generators as .NET's Random.</summary>
 public static class JavaRandoms
 {
@@ -8233,6 +8189,459 @@ public class JavaParseException : Exception
     public JavaParseException(string? message, int errorOffset) : base(message) => this.errorOffset = errorOffset;
 
     public int GetErrorOffset() => errorOffset;
+}
+
+/// <summary>
+/// java.text.DateFormat: formats and parses a JavaDate with a calendar, whose zone and leniency are the format's.
+/// The factories are SimpleDateFormat's patterns of Locale.US.
+/// </summary>
+public abstract class JavaDateFormat : ICloneable
+{
+    public const int FULL = 0, LONG = 1, MEDIUM = 2, SHORT = 3, DEFAULT = MEDIUM;
+
+    protected JavaCalendar calendar = new JavaGregorianCalendar();
+
+    public abstract string Format(JavaDate date);
+
+    public abstract JavaDate Parse(string source);
+
+    public JavaCalendar GetCalendar() => calendar;
+
+    public void SetCalendar(JavaCalendar value) => calendar = value;
+
+    public JavaTimeZone GetTimeZone() => calendar.GetTimeZone();
+
+    public void SetTimeZone(JavaTimeZone zone) => calendar.SetTimeZone(zone);
+
+    public bool IsLenient() => calendar.IsLenient();
+
+    public void SetLenient(bool lenient) => calendar.SetLenient(lenient);
+
+    private static readonly string[] DatePatterns = { "EEEE, MMMM d, y", "MMMM d, y", "MMM d, y", "M/d/yy" };
+    private static readonly string[] TimePatterns = { "h:mm:ss a zzzz", "h:mm:ss a z", "h:mm:ss a", "h:mm a" };
+
+    public static JavaDateFormat GetDateInstance() => GetDateInstance(DEFAULT);
+
+    public static JavaDateFormat GetDateInstance(int style) => new JavaSimpleDateFormat(DatePatterns[style]);
+
+    public static JavaDateFormat GetDateInstance(int style, CultureInfo locale) =>
+        new JavaSimpleDateFormat(DatePatterns[style], locale);
+
+    public static JavaDateFormat GetTimeInstance() => GetTimeInstance(DEFAULT);
+
+    public static JavaDateFormat GetTimeInstance(int style) => new JavaSimpleDateFormat(TimePatterns[style]);
+
+    public static JavaDateFormat GetDateTimeInstance() => GetDateTimeInstance(DEFAULT, DEFAULT);
+
+    public static JavaDateFormat GetDateTimeInstance(int dateStyle, int timeStyle) =>
+        new JavaSimpleDateFormat(DatePatterns[dateStyle] + ", " + TimePatterns[timeStyle]);
+
+    public static JavaDateFormat GetInstance() => GetDateTimeInstance(SHORT, SHORT);
+
+    public virtual object Clone()
+    {
+        var copy = (JavaDateFormat) MemberwiseClone();
+        copy.calendar = (JavaCalendar) calendar.Clone();
+        return copy;
+    }
+}
+
+/// <summary>
+/// java.text.SimpleDateFormat: Java's pattern letters (G y Y M L d D E u a H k K h m s S z Z X w W F), quoted text
+/// between apostrophes. Names are the culture's (English by default, as Java's Locale.US); a zone is written as
+/// GMT+hh:mm where Java writes an abbreviation (CET), but for UTC and GMT. Parsing reads a number field's digits, as
+/// many as its letters when another number field follows without text between, and a two-digit yy in the century
+/// around now; text left after the pattern is ignored, as Java's parse(String) does.
+/// </summary>
+public class JavaSimpleDateFormat : JavaDateFormat
+{
+    private string pattern = "";
+    private readonly CultureInfo culture;
+    private List<(char letter, int count, string? text)> tokens = new();
+
+    public JavaSimpleDateFormat() : this("M/d/yy, h:mm a") { }
+
+    public JavaSimpleDateFormat(string pattern) : this(pattern, CultureInfo.InvariantCulture) { }
+
+    public JavaSimpleDateFormat(string pattern, CultureInfo locale)
+    {
+        culture = locale.Name == "" ? CultureInfo.GetCultureInfo("en-US") : locale;
+        ApplyPattern(pattern);
+    }
+
+    public string ToPattern() => pattern;
+
+    public void ApplyPattern(string value)
+    {
+        var list = new List<(char, int, string?)>();
+        var text = new StringBuilder();
+        int i = 0;
+        while (i < value.Length)
+        {
+            char c = value[i];
+            if (c == '\'')
+            {
+                if (i + 1 < value.Length && value[i + 1] == '\'') { text.Append('\''); i += 2; continue; }
+                int end = value.IndexOf('\'', i + 1);
+                while (end >= 0 && end + 1 < value.Length && value[end + 1] == '\'')
+                {
+                    text.Append(value, i + 1, end - i - 1).Append('\'');
+                    i = end + 1;
+                    end = value.IndexOf('\'', i + 1);
+                }
+                if (end < 0) throw new ArgumentException("Unterminated quote");
+                text.Append(value, i + 1, end - i - 1);
+                i = end + 1;
+            }
+            else if (c is >= 'a' and <= 'z' or >= 'A' and <= 'Z')
+            {
+                if ("GyYMLdDEuaHkKhmsSzZXwWF".IndexOf(c) < 0) throw new ArgumentException("Illegal pattern character '" + c + "'");
+                if (text.Length > 0) { list.Add(('\0', 0, text.ToString())); text.Clear(); }
+                int n = 1;
+                while (i + n < value.Length && value[i + n] == c) n++;
+                list.Add((c, n, null));
+                i += n;
+            }
+            else { text.Append(c); i++; }
+        }
+        if (text.Length > 0) list.Add(('\0', 0, text.ToString()));
+        pattern = value;
+        tokens = list;
+    }
+
+    private DateTimeFormatInfo Names => culture.DateTimeFormat;
+
+    public override string Format(JavaDate date)
+    {
+        var c = (JavaCalendar) calendar.Clone();
+        c.SetTime(date);
+        var sb = new StringBuilder();
+        foreach (var (letter, n, text) in tokens)
+        {
+            if (text != null) { sb.Append(text); continue; }
+            switch (letter)
+            {
+                case 'G': sb.Append(c.Get(JavaCalendar.ERA) == 1 ? "AD" : "BC"); break;
+                case 'y':
+                case 'Y':
+                    int year = c.Get(JavaCalendar.YEAR);
+                    sb.Append(n == 2 ? (year % 100).ToString("00") : Pad(year, n));
+                    break;
+                case 'M':
+                case 'L':
+                    int month = c.Get(JavaCalendar.MONTH);
+                    sb.Append(n >= 4 ? Names.MonthNames[month] : n == 3 ? Names.AbbreviatedMonthNames[month] : Pad(month + 1, n));
+                    break;
+                case 'd': sb.Append(Pad(c.Get(JavaCalendar.DAY_OF_MONTH), n)); break;
+                case 'D': sb.Append(Pad(c.Get(JavaCalendar.DAY_OF_YEAR), n)); break;
+                case 'E':
+                    int dow = c.Get(JavaCalendar.DAY_OF_WEEK) - 1;
+                    sb.Append(n >= 4 ? Names.DayNames[dow] : Names.AbbreviatedDayNames[dow]);
+                    break;
+                case 'u': sb.Append(Pad((c.Get(JavaCalendar.DAY_OF_WEEK) + 5) % 7 + 1, n)); break;
+                case 'a': sb.Append(c.Get(JavaCalendar.AM_PM) == 0 ? "AM" : "PM"); break;
+                case 'H': sb.Append(Pad(c.Get(JavaCalendar.HOUR_OF_DAY), n)); break;
+                case 'k': sb.Append(Pad(c.Get(JavaCalendar.HOUR_OF_DAY) == 0 ? 24 : c.Get(JavaCalendar.HOUR_OF_DAY), n)); break;
+                case 'K': sb.Append(Pad(c.Get(JavaCalendar.HOUR), n)); break;
+                case 'h': sb.Append(Pad(c.Get(JavaCalendar.HOUR) == 0 ? 12 : c.Get(JavaCalendar.HOUR), n)); break;
+                case 'm': sb.Append(Pad(c.Get(JavaCalendar.MINUTE), n)); break;
+                case 's': sb.Append(Pad(c.Get(JavaCalendar.SECOND), n)); break;
+                case 'S': sb.Append(Pad(c.Get(JavaCalendar.MILLISECOND), n)); break;
+                case 'w': sb.Append(Pad(c.Get(JavaCalendar.WEEK_OF_YEAR), n)); break;
+                case 'W': sb.Append(Pad(c.Get(JavaCalendar.WEEK_OF_MONTH), n)); break;
+                case 'F': sb.Append(Pad(c.Get(JavaCalendar.DAY_OF_WEEK_IN_MONTH), n)); break;
+                case 'z':
+                case 'Z':
+                case 'X':
+                    int offset = c.Get(JavaCalendar.ZONE_OFFSET) + c.Get(JavaCalendar.DST_OFFSET);
+                    sb.Append(Zone(letter, n, offset, c.GetTimeZone().GetID()));
+                    break;
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static string Pad(int value, int count) =>
+        value < 0 ? "-" + Pad(-value, count) : value.ToString(CultureInfo.InvariantCulture).PadLeft(count, '0');
+
+    private static string Zone(char letter, int n, int offset, string id)
+    {
+        string sign = offset < 0 ? "-" : "+";
+        int minutes = Math.Abs(offset) / 60000;
+        string hh = (minutes / 60).ToString("00"), mm = (minutes % 60).ToString("00");
+        return letter switch
+        {
+            'z' => offset == 0 && (id == "UTC" || id == "GMT") ? id : "GMT" + sign + hh + ":" + mm,
+            'Z' => sign + hh + mm,
+            _ => offset == 0 ? "Z" : n == 1 ? sign + hh : n == 2 ? sign + hh + mm : sign + hh + ":" + mm,
+        };
+    }
+
+    private static bool IsNumber(char letter) => "yYMLdDuHkKhmswWFS".IndexOf(letter) >= 0;
+
+    public override JavaDate Parse(string source)
+    {
+        var c = (JavaCalendar) calendar.Clone();
+        c.Clear();
+        int pos = 0;
+        bool pm = false, hasAmPm = false;
+        int hour12 = -1;
+        for (int t = 0; t < tokens.Count; t++)
+        {
+            var (letter, n, text) = tokens[t];
+            if (text != null)
+            {
+                if (string.CompareOrdinal(source, pos, text, 0, text.Length) != 0) throw Fail(source, pos);
+                pos += text.Length;
+                continue;
+            }
+            int start = pos;
+            if (IsNumber(letter) && !(n >= 3 && letter is 'M' or 'L'))
+            {
+                bool abutting = t + 1 < tokens.Count && tokens[t + 1].text == null && IsNumber(tokens[t + 1].letter);
+                bool negative = pos < source.Length && source[pos] == '-' && letter is 'y' or 'Y';
+                if (negative) pos++;
+                int digitsStart = pos;
+                while (pos < source.Length && char.IsDigit(source[pos]) && (!abutting || pos - digitsStart < n)) pos++;
+                if (pos == digitsStart) throw Fail(source, start);
+                int value = int.Parse(source.AsSpan(digitsStart, pos - digitsStart), NumberStyles.None, CultureInfo.InvariantCulture);
+                if (negative) value = -value;
+                switch (letter)
+                {
+                    case 'y':
+                    case 'Y':
+                        if (n <= 2 && pos - digitsStart == 2 && !negative)
+                        {
+                            int now = DateTime.Now.Year - 80;
+                            value += now / 100 * 100;
+                            if (value < now) value += 100;
+                        }
+                        c.Set(JavaCalendar.YEAR, value);
+                        break;
+                    case 'M':
+                    case 'L': c.Set(JavaCalendar.MONTH, value - 1); break;
+                    case 'd': c.Set(JavaCalendar.DAY_OF_MONTH, value); break;
+                    case 'D': c.Set(JavaCalendar.DAY_OF_YEAR, value); break;
+                    case 'H': c.Set(JavaCalendar.HOUR_OF_DAY, value); break;
+                    case 'k': c.Set(JavaCalendar.HOUR_OF_DAY, value == 24 ? 0 : value); break;
+                    case 'K': hour12 = value; break;
+                    case 'h': hour12 = value == 12 ? 0 : value; break;
+                    case 'm': c.Set(JavaCalendar.MINUTE, value); break;
+                    case 's': c.Set(JavaCalendar.SECOND, value); break;
+                    case 'S': c.Set(JavaCalendar.MILLISECOND, value); break;
+                }
+                continue;
+            }
+            switch (letter)
+            {
+                case 'M':
+                case 'L':
+                    c.Set(JavaCalendar.MONTH, Match(source, ref pos, Names.MonthNames, Names.AbbreviatedMonthNames));
+                    break;
+                case 'E': Match(source, ref pos, Names.DayNames, Names.AbbreviatedDayNames); break;
+                case 'a':
+                    int ampm = Match(source, ref pos, new[] { "AM", "PM" }, new[] { "AM", "PM" });
+                    hasAmPm = true;
+                    pm = ampm == 1;
+                    break;
+                case 'G': c.Set(JavaCalendar.ERA, Match(source, ref pos, new[] { "BC", "AD" }, new[] { "BC", "AD" })); break;
+                default:
+                    if (!ParseZone(source, ref pos, c)) throw Fail(source, start);
+                    break;
+            }
+        }
+        if (hour12 >= 0)
+        {
+            c.Set(JavaCalendar.HOUR, hour12);
+            c.Set(JavaCalendar.AM_PM, pm ? 1 : 0);
+        }
+        else if (hasAmPm) c.Set(JavaCalendar.AM_PM, pm ? 1 : 0);
+        try { return c.GetTime(); }
+        catch (ArgumentException) { throw Fail(source, pos); }
+    }
+
+    private static JavaParseException Fail(string source, int pos) =>
+        new("Unparseable date: \"" + source + "\"", pos);
+
+    private int Match(string source, ref int pos, string[] full, string[] shortNames)
+    {
+        foreach (var names in new[] { full, shortNames })
+        {
+            for (int i = 0; i < names.Length; i++)
+            {
+                string name = names[i];
+                if (name.Length > 0 && string.Compare(source, pos, name, 0, name.Length, true, culture) == 0
+                    && pos + name.Length <= source.Length)
+                {
+                    pos += name.Length;
+                    return i;
+                }
+            }
+        }
+        throw Fail(source, pos);
+    }
+
+    private static bool ParseZone(string source, ref int pos, JavaCalendar c)
+    {
+        int p = pos;
+        if (p < source.Length && source[p] == 'Z')
+        {
+            pos = p + 1;
+            SetOffset(c, 0);
+            return true;
+        }
+        bool named = false;
+        foreach (string id in new[] { "GMT", "UTC" })
+        {
+            if (string.CompareOrdinal(source, p, id, 0, 3) == 0) { p += 3; named = true; break; }
+        }
+        if (p < source.Length && (source[p] == '+' || source[p] == '-'))
+        {
+            int sign = source[p] == '-' ? -1 : 1;
+            int q = p + 1, digits = q;
+            while (q < source.Length && char.IsDigit(source[q]) && q - digits < 4) q++;
+            int hours, minutes = 0;
+            if (q < source.Length && source[q] == ':' && q - digits is 1 or 2)
+            {
+                hours = int.Parse(source.AsSpan(digits, q - digits));
+                int m = q + 1;
+                if (m + 2 > source.Length || !char.IsDigit(source[m]) || !char.IsDigit(source[m + 1])) return false;
+                minutes = int.Parse(source.AsSpan(m, 2));
+                q = m + 2;
+            }
+            else if (q - digits == 4) { hours = int.Parse(source.AsSpan(digits, 2)); minutes = int.Parse(source.AsSpan(digits + 2, 2)); }
+            else if (q - digits is 1 or 2) hours = int.Parse(source.AsSpan(digits, q - digits));
+            else return false;
+            pos = q;
+            SetOffset(c, sign * (hours * 3600000 + minutes * 60000));
+            return true;
+        }
+        if (named)
+        {
+            pos = p;
+            SetOffset(c, 0);
+            return true;
+        }
+        int end = p;
+        while (end < source.Length && (char.IsLetter(source[end]) || source[end] == '/' || source[end] == '_')) end++;
+        if (end == p) return false;
+        var zone = JavaTimeZone.GetTimeZone(source.Substring(p, end - p));
+        if (zone.GetID() == "GMT") return false;
+        c.SetTimeZone(zone);
+        pos = end;
+        return true;
+    }
+
+    private static void SetOffset(JavaCalendar c, int offset)
+    {
+        c.Set(JavaCalendar.ZONE_OFFSET, offset);
+        c.Set(JavaCalendar.DST_OFFSET, 0);
+    }
+
+    public override string ToString() => pattern;
+}
+
+/// <summary>
+/// java.text.MessageFormat: {n} is the n-th argument, a number as NumberFormat's (#,##0.###), a JavaDate as
+/// DateFormat's SHORT date and time, null as "null"; {n,number}, {n,number,integer|percent|pattern}, {n,date[,style
+/// or pattern]} and {n,time[,style or pattern]} as Java's. '' is an apostrophe, and text between apostrophes is
+/// literal. A {n} with no argument stays {n}, as in Java. The culture is the invariant one (Locale.US's symbols) unless
+/// one is given.
+/// </summary>
+public class JavaMessageFormat
+{
+    private string pattern = "";
+    private readonly CultureInfo culture;
+
+    public JavaMessageFormat(string pattern) : this(pattern, CultureInfo.InvariantCulture) { }
+
+    public JavaMessageFormat(string pattern, CultureInfo locale)
+    {
+        culture = locale;
+        ApplyPattern(pattern);
+    }
+
+    public void ApplyPattern(string value) => pattern = value;
+
+    public string ToPattern() => pattern;
+
+    /// <summary>MessageFormat.format(pattern, arguments...), the static one.</summary>
+    public static string FormatPattern(string pattern, params object?[]? arguments) =>
+        new JavaMessageFormat(pattern).Format(arguments);
+
+    public string Format(params object?[]? arguments)
+    {
+        arguments ??= Array.Empty<object?>();
+        var sb = new StringBuilder();
+        bool quoted = false;
+        for (int i = 0; i < pattern.Length; i++)
+        {
+            char c = pattern[i];
+            if (c == '\'')
+            {
+                if (i + 1 < pattern.Length && pattern[i + 1] == '\'') { sb.Append('\''); i++; }
+                else quoted = !quoted;
+            }
+            else if (c == '{' && !quoted)
+            {
+                int depth = 1, j = i + 1;
+                while (j < pattern.Length && depth > 0)
+                {
+                    if (pattern[j] == '{') depth++;
+                    else if (pattern[j] == '}') depth--;
+                    if (depth > 0) j++;
+                }
+                if (j >= pattern.Length) throw new ArgumentException("Unmatched braces in the pattern.");
+                sb.Append(Element(pattern.Substring(i + 1, j - i - 1), arguments));
+                i = j;
+            }
+            else sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    private string Element(string element, object?[] arguments)
+    {
+        string[] parts = element.Split(',', 3);
+        if (!int.TryParse(parts[0].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int index))
+            throw new ArgumentException("can't parse argument number: " + parts[0]);
+        if (index >= arguments.Length) return "{" + parts[0].Trim() + "}";
+        object? arg = arguments[index];
+        if (arg == null) return "null";
+        string type = parts.Length > 1 ? parts[1].Trim() : "";
+        string style = parts.Length > 2 ? parts[2].Trim() : "";
+        switch (type)
+        {
+            case "number":
+                double d = Convert.ToDouble(arg, CultureInfo.InvariantCulture);
+                return style switch
+                {
+                    "" => new JavaDecimalFormat("#,##0.###", culture).Format(d),
+                    "integer" => new JavaDecimalFormat("#,##0", culture).Format(d),
+                    "percent" => new JavaDecimalFormat("#,##0%", culture).Format(d),
+                    _ => new JavaDecimalFormat(style, culture).Format(d),
+                };
+            case "date":
+            case "time":
+                int s = style switch { "short" => SHORT, "long" => LONG, "full" => FULL, "" or "medium" => MEDIUM, _ => -1 };
+                JavaDateFormat f = s < 0 ? new JavaSimpleDateFormat(style)
+                    : type == "date" ? JavaDateFormat.GetDateInstance(s) : JavaDateFormat.GetTimeInstance(s);
+                return f.Format((JavaDate) arg);
+        }
+        return arg switch
+        {
+            string str => str,
+            JavaDate date => JavaDateFormat.GetDateTimeInstance(SHORT, SHORT).Format(date),
+            sbyte or short or int or long or byte or ushort or uint or ulong =>
+                new JavaDecimalFormat("#,##0.###", culture).Format(Convert.ToDouble(arg, CultureInfo.InvariantCulture)),
+            float or double or decimal =>
+                new JavaDecimalFormat("#,##0.###", culture).Format(Convert.ToDouble(arg, CultureInfo.InvariantCulture)),
+            _ => JavaString.ValueOf(arg),
+        };
+    }
+
+    private const int FULL = JavaDateFormat.FULL, LONG = JavaDateFormat.LONG, MEDIUM = JavaDateFormat.MEDIUM,
+        SHORT = JavaDateFormat.SHORT;
 }
 
 public class JavaGeneralSecurityException : Exception
