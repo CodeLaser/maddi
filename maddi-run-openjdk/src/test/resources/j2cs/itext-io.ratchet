@@ -45,10 +45,12 @@
 # 2026-12-08, aef42bd90: compilingFiles 212 -> 220, unmappedJdkUses 75 -> 39, errors 55 -> 21: likely URLConnection and HttpURLConnection,
 # PrivilegedAction, File.toURI, Inflater, toOctalString, DataInput, BufferUnderflowException, getEnumConstants,
 # the anonymous catch variable; not bisected.
+# 2026-12-08, 5e457e740: compilingFiles 220 -> 221, unmappedJdkUses 39 -> 32, errors 21 -> 17: likely CharBuffer, URLConnection's content type guesses
+# and Files' attributes; not bisected.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
-compilingFiles	220
-unmappedJdkUses	39
-errors	21
+compilingFiles	221
+unmappedJdkUses	32
+errors	17

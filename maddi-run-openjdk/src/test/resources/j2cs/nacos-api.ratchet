@@ -14,10 +14,12 @@
 # 2026-12-08, 023f802b7: compilingFiles 243 -> 246, unmappedJdkUses 473 -> 465, errors 488 -> 471, likely java.util.logging
 # and Properties (d239b566f, 64c965d37) and the general fixes up to 023f802b7 (not bisected).
 # 2026-12-08, 22b077bb2: errors 471 -> 470: likely one attribute for a field and its getter (ServiceInfo's JsonIgnore); not bisected.
+# 2026-12-08, 5e457e740: compilingFiles 246 -> 252, unmappedJdkUses 465 -> 441, errors 470 -> 449: likely InetAddress and NetworkInterface, Files'
+# attributes, StringJoiner, Class.getConstructor and Character.toString; not bisected.
 types	274
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	274
-compilingFiles	246
-unmappedJdkUses	465
-errors	470
+compilingFiles	252
+unmappedJdkUses	441
+errors	449

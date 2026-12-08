@@ -116,10 +116,11 @@
 # not bisected.
 # 2026-12-08, 1c53b70c0: compilingFiles 307 -> 308, errors 146 -> 144: likely the wildcard interfaces (a parameter of a wildcard type, a wildcard-parameter method reached
 # through a wildcard); not bisected.
+# 2026-12-08, 5e457e740: unmappedJdkUses 137 -> 135, errors 144 -> 141: likely URI.normalize and URLConnection's content type guesses (4694d3e6d); not bisected.
 types	346
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	346
 compilingFiles	308
-unmappedJdkUses	137
-errors	144
+unmappedJdkUses	135
+errors	141
