@@ -1749,6 +1749,35 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * collect(Collectors.toList()) into a list of a supertype of the stream's elements, which Java infers from the
+     * target (iText sign's CountryServiceContext: a List<Certificate> of X509Certificates): ToList of the supertype.
+     * Java's run and .NET's print the same.
+     */
+    @Test
+    public void collectToSupertypeList() {
+        String cs = behaves("Shapes", """
+                package org.example.shapes;
+                import java.util.List;
+                import java.util.Set;
+                import java.util.stream.Collectors;
+                public class Shapes {
+                    static class Shape { String name() { return "shape"; } }
+                    static final class Circle extends Shape { @Override String name() { return "circle"; } }
+                    static Circle circle(int i) { return new Circle(); }
+                    public static void main(String[] args) {
+                        List<Integer> ids = List.of(1, 2, 3);
+                        List<Shape> shapes = ids.stream().map(i -> circle(i)).collect(Collectors.toList());
+                        Set<Shape> set = ids.stream().map(Shapes::circle).collect(Collectors.toSet());
+                        shapes.add(new Shape());
+                        System.out.println(shapes.size() + " " + shapes.get(3).name() + " " + set.size());
+                    }
+                }
+                """);
+        contains(cs, ".ToList<Shape>()");
+        contains(cs, ".ToHashSet<Shape>()");
+    }
+
+    /**
      * A PrintWriter over a writer is the writer itself, over a stream a StreamWriter (C#'s TextWriter is abstract;
      * iText kernel's XmlDomWriter); an OutputStreamWriter of a charset's name has JavaCharsets.ForName's encoding,
      * without a byte order mark (XMPSerializerRDF). Java's run and .NET's print the same.

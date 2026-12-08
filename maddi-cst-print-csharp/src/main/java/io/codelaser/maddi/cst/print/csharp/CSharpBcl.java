@@ -710,17 +710,42 @@ final class CSharpBcl implements LibraryMapping {
                && mr.methodInfo().parameters().isEmpty() && mr.scope().parameterizedType().arrays() == 0;
     }
 
-        /** {@code stream.collect(Collectors.toList())}: LINQ's ToList(), and so on; the compatibility library otherwise. */
+    /**
+     * The collected result's element type is a reference type other than the stream's: a supertype Java inferred
+     * from the target.
+     */
+    private static boolean widened(MethodCall call) {
+        if (call.object() == null || call.object().parameterizedType() == null || call.parameterizedType() == null) {
+            return false;
+        }
+        List<ParameterizedType> stream = call.object().parameterizedType().parameters();
+        List<ParameterizedType> result = call.parameterizedType().parameters();
+        if (stream.size() != 1 || result.size() != 1) return false;
+        ParameterizedType from = stream.getFirst();
+        ParameterizedType to = result.getFirst();
+        if (from.typeInfo() == null || to.typeInfo() == null || from.typeInfo() == to.typeInfo()
+            || from.arrays() != to.arrays() || from.isTypeParameter() || to.isTypeParameter()) {
+            return false;
+        }
+        return !CSharpTypeName.valueReference(from) && !CSharpTypeName.valueReference(to)
+               && !CSharpValueNulls.candidate(from) && !CSharpValueNulls.candidate(to)
+               && !from.isPrimitiveExcludingVoid() && !to.isPrimitiveExcludingVoid()
+               && !CSharpContext.program().struct(from.typeInfo()) && !CSharpContext.program().struct(to.typeInfo());
+    }
+
+    /** {@code stream.collect(Collectors.toList())}: LINQ's ToList(), and so on; the compatibility library otherwise. */
     private static String collect(MethodCall call) {
         if (call != null && call.parameterExpressions().size() == 1
             && CSharpExpressionPrinter.unwrap(call.parameterExpressions().getFirst()) instanceof MethodCall collector
             && "java.util.stream.Collectors".equals(collector.methodInfo().typeInfo().fullyQualifiedName())) {
             int n = collector.parameterExpressions().size();
             switch (collector.methodInfo().name() + "/" + n) {
+                // a supertype of the elements, which Java infers from the target (List<Certificate> of a stream of
+                // X509Certificate, iText sign's CountryServiceContext): the result's, by IEnumerable's covariance
                 case "toList/0", "toUnmodifiableList/0":
-                    return "$0.ToList()";
+                    return widened(call) ? "$0.ToList<{R0}>()" : "$0.ToList()";
                 case "toSet/0", "toUnmodifiableSet/0":
-                    return "$0.ToHashSet()";
+                    return widened(call) ? "$0.ToHashSet<{R0}>()" : "$0.ToHashSet()";
                 case "joining/0":
                     return "string.Concat($0)";
                 case "joining/1":
