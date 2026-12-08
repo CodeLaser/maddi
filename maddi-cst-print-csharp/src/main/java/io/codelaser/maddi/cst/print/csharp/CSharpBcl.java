@@ -264,11 +264,13 @@ final class CSharpBcl implements LibraryMapping {
         // a read-only collection (CSharpReadOnly) has LINQ's Contains
         // a Collection<?> or Set<?> is C#'s non-generic IEnumerable, which has no Count: the compatibility library's
         // Size and IsEmpty, and its Contains over objects (CodeLaser/maddi#191)
-        chooser("java.util.Collection.size/0", (method, call) -> nonGenericReceiver(call)
+        // a program class that extends AbstractCollection or AbstractSet, JavaCollection or JavaSet: their Java
+        // methods, as ICollection's Count is explicit there
+        chooser("java.util.Collection.size/0", (method, call) -> nonGenericReceiver(call) || javaCollectionReceiver(call)
                 ? rule("$0.Size()", COMPAT) : rule("$0.Count"));
-        chooser("java.util.Collection.isEmpty/0", (method, call) -> nonGenericReceiver(call)
+        chooser("java.util.Collection.isEmpty/0", (method, call) -> nonGenericReceiver(call) || javaCollectionReceiver(call)
                 ? rule("$0.IsEmpty()", COMPAT) : rule("$0.Count == 0"));
-        chooser("java.util.Collection.contains/1", (method, call) -> nonGenericReceiver(call)
+        chooser("java.util.Collection.contains/1", (method, call) -> nonGenericReceiver(call) || javaCollectionReceiver(call)
                 ? rule("$0.Contains($1)", COMPAT) : objectArgument(call) && !readOnlyReceiver(call)
                 ? rule("$0.ContainsObject($1)", COMPAT) : readOnlyReceiver(call)
                 ? rule("$0.Contains($1)", LINQ) : rule("$0.Contains($1)"));
@@ -621,6 +623,29 @@ final class CSharpBcl implements LibraryMapping {
                && ve.parameterizedType() != null && ve.parameterizedType().typeInfo() != null
                && LIST_BASES.contains(ve.parameterizedType().typeInfo().fullyQualifiedName());
     }
+
+    /**
+     * The receiver's type is a class of the program that extends AbstractCollection or AbstractSet, or implements Set
+     * itself: C# has it as the compatibility library's JavaCollection or JavaSet, whose Java methods it calls.
+     */
+    static boolean javaCollectionReceiver(MethodCall call) {
+        if (call == null || call.object() == null || call.object().parameterizedType() == null
+            || call.object().parameterizedType().arrays() > 0) {
+            return false;
+        }
+        TypeInfo t = call.object().parameterizedType().typeInfo();
+        if (t == null || !CSharpNames.translated(t) || t.isInterface()) return false;
+        for (TypeInfo c : CstQueries.classChain(t)) {
+            if (!CSharpNames.translated(c)) {
+                return JAVA_COLLECTION_BASES.contains(c.fullyQualifiedName());
+            }
+            if (directSet(c)) return true;
+        }
+        return false;
+    }
+
+    private static final Set<String> JAVA_COLLECTION_BASES = Set.of("java.util.AbstractCollection",
+            "java.util.AbstractSet");
 
     /** The receiver is a collection parameter that is read-only in C# ({@link CSharpReadOnly}). */
     private static boolean readOnlyReceiver(MethodCall call) {

@@ -1128,6 +1128,57 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A class extending AbstractCollection (iText kernel's PdfDictionaryValues) extends the compatibility library's
+     * JavaCollection, whose Java methods it overrides and which is an ICollection on them: a foreach, Count, and the
+     * inherited remove through the iterator. Java's run and .NET's print the same.
+     */
+    @Test
+    public void abstractCollectionSubclass() {
+        String cs = behaves("Views", """
+                package org.example.views;
+                import java.util.AbstractCollection;
+                import java.util.ArrayList;
+                import java.util.Collection;
+                import java.util.Iterator;
+                import java.util.List;
+                public class Views {
+                    static final class Doubled extends AbstractCollection<Integer> {
+                        private final List<Integer> list;
+                        Doubled(List<Integer> list) { this.list = list; }
+                        @Override public boolean add(Integer i) { return list.add(i / 2); }
+                        @Override public boolean contains(Object o) {
+                            if (list.contains(o)) return true;
+                            for (Integer i : this) if (i.equals(o)) return true;
+                            return false;
+                        }
+                        @Override public int size() { return list.size(); }
+                        @Override public Iterator<Integer> iterator() {
+                            Iterator<Integer> parent = list.iterator();
+                            return new Iterator<>() {
+                                public boolean hasNext() { return parent.hasNext(); }
+                                public Integer next() { return parent.next() * 2; }
+                                public void remove() { parent.remove(); }
+                            };
+                        }
+                    }
+                    public static void main(String[] args) {
+                        List<Integer> list = new ArrayList<>(List.of(1, 2, 3));
+                        Doubled d = new Doubled(list);
+                        d.add(8);
+                        Collection<Integer> c = d;
+                        int sum = 0;
+                        for (int i : c) sum += i;
+                        boolean removed = d.remove(4);
+                        System.out.println(sum + " " + c.size() + " " + d.contains(6) + " " + removed + " " + list
+                                           + " " + d.isEmpty());
+                    }
+                }
+                """);
+        contains(cs, "class Doubled : JavaCollection<int>");
+        contains(cs, "d.IsEmpty()");
+    }
+
+    /**
      * A library field mapped to a type's member, {@code StandardCharsets.ISO_8859_1} to {@code Encoding.Latin1}, in a
      * class whose property is named like that type ({@code getEncoding()}, iText kernel's PdfString): C# would find the
      * property, so the type is named in full, {@code global::System.Text.Encoding.Latin1}. Java's run and .NET's print

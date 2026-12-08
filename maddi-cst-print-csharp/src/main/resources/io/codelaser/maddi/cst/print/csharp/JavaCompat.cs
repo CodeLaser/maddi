@@ -5126,11 +5126,11 @@ public abstract class JavaNumber : IConvertible
 }
 
 /// <summary>
-/// java.util.AbstractSet as a base class: C#'s ISet has no virtual methods, so a class extending AbstractSet extends
-/// this, whose Java methods are abstract (Iterator, Size) or virtual, as AbstractSet and AbstractCollection have
-/// them, and which is C#'s ISet on them.
+/// java.util.AbstractCollection as a base class: C#'s ICollection has no virtual methods, so a class extending
+/// AbstractCollection extends this, whose Java methods are abstract (Iterator, Size) or virtual, as AbstractCollection
+/// has them, and which is C#'s ICollection on them (iText kernel's PdfDictionaryValues).
 /// </summary>
-public abstract class JavaSet<E> : ISet<E>, IReadOnlyCollection<E>
+public abstract class JavaCollection<E> : ICollection<E>, IReadOnlyCollection<E>
 {
     public abstract IJavaIterator<E> Iterator();
 
@@ -5214,8 +5214,6 @@ public abstract class JavaSet<E> : ISet<E>, IReadOnlyCollection<E>
 
     void ICollection<E>.Add(E item) => Add(item);
 
-    bool ISet<E>.Add(E item) => Add(item);
-
     bool ICollection<E>.Contains(E item) => Contains(item!);
 
     bool ICollection<E>.Remove(E item) => Remove(item!);
@@ -5224,6 +5222,16 @@ public abstract class JavaSet<E> : ISet<E>, IReadOnlyCollection<E>
     {
         foreach (var e in this) array[arrayIndex++] = e;
     }
+}
+
+/// <summary>
+/// java.util.AbstractSet as a base class: C#'s ISet has no virtual methods, so a class extending AbstractSet extends
+/// this, whose Java methods are abstract (Iterator, Size) or virtual, as AbstractSet and AbstractCollection have
+/// them (JavaCollection), and which is C#'s ISet on them.
+/// </summary>
+public abstract class JavaSet<E> : JavaCollection<E>, ISet<E>
+{
+    bool ISet<E>.Add(E item) => Add(item);
 
     void ISet<E>.UnionWith(IEnumerable<E> other)
     {

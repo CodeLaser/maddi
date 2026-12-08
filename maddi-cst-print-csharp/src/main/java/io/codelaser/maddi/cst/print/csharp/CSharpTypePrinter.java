@@ -396,11 +396,14 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 }
                 supers.add("JavaArrayList<" + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
                         .collect(Collectors.joining(", ")) + ">");
-            } else if ("java.util.AbstractSet".equals(parent.typeInfo().fullyQualifiedName())) {
-                // C#'s ISet has no virtual methods: the compatibility library's JavaSet, whose Java methods are
-                // abstract (Iterator, Size) or virtual, and which is an ISet on them
+            } else if ("java.util.AbstractSet".equals(parent.typeInfo().fullyQualifiedName())
+                       || "java.util.AbstractCollection".equals(parent.typeInfo().fullyQualifiedName())) {
+                // C#'s ISet and ICollection have no virtual methods: the compatibility library's JavaSet and
+                // JavaCollection, whose Java methods are abstract (Iterator, Size) or virtual, and which are an ISet
+                // and an ICollection on them
                 CSharpContext.using(CSharpCompat.NAMESPACE);
-                supers.add("JavaSet<" + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
+                String base = parent.typeInfo().simpleName().equals("AbstractSet") ? "JavaSet<" : "JavaCollection<";
+                supers.add(base + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
                         .collect(Collectors.joining(", ")) + ">");
             } else if ("java.util.AbstractMap".equals(parent.typeInfo().fullyQualifiedName())) {
                 // C#'s IDictionary has no virtual methods: the compatibility library's JavaMap, whose entries are
