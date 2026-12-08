@@ -124,7 +124,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             // an explicit implementation (maddi#239): no modifiers, the interface as the class sees it, its member's
             // name: IEnumerator<Block> IEnumerable<Block>.GetEnumerator()
             b.add(new TextImpl((methodInfo.isAsync() ? "async " : "") + returnType(q))).add(SpaceEnum.ONE)
-                    .add(new TextImpl(explicitOwner(typeInfo, explicit, q) + "." + CSharpNames.method(explicit)
+                    .add(new TextImpl(explicitOwner(typeInfo, explicit, methodInfo, q) + "." + CSharpNames.method(explicit)
                                       + typeParameters));
         } else if (overridden != null) {
             // a default method for an inherited interface's method implements it explicitly
@@ -191,8 +191,59 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
 
     /** The interface an explicit implementation names, as {@code type} implements it: {@code IEnumerable<Block>}. */
     static String explicitOwner(TypeInfo type, MethodInfo implemented, Qualification q) {
+        return explicitOwner(type, implemented, null, q);
+    }
+
+    /**
+     * As {@link #explicitOwner(TypeInfo, MethodInfo, Qualification)}, the one of the interface's instances the type
+     * implements whose member has {@code implementation}'s parameters: C# implements an interface more than once,
+     * {@code ITypeConverter<Source<T>, int>} and {@code ITypeConverter<int, Destination<T>>} (AutoMapper).
+     */
+    static String explicitOwner(TypeInfo type, MethodInfo implemented, MethodInfo implementation, Qualification q) {
         ParameterizedType owner = CstSupertypes.asSeen(type, implemented.typeInfo());
+        if (implementation != null && owner != null) {
+            List<ParameterizedType> instances = instances(type, implemented.typeInfo());
+            if (instances.size() > 1) {
+                for (ParameterizedType instance : instances) {
+                    Map<TypeParameter, ParameterizedType> map = CstSupertypes.typeArguments(instance);
+                    if (implemented.parameters().size() != implementation.parameters().size()) break;
+                    boolean all = true;
+                    for (int i = 0; all && i < implemented.parameters().size(); i++) {
+                        // as C# writes them: a type argument int is the CST's Integer
+                        all = CSharpTypeName.argument(CstSupertypes.substitute(
+                                implemented.parameters().get(i).parameterizedType(), map), q)
+                                .equals(CSharpTypeName.argument(implementation.parameters().get(i).parameterizedType(), q));
+                    }
+                    if (all) {
+                        owner = instance;
+                        break;
+                    }
+                }
+            }
+        }
         return CSharpTypeName.of(owner != null ? owner : implemented.typeInfo().asSimpleParameterizedType(), q);
+    }
+
+    /** Every instance of {@code ancestor} among {@code type}'s supertypes, in {@code type}'s type parameters. */
+    private static List<ParameterizedType> instances(TypeInfo type, TypeInfo ancestor) {
+        List<ParameterizedType> found = new ArrayList<>();
+        java.util.Deque<ParameterizedType> todo = new java.util.ArrayDeque<>();
+        if (type.parentClass() != null) todo.add(type.parentClass());
+        todo.addAll(type.interfacesImplemented());
+        int budget = 1000;
+        while (!todo.isEmpty() && budget-- > 0) {
+            ParameterizedType pt = todo.poll();
+            TypeInfo t = pt.typeInfo();
+            if (t == null) continue;
+            if (t.equals(ancestor)) {
+                if (!found.contains(pt)) found.add(pt);
+                continue;
+            }
+            Map<TypeParameter, ParameterizedType> map = CstSupertypes.typeArguments(pt);
+            if (t.parentClass() != null) todo.add(CstSupertypes.substitute(t.parentClass(), map));
+            t.interfacesImplemented().forEach(i -> todo.add(CstSupertypes.substitute(i, map)));
+        }
+        return found;
     }
 
     /** The return type, {@code T?} when the method may return null; {@code ref T}, {@code ref readonly T} (maddi#239). */
