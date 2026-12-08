@@ -2392,6 +2392,40 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * Class.getConstructor of parameter types, its newInstance, and the missing one's NoSuchMethodException (nacos's
+     * factories: driverImplClass.getConstructor(Properties.class)); Character.toString of a char and of a code point
+     * (nacos's Constants). Java's run and .NET's print the same.
+     */
+    @Test
+    public void getConstructorAndCharacterToString() {
+        behaves("Factories", """
+                package org.example.factories;
+                import java.lang.reflect.Constructor;
+                public class Factories {
+                    public static class Service {
+                        private final String name;
+                        public Service(String name) { this.name = name; }
+                        public String name() { return name; }
+                    }
+                    public static void main(String[] args) throws Exception {
+                        Class<?> c = Service.class;
+                        Constructor<?> constructor = c.getConstructor(String.class);
+                        Service s = (Service) constructor.newInstance("svc");
+                        System.out.println(s.name());
+                        try {
+                            c.getConstructor(Integer.class);
+                            System.out.println("found");
+                        } catch (NoSuchMethodException e) {
+                            System.out.println("missing");
+                        }
+                        String sep = Character.toString((char) 65) + Character.toString(0x1F600).length();
+                        System.out.println(sep);
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

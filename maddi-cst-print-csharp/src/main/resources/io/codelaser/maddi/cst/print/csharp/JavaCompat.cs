@@ -1781,6 +1781,10 @@ public static class JavaClass
     public static MethodInfo DeclaredMethod(Type t, string name, params Type[] parameterTypes) =>
         t.GetMethod(name, Declared, parameterTypes) ?? throw new MissingMethodException(t.FullName, name);
 
+    /// <summary>Class.getConstructor: the public constructor of those parameter types; throws where Java does.</summary>
+    public static ConstructorInfo Constructor(Type t, params Type[] parameterTypes) =>
+        t.GetConstructor(parameterTypes) ?? throw new MissingMethodException(t.FullName, ".ctor");
+
     /// <summary>Class.getDeclaredField: the class's own, public or not; throws where Java does.</summary>
     public static FieldInfo DeclaredField(Type t, string name) =>
         t.GetField(name, Declared) ?? throw new MissingFieldException(t.FullName, name);

@@ -921,6 +921,8 @@ member java.lang.Character.toChars/1 -> char.ConvertFromUtf32($1).ToCharArray()
 member java.lang.Character.digit/2 -> JavaCharacter.Digit($1, $2) using Maddi.JavaCompat
 member java.lang.Character.isBmpCodePoint/1 -> JavaCharacter.IsBmpCodePoint($1) using Maddi.JavaCompat
 member java.lang.Character.toCodePoint/2 -> JavaCharacter.ToCodePoint($1, $2) using Maddi.JavaCompat
+member java.lang.Character.toString(char) -> new string($1, 1)
+member java.lang.Character.toString(int) -> char.ConvertFromUtf32($1)
 member java.lang.Math.signum/1 -> JavaMath.Signum($1) using Maddi.JavaCompat
 member java.lang.StrictMath.signum/1 -> JavaMath.Signum($1) using Maddi.JavaCompat
 
@@ -1938,6 +1940,7 @@ member java.lang.Class.getModifiers/0 -> JavaModifier.Of($0) using Maddi.JavaCom
 # Java throws where GetMethod and GetField are null: the compatibility library's, which throw too
 member java.lang.Class.getDeclaredMethod/2 -> JavaClass.DeclaredMethod($0, $*) using Maddi.JavaCompat
 member java.lang.Class.getDeclaredField/1 -> JavaClass.DeclaredField($0, $1) using Maddi.JavaCompat
+member java.lang.Class.getConstructor/1 -> JavaClass.Constructor($0, $*) using Maddi.JavaCompat
 member java.lang.Class.getField/1 -> $0.GetField($1)
 member java.lang.Class.isRecord/0 -> JavaClass.IsRecord($0) using Maddi.JavaCompat
 member java.lang.Class.isMemberClass/0 -> $0.IsNested
