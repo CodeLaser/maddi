@@ -28,6 +28,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -499,14 +501,21 @@ public final class CSharpExpressionPrinter {
         return "this";
     }
 
+    /** The leading type name of a mapping's value, {@code Encoding} of {@code Encoding.Latin1}. */
+    private static final Pattern LEADING_TYPE = Pattern.compile("([A-Z][A-Za-z0-9_]*)\\.");
+
     private static OutputBuilder fieldReference(FieldReference fr, Qualification q) {
         FieldInfo field = fr.fieldInfo();
         if (CSharpContext.isFieldKeyword(field)) return text("field");
         if (!CSharpNames.translated(field.owner())) {
             LibraryMapping.CodeMapping mapped = CSharpContext.libraries().field(field);
             if (mapped != null) {
-                if (mapped.namespace() != null) CSharpContext.using(mapped.namespace());
-                return text(mapped.value());
+                if (mapped.namespace() == null) return text(mapped.value());
+                CSharpContext.using(mapped.namespace());
+                // Encoding.Latin1 in a class with a property Encoding: the member's, so the type in full (CS1061)
+                Matcher type = LEADING_TYPE.matcher(mapped.value());
+                return text(type.lookingAt() && CSharpTypeName.memberHides(type.group(1))
+                        ? "global::" + mapped.namespace() + "." + mapped.value() : mapped.value());
             }
             CSharpContext.message(CSharpPrintCode.UNMAPPED_JDK, fr.scope() != null ? fr.scope() : null,
                     field.owner().fullyQualifiedName() + "." + field.name());

@@ -1128,6 +1128,37 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A library field mapped to a type's member, {@code StandardCharsets.ISO_8859_1} to {@code Encoding.Latin1}, in a
+     * class whose property is named like that type ({@code getEncoding()}, iText kernel's PdfString): C# would find the
+     * property, so the type is named in full, {@code global::System.Text.Encoding.Latin1}. Java's run and .NET's print
+     * the same.
+     */
+    @Test
+    public void mappedFieldHiddenByProperty() {
+        String cs = behaves("Texts", """
+                package org.example.texts;
+                import java.nio.charset.StandardCharsets;
+                public class Texts {
+                    static final class Text {
+                        private final String encoding;
+                        private final byte[] content;
+                        Text(String encoding, byte[] content) { this.encoding = encoding; this.content = content; }
+                        String getEncoding() { return encoding; }
+                        String decode() { return new String(content, StandardCharsets.ISO_8859_1); }
+                    }
+                    public static void main(String[] args) {
+                        Text t = new Text("latin", new byte[] { 104, 105 });
+                        System.out.println(t.getEncoding() + " " + t.decode()
+                                           + " " + new String(new byte[] { 111, 107 }, StandardCharsets.UTF_8));
+                    }
+                }
+                """);
+        contains(cs, "global::System.Text.Encoding.Latin1");
+        contains(cs, "Encoding.UTF8");
+        assertFalse(cs.contains("global::System.Text.Encoding.UTF8"), cs);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

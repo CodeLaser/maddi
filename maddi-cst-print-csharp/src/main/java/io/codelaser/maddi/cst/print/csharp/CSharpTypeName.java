@@ -797,6 +797,11 @@ public final class CSharpTypeName {
         return memberNamed(names, expression);
     }
 
+    /** A member of the type being printed (or of its enclosing types and superclasses), a property too, is {@code name}. */
+    static boolean memberHides(String name) {
+        return memberNamed(List.of(name), true);
+    }
+
     /**
      * A member of the type being printed, of a type it is nested in, or of their superclasses, has one of these
      * names (in an expression, a property's too): C# finds the member before a type of that name.
