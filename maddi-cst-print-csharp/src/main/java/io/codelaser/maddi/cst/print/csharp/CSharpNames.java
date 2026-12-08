@@ -229,7 +229,7 @@ public final class CSharpNames {
             || owner.subTypes().stream().anyMatch(st -> pascal.equals(type(st)))) {
             return name(javaName);
         }
-        return pascal;
+        return name(pascal);
     }
 
     /**
