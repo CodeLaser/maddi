@@ -2760,6 +2760,54 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * Object.wait(timeout) in a synchronized method, of the implicit this: the compatibility library's JavaThreads.Wait,
+     * which waits for ever at 0, as Java's, where Monitor.Wait's 0 does not (nacos's DefaultRequestFuture).
+     */
+    @Test
+    public void waitWithTimeout() {
+        behaves("Futures", """
+                package org.example.futures;
+                public class Futures {
+                    private boolean done;
+                    private String response;
+                    synchronized String get(long timeout) throws InterruptedException {
+                        long end = System.currentTimeMillis() + timeout;
+                        long waitTime = timeout;
+                        while (!done && waitTime > 0) {
+                            wait(waitTime);
+                            waitTime = end - System.currentTimeMillis();
+                        }
+                        return done ? response : "timeout";
+                    }
+                    synchronized String getForever() throws InterruptedException {
+                        while (!done) wait(0);
+                        return response;
+                    }
+                    synchronized void complete(String r) {
+                        response = r;
+                        done = true;
+                        notifyAll();
+                    }
+                    public static void main(String[] args) throws InterruptedException {
+                        Futures f = new Futures();
+                        System.out.println(f.get(20));
+                        Thread t = new Thread(() -> {
+                            try {
+                                Thread.sleep(30);
+                            } catch (InterruptedException e) {
+                                return;
+                            }
+                            f.complete("ok");
+                        });
+                        t.start();
+                        System.out.println(f.getForever() + " " + f.get(10));
+                        t.join();
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

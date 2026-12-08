@@ -6860,6 +6860,17 @@ public sealed class JavaExecutorService : TaskScheduler
 /// </summary>
 public static class JavaThreads
 {
+    /// <summary>
+    /// Object.wait(timeout), in a lock of the object: up to that many milliseconds, 0 for ever, as Java's;
+    /// Monitor.Wait's 0 does not wait. A negative timeout throws, Java's IllegalArgumentException.
+    /// </summary>
+    public static void Wait(object monitor, long timeoutMillis)
+    {
+        if (timeoutMillis < 0) throw new ArgumentException("timeout value is negative");
+        if (timeoutMillis == 0) Monitor.Wait(monitor);
+        else Monitor.Wait(monitor, TimeSpan.FromMilliseconds(timeoutMillis));
+    }
+
     private static readonly ConditionalWeakTable<Thread, StrongBox<bool>> Flags = new();
 
     public static void Interrupt(Thread thread)
