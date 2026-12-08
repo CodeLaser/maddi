@@ -68,6 +68,8 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  *                                                          the next mapping supplies the value template
  * member java.util.UUID.new/2 -> new Guid(...)              a constructor: owner.new
  * field java.lang.System.out -> Console.Out using System
+ * type V3.MessagePack.ExtensionHeader -> V3::MessagePack.ExtensionHeader using extern alias V3
+ *                                                          a type of an assembly referenced under an extern alias
  * override java.lang.AutoCloseable.close/0 -> Dispose       the name of a translated method that overrides it
  * property java.lang.Throwable.getMessage/0 -> Message     a translated method that overrides it is that property
  * annotation com.fasterxml.jackson.annotation.JsonProperty ?has=value -> JsonPropertyName($value)
@@ -234,7 +236,9 @@ public final class CSharpMappingFile implements LibraryMapping {
 
     /** The type a template starts with, {@code StringUtil} of {@code StringUtil.ReplaceAll($*)}. */
     private static final Pattern LEADING_TYPE = Pattern.compile("^(?:new\\s+(?=[A-Z]\\w*\\s*[(<])|(?=[A-Z]\\w*\\s*[.<]))([A-Z]\\w*)");
-    private static final Pattern USING = Pattern.compile("^(.*?)\\s+using\\s+([\\w.]+(?:\\s*,\\s*[\\w.]+)*)\\s*$");
+    // a namespace, or an extern alias directive: using Microsoft.Extensions.Logging, using extern alias V3
+    private static final String USED = "(?:extern alias \\w+|[\\w.]+)";
+    private static final Pattern USING = Pattern.compile("^(.*?)\\s+using\\s+(" + USED + "(?:\\s*,\\s*" + USED + ")*)\\s*$");
     private static final Pattern MEMBER_KEY = Pattern.compile("^(\\S+)((?:\\s+\\?\\S+)*)$");
 
     /** The mapping written in {@code text}; {@code source} names it in error messages. */
