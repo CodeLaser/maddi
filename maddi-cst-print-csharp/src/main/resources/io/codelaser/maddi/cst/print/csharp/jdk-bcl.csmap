@@ -839,7 +839,19 @@ member java.nio.charset.Charset.isSupported/1 -> JavaCharsets.IsSupported($1) us
 member java.nio.charset.Charset.name/0 -> JavaCharsets.Name($0) using Maddi.JavaCompat
 member java.nio.charset.Charset.displayName/0 -> JavaCharsets.Name($0) using Maddi.JavaCompat
 # a CharsetEncoder is its Encoding: canEncode asks it with an exception fallback
-member java.nio.charset.Charset.newEncoder/0 -> $0
+# Charset.newEncoder is an encoder of its own, whose unmappable action can be set (iText commons's EncodingUtil); a
+# CharBuffer to encode is its text, as decode's result is
+member java.nio.charset.Charset.newEncoder/0 -> JavaCharsets.NewEncoder($0) using Maddi.JavaCompat
+member java.nio.charset.CharsetEncoder.onUnmappableCharacter/1 -> JavaCharsets.OnUnmappableCharacter($0, $1) using Maddi.JavaCompat
+member java.nio.charset.CharsetEncoder.encode(CharBuffer) -> JavaCharsets.Encode($0, $1) using Maddi.JavaCompat
+member java.nio.charset.Charset.encode(CharBuffer) -> JavaCharsets.Encode($0, $1) using Maddi.JavaCompat
+member java.nio.charset.Charset.encode(String) -> JavaCharsets.Encode($0, $1) using Maddi.JavaCompat
+member java.nio.CharBuffer.wrap(char[]) -> new string($1)
+member java.nio.CharBuffer.wrap(CharSequence) -> $1.ToString()
+type java.nio.charset.CodingErrorAction -> JavaCodingErrorAction using Maddi.JavaCompat
+field java.nio.charset.CodingErrorAction.IGNORE -> JavaCodingErrorAction.IGNORE using Maddi.JavaCompat
+field java.nio.charset.CodingErrorAction.REPLACE -> JavaCodingErrorAction.REPLACE using Maddi.JavaCompat
+field java.nio.charset.CodingErrorAction.REPORT -> JavaCodingErrorAction.REPORT using Maddi.JavaCompat
 member java.nio.charset.CharsetEncoder.charset/0 -> $0
 member java.nio.charset.CharsetEncoder.canEncode/1 -> JavaCharsets.CanEncode($0, $1) using Maddi.JavaCompat
 # a CharsetDecoder is its Encoding, strict: malformed input throws DecoderFallbackException, Java's

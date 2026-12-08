@@ -1326,7 +1326,7 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                     }
                 }
                 """);
-        contains(cs, "Encoding e = c;");
+        contains(cs, "Encoding e = JavaCharsets.NewEncoder(c);");
         contains(cs, "JavaCharsets.CanEncode(e, \"€\")");
     }
 
@@ -1570,6 +1570,39 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                 """);
         contains(cs, "class Tick : JavaTimerTask");
         contains(cs, "timer.ScheduleAtFixedRate(new Tick(), 0, 5);");
+    }
+
+    /**
+     * A charset's own encoder that ignores what it cannot map, encoding a wrapped char array into a ByteBuffer (iText
+     * commons's EncodingUtil.convertToBytes): JavaCharsets.NewEncoder, OnUnmappableCharacter and Encode. Java's run
+     * and .NET's print the same.
+     */
+    @Test
+    public void encoderIgnoresUnmappable() {
+        String cs = behaves("Encode", """
+                package org.example.encode;
+                import java.nio.ByteBuffer;
+                import java.nio.CharBuffer;
+                import java.nio.charset.Charset;
+                import java.nio.charset.CharsetEncoder;
+                import java.nio.charset.CodingErrorAction;
+                public class Encode {
+                    public static void main(String[] args) throws Exception {
+                        Charset latin = Charset.forName("ISO-8859-1");
+                        CharsetEncoder ce = latin.newEncoder();
+                        ce.onUnmappableCharacter(CodingErrorAction.IGNORE);
+                        ByteBuffer bb = ce.encode(CharBuffer.wrap(new char[] { 'a', '\u00e9', '\u20ac', 'b' }));
+                        bb.rewind();
+                        int lim = bb.limit();
+                        byte[] out = new byte[lim];
+                        bb.get(out, 0, lim);
+                        StringBuilder sb = new StringBuilder();
+                        for (byte b : out) sb.append(b & 0xff).append(' ');
+                        System.out.println(lim + ": " + sb.toString().trim());
+                    }
+                }
+                """);
+        contains(cs, "JavaCharsets.OnUnmappableCharacter(ce, JavaCodingErrorAction.IGNORE);");
     }
 
     /**

@@ -7340,6 +7340,14 @@ public static class JavaPatterns
 /// Java's charset names as .NET encodings: .NET knows the IANA names (UTF-16BE, ISO-8859-1), and with its code pages
 /// registered the Windows ones (cp1252 is windows-1252). An unknown name: UnsupportedEncodingException's ArgumentException.
 /// </summary>
+/// <summary>java.nio.charset.CodingErrorAction, for JavaCharsets.OnUnmappableCharacter.</summary>
+public enum JavaCodingErrorAction
+{
+    IGNORE,
+    REPLACE,
+    REPORT,
+}
+
 public static class JavaCharsets
 {
     static JavaCharsets() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -7413,6 +7421,28 @@ public static class JavaCharsets
     /// Charset.newDecoder: Java's decoder reports malformed input (CharacterCodingException), the encoding throws
     /// (DecoderFallbackException) where it would replace.
     /// </summary>
+    /// <summary>
+    /// Charset.newEncoder: an encoder of its own, whose action on an unmappable character OnUnmappableCharacter sets;
+    /// it replaces one, where Java's new encoder reports it.
+    /// </summary>
+    public static Encoding NewEncoder(Encoding encoding) => (Encoding) encoding.Clone();
+
+    /// <summary>CharsetEncoder.onUnmappableCharacter: IGNORE drops the character, REPLACE writes '?', REPORT throws.</summary>
+    public static Encoding OnUnmappableCharacter(Encoding encoder, JavaCodingErrorAction action)
+    {
+        encoder.EncoderFallback = action switch
+        {
+            JavaCodingErrorAction.IGNORE => new EncoderReplacementFallback(""),
+            JavaCodingErrorAction.REPLACE => new EncoderReplacementFallback("?"),
+            _ => EncoderFallback.ExceptionFallback,
+        };
+        return encoder;
+    }
+
+    /// <summary>CharsetEncoder.encode and Charset.encode of the text (a wrapped CharBuffer): a buffer of its bytes.</summary>
+    public static JavaByteBuffer Encode(Encoding encoder, string text) =>
+        JavaByteBuffer.Wrap((JavaByte[]) (object) encoder.GetBytes(text));
+
     public static Encoding NewDecoder(Encoding encoding)
     {
         var strict = (Encoding) encoding.Clone();
