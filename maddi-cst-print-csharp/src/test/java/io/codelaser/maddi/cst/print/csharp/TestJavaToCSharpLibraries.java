@@ -1357,6 +1357,71 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A ByteArrayOutputStream subclass that reads the protected buf and count and overrides both writes (iText
+     * kernel's MemoryLimitsAwareOutputStream): its own writes, an OutputStreamWriter's through it, writeTo, reset and
+     * toByteArray; a UTF-8 OutputStreamWriter writes no byte order mark at the start. Java's run and .NET's print the
+     * same.
+     */
+    @Test
+    public void byteArrayOutputStreamSubclass() {
+        String cs = behaves("byteArrayOutputStreamSubclass", """
+                package org.example.baos;
+                import java.io.ByteArrayOutputStream;
+                import java.io.IOException;
+                import java.io.OutputStreamWriter;
+                import java.io.Writer;
+                import java.nio.charset.StandardCharsets;
+                import java.util.Arrays;
+                public class Limited extends ByteArrayOutputStream {
+                    private final int max;
+                    private int calls;
+                    Limited(int size, int max) { super(size); this.max = max; }
+                    @Override public synchronized void write(byte[] b, int off, int len) {
+                        calls++;
+                        if (count + len > max) throw new IllegalStateException("over " + (count + len) + " of " + buf.length);
+                        super.write(b, off, len);
+                    }
+                    @Override public synchronized void write(int b) {
+                        if (count + 1 > max) throw new IllegalStateException("over at " + count);
+                        super.write(b);
+                    }
+                    int capacity() { return buf.length; }
+                    public static void main(String[] args) throws IOException {
+                        Limited out = new Limited(2, 10);
+                        out.write(new byte[] {1, 2, 3}, 0, 3);
+                        out.write(-1);
+                        StringBuilder sb = new StringBuilder();
+                        sb.append(out.size()).append(' ').append(out.capacity() >= 4).append(' ')
+                          .append(Arrays.toString(out.toByteArray()));
+                        Writer w = new OutputStreamWriter(out, StandardCharsets.UTF_8);
+                        w.write("ab");
+                        w.flush();
+                        sb.append(' ').append(out.size());
+                        try {
+                            out.write(new byte[8], 0, 8);
+                        } catch (IllegalStateException e) {
+                            sb.append(' ').append(e.getMessage().startsWith("over 14"));
+                        }
+                        ByteArrayOutputStream copy = new ByteArrayOutputStream();
+                        out.writeTo(copy);
+                        out.reset();
+                        out.write(65);
+                        sb.append(' ').append(copy.size()).append(' ').append(out.toString()).append(' ').append(out.calls > 1);
+                        // a UTF-8 writer at a stream's start writes no byte order mark
+                        ByteArrayOutputStream fresh = new ByteArrayOutputStream();
+                        Writer f = new OutputStreamWriter(fresh, StandardCharsets.UTF_8);
+                        f.write("\u00e9");
+                        f.flush();
+                        sb.append(' ').append(fresh.size());
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "public override void Write(sbyte[] b, int off, int len) {");
+        contains(cs, "count + len > max");
+    }
+
+    /**
      * A DataOutputStream's big-endian numbers and modified UTF-8 (iText sign's SignatureIdentifier), read back by a
      * DataInputStream: the bytes and the values. Java's run and .NET's print the same.
      */

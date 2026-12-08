@@ -1839,37 +1839,120 @@ public class ByteArrayInputStream : MemoryStream
     protected override void Dispose(bool disposing) { }
 }
 
-/// <summary>java.io.ByteArrayOutputStream: a MemoryStream that gives a Java byte[].</summary>
-public class ByteArrayOutputStream : MemoryStream
+/// <summary>
+/// java.io.ByteArrayOutputStream, as Java's: the protected <c>buf</c> and <c>count</c> a subclass reads and replaces,
+/// writes it may override (iText kernel's MemoryLimitsAwareOutputStream), and a Stream for .NET's writers.
+/// </summary>
+public class ByteArrayOutputStream : Stream
 {
-    public ByteArrayOutputStream()
+    protected JavaByte[] buf;
+    protected int count;
+
+    public ByteArrayOutputStream() : this(32)
     {
     }
 
-    public ByteArrayOutputStream(int capacity) : base(capacity)
+    public ByteArrayOutputStream(int size)
     {
+        if (size < 0) throw new ArgumentException("Negative initial size: " + size);
+        buf = new JavaByte[size];
     }
 
-    public JavaByte[] ToByteArray() => ToArray().AsSigned();
+    private void EnsureCapacity(int minCapacity)
+    {
+        if (minCapacity - buf.Length <= 0) return;
+        int capacity = buf.Length << 1;
+        if (capacity - minCapacity < 0) capacity = minCapacity;
+        if (capacity < 0) throw new OutOfMemoryException();
+        Array.Resize(ref buf, capacity);
+    }
 
-    public void Write(int b) => WriteByte((byte)b);
+    public virtual void Write(int b)
+    {
+        EnsureCapacity(count + 1);
+        buf[count] = unchecked((JavaByte) b);
+        count += 1;
+    }
+
+#if MADDI_UNSIGNED_BYTES
+    public override void Write(byte[] b, int offset, int length)
+#else
+    public virtual void Write(sbyte[] b, int offset, int length)
+#endif
+    {
+        if (offset < 0 || length < 0 || offset > b.Length - length) throw new ArgumentOutOfRangeException();
+        EnsureCapacity(count + length);
+        Array.Copy(b, offset, buf, count, length);
+        count += length;
+    }
 
 #if !MADDI_UNSIGNED_BYTES
-    // with unsigned bytes, MemoryStream's own Write(byte[], int, int)
-    public void Write(sbyte[] b, int offset, int length) => Write(b.AsUnsigned(), offset, length);
+    // .NET's writers write through the subclass's Java write
+    public override void Write(byte[] b, int offset, int length) => Write(b.AsSigned(), offset, length);
 #endif
 
-    public int Size() => (int)Length;
+    public override void WriteByte(byte value) => Write((int) value);
+
+    public void WriteBytes(JavaByte[] b) => Write(b, 0, b.Length);
+
+    public void WriteTo(Stream output) => output.Write(buf.AsUnsigned(), 0, count);
 
     /// <summary>ByteArrayOutputStream.reset: empty again, the buffer kept.</summary>
-    public void Reset() => SetLength(0);
+    public virtual void Reset() => count = 0;
+
+    public JavaByte[] ToByteArray() => buf.AsSpan(0, count).ToArray();
+
+    /// <summary>MemoryStream's ToArray, the bytes as .NET's.</summary>
+    public byte[] ToArray() => buf.AsUnsigned().AsSpan(0, count).ToArray();
+
+    public int Size() => count;
 
     /// <summary>toString: the bytes in the default charset, UTF-8 as Java's is since 18; or in the one named or given.</summary>
-    public override string ToString() => Encoding.UTF8.GetString(ToArray());
+    public override string ToString() => Encoding.UTF8.GetString(buf.AsUnsigned(), 0, count);
 
-    public string ToString(string charsetName) => JavaCharsets.ForName(charsetName).GetString(ToArray());
+    public string ToString(string charsetName) => JavaCharsets.ForName(charsetName).GetString(buf.AsUnsigned(), 0, count);
 
-    public string ToString(Encoding charset) => charset.GetString(ToArray());
+    public string ToString(Encoding charset) => charset.GetString(buf.AsUnsigned(), 0, count);
+
+    public override bool CanRead => false;
+
+    // seekable at its end, as a MemoryStream written to is: .NET's writers see where it is (no preamble past the start)
+    public override bool CanSeek => true;
+
+    public override bool CanWrite => true;
+
+    public override long Length => count;
+
+    public override long Position
+    {
+        get => count;
+        set
+        {
+            if (value != count) throw new NotSupportedException();
+        }
+    }
+
+    public override void Flush()
+    {
+    }
+
+    public override int Read(byte[] buffer, int offset, int length) => throw new NotSupportedException();
+
+    public override long Seek(long offset, SeekOrigin origin)
+    {
+        long target = origin == SeekOrigin.Begin ? offset : count + offset;
+        if (target != count) throw new NotSupportedException();
+        return count;
+    }
+
+    /// <summary>Shorter keeps the first bytes, as reset does all of them; longer adds zeros.</summary>
+    public override void SetLength(long value)
+    {
+        if (value < 0 || value > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(value));
+        EnsureCapacity((int) value);
+        if (value > count) Array.Clear(buf, count, (int) value - count);
+        count = (int) value;
+    }
 
     /// <summary>Closing a ByteArrayOutputStream has no effect, as in Java: its bytes stay, and it writes on.</summary>
     protected override void Dispose(bool disposing) { }
@@ -6572,6 +6655,17 @@ public static class JavaPatterns
 public static class JavaCharsets
 {
     static JavaCharsets() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
+    /// <summary>
+    /// A writer's encoding: Java's writers write no byte order mark for UTF-8 or UTF-32, where .NET's Encoding.UTF8
+    /// has a preamble that a StreamWriter writes at a stream's start.
+    /// </summary>
+    public static Encoding ForWriter(Encoding charset) => charset switch
+    {
+        UTF8Encoding => new UTF8Encoding(false),
+        UTF32Encoding => new UTF32Encoding(charset.CodePage == 12001, false),
+        _ => charset,
+    };
 
     public static Encoding ForName(string name)
     {

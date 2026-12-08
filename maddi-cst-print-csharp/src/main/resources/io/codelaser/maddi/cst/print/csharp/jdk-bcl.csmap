@@ -1309,6 +1309,8 @@ member java.io.BufferedOutputStream.new/1 -> new BufferedStream($1) using System
 member java.io.BufferedOutputStream.new/2 -> new BufferedStream($1, $2) using System.IO
 member java.io.BufferedInputStream.new/1 -> new BufferedStream($1) using System.IO
 member java.io.OutputStreamWriter.new/1 -> new StreamWriter($1) using System.IO
+# Java writes no byte order mark; a charset by name has none already (JavaCharsets.ForName)
+member java.io.OutputStreamWriter.new(OutputStream,Charset) -> new StreamWriter($1, JavaCharsets.ForWriter($2)) using System.IO, Maddi.JavaCompat
 member java.io.OutputStreamWriter.new/2 -> new StreamWriter($1, $2) using System.IO
 member java.io.InputStreamReader.new/1 -> new StreamReader($1) using System.IO
 member java.io.InputStreamReader.new/2 -> new StreamReader($1, $2) using System.IO
