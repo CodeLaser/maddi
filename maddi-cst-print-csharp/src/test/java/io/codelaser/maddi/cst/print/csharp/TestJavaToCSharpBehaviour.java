@@ -1238,6 +1238,39 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * As {@link #mappedFieldHiddenByProperty}, the member a field: a constant named Encoding (iText kernel's PdfName)
+     * and a field that C# has as the property Encoding, of its getter and setter (MetaFont). Java's run and .NET's print the same.
+     */
+    @Test
+    public void mappedFieldHiddenByField() {
+        String cs = behaves("Names", """
+                package org.example.names;
+                import java.nio.charset.StandardCharsets;
+                public class Names {
+                    static final class Name {
+                        public static final Name Encoding = new Name(new byte[] { 69 });
+                        private final byte[] content;
+                        Name(byte[] content) { this.content = content; }
+                        String text() { return "/" + new String(content, StandardCharsets.ISO_8859_1); }
+                    }
+                    static final class Font {
+                        private String encoding = "win";
+                        public String getEncoding() { return encoding; }
+                        void setEncoding(String encoding) { this.encoding = encoding; }
+                        String face(byte[] b) { return new String(b, StandardCharsets.UTF_8) + " " + encoding; }
+                    }
+                    public static void main(String[] args) {
+                        Font font = new Font();
+                        font.setEncoding("ansi");
+                        System.out.println(Name.Encoding.text() + " " + font.face(new byte[] { 97 }) + " " + font.getEncoding());
+                    }
+                }
+                """);
+        contains(cs, "global::System.Text.Encoding.Latin1");
+        contains(cs, "global::System.Text.Encoding.UTF8");
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

@@ -800,9 +800,20 @@ public final class CSharpTypeName {
         return memberNamed(names, expression);
     }
 
-    /** A member of the type being printed (or of its enclosing types and superclasses), a property too, is {@code name}. */
+    /**
+     * A member of the type being printed (or of its enclosing types and superclasses), a property too, is
+     * {@code name}; a field too, by its C# name: PdfName's constant Encoding, MetaFont's field that is the property
+     * Encoding.
+     */
     static boolean memberHides(String name) {
-        return memberNamed(List.of(name), true);
+        if (memberNamed(List.of(name), true)) return true;
+        for (TypeInfo t = CSharpContext.currentType(); t != null; t = CstQueries.enclosing(t)) {
+            for (TypeInfo c : CstQueries.classChain(t)) {
+                if (!CSharpNames.translated(c)) break;
+                if (c.fields().stream().anyMatch(f -> !f.isSynthetic() && name.equals(CSharpNames.field(f)))) return true;
+            }
+        }
+        return false;
     }
 
     /**
