@@ -210,6 +210,25 @@ public final class CSharpTypeName {
         return true;
     }
 
+    /**
+     * A nested type named in a hoisted type's code ({@link CSharpNames#hoisted}), or code nested in one: its owner
+     * encloses that code in Java, but not in C#, where the hoisted type is beside its primary type.
+     */
+    private static boolean outOfHoistedScope(TypeInfo typeInfo) {
+        TypeInfo owner = CstQueries.enclosing(typeInfo);
+        TypeInfo current = CSharpContext.currentType();
+        if (owner == null || current == null || CSharpNames.hoisted(typeInfo) || !CSharpNames.translated(typeInfo)) {
+            return false;
+        }
+        for (TypeInfo t = current; t != null; t = CSharpNames.hoisted(t) ? null : CstQueries.enclosing(t)) {
+            if (t.equals(owner)) return false;
+        }
+        for (TypeInfo t = current; t != null; t = CstQueries.enclosing(t)) {
+            if (t.equals(owner)) return true;
+        }
+        return false;
+    }
+
     private static boolean nestedInHeader(TypeInfo typeInfo) {
         TypeInfo header = HEADER.get();
         if (header == null || !CSharpNames.translated(typeInfo)) return false;
@@ -782,6 +801,12 @@ public final class CSharpTypeName {
             // #186: Plain implements Factory and names Template; C# does not inherit an interface's member types:
             // the interface as it is named here, then the member type
             return name(CstQueries.enclosing(typeInfo), q) + "." + CSharpNames.type(typeInfo);
+        }
+        if (outOfHoistedScope(typeInfo)) {
+            // CustomList<T>.CustomEnumerator hoisted beside its primary type names CustomList, nested in that
+            // primary type: Java's scope has it, C#'s does not (AutoMapper's UnitTests)
+            if (typeInfo.primaryType() != null) CSharpContext.referenced(CSharpNames.topLevel(typeInfo));
+            return fromPrimaryType(typeInfo);
         }
         if (q == null) {
             CSharpContext.referenced(typeInfo);
