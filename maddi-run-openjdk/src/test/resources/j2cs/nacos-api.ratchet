@@ -9,10 +9,12 @@
 # of the JDK itself); the errors are their types (CS0246, CS0103) before anything of the translation's own.
 # 2026-12-07, maddi 5a24d8eaf: Pattern.compile with flags, String.regionMatches (1 unmapped use; the rest of the gain
 # likely from the Charset or Appendable rows since 7574abf4e): 242 compile, errors 494, unmapped uses 477.
+# 2026-12-08, 87f224854: compilingFiles 242 -> 243, unmappedJdkUses 477 -> 473, errors 494 -> 488: likely the
+# capture of a wildcard with its type parameter's own constraints, or Number's value methods through Convert.
 types	274
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	274
-compilingFiles	242
-unmappedJdkUses	477
-errors	494
+compilingFiles	243
+unmappedJdkUses	473
+errors	488

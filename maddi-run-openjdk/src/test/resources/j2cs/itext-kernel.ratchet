@@ -33,10 +33,12 @@
 # (AES Cipher, SecretKeySpec, IvParameterSpec, KeyGenerator, AlgorithmParameters).
 # 2026-12-08, ca89c9047: compilingFiles 519 -> 525, unmappedJdkUses 103 -> 71, errors 150 -> 111: likely JavaCompat's SAX over XmlReader
 # and DOM's short node types, DocumentType, ProcessingInstruction, isEqualNode, setAttributeNS.
+# 2026-12-08, 87f224854: compilingFiles 525 -> 526, errors 111 -> 84: likely the capture of
+# Point<? extends Number> with Point's own constraints (Clipper's ArePointsClose, DistanceFromLineSqrd).
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	525
+compilingFiles	526
 unmappedJdkUses	71
-errors	111
+errors	84
