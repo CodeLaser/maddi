@@ -60,7 +60,8 @@ member org.w3c.dom.Node.getNodeName/0 -> $0.Name
 member org.w3c.dom.Node.getLocalName/0 -> $0.LocalName
 member org.w3c.dom.Node.getNamespaceURI/0 ->? JavaDom.NamespaceUri($0) using Maddi.JavaCompat
 member org.w3c.dom.Node.getPrefix/0 -> $0.Prefix
-member org.w3c.dom.Node.getNodeType/0 -> $0.NodeType
+# Java's node type is a short, its constants too: XmlNodeType's numbers, white space DOM's text
+member org.w3c.dom.Node.getNodeType/0 -> JavaDom.NodeType($0) using Maddi.JavaCompat
 member org.w3c.dom.Node.getNodeValue/0 -> $0.Value
 member org.w3c.dom.Node.getTextContent/0 -> $0.InnerText
 member org.w3c.dom.Node.setTextContent/1 -> $0.InnerText = $1
@@ -104,12 +105,38 @@ member org.w3c.dom.NamedNodeMap.setNamedItem/1 ->? $0.SetNamedItem($1)
 member org.w3c.dom.NamedNodeMap.setNamedItemNS/1 ->? $0.SetNamedItem($1)
 member org.w3c.dom.NamedNodeMap.removeNamedItem/1 ->? $0.RemoveNamedItem($1)
 member org.w3c.dom.NamedNodeMap.removeNamedItemNS/2 ->? $0.RemoveNamedItem($2, $1 ?? "")
-field org.w3c.dom.Node.ELEMENT_NODE -> XmlNodeType.Element using System.Xml
-field org.w3c.dom.Node.ATTRIBUTE_NODE -> XmlNodeType.Attribute using System.Xml
-field org.w3c.dom.Node.TEXT_NODE -> XmlNodeType.Text using System.Xml
-field org.w3c.dom.Node.CDATA_SECTION_NODE -> XmlNodeType.CDATA using System.Xml
-field org.w3c.dom.Node.COMMENT_NODE -> XmlNodeType.Comment using System.Xml
-field org.w3c.dom.Node.DOCUMENT_NODE -> XmlNodeType.Document using System.Xml
+field org.w3c.dom.Node.ELEMENT_NODE -> JavaDom.ElementNode using Maddi.JavaCompat
+field org.w3c.dom.Node.ATTRIBUTE_NODE -> JavaDom.AttributeNode using Maddi.JavaCompat
+field org.w3c.dom.Node.TEXT_NODE -> JavaDom.TextNode using Maddi.JavaCompat
+field org.w3c.dom.Node.CDATA_SECTION_NODE -> JavaDom.CdataSectionNode using Maddi.JavaCompat
+field org.w3c.dom.Node.ENTITY_REFERENCE_NODE -> JavaDom.EntityReferenceNode using Maddi.JavaCompat
+field org.w3c.dom.Node.ENTITY_NODE -> JavaDom.EntityNode using Maddi.JavaCompat
+field org.w3c.dom.Node.PROCESSING_INSTRUCTION_NODE -> JavaDom.ProcessingInstructionNode using Maddi.JavaCompat
+field org.w3c.dom.Node.COMMENT_NODE -> JavaDom.CommentNode using Maddi.JavaCompat
+field org.w3c.dom.Node.DOCUMENT_NODE -> JavaDom.DocumentNode using Maddi.JavaCompat
+field org.w3c.dom.Node.DOCUMENT_TYPE_NODE -> JavaDom.DocumentTypeNode using Maddi.JavaCompat
+field org.w3c.dom.Node.DOCUMENT_FRAGMENT_NODE -> JavaDom.DocumentFragmentNode using Maddi.JavaCompat
+field org.w3c.dom.Node.NOTATION_NODE -> JavaDom.NotationNode using Maddi.JavaCompat
+type org.w3c.dom.DocumentType -> XmlDocumentType using System.Xml
+member org.w3c.dom.DocumentType.getName/0 -> $0.Name
+member org.w3c.dom.DocumentType.getPublicId/0 ->? $0.PublicId
+member org.w3c.dom.DocumentType.getSystemId/0 ->? $0.SystemId
+member org.w3c.dom.DocumentType.getInternalSubset/0 ->? $0.InternalSubset
+member org.w3c.dom.Document.getDoctype/0 ->? $0.DocumentType
+type org.w3c.dom.ProcessingInstruction -> XmlProcessingInstruction using System.Xml
+member org.w3c.dom.ProcessingInstruction.getTarget/0 -> $0.Target
+member org.w3c.dom.ProcessingInstruction.getData/0 -> $0.Data
+# normalizeDocument as far as System.Xml goes: adjacent text joined, empty text removed
+member org.w3c.dom.Document.normalizeDocument/0 -> $0.Normalize()
+member org.w3c.dom.Node.normalize/0 -> $0.Normalize()
+member org.w3c.dom.Node.isEqualNode/1 -> JavaDom.IsEqualNode($0, $1) using Maddi.JavaCompat
+member org.w3c.dom.Node.hasAttributes/0 -> JavaDom.HasAttributes($0) using Maddi.JavaCompat
+member org.w3c.dom.Attr.getOwnerElement/0 ->? $0.OwnerElement
+member org.w3c.dom.Attr.getName/0 -> $0.Name
+member org.w3c.dom.Attr.getValue/0 -> $0.Value
+member org.w3c.dom.Element.getAttributeNode/1 ->? $0.GetAttributeNode($1)
+member org.w3c.dom.Element.getAttributeNodeNS/2 ->? $0.GetAttributeNode($2, $1 ?? "")
+member org.w3c.dom.Element.setAttributeNS/3 -> JavaDom.SetAttributeNS($0, $1, $2, $3) using Maddi.JavaCompat
 pascal org.xml.sax.InputSource -> JavaInputSource using Maddi.JavaCompat
 pascal org.xml.sax.SAXException -> JavaSaxException using Maddi.JavaCompat
 # SAXException declares its own getMessage (a wrapped exception's toString() when it has no message): JavaSaxException's Message
@@ -117,6 +144,17 @@ member org.xml.sax.SAXException.getMessage/0 -> $0.Message
 pascal org.xml.sax.SAXParseException -> JavaSaxParseException using Maddi.JavaCompat
 pascal org.xml.sax.SAXNotSupportedException -> JavaSaxNotSupportedException using Maddi.JavaCompat
 pascal org.xml.sax.SAXNotRecognizedException -> JavaSaxNotRecognizedException using Maddi.JavaCompat
+# SAX over XmlReader: its handlers and attributes keep Java's shape
+pascal org.xml.sax.Locator -> IJavaLocator using Maddi.JavaCompat
+pascal org.xml.sax.Attributes -> IJavaAttributes using Maddi.JavaCompat
+pascal org.xml.sax.ContentHandler -> IJavaContentHandler using Maddi.JavaCompat
+pascal org.xml.sax.ErrorHandler -> IJavaErrorHandler using Maddi.JavaCompat
+pascal org.xml.sax.EntityResolver -> IJavaEntityResolver using Maddi.JavaCompat
+pascal org.xml.sax.DTDHandler -> IJavaDtdHandler using Maddi.JavaCompat
+pascal org.xml.sax.helpers.DefaultHandler -> JavaDefaultHandler using Maddi.JavaCompat
+pascal org.xml.sax.XMLReader -> IJavaXmlReader using Maddi.JavaCompat
+pascal javax.xml.parsers.SAXParserFactory -> JavaSaxParserFactory using Maddi.JavaCompat
+pascal javax.xml.parsers.SAXParser -> JavaSaxParser using Maddi.JavaCompat
 pascal javax.xml.parsers.DocumentBuilderFactory -> JavaDocumentBuilderFactory using Maddi.JavaCompat
 pascal javax.xml.parsers.DocumentBuilder -> JavaDocumentBuilder using Maddi.JavaCompat
 pascal javax.xml.parsers.ParserConfigurationException -> JavaParserConfigurationException using Maddi.JavaCompat

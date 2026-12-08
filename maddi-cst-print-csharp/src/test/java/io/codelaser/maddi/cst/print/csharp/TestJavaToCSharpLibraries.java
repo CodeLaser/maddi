@@ -1087,6 +1087,166 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * SAX over XmlReader (iText kernel's DefaultSafeXmlParserFactory, layout's PatternParser, sign's XmlSaxProcessor):
+     * a namespace-aware parser's elements, attributes and prefix mappings, character data inside the root only, a
+     * processing instruction, an empty element's start and end; a parser that is not namespace aware; a malformed
+     * document's SAXParseException through the error handler, and a DOCTYPE refused. Java's run and .NET's print the
+     * same.
+     */
+    @Test
+    public void sax() {
+        String cs = behaves("sax", """
+                package org.example.sax;
+                import java.io.ByteArrayInputStream;
+                import java.io.IOException;
+                import java.nio.charset.StandardCharsets;
+                import javax.xml.parsers.SAXParser;
+                import javax.xml.parsers.SAXParserFactory;
+                import org.xml.sax.Attributes;
+                import org.xml.sax.InputSource;
+                import org.xml.sax.SAXException;
+                import org.xml.sax.SAXParseException;
+                import org.xml.sax.XMLReader;
+                import org.xml.sax.helpers.DefaultHandler;
+                public class Events extends DefaultHandler {
+                    private final StringBuilder sb = new StringBuilder();
+                    private String error = "";
+                    @Override public void startPrefixMapping(String prefix, String uri) {
+                        sb.append("+").append(prefix).append('=').append(uri).append(' ');
+                    }
+                    @Override public void endPrefixMapping(String prefix) { sb.append("-").append(prefix).append(' '); }
+                    @Override public void startElement(String uri, String localName, String qName, Attributes attrs) {
+                        sb.append('<').append(uri).append('|').append(localName).append('|').append(qName);
+                        for (int i = 0; i < attrs.getLength(); i++) {
+                            sb.append(' ').append(attrs.getQName(i)).append('[').append(attrs.getURI(i)).append(']')
+                              .append('=').append(attrs.getValue(i));
+                        }
+                        sb.append(" a=").append(text(attrs.getValue("a"))).append(" n=").append(text(attrs.getValue("urn:n", "b")));
+                        sb.append(" i=").append(attrs.getIndex("zz")).append("> ");
+                    }
+                    @Override public void endElement(String uri, String localName, String qName) {
+                        sb.append("</").append(qName).append("> ");
+                    }
+                    @Override public void characters(char[] ch, int start, int length) {
+                        sb.append('"').append(new String(ch, start, length)).append('"').append(' ');
+                    }
+                    @Override public void processingInstruction(String target, String data) {
+                        sb.append("?").append(target).append(':').append(data).append(' ');
+                    }
+                    @Override public void fatalError(SAXParseException e) throws SAXException {
+                        error = "fatal " + (e.getLineNumber() > 0) + " " + text(e.getSystemId());
+                        throw e;
+                    }
+                    static String text(String s) { return s == null ? "-" : s; }
+                    static InputSource source(String xml) {
+                        return new InputSource(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+                    }
+                    static String parse(boolean namespaceAware, String xml) throws Exception {
+                        SAXParserFactory factory = SAXParserFactory.newInstance();
+                        factory.setNamespaceAware(namespaceAware);
+                        factory.setValidating(false);
+                        SAXParser parser = factory.newSAXParser();
+                        XMLReader reader = parser.getXMLReader();
+                        Events events = new Events();
+                        reader.setContentHandler(events);
+                        reader.setErrorHandler(events);
+                        try {
+                            reader.parse(source(xml));
+                        } catch (SAXParseException e) {
+                            return events.sb + "| " + events.error + " " + (e.getMessage() != null);
+                        }
+                        return events.sb.toString();
+                    }
+                    public static void main(String[] args) throws Exception {
+                        String xml = "<?xml version='1.0'?>\\n<r xmlns='urn:d' xmlns:n='urn:n' a='1' n:b='2'>"
+                                     + "<?pi some data?>t1<n:c/><![CDATA[x<y]]><e a='3'>t2</e></r>\\n";
+                        System.out.println(parse(true, xml));
+                        System.out.println(parse(false, xml));
+                        System.out.println(parse(true, "<r><a></r>"));
+                        SAXParserFactory factory = SAXParserFactory.newInstance();
+                        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+                        Events events = new Events();
+                        try {
+                            factory.newSAXParser().parse(source("<!DOCTYPE r [<!ENTITY e 'v'>]><r>&e;</r>"), events);
+                            System.out.println("parsed " + events.sb);
+                        } catch (SAXException | IOException e) {
+                            System.out.println("refused " + (e instanceof SAXParseException) + " " + events.error);
+                        }
+                        Events allowed = new Events();
+                        SAXParserFactory.newInstance().newSAXParser().parse(source("<!DOCTYPE r [<!ENTITY e 'v'>]><r>&e;</r>"), allowed);
+                        System.out.println(allowed.sb);
+                    }
+                }
+                """);
+        contains(cs, "public sealed class Events : JavaDefaultHandler {");
+        contains(cs, "IJavaXmlReader reader = parser.GetXMLReader();");
+    }
+
+    /**
+     * DOM's node types as Java's shorts, in a switch; a processing instruction's target and data, hasAttributes,
+     * getOwnerElement, setAttributeNS, normalizeDocument and isEqualNode (iText kernel's XMP and XmlUtils, sign's
+     * report). Java's run and .NET's print the same.
+     */
+    @Test
+    public void domNodes() {
+        String cs = behaves("domNodes", """
+                package org.example.dom;
+                import java.io.StringReader;
+                import javax.xml.parsers.DocumentBuilderFactory;
+                import org.w3c.dom.Attr;
+                import org.w3c.dom.Document;
+                import org.w3c.dom.Element;
+                import org.w3c.dom.Node;
+                import org.w3c.dom.ProcessingInstruction;
+                import org.xml.sax.InputSource;
+                public class Nodes {
+                    static Document parse(String xml) throws Exception {
+                        DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
+                        f.setNamespaceAware(true);
+                        return f.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+                    }
+                    static String kind(Node node) {
+                        short type = node.getNodeType();
+                        switch (type) {
+                            case Node.ELEMENT_NODE: return "element " + node.getNodeName() + " " + node.hasAttributes();
+                            case Node.TEXT_NODE: return "text " + node.getNodeValue();
+                            case Node.CDATA_SECTION_NODE: return "cdata " + node.getNodeValue();
+                            case Node.COMMENT_NODE: return "comment";
+                            case Node.PROCESSING_INSTRUCTION_NODE:
+                                ProcessingInstruction pi = (ProcessingInstruction) node;
+                                return "pi " + pi.getTarget() + ":" + pi.getData();
+                            default: return "other " + type;
+                        }
+                    }
+                    public static void main(String[] args) throws Exception {
+                        Document d = parse("<r a='1'><?xpacket begin?><c/>t<![CDATA[x]]><!--k--></r>");
+                        StringBuilder sb = new StringBuilder();
+                        sb.append(d.getNodeType() == Node.DOCUMENT_NODE).append(' ');
+                        for (Node n = d.getDocumentElement().getFirstChild(); n != null; n = n.getNextSibling()) {
+                            sb.append(kind(n)).append("; ");
+                        }
+                        Element r = d.getDocumentElement();
+                        Attr a = r.getAttributeNode("a");
+                        sb.append(a.getOwnerElement().getTagName()).append(' ').append(r.hasAttributes()).append(' ');
+                        sb.append(((Element) r.getElementsByTagName("c").item(0)).hasAttributes()).append(' ');
+                        r.setAttributeNS("urn:x", "x:b", "2");
+                        r.setAttributeNS("urn:x", "y:b", "3");
+                        sb.append(r.getAttributeNS("urn:x", "b")).append(' ').append(r.getAttributeNodeNS("urn:x", "b").getName()).append(' ');
+                        Document e1 = parse("<r b='2' a='1'><c>x</c></r>");
+                        Document e2 = parse("<r a='1' b='2'><c>x</c></r>");
+                        Document e3 = parse("<r a='1' b='2'><c>y</c></r>");
+                        e1.getDocumentElement().getFirstChild().appendChild(e1.createTextNode(""));
+                        e1.normalizeDocument();
+                        sb.append(e1.isEqualNode(e2)).append(' ').append(e2.isEqualNode(e3));
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "short type = JavaDom.NodeType(node);");
+        contains(cs, "case JavaDom.ElementNode:");
+    }
+
+    /**
      * A Charset by name, its canonical name, and its encoder's canEncode (jsoup's Document and Entities): Java's run and
      * .NET's print the same.
      */
