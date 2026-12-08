@@ -2721,6 +2721,45 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * URLEncoder.encode and URLDecoder.decode, of a charset's name and of a Charset, are the compatibility library's
+     * form encoding, Java's exactly: letters, digits and ".-*_" stay, a space is "+", other bytes "%XX"; a bad escape
+     * throws. Serializable as a type argument is any object (nacos's ServiceInfo and LockInstance).
+     */
+    @Test
+    public void urlEncoderAndSerializable() {
+        behaves("FormEncoding", """
+                package org.example.forms;
+                import java.io.Serializable;
+                import java.io.UnsupportedEncodingException;
+                import java.net.URLDecoder;
+                import java.net.URLEncoder;
+                import java.nio.charset.StandardCharsets;
+                import java.util.HashMap;
+                import java.util.Map;
+                public class FormEncoding {
+                    public static void main(String[] args) throws UnsupportedEncodingException {
+                        String raw = "group@@name a+b/c?d=é~!*'()._-";
+                        String encoded = URLEncoder.encode(raw, "UTF-8");
+                        System.out.println(encoded);
+                        System.out.println(URLEncoder.encode(raw, StandardCharsets.UTF_8).equals(encoded));
+                        System.out.println(URLDecoder.decode(encoded, "UTF-8").equals(raw) + " "
+                                           + URLDecoder.decode("a+b%20c", StandardCharsets.UTF_8));
+                        try {
+                            URLDecoder.decode("bad%2", "UTF-8");
+                            System.out.println("decoded");
+                        } catch (IllegalArgumentException e) {
+                            System.out.println("illegal");
+                        }
+                        Map<String, Serializable> params = new HashMap<>();
+                        params.put("n", 3);
+                        params.put("s", "x");
+                        System.out.println(params.size() + " " + params.get("s"));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

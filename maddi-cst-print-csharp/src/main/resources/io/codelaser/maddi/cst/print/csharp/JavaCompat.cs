@@ -7343,6 +7343,61 @@ public static class JavaServiceLoader
 public static class JavaUrls
 {
     /// <summary>
+    /// URLEncoder.encode: application/x-www-form-urlencoded, as Java's: letters, digits and ".-*_" stay, a space is
+    /// "+", every other byte of the charset's encoding "%XX" in upper case.
+    /// </summary>
+    public static string FormEncode(string s, string charset) => FormEncode(s, JavaCharsets.ForName(charset));
+
+    public static string FormEncode(string s, Encoding charset)
+    {
+        var sb = new StringBuilder(s.Length);
+        foreach (byte b in charset.GetBytes(s))
+        {
+            char c = (char) b;
+            if (char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '*' or '_') sb.Append(c);
+            else if (c == ' ') sb.Append('+');
+            else sb.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// URLDecoder.decode: "+" is a space, "%XX" a byte of the charset's encoding; an incomplete or invalid escape
+    /// throws ArgumentException, Java's IllegalArgumentException.
+    /// </summary>
+    public static string FormDecode(string s, string charset) => FormDecode(s, JavaCharsets.ForName(charset));
+
+    public static string FormDecode(string s, Encoding charset)
+    {
+        var sb = new StringBuilder(s.Length);
+        var bytes = new List<byte>();
+        for (int i = 0; i < s.Length;)
+        {
+            char c = s[i];
+            if (c == '%')
+            {
+                bytes.Clear();
+                while (i < s.Length && s[i] == '%')
+                {
+                    if (i + 3 > s.Length)
+                        throw new ArgumentException("URLDecoder: Incomplete trailing escape (%) pattern");
+                    if (!byte.TryParse(s.AsSpan(i + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out byte b))
+                        throw new ArgumentException("URLDecoder: Illegal hex characters in escape (%) pattern");
+                    bytes.Add(b);
+                    i += 3;
+                }
+                sb.Append(charset.GetString(bytes.ToArray()));
+            }
+            else
+            {
+                sb.Append(c == '+' ? ' ' : c);
+                i++;
+            }
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
     /// URI.normalize: "." and "x/.." segments removed. .NET's absolute Uri is normalized already; a relative one keeps
     /// its leading "..", as Java's.
     /// </summary>
