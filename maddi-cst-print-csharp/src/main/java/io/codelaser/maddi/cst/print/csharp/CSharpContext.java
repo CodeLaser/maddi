@@ -136,10 +136,12 @@ final class CSharpContext {
 
     /**
      * A block's locals: the Java name to the C# name, and the names it declares at its own level, later ones too;
-     * the Java name to the local's nullability, as the analysis has it ({@link CSharpNullability}).
+     * the Java name to the local's nullability, as the analysis has it ({@link CSharpNullability}); every C# name it
+     * declared, also those a later declaration of the same Java name replaced in {@code names} ({@code v}, {@code v2},
+     * then {@code v} again: three arms of a switch expression, MessagePack's ObjectParser).
      */
     private record Scope(Map<String, String> names, Set<String> pending,
-                         Map<String, NullableState> states) {
+                         Map<String, NullableState> states, Set<String> declared) {
     }
 
     private static final ThreadLocal<State> STATE = ThreadLocal.withInitial(State::new);
@@ -394,7 +396,7 @@ final class CSharpContext {
 
     /** A new scope, which declares {@code pending} at its own level (see {@link CSharpLocals}). */
     static void enterScope(Set<String> pending) {
-        STATE.get().scopes.push(new Scope(new HashMap<>(), pending, new HashMap<>()));
+        STATE.get().scopes.push(new Scope(new HashMap<>(), pending, new HashMap<>(), new HashSet<>()));
     }
 
     static void exitScope() {
@@ -415,12 +417,13 @@ final class CSharpContext {
         String candidate = base;
         for (int i = 2; taken(candidate, current, scopes); i++) candidate = base + i;
         current.names.put(javaName, candidate);
+        current.declared.add(candidate);
         return CSharpNames.name(candidate);
     }
 
     private static boolean taken(String candidate, Scope current, Deque<Scope> scopes) {
         for (Scope scope : scopes) {
-            if (scope.names.containsValue(candidate)) return true;
+            if (scope.names.containsValue(candidate) || scope.declared.contains(candidate)) return true;
             if (scope != current && scope.pending.contains(candidate)) return true;
         }
         return false;
