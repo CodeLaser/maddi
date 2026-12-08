@@ -1645,6 +1645,47 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * iText layout's hyphenation: a class whose array property, getArray()'s Array, hides System.Array, where
+     * System.arraycopy is Array.Copy (ByteVector, CS0176), and a raw ArrayList's clone() (PatternParser, CS1540,
+     * MemberwiseClone being protected): global::System.Array.Copy, and a new List of the elements. Java's run and .NET's
+     * print the same.
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    @Test
+    public void hiddenArrayAndListClone() {
+        String cs = behaves("Vectors", """
+                package org.example.vectors;
+                import java.util.ArrayList;
+                public class Vectors {
+                    static final class ByteVector {
+                        private byte[] array = new byte[2];
+                        private int n;
+                        public byte[] getArray() { return array; }
+                        void add(byte b) {
+                            if (n == array.length) {
+                                byte[] aux = new byte[n * 2];
+                                System.arraycopy(array, 0, aux, 0, n);
+                                array = aux;
+                            }
+                            array[n++] = b;
+                        }
+                    }
+                    public static void main(String[] args) {
+                        ByteVector v = new ByteVector();
+                        for (int i = 0; i < 5; i++) v.add((byte) i);
+                        System.out.println(v.getArray().length + " " + v.getArray()[4]);
+                        ArrayList exception = new ArrayList();
+                        exception.add("hy");
+                        ArrayList copy = (ArrayList) exception.clone();
+                        exception.add("phen");
+                        System.out.println(copy.size() + " " + exception.size() + " " + copy.get(0));
+                    }
+                }
+                """);
+        contains(cs, "global::System.Array.Copy");
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

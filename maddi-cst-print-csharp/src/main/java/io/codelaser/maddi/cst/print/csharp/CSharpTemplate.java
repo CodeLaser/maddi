@@ -380,6 +380,11 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
                     end++;
                 }
                 String word = text.substring(i, end);
+                // Array.Copy in a class with a property Array: the member's, so System's type in full (CS0176)
+                if (end < text.length() && text.charAt(end) == '.' && (i == 0 || text.charAt(i - 1) != '.')
+                    && CSharpProgram.systemTypeName(word) && CSharpTypeName.memberHides(word)) {
+                    word = "global::System." + word;
+                }
                 b.add(OPERATORS.contains(word) ? SymbolEnum.binaryOperator(word) : new TextImpl(word));
                 i = end;
                 continue;

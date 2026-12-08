@@ -1324,6 +1324,10 @@ member java.io.FileOutputStream.new/1 -> new FileStream($1.ToString(), FileMode.
 member java.io.FileOutputStream.new/2 -> new FileStream($1.ToString(), $2 ? FileMode.Append : FileMode.Create) using System.IO
 member java.io.FileInputStream.new/1 -> File.OpenRead($1.ToString()) using System.IO
 member java.util.Vector.clone/0 ?receiverSubtype=java.util.Stack -> JavaCollections.CloneStack($0) using Maddi.JavaCompat
+# an ArrayList's or a LinkedList's clone, a shallow copy: C#'s List of the same elements; MemberwiseClone, Object's,
+# is protected, not callable on a List (CS1540)
+member java.util.ArrayList.clone/0 -> new List<{T0}>($0) using System.Collections.Generic
+member java.util.LinkedList.clone/0 -> new List<{T0}>($0) using System.Collections.Generic
 member java.util.Stack.push/1 -> $0.Push($1)
 member java.util.Stack.pop/0 -> $0.Pop()
 member java.util.Stack.peek/0 -> $0.Peek()
