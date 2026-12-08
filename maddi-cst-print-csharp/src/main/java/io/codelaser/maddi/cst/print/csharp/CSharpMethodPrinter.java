@@ -420,6 +420,8 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         if (wildcardNames != null) {
             type = CSharpTypeName.withNullable(p.parameterizedType(),
                     CSharpWildcards.type(p.parameterizedType(), wildcardNames, q), program.facts().nullable(p));
+        } else if (rawOverride(p) instanceof ParameterizedType generic) {
+            type = CSharpTypeName.of(generic, q);
         } else if (boxedTypeArgument(p.parameterizedType(), p.methodInfo(), o -> o.parameters().size() > p.index()
                 ? o.parameters().get(p.index()).parameterizedType() : null)) {
             type = CSharpTypeName.argument(p.parameterizedType(), q);
@@ -439,6 +441,33 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
                                                         + CSharpContext.declare(p.name())));
         OutputBuilder defaultValue = defaultValue(p, q);
         return defaultValue == null ? out : out.add(SpaceEnum.ONE).add(SymbolEnum.assignment("=")).add(SpaceEnum.ONE).add(defaultValue);
+    }
+
+    /**
+     * A raw parameter of an override of a library method, addAll(Collection c) of a Set<V> (iText commons's
+     * ConcurrentHashSet): the library's parameter as the class sees it, Collection<? extends V>'s ICollection<V>,
+     * Collection<?>'s IEnumerable, which the compatibility library's JavaSet declares; Java's raw Collection is
+     * ICollection<object>, no override of either (CS0115). Null when the parameter is not raw or overrides none.
+     */
+    private static ParameterizedType rawOverride(ParameterInfo p) {
+        ParameterizedType pt = p.parameterizedType();
+        MethodInfo method = p.methodInfo();
+        if (pt.typeInfo() == null || pt.arrays() > 0 || !pt.parameters().isEmpty()
+            || pt.typeInfo().typeParameters().isEmpty() || method.isStatic()) {
+            return null;
+        }
+        for (MethodInfo o : method.overrides()) {
+            if (o == method || CSharpNames.translated(o.typeInfo()) || o.parameters().size() <= p.index()) continue;
+            ParameterizedType declared = o.parameters().get(p.index()).parameterizedType();
+            if (declared.typeInfo() != pt.typeInfo() || declared.arrays() > 0 || declared.parameters().isEmpty()) continue;
+            if (declared.parameters().stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound())) {
+                return declared;
+            }
+            ParameterizedType owner = CstSupertypes.asSeen(method.typeInfo(), o.typeInfo());
+            if (owner == null) continue;
+            return CstSupertypes.substituteDroppingWildcards(declared, CstSupertypes.typeArguments(owner));
+        }
+        return null;
     }
 
     private static final String OPTIONAL = "System.Runtime.InteropServices.OptionalAttribute";

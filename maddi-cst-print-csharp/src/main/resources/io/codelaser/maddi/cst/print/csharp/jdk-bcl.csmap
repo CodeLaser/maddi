@@ -652,6 +652,9 @@ member java.util.Collections.unmodifiableSet/1 -> $1
 member java.util.Collections.unmodifiableMap/1 -> $1
 member java.util.Collections.unmodifiableCollection/1 -> $1
 member java.util.Collections.synchronizedMap/1 -> $1
+member java.util.Collections.synchronizedSet/1 -> $1
+member java.util.Collections.synchronizedList/1 -> $1
+member java.util.Collections.synchronizedCollection/1 -> $1
 member java.util.Collections.addAll/2 -> $1.AddAll($+) using Maddi.JavaCompat
 member java.util.Arrays.copyOf/2 -> JavaArrays.CopyOf($1, $2) using Maddi.JavaCompat
 member java.util.Arrays.copyOfRange/3 -> $1[@2..@3]

@@ -1453,6 +1453,47 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A class that implements Set itself with raw Collection parameters, addAll(Collection c), removeAll(Collection c)
+     * (iText commons's ConcurrentHashSet), over a Collections.synchronizedSet: the overrides take JavaSet's
+     * ICollection<V> and IEnumerable, not ICollection<object> (CS0115). Java's run and .NET's print the same.
+     */
+    @SuppressWarnings("rawtypes")
+    @Test
+    public void rawParametersOfSetOverrides() {
+        String cs = behaves("RawSet", """
+                package org.example.rawset;
+                import java.util.*;
+                public class RawSet {
+                    static final class Guarded<V> implements Set<V> {
+                        private final Set<V> set = Collections.synchronizedSet(new LinkedHashSet<>());
+                        @Override public int size() { return set.size(); }
+                        @Override public boolean isEmpty() { return set.isEmpty(); }
+                        @Override public boolean contains(Object o) { return set.contains(o); }
+                        @Override public Iterator<V> iterator() { return set.iterator(); }
+                        @Override public Object[] toArray() { return set.toArray(); }
+                        @Override public <T> T[] toArray(T[] a) { throw new UnsupportedOperationException(); }
+                        @Override public boolean add(V v) { return set.add(v); }
+                        @Override public boolean remove(Object o) { return set.remove(o); }
+                        @Override public boolean addAll(Collection c) { return set.addAll(c); }
+                        @Override public boolean removeAll(Collection c) { throw new UnsupportedOperationException(); }
+                        @Override public boolean retainAll(Collection c) { throw new UnsupportedOperationException(); }
+                        @Override public boolean containsAll(Collection c) { return set.containsAll(c); }
+                        @Override public void clear() { set.clear(); }
+                    }
+                    public static void main(String[] args) {
+                        Guarded<String> g = new Guarded<>();
+                        g.add("a");
+                        g.addAll(List.of("b", "c"));
+                        System.out.println(g.size() + " " + g.contains("b") + " " + g.containsAll(List.of("a", "c")));
+                        g.remove("a");
+                        System.out.println(g.size() + " " + g.contains("a"));
+                    }
+                }
+                """);
+        contains(cs, "AddAll(ICollection<V> c)");
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

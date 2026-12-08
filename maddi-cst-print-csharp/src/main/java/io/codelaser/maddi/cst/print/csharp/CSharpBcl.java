@@ -585,12 +585,16 @@ final class CSharpBcl implements LibraryMapping {
                && receiver.parameters().stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound());
     }
 
-    /** Argument {@code index} is a collection of unbound wildcards, {@code Collection<?>}: C#'s non-generic interface. */
+    /** Argument {@code index} is a collection of unbound wildcards, {@code Collection<?>}, or raw: C#'s non-generic interface. */
     private static boolean nonGenericArgument(MethodCall call, int index) {
         if (call == null || call.parameterExpressions().size() <= index) return false;
         ParameterizedType argument = call.parameterExpressions().get(index).parameterizedType();
-        return argument != null && argument.arrays() == 0 && !argument.parameters().isEmpty()
-               && argument.parameters().stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound());
+        if (argument == null || argument.arrays() != 0) return false;
+        // a raw Collection, which an override of a library method takes as its IEnumerable (rawOverride)
+        if (argument.parameters().isEmpty()) {
+            return argument.typeInfo() != null && !argument.typeInfo().typeParameters().isEmpty();
+        }
+        return argument.parameters().stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound());
     }
 
     private static boolean valueType(MethodCall call, int index) {
