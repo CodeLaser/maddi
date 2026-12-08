@@ -214,7 +214,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                         .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
                                 SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.generatorForParameterDeclaration()))));
             }
-            List<String> supers = new ArrayList<>(superTypes(q));
+            // C# resolves the base list outside the type: its own nested types qualified, IntegrationTest<Test.Initializer>
+            List<String> supers = new ArrayList<>(CSharpTypeName.inHeader(typeInfo, () -> superTypes(q)));
             // the record's own IEquatable<T>, which the compiler declares with its Equals(T)
             if (written) supers.removeIf(st -> st.replace(" ", "").startsWith("IEquatable<" + CSharpNames.type(typeInfo)));
             // the wildcard interface of a self-bounded type (CSharpWildcardInterfaces)
@@ -948,6 +949,11 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 .collect(Collectors.joining(", "));
         // a method that is a property is implemented as one; a library's, BiPredicate.test, is the interface's Test
         String property = CSharpContext.program().computedProperty(sam);
+        // a declared property's get accessor (maddi#239), IBlogger<T>'s IList<string> Messages { get; }
+        PropertyInfo declared = property == null ? CSharpContext.program().declaredProperty(sam) : null;
+        if (declared != null && declared.kind() == PropertyInfo.Kind.PROPERTY && declared.roleOf(sam) == PropertyInfo.Role.GET) {
+            property = CSharpNames.name(declared.name());
+        }
         String name = CSharpNames.translated(sam.typeInfo()) ? CSharpNames.method(sam) : CSharpNames.pascal(sam.name());
         String member = property != null ? property : name + "(" + parameters + ")";
         return new Signature(samParameters, samReturn, parameterTypes, names, member);

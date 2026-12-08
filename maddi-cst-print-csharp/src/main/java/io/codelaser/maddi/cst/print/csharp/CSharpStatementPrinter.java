@@ -274,7 +274,7 @@ public final class CSharpStatementPrinter {
         };
         // an enum's or a struct's local that a null reaches: X? (CSharpValueNulls), never var, which would be X
         boolean nullValue = lvc.localVariableStream().anyMatch(CSharpValueNulls::nullable);
-        b.add(text(ref + (implicitlyTyped(lvc) && !nullValue ? "var"
+        b.add(text(ref + ((implicitlyTyped(lvc) || CSharpTypeName.mentionsAnonymous(type)) && !nullValue ? "var"
                 : CSharpValueNulls.declared(nullValue, type, local(type, q))))).add(SpaceEnum.ONE);
         return b.add(lvc.localVariableStream().map(v -> {
             OutputBuilder d = new OutputBuilderImpl().add(text(CSharpContext.declare(v.simpleName())));

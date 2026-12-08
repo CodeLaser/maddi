@@ -25,21 +25,12 @@
 # (X509Certificate, PrivateKey, Provider).
 # 2026-12-08, d6b5562a7: unmappedJdkUses 167 -> 166, errors 161 -> 158: likely GetTypeValue (kernel's PdfObject),
 # Java's ByteArrayOutputStream, DecimalFormat.applyPattern, Character/signum/Modifier/FileFilter, FileChannel.
-# 2026-12-08, f6468abb5: compilingFiles 227 -> 230, unmappedJdkUses 166 -> 125, errors 158 -> 124: likely JavaFiles,
-# System.getenv, SecurityException, JavaTimer, JavaRuntime and JavaProcess, the encoder's unmappable action,
-# PrintWriter, GZIP_MAGIC, ParseException; not bisected.
-# 2026-12-08, 919b31fc5: unmappedJdkUses 125 -> 119, errors 124 -> 118: likely LocalDateTime's getYear, getMonthValue,
-# getDayOfMonth, getHour, getMinute, getSecond (DateTimeUtil.serializeDateToISO8601); not bisected.
-# 2026-12-08, 22b077bb2: compilingFiles 230 -> 236, unmappedJdkUses 119 -> 105, errors 118 -> 81: likely ConcurrentWeakMap as a JavaMap and its EntrySet view,
-# ConcurrentHashSet's raw overrides, the zip encoding and level, java.time's ZoneOffset, ofInstant and ofPattern,
-# invokeAll, URI.resolve; not bisected.
-# 2026-12-08, 1c53b70c0: compilingFiles 236 -> 238, unmappedJdkUses 105 -> 97, errors 81 -> 77: likely SimpleDateFormat, DateFormat and MessageFormat
-# in JavaCompat; not bisected.
-# 2026-12-08, 0b8656c38: unmappedJdkUses 97 -> 96, errors 77 -> 75: likely URLEncoder or Object.wait(timeout); not bisected.
+# 2026-12-08, be3456c0a (slowTest gate 48024534550): compilingFiles 227 -> 230, unmappedJdkUses 166 -> 126, errors 158 -> 125:
+# likely JavaCompat's Runtime/Process, Timer/TimerTask, Files, logging and Properties, and Charset.newEncoder (d239b566f..be3456c0a).
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	243
-compilingFiles	238
-unmappedJdkUses	96
-errors	75
+compilingFiles	230
+unmappedJdkUses	126
+errors	125

@@ -138,7 +138,9 @@ final class CSharpContext {
 
     /**
      * A block's locals: the Java name to the C# name, and the names it declares at its own level, later ones too;
-     * the Java name to the local's nullability, as the analysis has it ({@link CSharpNullability}).
+     * the Java name to the local's nullability, as the analysis has it ({@link CSharpNullability}); every C# name it
+     * declared, also those a later declaration of the same Java name replaced in {@code names} ({@code v}, {@code v2},
+     * then {@code v} again: three arms of a switch expression, MessagePack's ObjectParser).
      */
     /**
      * A scope: per Java name the C# name of its latest declaration, the names its block declares at its own level
