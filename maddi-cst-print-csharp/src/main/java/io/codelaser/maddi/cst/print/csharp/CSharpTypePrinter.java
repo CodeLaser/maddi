@@ -641,7 +641,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         String all = constants.stream().map(CSharpNames::field).collect(Collectors.joining(", "));
         out.add(new OutputBuilderImpl().add(new TextImpl("public static " + self + "[] Values() => new " + self
                                                          + "[] { " + all + " };")));
-        out.add(new OutputBuilderImpl().add(new TextImpl("public static " + self + " ValueOf(string name) => Array.Find(Values(), v => v.Name == name) ?? throw new ArgumentException(name);")));
+        // a constant ARRAY is Array, which hides System's in the enum's code (fernflower's StructTypePathEntry.Kind)
+        boolean hidden = typeInfo.fields().stream().anyMatch(f -> "Array".equals(CSharpNames.field(f)))
+                         || typeInfo.subTypes().stream().anyMatch(st -> "Array".equals(CSharpNames.type(st)));
+        out.add(new OutputBuilderImpl().add(new TextImpl("public static " + self + " ValueOf(string name) => "
+                + (hidden ? "System.Array" : "Array")
+                + ".Find(Values(), v => v.Name == name) ?? throw new ArgumentException(name);")));
         CSharpContext.using("System");
         return out;
     }

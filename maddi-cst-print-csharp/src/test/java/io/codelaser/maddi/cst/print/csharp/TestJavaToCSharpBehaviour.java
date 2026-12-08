@@ -2698,6 +2698,29 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * An enum C# declares as a class, with a constant ARRAY: C#'s Array, which hides System.Array in the class, where
+     * the printed valueOf finds the constant (fernflower's StructTypePathEntry.Kind, CS1061).
+     */
+    @Test
+    public void enumConstantNamedArray() {
+        behaves("PathEntries", """
+                package org.example.paths;
+                public class PathEntries {
+                    enum Kind {
+                        ARRAY(0), NESTED(1), TYPE(3);
+                        private final int id;
+                        Kind(int id) { this.id = id; }
+                        int id() { return id; }
+                    }
+                    public static void main(String[] args) {
+                        System.out.println(Kind.valueOf("ARRAY").id() + " " + Kind.valueOf("TYPE").id() + " "
+                                           + Kind.values().length);
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
