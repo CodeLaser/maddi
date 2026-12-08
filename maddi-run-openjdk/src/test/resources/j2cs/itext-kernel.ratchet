@@ -35,10 +35,12 @@
 # and DOM's short node types, DocumentType, ProcessingInstruction, isEqualNode, setAttributeNS.
 # 2026-12-08, 87f224854: compilingFiles 525 -> 526, errors 111 -> 84: likely the capture of
 # Point<? extends Number> with Point's own constraints (Clipper's ArePointsClose, DistanceFromLineSqrd).
+# 2026-12-08, d6b5562a7: compilingFiles 526 -> 538, unmappedJdkUses 71 -> 52, errors 84 -> 45: likely GetTypeValue (kernel's PdfObject),
+# Java's ByteArrayOutputStream, DecimalFormat.applyPattern, Character/signum/Modifier/FileFilter, FileChannel.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	526
-unmappedJdkUses	71
-errors	84
+compilingFiles	538
+unmappedJdkUses	52
+errors	45

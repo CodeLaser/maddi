@@ -23,10 +23,12 @@
 # 2026-12-07, 2b7bd39f5: compilingFiles 206 -> 218, unmappedJdkUses 226 -> 187, errors 251 -> 189: likely Date, Calendar and TimeZone as JavaCompat's.
 # 2026-12-08, ed7a0e30c: compilingFiles 218 -> 227, unmappedJdkUses 187 -> 167, errors 189 -> 161: likely JavaCompat's java.security
 # (X509Certificate, PrivateKey, Provider).
+# 2026-12-08, d6b5562a7: unmappedJdkUses 167 -> 166, errors 161 -> 158: likely GetTypeValue (kernel's PdfObject),
+# Java's ByteArrayOutputStream, DecimalFormat.applyPattern, Character/signum/Modifier/FileFilter, FileChannel.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	243
 compilingFiles	227
-unmappedJdkUses	167
-errors	161
+unmappedJdkUses	166
+errors	158

@@ -35,10 +35,12 @@
 # 2026-12-07, fc6691455: compilingFiles 199 -> 202, unmappedJdkUses 117 -> 113, errors 99 -> 87: likely JavaCompat's Date, Calendar and TimeZone, MessageDigest, Deflater and DeflaterOutputStream.
 # 2026-12-08, ca89c9047: compilingFiles 202 -> 203, unmappedJdkUses 113 -> 111, errors 87 -> 85: likely JavaCompat's SAX over XmlReader
 # and DOM's short node types, DocumentType, ProcessingInstruction, isEqualNode, setAttributeNS.
+# 2026-12-08, d6b5562a7: compilingFiles 203 -> 210, unmappedJdkUses 111 -> 88, errors 85 -> 62: likely GetTypeValue (kernel's PdfObject),
+# Java's ByteArrayOutputStream, DecimalFormat.applyPattern, Character/signum/Modifier/FileFilter, FileChannel.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
-compilingFiles	203
-unmappedJdkUses	111
-errors	85
+compilingFiles	210
+unmappedJdkUses	88
+errors	62
