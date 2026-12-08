@@ -138,10 +138,12 @@ final class CSharpContext {
      * A block's locals: the Java name to the C# name, and the names it declares at its own level, later ones too;
      * the Java name to the local's nullability, as the analysis has it ({@link CSharpNullability}); every C# name it
      * declared, also those a later declaration of the same Java name replaced in {@code names} ({@code v}, {@code v2},
-     * then {@code v} again: three arms of a switch expression, MessagePack's ObjectParser).
+     * then {@code v} again: three arms of a switch expression, MessagePack's ObjectParser); and every C# name its nested
+     * scopes declared, which C# does not let it declare after them either ({@code for (int i2 …)}, then {@code int i2}
+     * at the block's level: CS0136, MessagePack's BufferConstraintsGenerator).
      */
     private record Scope(Map<String, String> names, Set<String> pending,
-                         Map<String, NullableState> states, Set<String> declared) {
+                         Map<String, NullableState> states, Set<String> declared, Set<String> inner) {
     }
 
     private static final ThreadLocal<State> STATE = ThreadLocal.withInitial(State::new);
@@ -396,11 +398,17 @@ final class CSharpContext {
 
     /** A new scope, which declares {@code pending} at its own level (see {@link CSharpLocals}). */
     static void enterScope(Set<String> pending) {
-        STATE.get().scopes.push(new Scope(new HashMap<>(), pending, new HashMap<>(), new HashSet<>()));
+        STATE.get().scopes.push(new Scope(new HashMap<>(), pending, new HashMap<>(), new HashSet<>(), new HashSet<>()));
     }
 
     static void exitScope() {
-        STATE.get().scopes.pop();
+        Deque<Scope> scopes = STATE.get().scopes;
+        Scope closed = scopes.pop();
+        Scope enclosing = scopes.peek();
+        if (enclosing != null) {
+            enclosing.inner.addAll(closed.declared);
+            enclosing.inner.addAll(closed.inner);
+        }
     }
 
     /**
@@ -425,6 +433,7 @@ final class CSharpContext {
         for (Scope scope : scopes) {
             if (scope.names.containsValue(candidate) || scope.declared.contains(candidate)) return true;
             if (scope != current && scope.pending.contains(candidate)) return true;
+            if (scope == current && scope.inner.contains(candidate)) return true;
         }
         return false;
     }
