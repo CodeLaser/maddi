@@ -1373,6 +1373,44 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * Map.entrySet where a Set is expected, a result and an argument (iText commons's ConcurrentWeakMap.entrySet,
+     * kernel's PdfDictionary): the dictionary itself is no ISet (CS0266, CS1503), the compatibility library's
+     * EntrySet() is the entries' view, whose contains, remove and clear reach the map. Java's run and .NET's print the same.
+     */
+    @Test
+    public void entrySetAsSet() {
+        String cs = behaves("Entries", """
+                package org.example.entries;
+                import java.util.Map;
+                import java.util.Set;
+                import java.util.TreeMap;
+                public class Entries {
+                    private final Map<String, Integer> map = new TreeMap<>();
+                    Set<Map.Entry<String, Integer>> entrySet() { return map.entrySet(); }
+                    static int total(Set<Map.Entry<String, Integer>> entries) {
+                        int t = 0;
+                        for (Map.Entry<String, Integer> e : entries) t += e.getValue();
+                        return t;
+                    }
+                    public static void main(String[] args) {
+                        Entries e = new Entries();
+                        e.map.put("a", 1);
+                        e.map.put("b", 2);
+                        e.map.put("c", 3);
+                        Set<Map.Entry<String, Integer>> entries = e.entrySet();
+                        System.out.println(total(e.map.entrySet()) + " " + entries.size()
+                                           + " " + entries.contains(Map.entry("b", 2)) + " " + entries.contains(Map.entry("b", 5)));
+                        entries.remove(Map.entry("a", 1));
+                        System.out.println(e.map.size() + " " + e.map.containsKey("a"));
+                        entries.clear();
+                        System.out.println(e.map.isEmpty());
+                    }
+                }
+                """);
+        contains(cs, "map.EntrySet()");
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

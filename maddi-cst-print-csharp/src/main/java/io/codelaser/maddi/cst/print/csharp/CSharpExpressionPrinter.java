@@ -1877,11 +1877,12 @@ public final class CSharpExpressionPrinter {
             }
             return cast.add(receiver(value, q));
         }
-        // Map.keySet where a Set is expected: .Keys is an ICollection, the compatibility library's view a set
-        if (keySetAsSet(inner, target)) {
+        // Map.keySet where a Set is expected: .Keys is an ICollection, the compatibility library's view a set; and
+        // Map.entrySet, which is the dictionary itself, the entries' view (a ConcurrentWeakMap's entrySet() => map)
+        if (mapViewAsSet(inner, target, "keySet") || mapViewAsSet(inner, target, "entrySet")) {
             CSharpContext.using(CSharpCompat.NAMESPACE);
             return new OutputBuilderImpl().add(receiver(((MethodCall) inner).object(), q)).add(SymbolEnum.DOT)
-                    .add(text("KeySet()"));
+                    .add(text("keySet".equals(((MethodCall) inner).methodInfo().name()) ? "KeySet()" : "EntrySet()"));
         }
         // Java's raw cast into a parameterized target, (Map) weights for a Map<Constraint, SimpleScore>: unchecked in
         // Java, C#'s cast to the target, (IDictionary<IConstraint, SimpleScore>) weights, not IDictionary<object, object>
@@ -2116,9 +2117,12 @@ public final class CSharpExpressionPrinter {
                && writable(target, List.of()) && ownTypeParameters(target);
     }
 
-    /** {@code m.keySet()} where a Set, C#'s ISet, is expected; a map whose C# type has its own Keys, not a read-only one. */
-    private static boolean keySetAsSet(Expression inner, ParameterizedType target) {
-        if (!(inner instanceof MethodCall mc) || mc.object() == null || !"keySet".equals(mc.methodInfo().name())
+    /**
+     * {@code m.keySet()} or {@code m.entrySet()} ({@code view}) where a Set, C#'s ISet, is expected; a map whose C#
+     * type has its own Keys, not a read-only one.
+     */
+    private static boolean mapViewAsSet(Expression inner, ParameterizedType target, String view) {
+        if (!(inner instanceof MethodCall mc) || mc.object() == null || !view.equals(mc.methodInfo().name())
             || !mc.methodInfo().parameters().isEmpty() || target.arrays() != 0 || target.typeInfo() == null) {
             return false;
         }
@@ -2482,7 +2486,8 @@ public final class CSharpExpressionPrinter {
                || erasedDiamond(inner, target) != null || rawResultTarget(inner, target) != null
                || CSharpErasures.adapted(inner, target) != null
                || constantLambda(inner, target) != null || implementation(inner, target) != null
-               || covariantArray(inner, target) || rawCastInto(inner, target) || keySetAsSet(inner, target)
+               || covariantArray(inner, target) || rawCastInto(inner, target)
+               || mapViewAsSet(inner, target, "keySet") || mapViewAsSet(inner, target, "entrySet")
                || wildcardIntoGeneric(inner, target) || rawIntoGeneric(inner, target)
                || charFromIntConstant(value, target) != null || CSharpValueNulls.unboxes(inner, target)
                || inner instanceof InlineConditional ic

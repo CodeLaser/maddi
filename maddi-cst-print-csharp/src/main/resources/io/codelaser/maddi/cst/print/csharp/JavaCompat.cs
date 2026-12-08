@@ -139,6 +139,9 @@ public static class JavaCollections
     /// <summary>Map.keySet where a Set is expected: the keys' view (JavaKeySet).</summary>
     public static ISet<K> KeySet<K, V>(this IDictionary<K, V> m) => new JavaKeySet<K, V>(m);
 
+    /// <summary>Map.entrySet where a Set is expected: the entries' view (JavaEntrySetView).</summary>
+    public static ISet<KeyValuePair<K, V>> EntrySet<K, V>(this IDictionary<K, V> m) => new JavaEntrySetView<K, V>(m);
+
     /// <summary>Map.replaceAll: each value the function's result of its key and value.</summary>
     public static void ReplaceAll<K, V>(this IDictionary<K, V> m, Func<K, V, V> f)
     {
@@ -736,6 +739,63 @@ public sealed class JavaKeySet<K, V>(IDictionary<K, V> map) : ISet<K>
     public bool SetEquals(IEnumerable<K> other) => new HashSet<K>(other).SetEquals(this);
 
     public override string ToString() => "[" + string.Join(", ", this) + "]";
+}
+
+/// <summary>
+/// Map.entrySet as a Set, a view of the map's entries: contains an entry when the map has its key with an equal value,
+/// remove removes the key, clear clears the map; adding is not supported, as Java's.
+/// </summary>
+public sealed class JavaEntrySetView<K, V>(IDictionary<K, V> map) : ISet<KeyValuePair<K, V>>
+{
+    public int Count => map.Count;
+
+    public bool IsReadOnly => false;
+
+    public bool Contains(KeyValuePair<K, V> item) => map.TryGetValue(item.Key, out var v) && Equals(v, item.Value);
+
+    public bool Remove(KeyValuePair<K, V> item) => Contains(item) && map.Remove(item.Key);
+
+    public void Clear() => map.Clear();
+
+    public IEnumerator<KeyValuePair<K, V>> GetEnumerator() => map.GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+    public void CopyTo(KeyValuePair<K, V>[] array, int index) => map.CopyTo(array, index);
+
+    public bool Add(KeyValuePair<K, V> item) => throw new NotSupportedException();
+
+    void ICollection<KeyValuePair<K, V>>.Add(KeyValuePair<K, V> item) => throw new NotSupportedException();
+
+    public void UnionWith(IEnumerable<KeyValuePair<K, V>> other) => throw new NotSupportedException();
+
+    public void IntersectWith(IEnumerable<KeyValuePair<K, V>> other)
+    {
+        var keep = new HashSet<KeyValuePair<K, V>>(other);
+        foreach (var e in map.Where(e => !keep.Contains(e)).ToList()) map.Remove(e.Key);
+    }
+
+    public void ExceptWith(IEnumerable<KeyValuePair<K, V>> other)
+    {
+        // a copy first: other may be this view itself
+        foreach (var e in other.ToList()) Remove(e);
+    }
+
+    public void SymmetricExceptWith(IEnumerable<KeyValuePair<K, V>> other) => throw new NotSupportedException();
+
+    public bool IsSubsetOf(IEnumerable<KeyValuePair<K, V>> other) => new HashSet<KeyValuePair<K, V>>(other).IsSupersetOf(this);
+
+    public bool IsSupersetOf(IEnumerable<KeyValuePair<K, V>> other) => other.All(Contains);
+
+    public bool IsProperSubsetOf(IEnumerable<KeyValuePair<K, V>> other) => new HashSet<KeyValuePair<K, V>>(other).IsProperSupersetOf(this);
+
+    public bool IsProperSupersetOf(IEnumerable<KeyValuePair<K, V>> other) => new HashSet<KeyValuePair<K, V>>(this).IsProperSupersetOf(other);
+
+    public bool Overlaps(IEnumerable<KeyValuePair<K, V>> other) => other.Any(Contains);
+
+    public bool SetEquals(IEnumerable<KeyValuePair<K, V>> other) => new HashSet<KeyValuePair<K, V>>(other).SetEquals(this);
+
+    public override string ToString() => "[" + string.Join(", ", this.Select(e => e.Key + "=" + e.Value)) + "]";
 }
 
 /// <summary>
