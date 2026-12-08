@@ -1564,6 +1564,45 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * ExecutorService.invokeAll of a list of Callables, whose futures come back in order once all are done (iText
+     * commons's MultiThreadingUtil), and URI.resolve of a reference (FileUtil.parentDirectory). Java's run and .NET's
+     * print the same.
+     */
+    @Test
+    public void invokeAllAndUriResolve() {
+        behaves("Parallel", """
+                package org.example.parallel;
+                import java.net.URI;
+                import java.util.ArrayList;
+                import java.util.List;
+                import java.util.concurrent.Callable;
+                import java.util.concurrent.ExecutorService;
+                import java.util.concurrent.Executors;
+                import java.util.concurrent.Future;
+                public class Parallel {
+                    public static void main(String[] args) throws Exception {
+                        List<Callable<Integer>> actions = new ArrayList<>();
+                        for (int i = 1; i <= 4; i++) {
+                            final int n = i;
+                            actions.add(() -> n * n);
+                        }
+                        ExecutorService service = Executors.newFixedThreadPool(2);
+                        try {
+                            int sum = 0;
+                            List<Future<Integer>> futures = service.invokeAll(actions);
+                            for (Future<Integer> f : futures) sum += f.get();
+                            System.out.println(futures.size() + " " + sum);
+                        } finally {
+                            service.shutdown();
+                        }
+                        URI base = URI.create("http://example.org/a/b/c.txt");
+                        System.out.println(base.resolve(".") + " " + base.resolve("d.txt"));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

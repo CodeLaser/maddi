@@ -1619,6 +1619,9 @@ member java.net.URI.getHost/0 -> $0.Host
 member java.net.URI.getPort/0 -> $0.Port
 member java.net.URI.getQuery/0 -> $0.Query
 member java.net.URI.isAbsolute/0 -> $0.IsAbsoluteUri
+# a reference resolved against this URI, "." its directory
+member java.net.URI.resolve(String) -> new Uri($0, $1) using System
+member java.net.URI.resolve(URI) -> new Uri($0, $1) using System
 member java.util.UUID.randomUUID/0 -> Guid.NewGuid() using System
 member java.util.UUID.fromString/1 -> Guid.Parse($1) using System
 member java.util.UUID.nameUUIDFromBytes/1 -> JavaUuid.NameUuidFromBytes($1) using Maddi.JavaCompat
@@ -1824,6 +1827,7 @@ member java.util.concurrent.Executors.newSingleThreadExecutor/0 -> new JavaExecu
 member java.util.concurrent.Executors.newSingleThreadExecutor/1 -> new JavaExecutorService(1, $1) using Maddi.JavaCompat
 member java.util.concurrent.Executors.defaultThreadFactory/0 -> JavaExecutors.DefaultThreadFactory() using Maddi.JavaCompat
 member java.util.concurrent.ExecutorService.submit/1 -> $0.Submit($1) using Maddi.JavaCompat
+member java.util.concurrent.ExecutorService.invokeAll/1 -> $0.InvokeAll($1) using Maddi.JavaCompat
 member java.util.concurrent.ExecutorService.shutdown/0 -> $0.Shutdown() using Maddi.JavaCompat
 member java.util.concurrent.ExecutorService.shutdownNow/0 -> $0.ShutdownNow() using Maddi.JavaCompat
 member java.util.concurrent.ExecutorService.isShutdown/0 -> $0.IsShutdown() using Maddi.JavaCompat

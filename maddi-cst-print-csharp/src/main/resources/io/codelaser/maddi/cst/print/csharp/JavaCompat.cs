@@ -6137,6 +6137,21 @@ public static class JavaTasks
         ? e.Submit(task)
         : Task.Factory.StartNew(task, CancellationToken.None, TaskCreationOptions.None, executor);
 
+    /// <summary>ExecutorService.invokeAll: each task submitted, the futures in their order once all are done.</summary>
+    public static List<Task<T>> InvokeAll<T>(this TaskScheduler executor, IEnumerable<Func<T>> tasks)
+    {
+        var futures = tasks.Select(executor.Submit).ToList();
+        try
+        {
+            Task.WaitAll(futures.ToArray<Task>());
+        }
+        catch (AggregateException)
+        {
+            // a task's failure is its future's, as Java's: Get throws it
+        }
+        return futures;
+    }
+
     public static Task<object> Submit(this TaskScheduler executor, Action task) => executor.Submit<object>(() =>
     {
         task();
