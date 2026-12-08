@@ -17,4 +17,4 @@ internal sealed class Factories {
     internal sealed class ResultLambda<T>(Func<Kind> f) : IResult<T> { public Kind? kind() => f(); }
     internal sealed class Use { internal static IFactory Make(IFactory.ITemplate t) => new FactoryLambda(@in => t); }
 }
-public enum Kind { Pass, Fail }
+internal enum Kind { Pass, Fail }
