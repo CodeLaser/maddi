@@ -58,6 +58,33 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
                       List<Supplier<OutputBuilder>> operands, MethodCall call, ParameterizedType returnType,
                       ParameterizedType receiverType, Qualification q) {
 
+    /** The namespaces of the rule being rendered, where a type the template names is ({@link #qualified}). */
+    private static final ThreadLocal<List<String>> NAMESPACES = ThreadLocal.withInitial(List::of);
+
+    /** As {@link #render(String)}, of a rule whose types are in {@code namespaces}. */
+    OutputBuilder render(String template, List<String> namespaces) {
+        List<String> before = NAMESPACES.get();
+        NAMESPACES.set(namespaces);
+        try {
+            return render(template);
+        } finally {
+            NAMESPACES.set(before);
+        }
+    }
+
+    /**
+     * {@code word}, a type the template names before a dot, in full where a member of the class hides it: Array.Copy
+     * with a property Array, Encoding.UTF8 with a property Encoding (CS0176, CS1061). A System type's namespace is
+     * System, another's the rule's one namespace besides System and the compatibility library's; else as it is.
+     */
+    private static String qualified(String word) {
+        if (!Character.isUpperCase(word.charAt(0)) || !CSharpTypeName.memberHides(word)) return word;
+        if (CSharpProgram.systemTypeName(word)) return "global::System." + word;
+        List<String> candidates = NAMESPACES.get().stream()
+                .filter(n -> !"System".equals(n) && !CSharpCompat.NAMESPACE.equals(n)).toList();
+        return candidates.size() == 1 ? "global::" + candidates.getFirst() + "." + word : word;
+    }
+
     OutputBuilder render(String template) {
         OutputBuilder b = new OutputBuilderImpl();
         StringBuilder literal = new StringBuilder();
@@ -380,10 +407,9 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
                     end++;
                 }
                 String word = text.substring(i, end);
-                // Array.Copy in a class with a property Array: the member's, so System's type in full (CS0176)
-                if (end < text.length() && text.charAt(end) == '.' && (i == 0 || text.charAt(i - 1) != '.')
-                    && CSharpProgram.systemTypeName(word) && CSharpTypeName.memberHides(word)) {
-                    word = "global::System." + word;
+                // Array.Copy in a class with a property Array: the member's, so the type in full
+                if (end < text.length() && text.charAt(end) == '.' && (i == 0 || text.charAt(i - 1) != '.')) {
+                    word = qualified(word);
                 }
                 b.add(OPERATORS.contains(word) ? SymbolEnum.binaryOperator(word) : new TextImpl(word));
                 i = end;

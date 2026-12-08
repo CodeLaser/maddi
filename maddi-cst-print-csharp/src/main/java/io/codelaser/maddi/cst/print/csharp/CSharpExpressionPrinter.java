@@ -850,7 +850,7 @@ public final class CSharpExpressionPrinter {
         List<Supplier<OutputBuilder>> operands = Arrays.stream(order)
                 .mapToObj(i -> (Supplier<OutputBuilder>) () -> templateOperand(parameterExpressions.get(i), q)).toList();
         return new CSharpTemplate(receiver, args, operands, mc, mc.concreteReturnType(),
-                object == null ? null : object.parameterizedType(), q).render(rule.template(statement));
+                object == null ? null : object.parameterizedType(), q).render(rule.template(statement), rule.namespaces());
     }
 
     /**
@@ -1377,7 +1377,8 @@ public final class CSharpExpressionPrinter {
                             cc.constructor(), i, q)).toList();
             List<Supplier<OutputBuilder>> operands = parameterExpressions.stream()
                     .map(a -> (Supplier<OutputBuilder>) () -> receiver(a, q)).toList();
-            return new CSharpTemplate(() -> text("this"), args, operands, null, type, null, q).render(rule.template(false));
+            return new CSharpTemplate(() -> text("this"), args, operands, null, type, null, q)
+                    .render(rule.template(false), rule.namespaces());
         }
         ParameterizedType resolved = created(cc, type);
         String comparer = naturalComparer(cc, resolved, q);
@@ -3023,7 +3024,7 @@ public final class CSharpExpressionPrinter {
             List<Supplier<OutputBuilder>> args = parameters.subList(unbound ? 1 : 0, parameters.size())
                     .stream().map(p -> (Supplier<OutputBuilder>) () -> text(p)).toList();
             OutputBuilder body = new CSharpTemplate(receiver, args, args, null, mr.concreteReturnType(),
-                    scope.parameterizedType(), q).render(rule.template(false));
+                    scope.parameterizedType(), q).render(rule.template(false), rule.namespaces());
             if (rule.nullableResult() && CSharpContext.program().facts().nullabilityAnalysed()) {
                 // a result C# declares nullable where Java's is not, Class::getName's p0.FullName, as a call has it
                 body = (rule.template(false).contains(" ") ? parenthesized(body) : body).add(CSharpNullability.NULL_FORGIVING);

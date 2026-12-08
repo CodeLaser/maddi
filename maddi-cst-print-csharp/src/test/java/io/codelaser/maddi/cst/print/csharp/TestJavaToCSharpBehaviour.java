@@ -1686,6 +1686,36 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * As {@link #mappedFieldHiddenByField}, the type named by a constructor's template, new String(b, 0, k)'s
+     * Encoding.UTF8.GetString, in a class whose field of another type is the property Encoding (iText kernel's MetaFont
+     * and its FontEncoding): global::System.Text.Encoding (CS1061). Java's run and .NET's print the same.
+     */
+    @Test
+    public void templateTypeHiddenByProperty() {
+        String cs = behaves("Faces", """
+                package org.example.faces;
+                public class Faces {
+                    static final class FontEncoding {
+                        final String name;
+                        FontEncoding(String name) { this.name = name; }
+                    }
+                    static final class Font {
+                        FontEncoding encoding = new FontEncoding("winansi");
+                        String face;
+                        public FontEncoding getEncoding() { return encoding; }
+                        void read(byte[] name, int k) { face = new String(name, 0, k); }
+                    }
+                    public static void main(String[] args) {
+                        Font f = new Font();
+                        f.read(new byte[] { 104, 105, 33 }, 2);
+                        System.out.println(f.face + " " + f.getEncoding().name);
+                    }
+                }
+                """);
+        contains(cs, "global::System.Text.Encoding.UTF8.GetString");
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
