@@ -927,6 +927,8 @@ public final class CSharpTypeName {
                 && !declared.contains(TypeParameter.Constraint.UNMANAGED)) {
                 parts.add("new()");
             }
+            // the permission, last; alone it is a where clause of its own
+            if (declared.contains(TypeParameter.Constraint.ALLOWS_REF_STRUCT)) parts.add("allows ref struct");
             constraints.add("where " + CSharpNames.typeParameter(tp) + " : " + String.join(", ", parts));
         }
         return constraints;
