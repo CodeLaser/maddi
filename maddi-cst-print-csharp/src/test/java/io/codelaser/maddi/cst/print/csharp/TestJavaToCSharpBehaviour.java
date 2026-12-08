@@ -2035,6 +2035,38 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A raw Iterator local initialized with a class that implements Iterator<String> (iText styled-xml-parser's jsoup
+     * Attributes.Dataset.EntrySet.size): declared as the Iterator<String> the class is (CS0029 for
+     * IJavaIterator<object>). Java's run and .NET's print the same.
+     */
+    @SuppressWarnings("rawtypes")
+    @Test
+    public void rawLocalOfSubtypeInitializer() {
+        behaves("Counting", """
+                package org.example.counting;
+                import java.util.Iterator;
+                public class Counting {
+                    static final class Upto implements Iterator<String> {
+                        private int i;
+                        private final int n;
+                        Upto(int n) { this.n = n; }
+                        public boolean hasNext() { return i < n; }
+                        public String next() { return "v" + i++; }
+                    }
+                    public static void main(String[] args) {
+                        int count = 0;
+                        Iterator iter = new Upto(3);
+                        while (iter.hasNext()) {
+                            iter.next();
+                            count++;
+                        }
+                        System.out.println(count);
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

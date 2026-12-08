@@ -307,6 +307,12 @@ public final class CSharpStatementPrinter {
             return null;
         }
         ParameterizedType actual = CSharpExpressionPrinter.unwrap(init).parameterizedType();
+        // Iterator iter = new DatasetIterator() of an Iterator<Map.Entry<String, String>> (iText styled-xml-parser's
+        // jsoup Attributes.Dataset): the supertype as the initializer's type has it (CS0029)
+        if (actual != null && actual.arrays() == 0 && declared.arrays() == 0 && actual.typeInfo() != null
+            && !declared.typeInfo().equals(actual.typeInfo())) {
+            actual = CstSupertypes.asSeen(actual, declared.typeInfo());
+        }
         if (actual == null || actual.arrays() != declared.arrays() || !declared.typeInfo().equals(actual.typeInfo())
             || actual.parameters().size() != declared.typeInfo().typeParameters().size()
             || !CSharpExpressionPrinter.writable(actual, List.of())) {
