@@ -420,6 +420,13 @@ pascal java.io.CharArrayWriter -> CharArrayWriter using Maddi.JavaCompat
 pascal java.io.CharArrayReader -> CharArrayReader using Maddi.JavaCompat
 pascal java.io.InterruptedIOException -> InterruptedIOException using Maddi.JavaCompat
 pascal java.net.SocketTimeoutException -> SocketTimeoutException using Maddi.JavaCompat
+# InetAddress, its Inet4Address and Inet6Address, NetworkInterface: JavaCompat's, over IPAddress and .NET's
+# NetworkInterface (nacos's NetUtils)
+pascal java.net.UnknownHostException -> JavaUnknownHostException using Maddi.JavaCompat
+pascal java.net.InetAddress -> JavaInetAddress using Maddi.JavaCompat
+pascal java.net.Inet4Address -> JavaInet4Address using Maddi.JavaCompat
+pascal java.net.Inet6Address -> JavaInet6Address using Maddi.JavaCompat
+pascal java.net.NetworkInterface -> JavaNetworkInterface using Maddi.JavaCompat
 pascal java.io.ByteArrayInputStream -> ByteArrayInputStream using Maddi.JavaCompat
 pascal java.io.ByteArrayOutputStream -> ByteArrayOutputStream using Maddi.JavaCompat
 pascal java.util.BitSet -> BitSet using Maddi.JavaCompat

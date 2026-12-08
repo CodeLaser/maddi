@@ -179,7 +179,9 @@ static class Checker
     /// of the running .NET.
     /// </summary>
     static readonly Dictionary<string, MetadataReference> Platform = PlatformPaths()
-        .Where(p => Path.GetFileName(p).StartsWith("System.") || Path.GetFileName(p) is "mscorlib.dll" or "netstandard.dll")
+        // Microsoft.Win32.Primitives is the BCL's too: Win32Exception, SocketException's base class
+        .Where(p => Path.GetFileName(p).StartsWith("System.")
+                    || Path.GetFileName(p) is "mscorlib.dll" or "netstandard.dll" or "Microsoft.Win32.Primitives.dll")
         .Distinct().ToDictionary(p => p, Reference);
 
     static IEnumerable<string> PlatformPaths()

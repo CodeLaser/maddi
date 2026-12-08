@@ -2426,6 +2426,51 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * InetAddress of literal addresses, Inet4Address and Inet6Address, their tests, and the network interfaces' up
+     * loopback (nacos's NetUtils): the compatibility library's, over IPAddress and .NET's NetworkInterface; what this
+     * prints holds on any machine. Java's run and .NET's print the same.
+     */
+    @Test
+    public void inetAddressesAndInterfaces() {
+        behaves("Nets", """
+                package org.example.nets;
+                import java.net.Inet4Address;
+                import java.net.Inet6Address;
+                import java.net.InetAddress;
+                import java.net.NetworkInterface;
+                import java.net.SocketException;
+                import java.net.UnknownHostException;
+                import java.util.Enumeration;
+                public class Nets {
+                    static String describe(String host) throws UnknownHostException {
+                        InetAddress a = InetAddress.getByName(host);
+                        return a.getHostAddress() + " v4=" + (a instanceof Inet4Address) + " v6=" + (a instanceof Inet6Address)
+                            + " loop=" + a.isLoopbackAddress() + " site=" + a.isSiteLocalAddress()
+                            + " link=" + a.isLinkLocalAddress() + " multi=" + a.isMulticastAddress()
+                            + " bytes=" + a.getAddress().length;
+                    }
+                    public static void main(String[] args) throws Exception {
+                        for (String h : new String[] { "127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.3.4",
+                                "224.0.0.1", "8.8.8.8" }) {
+                            System.out.println(describe(h));
+                        }
+                        System.out.println(InetAddress.getLoopbackAddress().getHostAddress());
+                        boolean loopbackUp = false;
+                        for (Enumeration<NetworkInterface> nics = NetworkInterface.getNetworkInterfaces(); nics.hasMoreElements(); ) {
+                            NetworkInterface ifc = nics.nextElement();
+                            if (ifc.isUp() && ifc.isLoopback()) {
+                                for (Enumeration<InetAddress> addrs = ifc.getInetAddresses(); addrs.hasMoreElements(); ) {
+                                    if (addrs.nextElement().isLoopbackAddress()) loopbackUp = true;
+                                }
+                            }
+                        }
+                        System.out.println(loopbackUp);
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

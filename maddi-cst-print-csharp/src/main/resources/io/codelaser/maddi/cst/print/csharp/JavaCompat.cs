@@ -3759,6 +3759,188 @@ public class InterruptedIOException : IOException
     public InterruptedIOException(string? message) : base(message) { }
 }
 
+/// <summary>java.net.UnknownHostException: a host name without an address.</summary>
+public class JavaUnknownHostException : IOException
+{
+    public JavaUnknownHostException() { }
+
+    public JavaUnknownHostException(string? message) : base(message) { }
+}
+
+/// <summary>
+/// java.net.InetAddress over .NET's IPAddress, an Inet4Address or an Inet6Address as its family: its host name, given
+/// or looked up once (the address where none is found), Java's address tests, toString host/address.
+/// </summary>
+public class JavaInetAddress
+{
+    private readonly System.Net.IPAddress address;
+    private string? hostName;
+
+    protected JavaInetAddress(System.Net.IPAddress address, string? hostName)
+    {
+        this.address = address;
+        this.hostName = hostName;
+    }
+
+    internal static JavaInetAddress Of(System.Net.IPAddress address, string? hostName = null) =>
+        address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6
+            ? new JavaInet6Address(address, hostName) : new JavaInet4Address(address, hostName);
+
+    public static JavaInetAddress GetByName(string? host) => GetAllByName(host)[0];
+
+    public static JavaInetAddress[] GetAllByName(string? host)
+    {
+        if (string.IsNullOrEmpty(host)) return new[] { GetLoopbackAddress() };
+        string literal = host.StartsWith("[") && host.EndsWith("]") ? host[1..^1] : host;
+        if (System.Net.IPAddress.TryParse(literal, out var parsed)) return new[] { Of(parsed) };
+        try
+        {
+            return System.Net.Dns.GetHostAddresses(host).Select(a => Of(a, host)).ToArray();
+        }
+        catch (System.Net.Sockets.SocketException e)
+        {
+            throw new JavaUnknownHostException(host + ": " + e.Message);
+        }
+    }
+
+    /// <summary>InetAddress.getLocalHost: the machine's name and its first address, an IPv4 one where it has one.</summary>
+    public static JavaInetAddress GetLocalHost()
+    {
+        string host = System.Net.Dns.GetHostName();
+        try
+        {
+            var addresses = System.Net.Dns.GetHostAddresses(host);
+            var chosen = addresses.FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+                         ?? addresses.FirstOrDefault() ?? System.Net.IPAddress.Loopback;
+            return Of(chosen, host);
+        }
+        catch (System.Net.Sockets.SocketException e)
+        {
+            throw new JavaUnknownHostException(host + ": " + e.Message);
+        }
+    }
+
+    public static JavaInetAddress GetLoopbackAddress() => Of(System.Net.IPAddress.Loopback, "localhost");
+
+    public static JavaInetAddress GetByAddress(JavaByte[] addr) => Of(new System.Net.IPAddress((byte[]) (object) addr));
+
+    public string GetHostAddress() => address.ToString();
+
+    public string GetHostName()
+    {
+        if (hostName == null)
+        {
+            try { hostName = System.Net.Dns.GetHostEntry(address).HostName; }
+            catch (System.Net.Sockets.SocketException) { hostName = GetHostAddress(); }
+        }
+        return hostName;
+    }
+
+    public string GetCanonicalHostName() => GetHostName();
+
+    public JavaByte[] GetAddress() => (JavaByte[]) (object) address.GetAddressBytes();
+
+    public bool IsLoopbackAddress() => System.Net.IPAddress.IsLoopback(address);
+
+    public bool IsAnyLocalAddress() =>
+        address.Equals(System.Net.IPAddress.Any) || address.Equals(System.Net.IPAddress.IPv6Any);
+
+    public bool IsLinkLocalAddress()
+    {
+        if (address.IsIPv6LinkLocal) return true;
+        byte[] b = address.GetAddressBytes();
+        return b.Length == 4 && b[0] == 169 && b[1] == 254;
+    }
+
+    public bool IsSiteLocalAddress()
+    {
+        if (address.IsIPv6SiteLocal) return true;
+        byte[] b = address.GetAddressBytes();
+        return b.Length == 4 && (b[0] == 10 || b[0] == 172 && (b[1] & 0xF0) == 16 || b[0] == 192 && b[1] == 168);
+    }
+
+    public bool IsMulticastAddress()
+    {
+        if (address.IsIPv6Multicast) return true;
+        byte[] b = address.GetAddressBytes();
+        return b.Length == 4 && (b[0] & 0xF0) == 224;
+    }
+
+    public System.Net.IPAddress ToIPAddress() => address;
+
+    public override bool Equals(object? obj) => obj is JavaInetAddress other && address.Equals(other.address);
+
+    public override int GetHashCode() => address.GetHashCode();
+
+    public override string ToString() => (hostName ?? "") + "/" + GetHostAddress();
+}
+
+/// <summary>java.net.Inet4Address.</summary>
+public sealed class JavaInet4Address : JavaInetAddress
+{
+    internal JavaInet4Address(System.Net.IPAddress address, string? hostName) : base(address, hostName) { }
+}
+
+/// <summary>java.net.Inet6Address.</summary>
+public sealed class JavaInet6Address : JavaInetAddress
+{
+    internal JavaInet6Address(System.Net.IPAddress address, string? hostName) : base(address, hostName) { }
+}
+
+/// <summary>
+/// java.net.NetworkInterface over .NET's NetworkInterface: its name, whether it is up or a loopback, its index (the
+/// IPv4 one, else the IPv6 one) and its unicast addresses.
+/// </summary>
+public sealed class JavaNetworkInterface
+{
+    private readonly System.Net.NetworkInformation.NetworkInterface ni;
+
+    private JavaNetworkInterface(System.Net.NetworkInformation.NetworkInterface ni) => this.ni = ni;
+
+    public static IJavaEnumeration<JavaNetworkInterface> GetNetworkInterfaces() =>
+        new JavaEnumeration<JavaNetworkInterface>(System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Select(n => new JavaNetworkInterface(n)).ToList());
+
+    public static JavaNetworkInterface? GetByName(string name) =>
+        System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Where(n => n.Name == name)
+            .Select(n => new JavaNetworkInterface(n)).FirstOrDefault();
+
+    public string GetName() => ni.Name;
+
+    public string GetDisplayName() => ni.Description;
+
+    public bool IsUp() => ni.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up;
+
+    public bool IsLoopback() => ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback;
+
+    public bool IsVirtual() => false;
+
+    public bool SupportsMulticast() => ni.SupportsMulticast;
+
+    public int GetIndex()
+    {
+        var properties = ni.GetIPProperties();
+        try { return properties.GetIPv4Properties()?.Index ?? -1; }
+        catch (System.Net.NetworkInformation.NetworkInformationException)
+        {
+            try { return properties.GetIPv6Properties()?.Index ?? -1; }
+            catch (System.Net.NetworkInformation.NetworkInformationException) { return -1; }
+        }
+    }
+
+    public IJavaEnumeration<JavaInetAddress> GetInetAddresses() =>
+        new JavaEnumeration<JavaInetAddress>(ni.GetIPProperties().UnicastAddresses.Select(u => JavaInetAddress.Of(u.Address))
+            .ToList());
+
+    public JavaByte[]? GetHardwareAddress()
+    {
+        byte[] bytes = ni.GetPhysicalAddress().GetAddressBytes();
+        return bytes.Length == 0 ? null : (JavaByte[]) (object) bytes;
+    }
+
+    public override string ToString() => "name:" + ni.Name + " (" + ni.Description + ")";
+}
+
 public class SocketTimeoutException : InterruptedIOException
 {
     public SocketTimeoutException() { }
