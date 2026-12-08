@@ -88,9 +88,9 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         }
         b.add(CSharpAttributes.uses(methodInfo.annotations(), methodInfo.isConstructor() ? LibraryMapping.Target.CONSTRUCTOR
                 : LibraryMapping.Target.METHOD, q, true));
-        if (methodInfo.isSynchronized()) {
-            CSharpContext.using("System.Runtime.CompilerServices");
-            b.add(new TextImpl("[MethodImpl(MethodImplOptions.Synchronized)]")).add(SpaceEnum.NEWLINE);
+        // a property's [MethodImpl] goes on its get accessor (CS0592)
+        if (methodInfo.isSynchronized() && propertyName() == null) {
+            b.add(synchronizedAttribute()).add(SpaceEnum.NEWLINE);
         }
         StringBuilder modifiers = new StringBuilder();
         String access = CSharpModifiers.access(methodInfo, typeInfo);
@@ -136,7 +136,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
                             ? CSharpNames.method(overridden) : CSharpNames.method(methodInfo)) + typeParameters));
         } else {
             OverloadedOperator op = CSharpExpressionPrinter.csharpOperator(methodInfo);
-            String property = op != null ? null : CSharpContext.program().computedProperty(methodInfo);
+            String property = propertyName();
             if (op != null && op.isConversion()) {
                 // public static implicit operator Celsius(double d)
                 b.add(new TextImpl(modifiers + op.symbol() + " operator " + returnType(q)));
@@ -181,12 +181,39 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         if (methodInfo.isAbstract() || body == null) return b.add(new TextImpl("{ get; }"));
         List<Statement> statements = CstQueries.own(body.statements());
         Expression returnedValue = CstQueries.returnedValue(statements);
+        if (methodInfo.isSynchronized()) {
+            // { [MethodImpl(MethodImplOptions.Synchronized)] get => expr; }: an attribute goes on an accessor
+            b.add(SpaceEnum.ONE).add(SymbolEnum.LEFT_BRACE).add(synchronizedAttribute()).add(SpaceEnum.ONE)
+                    .add(new TextImpl("get"));
+            if (returnedValue != null) {
+                b.add(SymbolEnum.binaryOperator("=>")).add(CSharpExpressionPrinter.returned(returnedValue, q))
+                        .add(SymbolEnum.SEMICOLON);
+            } else {
+                b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements, q));
+            }
+            return b.add(SymbolEnum.RIGHT_BRACE);
+        }
         if (returnedValue != null) {
             return b.add(SymbolEnum.binaryOperator("=>")).add(CSharpExpressionPrinter.returned(returnedValue, q))
                     .add(SymbolEnum.SEMICOLON);
         }
         return b.add(SpaceEnum.ONE).add(SymbolEnum.LEFT_BRACE).add(new TextImpl("get")).add(SpaceEnum.ONE)
                 .add(CSharpStatementPrinter.block(statements, q)).add(SymbolEnum.RIGHT_BRACE);
+    }
+
+    /** The name of the property this method prints as ({@link CSharpProperties}); null when it prints otherwise. */
+    private String propertyName() {
+        if (methodInfo.isConstructor() || methodInfo.explicitlyImplements() != null
+            || CSharpHierarchy.interfaceMethodDefaulted(typeInfo, methodInfo) != null
+            || CSharpExpressionPrinter.csharpOperator(methodInfo) != null) {
+            return null;
+        }
+        return CSharpContext.program().computedProperty(methodInfo);
+    }
+
+    private static OutputBuilder synchronizedAttribute() {
+        CSharpContext.using("System.Runtime.CompilerServices");
+        return new OutputBuilderImpl().add(new TextImpl("[MethodImpl(MethodImplOptions.Synchronized)]"));
     }
 
     /** The interface an explicit implementation names, as {@code type} implements it: {@code IEnumerable<Block>}. */

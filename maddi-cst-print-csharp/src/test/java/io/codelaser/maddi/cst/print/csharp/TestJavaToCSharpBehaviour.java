@@ -1128,6 +1128,50 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A synchronized getter that is a property carries its {@code [MethodImpl(MethodImplOptions.Synchronized)]} on the
+     * get accessor, where C# allows it (CS0592; iText kernel's XMPSchemaRegistryImpl.getNamespaces); a synchronized
+     * method keeps it on itself. Java's run and .NET's print the same.
+     */
+    @Test
+    public void synchronizedGetter() {
+        String cs = behaves("Registry", """
+                package org.example.registry;
+                import java.util.HashMap;
+                import java.util.Map;
+                import java.util.TreeMap;
+                public class Registry {
+                    interface Prefixes {
+                        Map<String, String> getNamespaces();
+                        int getCount();
+                    }
+                    static final class Impl implements Prefixes {
+                        private final Map<String, String> prefixes = new HashMap<>();
+                        public synchronized Map<String, String> getNamespaces() {
+                            return new TreeMap<>(prefixes);
+                        }
+                        public synchronized int getCount() {
+                            int n = prefixes.size();
+                            return n;
+                        }
+                        public synchronized void register(String prefix, String namespace) {
+                            prefixes.put(prefix, namespace);
+                        }
+                    }
+                    public static void main(String[] args) {
+                        Impl r = new Impl();
+                        r.register("b", "B");
+                        r.register("a", "A");
+                        Prefixes p = r;
+                        System.out.println(p.getNamespaces().keySet().iterator().next() + " " + p.getCount());
+                    }
+                }
+                """);
+        contains(cs, "[MethodImpl(MethodImplOptions.Synchronized)] get => new SortedDictionary<");
+        contains(cs, "{ [MethodImpl(MethodImplOptions.Synchronized)] get {");
+        contains(cs, "[MethodImpl(MethodImplOptions.Synchronized)]\n        public void Register(");
+    }
+
+    /**
      * A wildcard that says no more than the type parameter's own bounds, {@code Point<? extends Number>} of
      * {@code Point<T extends Number & Comparable<T>>} (iText kernel's Clipper), is captured with those bounds:
      * {@code Close<T, T2>(Point<T> a, Point<T2> b) where T : IConvertible, IComparable<T> where T2 : ...}, which a
