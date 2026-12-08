@@ -28,10 +28,12 @@
 # 2026-12-08, f6468abb5: compilingFiles 227 -> 230, unmappedJdkUses 166 -> 125, errors 158 -> 124: likely JavaFiles,
 # System.getenv, SecurityException, JavaTimer, JavaRuntime and JavaProcess, the encoder's unmappable action,
 # PrintWriter, GZIP_MAGIC, ParseException; not bisected.
+# 2026-12-08, 919b31fc5: unmappedJdkUses 125 -> 119, errors 124 -> 118: likely LocalDateTime's getYear, getMonthValue,
+# getDayOfMonth, getHour, getMinute, getSecond (DateTimeUtil.serializeDateToISO8601); not bisected.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	243
 compilingFiles	230
-unmappedJdkUses	125
-errors	124
+unmappedJdkUses	119
+errors	118

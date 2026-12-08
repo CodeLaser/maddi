@@ -43,10 +43,12 @@
 # 2026-12-08, f6468abb5: compilingFiles 543 -> 551, errors 33 -> 10: likely JavaCollection for AbstractCollection
 # (PdfDictionaryValues), PrintWriter and OutputStreamWriter by charset name (XmlDomWriter, XMPSerializerRDF), public
 # signatures' types made public (XMPNode, Clipper's OutRec), GetValueOrDefault's import (PdfStructIdTree); not bisected.
+# 2026-12-08, 919b31fc5: compilingFiles 551 -> 552, errors 10 -> 9: likely PdfName's constant Encoding hiding
+# System.Text.Encoding, named in full (d994e5316); not bisected.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	551
+compilingFiles	552
 unmappedJdkUses	12
-errors	10
+errors	9
