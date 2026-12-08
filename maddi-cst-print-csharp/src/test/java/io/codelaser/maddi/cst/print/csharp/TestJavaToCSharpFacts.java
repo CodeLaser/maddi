@@ -949,6 +949,43 @@ public class TestJavaToCSharpFacts extends CommonJavaToCSharp {
     }
 
     /**
+     * An unmodified parameter passed to super.addAll in a class that extends ArrayList stays a Collection: the call is
+     * JavaArrayList's virtual AddAll, which takes an ICollection (fernflower's VBStyleCollection.addAllWithKey); the one
+     * only iterated is read-only.
+     */
+    @Test
+    public void readOnlyParameterIntoJavaArrayList() {
+        policy = CSharpProgram.Policy.DEFAULT.withFacts(new CSharpFacts() {
+            @Override
+            public boolean unmodified(ParameterInfo parameter) {
+                return true;
+            }
+        });
+        String cs = translate("Keyed", """
+                package a;
+                import java.util.ArrayList;
+                import java.util.Collection;
+                import java.util.List;
+                class Keyed<E, K> extends ArrayList<E> {
+                    private final List<K> keys = new ArrayList<>();
+                    @Override
+                    public boolean addAll(Collection<? extends E> c) {
+                        for (int i = c.size() - 1; i >= 0; i--) keys.add(null);
+                        return super.addAll(c);
+                    }
+                    void addAllWithKey(Collection<E> elements, Collection<K> keys) {
+                        int index = super.size();
+                        for (K k : keys) index++;
+                        super.addAll(elements);
+                        this.keys.addAll(keys);
+                    }
+                }
+                """);
+        contains(cs, "void AddAllWithKey(ICollection<E> elements, IReadOnlyCollection<K> keys)");
+        contains(cs, "base.AddAll(elements);");
+    }
+
+    /**
      * A wildcard interface declares a member's read-only parameter as the member has it: the bridge passes it on.
      */
     @Test

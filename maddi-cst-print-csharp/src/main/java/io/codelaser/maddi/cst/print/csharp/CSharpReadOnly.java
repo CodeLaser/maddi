@@ -402,7 +402,11 @@ final class CSharpReadOnly {
                                 : viewOf(mc.object(), candidates);
                         if (viewed != null) always.add(viewed);
                     }
-                    arguments(mc.methodInfo(), mc.parameterExpressions(), candidates, always, whenCandidate);
+                    // JavaArrayList's virtual addAll, removeAll and retainAll take an ICollection (a subclass's
+                    // overrides do), not any enumerable: fernflower's VBStyleCollection.addAllWithKey
+                    if (CSharpNames.translated(mc.methodInfo().typeInfo()) || !CSharpBcl.javaArrayListReceiver(mc)) {
+                        arguments(mc.methodInfo(), mc.parameterExpressions(), candidates, always, whenCandidate);
+                    }
                 }
                 if (e instanceof ConstructorCall cc && cc.callsConstructorOfCreatedType()) {
                     arguments(cc.constructor(), cc.parameterExpressions(), candidates, always, whenCandidate);
