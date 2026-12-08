@@ -358,6 +358,9 @@ type java.util.regex.PatternSyntaxException -> ArgumentException using System
 # what new Uri throws for a malformed one
 type java.net.MalformedURLException -> UriFormatException using System
 type java.net.URISyntaxException -> UriFormatException using System
+# JavaCompat's buffers throw InvalidOperationException for both
+type java.nio.BufferUnderflowException -> InvalidOperationException using System
+type java.nio.BufferOverflowException -> InvalidOperationException using System
 type java.lang.ArithmeticException -> ArithmeticException using System
 type java.lang.CloneNotSupportedException -> NotSupportedException using System
 type java.lang.InterruptedException -> ThreadInterruptedException using System.Threading
@@ -1761,6 +1764,8 @@ member java.lang.ClassLoader.getResource/1 ->? JavaResources.GetResource($0, $1)
 member java.lang.ClassLoader.getResourceAsStream/1 ->? JavaResources.GetResourceAsStream($0, $1) using Maddi.JavaCompat
 member java.lang.ClassLoader.getSystemResource/1 ->? JavaResources.GetResource(Assembly.GetEntryAssembly(), $1) using Maddi.JavaCompat, System.Reflection
 member java.lang.ClassLoader.getSystemResourceAsStream/1 ->? JavaResources.GetResourceAsStream(Assembly.GetEntryAssembly(), $1) using Maddi.JavaCompat, System.Reflection
+# a thread's context class loader: the program's entry assembly
+member java.lang.Thread.getContextClassLoader/0 -> Assembly.GetEntryAssembly() using System.Reflection
 member java.net.URL.openStream/0 -> JavaResources.OpenStream($0) using Maddi.JavaCompat
 member java.net.URL.toExternalForm/0 -> $0.ToString()
 member java.net.URL.toURI/0 -> $0

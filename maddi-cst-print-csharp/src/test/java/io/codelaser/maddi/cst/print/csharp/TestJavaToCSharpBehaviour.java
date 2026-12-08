@@ -2007,6 +2007,34 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A ByteBuffer read past its limit caught as a BufferUnderflowException (iText io's ByteBufferRandomAccessSource),
+     * and the current thread's context class loader (ResourceUtil). Java's run and .NET's print the same.
+     */
+    @Test
+    public void bufferUnderflowAndContextLoader() {
+        behaves("Buffers", """
+                package org.example.buffers;
+                import java.nio.BufferUnderflowException;
+                import java.nio.ByteBuffer;
+                public class Buffers {
+                    static int read(ByteBuffer b) {
+                        try {
+                            return b.get() & 0xff;
+                        } catch (BufferUnderflowException e) {
+                            return -1;
+                        }
+                    }
+                    public static void main(String[] args) {
+                        ByteBuffer b = ByteBuffer.wrap(new byte[] { (byte) 200 });
+                        System.out.println(read(b) + " " + read(b));
+                        ClassLoader loader = Thread.currentThread().getContextClassLoader();
+                        System.out.println(loader != null);
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
