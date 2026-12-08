@@ -1923,6 +1923,34 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * An enum field, C#'s X?, passed to a generic method of T extends Enum<T> (iText layout's TextRenderer and io's
+     * EnumUtil.throwIfNull): Nullable<X> meets no where T : Enum (CS0312), the value cast to X does. Java's run and
+     * .NET's print the same.
+     */
+    @Test
+    public void nullableEnumIntoBoundedTypeParameter() {
+        behaves("Scripts", """
+                package org.example.scripts;
+                import java.util.EnumSet;
+                import java.util.Set;
+                public class Scripts {
+                    enum Script { LATIN, GREEK, ARABIC }
+                    static final class Range { Script script; }
+                    static <T extends Enum<T>> T throwIfNull(T e) {
+                        if (e == null) throw new RuntimeException("null");
+                        return e;
+                    }
+                    public static void main(String[] args) {
+                        Set<Script> supported = EnumSet.of(Script.LATIN, Script.ARABIC);
+                        Range r = new Range();
+                        r.script = Script.ARABIC;
+                        System.out.println(r.script == null || !supported.contains(throwIfNull(r.script)));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

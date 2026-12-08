@@ -2308,6 +2308,14 @@ public final class CSharpExpressionPrinter {
             return CSharpNullability.intoParameter(value, method, i,
                     unboxCast(CSharpTypeName.argument(unwrap(value).parameterizedType(), q), value, q));
         }
+        // throwIfNull(T extends Enum<T>) of an enum's X?: Nullable<X> meets no bound of T, where T : Enum (CS0312;
+        // iText layout's TextRenderer), the value type does
+        if (declared != null && declared.isTypeParameter() && declared.arrays() == 0
+            && declared.typeParameter().typeBounds().stream().anyMatch(b -> !b.isJavaLangObject())
+            && unboxed(unwrap(value)) && !unwrap(value).parameterizedType().isBoxedExcludingVoid()) {
+            return CSharpNullability.intoParameter(value, method, i,
+                    unboxCast(CSharpTypeName.argument(unwrap(value).parameterizedType(), q), value, q));
+        }
         // HashMap::new as a generic method's Supplier<Result_>: Java infers Result_ from where the reference goes, a
         // Map<Key, Value>, C# from the lambda's result, which is cast to it: () => (IDictionary<Key, Value>) new Dictionary…
         ParameterizedType inferred = unwrap(value) instanceof MethodReference mr ? resultInferred(mr, method, i) : null;
