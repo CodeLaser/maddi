@@ -190,7 +190,11 @@ public final class CSharpNames {
             if (n == 0 && "hashCode".equals(javaName)) return "GetHashCode";
             if (n == 1 && "equals".equals(javaName)) return "Equals";
         }
-        if (!translated(methodInfo.typeInfo())) return name(javaName);
+        if (!translated(methodInfo.typeInfo())) {
+            // a library overload renamed for its erasure, ShouldNotBeNull$1: its own name again (a mapping's rename)
+            String renamed = CSharpContext.libraries().renamed(methodInfo);
+            return renamed != null ? renamed : name(javaName);
+        }
         // an anonymous class's name is the file's, as hoisted (CSharpAnonymous)
         if (methodInfo.typeInfo().isAnonymous()) return translatedMethod(methodInfo);
         Map<MethodInfo, String> cache = CSharpContext.memo().methodNames;
