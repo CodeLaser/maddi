@@ -738,7 +738,7 @@ public final class CSharpExpressionPrinter {
 
     private static OutputBuilder extensionCall(MethodCall mc, Qualification q) {
         MethodInfo method = mc.methodInfo();
-        List<Expression> args = mc.parameterExpressions();
+        List<Expression> args = written(mc, mc.parameterExpressions());
         if (!marked(mc, DetailedSources.EXTENSION_CALL) || !method.isStatic() || !method.isExtension() || args.isEmpty()
             || !(mc.object() instanceof TypeExpression) || CSharpContext.program().typeToken(method) >= 0
             || CSharpContext.libraries().parameterOrder(method) != null || valueReceiver(method)) {
@@ -1247,7 +1247,7 @@ public final class CSharpExpressionPrinter {
     /** The arguments of a call; a type token's index is shifted out, and the others keep their parameter's type. */
     private static OutputBuilder argumentsWithoutTypeToken(MethodCall mc, Qualification q) {
         int token = CSharpContext.program().typeToken(mc.methodInfo());
-        if (token < 0) return arguments(mc.parameterExpressions(), mc.methodInfo(), q);
+        if (token < 0) return arguments(written(mc, mc.parameterExpressions()), mc.methodInfo(), q);
         List<Expression> args = withoutTypeToken(mc);
         if (args.isEmpty()) return new OutputBuilderImpl().add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
         return IntStream.range(0, args.size())
@@ -1322,6 +1322,14 @@ public final class CSharpExpressionPrinter {
     private static boolean coalescing(InlineConditional ic) {
         return marked(ic, DetailedSources.NULL_COALESCING) && ic.condition() instanceof BinaryOperator bo
                && bo.rhs() instanceof NullConstant;
+    }
+
+    /** The arguments as the C# source wrote them: without those it left to their defaults (DEFAULT_ARGUMENTS). */
+    static List<Expression> written(Expression call, List<Expression> args) {
+        Source source = call.source();
+        if (source == null || source.detailedSources() == null) return args;
+        int defaulted = source.detailedSources().details(DetailedSources.DEFAULT_ARGUMENTS).size();
+        return defaulted == 0 ? args : args.subList(0, Math.max(0, args.size() - defaulted));
     }
 
     private static boolean marked(Expression e, Object marker) {
@@ -1406,7 +1414,7 @@ public final class CSharpExpressionPrinter {
                             SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator())));
         }
         return new OutputBuilderImpl().add(KeywordImpl.NEW).add(SpaceEnum.ONE)
-                .add(text(CSharpTypeName.created(resolved, q))).add(arguments(cc.parameterExpressions(), cc.constructor(), q));
+                .add(text(CSharpTypeName.created(resolved, q))).add(arguments(written(cc, cc.parameterExpressions()), cc.constructor(), q));
     }
 
     /** The JDK's sorted collections that C# creates with a comparer argument last: SortedDictionary, SortedSet. */

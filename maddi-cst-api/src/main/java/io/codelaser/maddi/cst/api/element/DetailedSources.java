@@ -202,6 +202,14 @@ public interface DetailedSources {
      * it so again: the class it names is not always one C# can name unambiguously where the call is.
      */
     Object EXTENSION_CALL = new Object();
+    /**
+     * The arguments a C# call left to their parameters' defaults, {@code x.ShouldNotBeNull()} of
+     * {@code ShouldNotBeNull<T>(T, string? customMessage = null)}, on the {@code MethodCall} or {@code ConstructorCall}
+     * that passes them explicitly (maddi#239): a list with one position per such argument, the last ones. A printer of
+     * C# leaves them out again: written, they may make the call ambiguous, or spell what a caller-info attribute
+     * supplies (the file's path).
+     */
+    Object DEFAULT_ARGUMENTS = new Object();
     /** An index-access operator (e.g. Kotlin {@code a[i]}) on the {@code get}/{@code set} call it expands to. */
     Object INDEX_ACCESS = new Object();
     /** A non-null assertion (e.g. Kotlin {@code a!!}) on the asserted expression. */
