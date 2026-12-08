@@ -432,6 +432,9 @@ pascal java.util.zip.ZipOutputStream -> JavaZipOutputStream using Maddi.JavaComp
 pascal java.util.jar.JarFile -> JavaJarFile using Maddi.JavaCompat
 pascal java.util.jar.JarEntry -> JavaZipEntry using Maddi.JavaCompat
 pascal java.util.jar.Manifest -> JavaManifest using Maddi.JavaCompat
+# Runtime's memory figures and exec, a Process over System.Diagnostics.Process: JavaCompat's (iText commons's SystemUtil)
+pascal java.lang.Runtime -> JavaRuntime using Maddi.JavaCompat
+pascal java.lang.Process -> JavaProcess using Maddi.JavaCompat
 # a Timer runs TimerTasks, at a period, one at a time: JavaCompat's (iText commons's TimerUtil)
 pascal java.util.Timer -> JavaTimer using Maddi.JavaCompat
 pascal java.util.TimerTask -> JavaTimerTask using Maddi.JavaCompat

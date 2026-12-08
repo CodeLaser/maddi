@@ -1606,6 +1606,37 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * Runtime.exec of a command and its arguments, in a working directory, and the Process's output, error stream and
+     * exit code (iText commons's SystemUtil): JavaCompat's JavaRuntime and JavaProcess. Java's run and .NET's print
+     * the same.
+     */
+    @Test
+    public void runtimeExec() {
+        String cs = behaves("Exec", """
+                package org.example.exec;
+                import java.io.BufferedReader;
+                import java.io.File;
+                import java.io.InputStreamReader;
+                public class Exec {
+                    public static void main(String[] args) throws Exception {
+                        Process p = Runtime.getRuntime().exec(new String[] { "sh", "-c", "echo out; echo err 1>&2; exit 3" },
+                                null, new File("."));
+                        BufferedReader out = new BufferedReader(new InputStreamReader(p.getInputStream()));
+                        String line = out.readLine();
+                        out.close();
+                        BufferedReader err = new BufferedReader(new InputStreamReader(p.getErrorStream()));
+                        String error = err.readLine();
+                        err.close();
+                        int code = p.waitFor();
+                        System.out.println(line + " " + error + " " + code + " " + p.exitValue() + " "
+                                           + (Runtime.getRuntime().freeMemory() >= 0));
+                    }
+                }
+                """);
+        contains(cs, "JavaProcess p = JavaRuntime.GetRuntime().Exec(");
+    }
+
+    /**
      * A PrintWriter over a writer is the writer itself, over a stream a StreamWriter (C#'s TextWriter is abstract;
      * iText kernel's XmlDomWriter); an OutputStreamWriter of a charset's name has JavaCharsets.ForName's encoding,
      * without a byte order mark (XMPSerializerRDF). Java's run and .NET's print the same.

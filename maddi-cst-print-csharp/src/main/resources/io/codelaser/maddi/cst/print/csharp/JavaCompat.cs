@@ -5506,6 +5506,105 @@ public class JavaArrayList<E> : List<E>
 /// constructor's base call cannot name this; it runs at the first read, after the constructor.
 /// </summary>
 /// <summary>
+/// java.lang.Runtime: the memory figures of the managed heap, and exec, a process of the command and its arguments,
+/// its standard streams redirected (iText commons's SystemUtil).
+/// </summary>
+public sealed class JavaRuntime
+{
+    private static readonly JavaRuntime Instance = new();
+
+    private JavaRuntime()
+    {
+    }
+
+    public static JavaRuntime GetRuntime() => Instance;
+
+    public int AvailableProcessors() => Environment.ProcessorCount;
+
+    public long TotalMemory() => GC.GetGCMemoryInfo().TotalCommittedBytes;
+
+    public long FreeMemory() => Math.Max(0, TotalMemory() - GC.GetTotalMemory(false));
+
+    public long MaxMemory() => GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+
+    public void Gc() => GC.Collect();
+
+    /// <summary>exec of a command line: split at white space, as Java's StringTokenizer does.</summary>
+    public JavaProcess Exec(string command) =>
+        Exec(command.Split((char[]?) null, StringSplitOptions.RemoveEmptyEntries));
+
+    public JavaProcess Exec(string[] cmdarray) => Exec(cmdarray, null, null);
+
+    public JavaProcess Exec(string[] cmdarray, string[]? envp) => Exec(cmdarray, envp, null);
+
+    /// <summary>exec of the command and its arguments; envp, NAME=value, replaces the environment unless null.</summary>
+    public JavaProcess Exec(string[] cmdarray, string[]? envp, JavaFile? dir)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo(cmdarray[0])
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+        };
+        foreach (var argument in cmdarray.Skip(1)) start.ArgumentList.Add(argument);
+        if (dir != null) start.WorkingDirectory = dir.GetPath();
+        if (envp != null)
+        {
+            start.Environment.Clear();
+            foreach (var entry in envp)
+            {
+                int eq = entry.IndexOf('=');
+                if (eq > 0) start.Environment[entry[..eq]] = entry[(eq + 1)..];
+            }
+        }
+        var process = System.Diagnostics.Process.Start(start)
+                      ?? throw new IOException("Cannot run program \"" + cmdarray[0] + "\"");
+        return new JavaProcess(process);
+    }
+}
+
+/// <summary>java.lang.Process over System.Diagnostics.Process: its streams, waitFor, exitValue, destroy.</summary>
+public sealed class JavaProcess
+{
+    private readonly System.Diagnostics.Process process;
+
+    internal JavaProcess(System.Diagnostics.Process process) => this.process = process;
+
+    /// <summary>The process's standard output, which Java calls its input stream.</summary>
+    public Stream GetInputStream() => process.StandardOutput.BaseStream;
+
+    public Stream GetErrorStream() => process.StandardError.BaseStream;
+
+    public Stream GetOutputStream() => process.StandardInput.BaseStream;
+
+    public int WaitFor()
+    {
+        process.WaitForExit();
+        return process.ExitCode;
+    }
+
+    public bool WaitFor(long timeout, JavaTimeUnit unit) =>
+        process.WaitForExit(TimeSpan.FromMilliseconds(unit.ToMillis(timeout)));
+
+    public int ExitValue() => process.HasExited
+        ? process.ExitCode
+        : throw new InvalidOperationException("process hasn't exited");
+
+    public bool IsAlive() => !process.HasExited;
+
+    public long Pid() => process.Id;
+
+    public void Destroy() => process.Kill(true);
+
+    public JavaProcess DestroyForcibly()
+    {
+        process.Kill(true);
+        return this;
+    }
+}
+
+/// <summary>
 /// java.util.TimerTask: its Run, which a JavaTimer calls, once or at a period, until Cancel (iText commons's TimerUtil).
 /// </summary>
 public abstract class JavaTimerTask
