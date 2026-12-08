@@ -310,6 +310,8 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
         ParameterizedType t = token.charAt(0) == 'R' ? returnType : receiverType;
         if (t == null) return "object";
         if (token.length() == 1) return CSharpTypeName.of(t, q);
+        // {RE}: the element of the array the call returns, toArray(new X509Certificate[0])'s
+        if ("RE".equals(token)) return t.arrays() > 0 ? CSharpTypeName.argument(t.copyWithOneFewerArrays(), q) : "object";
         // {R0.1}: the second type argument of the first type argument
         for (String index : token.substring(1).split("\\.")) {
             int i = Integer.parseInt(index);
@@ -323,8 +325,11 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
     private static final Symbol RANGE = new SymbolEnum("..", SpaceEnum.NONE, SpaceEnum.NONE, null);
     /** An initializer's closing brace: a space before it, also after a call's parenthesis, {@code { F(x) }}. */
     private static final Symbol CLOSE_BRACE = new SymbolEnum("}", SpaceEnum.ONE, SpaceEnum.NONE, null);
-    /** {@code {R}}, {@code {T1}}, {@code {R0.1}}: the call's return or receiver type, or one of its arguments. */
-    private static final Pattern TYPE_TOKEN = Pattern.compile("[RT](\\d+(\\.\\d+)*)?");
+    /**
+     * {@code {R}}, {@code {T1}}, {@code {R0.1}}: the call's return or receiver type, or one of its arguments;
+     * {@code {RE}} the element of the array it returns.
+     */
+    private static final Pattern TYPE_TOKEN = Pattern.compile("[RT](\\d+(\\.\\d+)*)?|RE");
     private static final Pattern NOT_IN_NAME = Pattern.compile("[^A-Za-z0-9_]");
     private static final Pattern ACCESSOR_PREFIX = Pattern.compile("^(get|is)(?=[A-Z])");
 

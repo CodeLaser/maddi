@@ -67,7 +67,8 @@ import io.codelaser.maddi.cst.print.translate.CstQueries;
  *   <li>{@code $0} is the receiver, {@code $1}, {@code $2}, … the arguments, {@code $*} all arguments;</li>
  *   <li>{@code @1}, {@code @2}, … an argument as an operand (in parentheses unless it is an atom);</li>
  *   <li>{@code $1.2} the second argument of the first argument, which is a call ({@code Collectors.joining(sep)});</li>
- *   <li>{@code {R}} the call's return type, {@code {R0}}, {@code {R1}} its type arguments.</li>
+ *   <li>{@code {R}} the call's return type, {@code {R0}}, {@code {R1}} its type arguments, {@code {RE}} the element
+ *   of the array it returns.</li>
  * </ul>
  * Where Java's method returns a value that C#'s does not ({@code Map.put} returns the previous value, C#'s indexer
  * nothing), a rule has a second template for a call whose value is not used: the idiomatic one. The first, for a
@@ -282,8 +283,10 @@ final class CSharpBcl implements LibraryMapping {
                 ? rule("$0.AddReturning($1)", COMPAT) : rule("$0.Add($1)"));
         // toArray(new T[0]), or of the list's size: a new array of the elements, LINQ's; toArray(a) of an array that
         // exists, Java's rule of filling it when it holds them, the compatibility library's
+        // A list of Certificates into new X509Certificate[0], which Java checks element by element: Cast<X509Certificate>
         chooser("java.util.Collection.toArray/1", (method, call) -> call == null || arrayCreationArgument(call, 0)
-                ? rule("$0.ToArray()", LINQ) : rule("$0.ToArray($1)", COMPAT));
+                ? rule(narrowedArray(call) ? "$0.Cast<{RE}>().ToArray()" : "$0.ToArray()", LINQ)
+                : rule("$0.ToArray($1)", COMPAT));
         // containsAll(Collection<?>): the argument is C#'s non-generic IEnumerable, without LINQ: the compatibility
         // library's, over objects
         chooser("java.util.Collection.containsAll/1", (method, call) -> nonGenericArgument(call, 0)
@@ -501,6 +504,22 @@ final class CSharpBcl implements LibraryMapping {
     }
 
     /** Argument {@code index} creates an array, {@code new T[0]}, {@code new T[list.size()]}. */
+    /** toArray(new X[0]) of a collection of a supertype of X: C#'s ToArray is of the collection's element. */
+    private static boolean narrowedArray(MethodCall call) {
+        if (call == null || call.object() == null || call.object().parameterizedType() == null
+            || call.parameterizedType() == null || call.parameterizedType().arrays() != 1) {
+            return false;
+        }
+        List<ParameterizedType> elements = call.object().parameterizedType().parameters();
+        if (elements.size() != 1) return false;
+        ParameterizedType from = elements.getFirst();
+        ParameterizedType to = call.parameterizedType().copyWithOneFewerArrays();
+        return from.typeInfo() != null && to.typeInfo() != null && from.typeInfo() != to.typeInfo()
+               && from.arrays() == 0 && to.arrays() == 0 && !from.isTypeParameter() && !to.isTypeParameter()
+               && !from.isPrimitiveExcludingVoid() && !to.isPrimitiveExcludingVoid()
+               && !from.isBoxedExcludingVoid() && !to.isBoxedExcludingVoid();
+    }
+
     private static boolean arrayCreationArgument(MethodCall call, int index) {
         if (call.parameterExpressions().size() <= index) return false;
         Expression e = CSharpExpressionPrinter.unwrap(call.parameterExpressions().get(index));

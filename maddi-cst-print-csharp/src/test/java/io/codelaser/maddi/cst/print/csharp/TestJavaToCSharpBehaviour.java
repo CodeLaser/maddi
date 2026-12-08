@@ -1343,6 +1343,36 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * toArray(new Derived[0]) of a List<Base> whose elements are Deriveds (iText sign's PadesTwoPhaseSigningHelper,
+     * Arrays.asList(certificates).toArray(new X509Certificate[0])): Java checks each element into the new array, C#'s
+     * ToArray is of the list's element (CS0266), Cast<Derived>().ToArray() is Java's. Java's run and .NET's print the same.
+     */
+    @Test
+    public void toArrayOfSubtype() {
+        String cs = behaves("Chain", """
+                package org.example.chain;
+                import java.util.Arrays;
+                import java.util.List;
+                public class Chain {
+                    static class Base { String name() { return "base"; } }
+                    static class Derived extends Base {
+                        private final int n;
+                        Derived(int n) { this.n = n; }
+                        String name() { return "derived" + n; }
+                    }
+                    public static void main(String[] args) {
+                        Base[] full = { new Derived(1), new Derived(2) };
+                        Derived[] chain = Arrays.asList(full).toArray(new Derived[0]);
+                        List<Base> list = List.of(new Derived(3));
+                        Derived[] more = list.toArray(new Derived[list.size()]);
+                        System.out.println(chain.length + " " + chain[1].name() + " " + more[0].name());
+                    }
+                }
+                """);
+        contains(cs, ".Cast<Derived>().ToArray()");
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
