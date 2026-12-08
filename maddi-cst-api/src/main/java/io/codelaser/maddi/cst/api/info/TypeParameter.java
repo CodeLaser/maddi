@@ -97,7 +97,12 @@ public interface TypeParameter extends NamedType, Info {
         /** {@code notnull}: the argument is a non-nullable type. */
         NOT_NULL,
         /** {@code unmanaged}: the argument is a value type without references. */
-        UNMANAGED
+        UNMANAGED,
+        /**
+         * {@code allows ref struct}: the argument may also be a ref struct, which lives on the stack only (C# 13); not a
+         * restriction but a permission, which a caller's type parameter needs to be passed on to this one.
+         */
+        ALLOWS_REF_STRUCT
     }
 
     /** The constraints of this type parameter beyond its bounds; empty for Java. */

@@ -179,7 +179,7 @@ public final class CSharpTypeName {
     /** The record whose positional parameter list is printed ({@link #inHeader}); null otherwise. */
     private static final ThreadLocal<TypeInfo> HEADER = new ThreadLocal<>();
 
-    /** {@code header}'s positional parameter list, printed by {@code print}: its own nested types qualified. */
+    /** {@code header}'s positional parameter list or base list, printed by {@code print}: its own nested types qualified. */
     static <T> T inHeader(TypeInfo header, Supplier<T> print) {
         TypeInfo outer = HEADER.get();
         HEADER.set(header);
@@ -266,6 +266,21 @@ public final class CSharpTypeName {
     /** An array's element type: an enum's or a struct's is the value type itself, an Integer's int? (Integer[]). */
     static String element(ParameterizedType element, Qualification q) {
         return of(element, q, !element.isBoxedExcludingVoid());
+    }
+
+    /**
+     * An anonymous type of C# source, {@code new { n, twice = n * 2 }}: the C# front end's library type of its own
+     * (roslyn-export's AnonymousName), which C# cannot name: created as written, inferred where it is a type argument
+     * or a local's type.
+     */
+    static boolean anonymous(TypeInfo typeInfo) {
+        return typeInfo != null && typeInfo.fullyQualifiedName().startsWith("CompilerGenerated.Anonymous_");
+    }
+
+    /** {@code type} is, or has among its type arguments at any depth, an anonymous type ({@link #anonymous}). */
+    static boolean mentionsAnonymous(ParameterizedType type) {
+        return type != null && (anonymous(type.typeInfo())
+                                || type.parameters().stream().anyMatch(CSharpTypeName::mentionsAnonymous));
     }
 
     private static final Pattern MULTI_ARRAY = Pattern.compile("CompilerGenerated\\.Array([2-9]|[1-9][0-9]+)_1");
@@ -680,7 +695,20 @@ public final class CSharpTypeName {
                             // in an expression a member hides it (jsoup's Element.Attributes() and its left-out
                             // Attributes type); a type's position looks for types only (Type Type())
                             || EXPRESSION.get() && CSharpContext.currentType() != null && memberNamed(List.of(name), true);
+        // global::, as a namespace's first segment may be a member's name too: TimeProvider.System, in a subclass
+        if (!ambiguous && inNamespacePath(name)) return "global::" + bcl.namespace() + "." + template;
         return ambiguous ? bcl.namespace() + "." + template : template;
+    }
+
+    /**
+     * A namespace of that name is in scope where the code is: in {@code Serilog.Sinks.File.Tests}, {@code File} is the
+     * namespace {@code Serilog.Sinks.File}, so {@code System.IO.File} is written out (CS0234).
+     */
+    private static boolean inNamespacePath(String name) {
+        TypeInfo current = CSharpContext.currentType();
+        if (current == null || current.packageName() == null) return false;
+        String namespace = CSharpNames.namespace(current.packageName(), CSharpNames.translated(current));
+        return CSharpContext.program().namespaceInScope(name, namespace);
     }
 
     /**
@@ -920,6 +948,8 @@ public final class CSharpTypeName {
                 && !declared.contains(TypeParameter.Constraint.UNMANAGED)) {
                 parts.add("new()");
             }
+            // the permission, last; alone it is a where clause of its own
+            if (declared.contains(TypeParameter.Constraint.ALLOWS_REF_STRUCT)) parts.add("allows ref struct");
             constraints.add("where " + CSharpNames.typeParameter(tp) + " : " + String.join(", ", parts));
         }
         return constraints;

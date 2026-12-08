@@ -725,7 +725,48 @@ public final class CSharpExpressionPrinter {
         PropertyInfo declared = CSharpContext.program().declaredProperty(mc.methodInfo());
         if (declared != null) return declaredAccess(mc, declared, q);
         if (operatorCall(mc.methodInfo())) return operatorCall(mc, q);
+        OutputBuilder extension = extensionCall(mc, q);
+        if (extension != null) return extension;
         return member(mc, qualifier(mc, q), q);
+    }
+
+    /**
+     * {@code builder.Register(x)}: an extension method's call as it was written (EXTENSION_CALL, maddi#239), its first
+     * argument the receiver, without naming the static class, which another namespace in scope may name too. Null
+     * for any other call, and where a type token or a mapped parameter order rearranges the arguments.
+     */
+    /**
+     * An extension of an enum or a struct: its receiver parameter may print nullable ({@code this NewLine? n}), which a
+     * static call converts its argument to and a receiver does not (CS1929). Such a call stays static.
+     */
+    private static boolean valueReceiver(MethodInfo method) {
+        TypeInfo receiver = method.parameters().getFirst().parameterizedType().typeInfo();
+        return receiver != null && method.parameters().getFirst().parameterizedType().arrays() == 0
+               && (receiver.typeNature().isEnum() || receiver.hasZeroInstance());
+    }
+
+    private static OutputBuilder extensionCall(MethodCall mc, Qualification q) {
+        MethodInfo method = mc.methodInfo();
+        List<Expression> args = written(mc, mc.parameterExpressions());
+        if (!marked(mc, DetailedSources.EXTENSION_CALL) || !method.isStatic() || !method.isExtension() || args.isEmpty()
+            || !(mc.object() instanceof TypeExpression) || CSharpContext.program().typeToken(method) >= 0
+            || CSharpContext.libraries().parameterOrder(method) != null || valueReceiver(method)) {
+            return null;
+        }
+        unmapped(method, mc);
+        // the static class unnamed, its namespace still in scope: C# finds the extension through it
+        LibraryMapping.TypeMapping mapped = CSharpContext.libraries().type(method.typeInfo());
+        if (mapped != null) {
+            if (mapped.namespace() != null) CSharpContext.using(mapped.namespace());
+        } else {
+            CSharpContext.referenced(method.typeInfo());
+        }
+        OutputBuilder b = new OutputBuilderImpl().add(receiver(args.getFirst(), q)).add(SymbolEnum.DOT)
+                .add(text(CSharpNames.method(method) + typeArguments(mc, q)));
+        if (args.size() == 1) return b.add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
+        return b.add(IntStream.range(1, args.size()).mapToObj(i -> argument(args.get(i), method, i, q))
+                .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
+                        SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator())));
     }
 
     /**
@@ -971,6 +1012,8 @@ public final class CSharpExpressionPrinter {
     private static String typeArguments(MethodCall mc, Qualification q) {
         String tokenArgument = typeTokenArgument(mc, q);
         if (tokenArgument != null) return tokenArgument;
+        // Select<int, (anonymous)>: C# infers what it cannot name
+        if (mc.typeArguments().stream().anyMatch(CSharpTypeName::mentionsAnonymous)) return "";
         if (CSharpContext.program().erasedGeneric(mc.methodInfo())) return "";
         // this.<OverflowPropertyValue>getProperty(…) into a variable a null reaches: GetProperty<OverflowPropertyValue?>,
         // whose (T) of a null is null, not an exception (CSharpValueNulls)
@@ -1215,7 +1258,7 @@ public final class CSharpExpressionPrinter {
     /** The arguments of a call; a type token's index is shifted out, and the others keep their parameter's type. */
     private static OutputBuilder argumentsWithoutTypeToken(MethodCall mc, Qualification q) {
         int token = CSharpContext.program().typeToken(mc.methodInfo());
-        if (token < 0) return arguments(mc.parameterExpressions(), mc.methodInfo(), q);
+        if (token < 0) return arguments(written(mc, mc.parameterExpressions()), mc.methodInfo(), q);
         List<Expression> args = withoutTypeToken(mc);
         if (args.isEmpty()) return new OutputBuilderImpl().add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
         return IntStream.range(0, args.size())
@@ -1292,6 +1335,14 @@ public final class CSharpExpressionPrinter {
                && bo.rhs() instanceof NullConstant;
     }
 
+    /** The arguments as the C# source wrote them: without those it left to their defaults (DEFAULT_ARGUMENTS). */
+    static List<Expression> written(Expression call, List<Expression> args) {
+        Source source = call.source();
+        if (source == null || source.detailedSources() == null) return args;
+        int defaulted = source.detailedSources().details(DetailedSources.DEFAULT_ARGUMENTS).size();
+        return defaulted == 0 ? args : args.subList(0, Math.max(0, args.size() - defaulted));
+    }
+
     private static boolean marked(Expression e, Object marker) {
         Source source = e.source();
         return source != null && source.detailedSources() != null && source.detailedSources().detail(marker) != null;
@@ -1312,10 +1363,27 @@ public final class CSharpExpressionPrinter {
         return inCall(cc, () -> constructorCallInCall(cc, type, q));
     }
 
+    /** {@code new { n = n, twice = n * 2 }}: an anonymous type's creation, its constructor's parameters its properties. */
+    private static OutputBuilder anonymousTypeCreation(ConstructorCall cc, Qualification q) {
+        List<ParameterInfo> parameters = cc.constructor().parameters();
+        List<Expression> args = cc.parameterExpressions();
+        if (args.isEmpty()) return new OutputBuilderImpl().add(text("new { }"));
+        OutputBuilder b = new OutputBuilderImpl().add(text("new")).add(SpaceEnum.ONE).add(SymbolEnum.LEFT_BRACE);
+        for (int i = 0; i < args.size() && i < parameters.size(); i++) {
+            if (i > 0) b.add(SymbolEnum.COMMA);
+            b.add(SpaceEnum.ONE).add(text(CSharpNames.name(parameters.get(i).name()))).add(SymbolEnum.assignment("="))
+                    .add(print(args.get(i), q));
+        }
+        return b.add(SpaceEnum.ONE).add(SymbolEnum.RIGHT_BRACE);
+    }
+
     private static OutputBuilder constructorCallInCall(ConstructorCall cc, ParameterizedType type, Qualification q) {
         // a struct's copy, new T(x): x, which C# copies itself (maddi#239)
         if (structCopy(cc)) return print(cc.parameterExpressions().getFirst(), q);
         if (cc.anonymousClass() != null) return anonymousCreation(cc, type, q);
+        if (cc.constructor() != null && CSharpTypeName.anonymous(cc.constructor().typeInfo())) {
+            return anonymousTypeCreation(cc, q);
+        }
         if (type.arrays() > 0) return arrayCreation(cc, type, q);
         if (CSharpTypeName.multiRank(type) > 0) {
             OutputBuilder multi = multiArrayCreation(cc, type, q);
@@ -1374,7 +1442,7 @@ public final class CSharpExpressionPrinter {
                             SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator())));
         }
         return new OutputBuilderImpl().add(KeywordImpl.NEW).add(SpaceEnum.ONE)
-                .add(text(CSharpTypeName.created(resolved, q))).add(arguments(cc.parameterExpressions(), cc.constructor(), q));
+                .add(text(CSharpTypeName.created(resolved, q))).add(arguments(written(cc, cc.parameterExpressions()), cc.constructor(), q));
     }
 
     /** The JDK's sorted collections that C# creates with a comparer argument last: SortedDictionary, SortedSet. */

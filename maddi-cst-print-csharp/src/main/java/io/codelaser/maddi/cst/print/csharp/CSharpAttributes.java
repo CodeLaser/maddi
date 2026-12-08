@@ -214,6 +214,37 @@ final class CSharpAttributes {
         return out;
     }
 
+    /*
+     The use of an attribute class of C# source, a class deriving from System.Attribute (maddi#239), as it was
+     written: its constructor's arguments, then its properties', [HandledBy(typeof(Handler<>), Order = 1)].
+     */
+    private static OutputBuilder sourceAttribute(AnnotationExpression ae, Qualification q) {
+        String name = CSharpTypeName.name(ae.typeInfo(), q);
+        if (name.endsWith("Attribute")) name = name.substring(0, name.length() - "Attribute".length());
+        // a generic attribute, [ProducesResponseType<ProblemDetails>(400)]
+        if (!ae.typeArguments().isEmpty()) {
+            name += ae.typeArguments().stream().map(a -> CSharpTypeName.of(a, q))
+                    .collect(java.util.stream.Collectors.joining(", ", "<", ">"));
+        }
+        OutputBuilder b = new OutputBuilderImpl().add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(name));
+        if (!ae.keyValuePairs().isEmpty()) {
+            b.add(SymbolEnum.LEFT_PARENTHESIS);
+            boolean first = true;
+            List<AnnotationExpression.KV> ordered = new ArrayList<>(ae.keyValuePairs());
+            ordered.sort(Comparator.comparing(kv -> !kv.keyIsDefault())); // stable: the positional ones in order
+            for (AnnotationExpression.KV kv : ordered) {
+                if (!first) b.add(SymbolEnum.COMMA);
+                first = false;
+                if (!kv.keyIsDefault()) {
+                    b.add(new TextImpl(CSharpNames.pascal(kv.key()))).add(SymbolEnum.assignment("="));
+                }
+                b.add(CSharpExpressionPrinter.print(kv.value(), q));
+            }
+            b.add(SymbolEnum.RIGHT_PARENTHESIS);
+        }
+        return b.add(SymbolEnum.RIGHT_BRACKET);
+    }
+
     private static OutputBuilder use(AnnotationExpression ae, LibraryMapping.Target target, Qualification q) {
         TypeInfo type = ae.typeInfo();
         if ("java.lang.Deprecated".equals(type.fullyQualifiedName())) {
@@ -233,7 +264,7 @@ final class CSharpAttributes {
             }
             return b;
         }
-        if (!isAttribute(type)) return null;
+        if (!type.typeNature().isAnnotation()) return sourceAttribute(ae, q);
         String name = CSharpTypeName.name(type, q);
         if (name.endsWith("Attribute")) name = name.substring(0, name.length() - "Attribute".length());
         OutputBuilder b = new OutputBuilderImpl().add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(name));
