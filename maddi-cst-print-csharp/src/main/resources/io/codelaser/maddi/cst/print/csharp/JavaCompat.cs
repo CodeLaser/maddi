@@ -7721,6 +7721,16 @@ public static class JavaDelegates
 /// java.security's GeneralSecurityException, the root of its checked exceptions; Java's catch of one catches its
 /// subclasses here, NoSuchAlgorithmException's (MessageDigest, Signature) and the certificates' among them.
 /// </summary>
+/// <summary>java.text.ParseException: a message and the offset where parsing failed (iText commons's DateTimeUtil).</summary>
+public class JavaParseException : Exception
+{
+    private readonly int errorOffset;
+
+    public JavaParseException(string? message, int errorOffset) : base(message) => this.errorOffset = errorOffset;
+
+    public int GetErrorOffset() => errorOffset;
+}
+
 public class JavaGeneralSecurityException : Exception
 {
     public JavaGeneralSecurityException() { }

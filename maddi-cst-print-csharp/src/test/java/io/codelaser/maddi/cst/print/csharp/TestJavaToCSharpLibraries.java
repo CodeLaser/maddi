@@ -1778,6 +1778,35 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * java.text.ParseException is JavaCompat's JavaParseException, its message and error offset (iText commons's
+     * DateTimeUtil, sign's SignUtils). Java's run and .NET's print the same.
+     */
+    @Test
+    public void parseException() {
+        String cs = behaves("Parsing", """
+                package org.example.parsing;
+                import java.text.ParseException;
+                public class Parsing {
+                    static int digit(String s) throws ParseException {
+                        for (int i = 0; i < s.length(); i++) {
+                            if (!Character.isDigit(s.charAt(i))) throw new ParseException("not a digit: " + s, i);
+                        }
+                        return Integer.parseInt(s);
+                    }
+                    public static void main(String[] args) {
+                        try {
+                            System.out.println(digit("12"));
+                            digit("1x");
+                        } catch (ParseException e) {
+                            System.out.println(e.getMessage() + " at " + e.getErrorOffset());
+                        }
+                    }
+                }
+                """);
+        contains(cs, "catch (JavaParseException e)");
+    }
+
+    /**
      * A PrintWriter over a writer is the writer itself, over a stream a StreamWriter (C#'s TextWriter is abstract;
      * iText kernel's XmlDomWriter); an OutputStreamWriter of a charset's name has JavaCharsets.ForName's encoding,
      * without a byte order mark (XMPSerializerRDF). Java's run and .NET's print the same.

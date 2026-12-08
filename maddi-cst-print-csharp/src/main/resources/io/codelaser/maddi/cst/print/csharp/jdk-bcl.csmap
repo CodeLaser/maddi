@@ -111,6 +111,7 @@ pascal java.security.MessageDigest -> JavaMessageDigest using Maddi.JavaCompat
 # java.security: JavaCompat's, Java's members on the BCL's cryptography and System.Formats.Asn1; its checked
 # exceptions under JavaGeneralSecurityException, as Java's under GeneralSecurityException
 pascal java.security.GeneralSecurityException -> JavaGeneralSecurityException using Maddi.JavaCompat
+pascal java.text.ParseException -> JavaParseException using Maddi.JavaCompat
 pascal java.security.NoSuchAlgorithmException -> JavaNoSuchAlgorithmException using Maddi.JavaCompat
 pascal java.security.NoSuchProviderException -> JavaNoSuchProviderException using Maddi.JavaCompat
 pascal java.security.KeyException -> JavaKeyException using Maddi.JavaCompat
