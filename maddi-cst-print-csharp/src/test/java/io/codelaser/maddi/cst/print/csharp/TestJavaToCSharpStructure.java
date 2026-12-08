@@ -3835,7 +3835,7 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         contains(cs, "IFactory.ITemplate Create(IFactory.IInput @in) => null;");
         contains(cs, "static IFactory Make(IFactory.ITemplate t)");
         // a member type of a generic interface is hoisted beside it: its simple name, not IResult.Kind (CS0426)
-        contains(cs, "public Kind? kind() => Kind.Pass;");
+        contains(cs, "public Kind? KindValue() => Kind.Pass;");
     }
 
     /** maddi#237: an unnamed variable is named ":" in the CST; no printer may write that. */

@@ -2258,6 +2258,38 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * As {@link #methodNamedAsNestedType}, where the interface is generic, {@code GuardrailResult<GR extends
+     * GuardrailResult<GR>>} as langchain4j's: its enum Result is printed beside it, hoisted, and the method is still
+     * ResultValue(), not result(), which the implementation's field result clashes with (CS0102, CS1656).
+     */
+    @Test
+    public void methodNamedAsHoistedNestedType() {
+        behaves("GenericGuardrails", """
+                package org.example.guardrails;
+                public class GenericGuardrails {
+                    interface GuardrailResult<GR extends GuardrailResult<GR>> {
+                        enum Result { SUCCESS, FATAL }
+                        Result result();
+                        default boolean isSuccess() {
+                            var result = result();
+                            return result == Result.SUCCESS;
+                        }
+                    }
+                    static final class Output implements GuardrailResult<Output> {
+                        private final Result result;
+                        Output(Result result) { this.result = result; }
+                        public Result result() { return result; }
+                    }
+                    public static void main(String[] args) {
+                        Output ok = new Output(GuardrailResult.Result.SUCCESS);
+                        Output bad = new Output(GuardrailResult.Result.FATAL);
+                        System.out.println(ok.isSuccess() + " " + bad.isSuccess() + " " + (bad.result() == GuardrailResult.Result.FATAL));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A field of the JDK's enum Character.UnicodeScript, the compatibility library's enum JavaUnicodeScript and so
      * {@code JavaUnicodeScript?}, passed to a method whose type parameter is bounded, {@code T extends Enum<T>} (iText
      * layout's TextRenderer with io's EnumUtil.throwIfNull): cast to the value type, which meets C#'s

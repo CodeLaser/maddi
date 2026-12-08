@@ -218,10 +218,12 @@ public final class CSharpNames {
             // C# has no member named as its type: Metadata.metadata(k, v) is Metadata.Of(k, v)
             return methodInfo.isStatic() ? "Of" : pascal + "Value";
         }
-        if (!methodInfo.isStatic() && !pascal.equals(javaName) && owner.subTypes().stream().anyMatch(st -> !hoisted(st) && pascal.equals(type(st)))) {
+        if (!methodInfo.isStatic() && !pascal.equals(javaName) && owner.subTypes().stream()
+                .anyMatch(st -> !CSharpContext.libraries().hoists(st) && pascal.equals(type(st)))) {
             // nested type Result: an instance method Result result() is ResultValue(), not result(), which a field
             // result of the type or of an implementation would clash with (langchain4j's GuardrailResult,
-            // OutputGuardrailResult)
+            // OutputGuardrailResult); also where Result is printed beside its generic type, as GuardrailResult<GR>'s.
+            // A type a mapping hoists leaves the method its Java name (sharpen's Document.outputSettings())
             return pascal + "Value";
         }
         if (pascal.equals(javaName) || pascal.equals(type(owner))
