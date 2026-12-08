@@ -1716,6 +1716,63 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * URL.openConnection, a URLConnection and an HttpURLConnection as iText io's UrlUtil and sign's SignUtils use them:
+     * the compatibility library's JavaURLConnection family. A file: URL's connection is read here (File.toURI); the
+     * HTTP request, its properties, body, response code and headers compile, not called. Java's run and .NET's print
+     * the same.
+     */
+    @Test
+    public void urlConnections() {
+        behaves("Connections", """
+                package org.example.connections;
+                import java.io.*;
+                import java.net.HttpURLConnection;
+                import java.net.URL;
+                import java.net.URLConnection;
+                import java.nio.charset.StandardCharsets;
+                import java.nio.file.Files;
+                import java.nio.file.Path;
+                public class Connections {
+                    static String post(String address, byte[] request) throws IOException {
+                        URL url = new URL(address);
+                        URLConnection connection = url.openConnection();
+                        connection.setDoInput(true);
+                        connection.setDoOutput(true);
+                        connection.setUseCaches(false);
+                        connection.setRequestProperty("Content-Type", "application/timestamp-query");
+                        connection.setConnectTimeout(1000);
+                        connection.setReadTimeout(2000);
+                        if (connection instanceof HttpURLConnection) {
+                            ((HttpURLConnection) connection).setInstanceFollowRedirects(false);
+                        }
+                        OutputStream out = connection.getOutputStream();
+                        out.write(request);
+                        out.close();
+                        if (connection instanceof HttpURLConnection
+                            && ((HttpURLConnection) connection).getResponseCode() == HttpURLConnection.HTTP_MOVED_TEMP) {
+                            return connection.getHeaderField("Location");
+                        }
+                        InputStream in = connection.getInputStream();
+                        in.close();
+                        return connection.getContentEncoding() + " " + url.getDefaultPort();
+                    }
+                    public static void main(String[] args) throws IOException {
+                        Path path = Files.createTempFile("conn", ".txt");
+                        Files.writeString(path, "hello", StandardCharsets.UTF_8);
+                        File file = new File(path.toString());
+                        URLConnection connection = file.toURI().toURL().openConnection();
+                        System.out.println(file.canRead() + " " + (connection instanceof HttpURLConnection) + " "
+                                           + connection.getContentLength());
+                        try (InputStream in = connection.getInputStream()) {
+                            System.out.println(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+                        }
+                        Files.delete(path);
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

@@ -4136,6 +4136,16 @@ public class JavaFile
 
     public bool IsAbsolute() => Path.IsPathRooted(path);
 
+    /// <summary>File.toURI: the absolute path's file: URI, a directory's ending in a slash.</summary>
+    public Uri ToURI()
+    {
+        string full = Path.GetFullPath(path);
+        if (Directory.Exists(full) && !Path.EndsInDirectorySeparator(full)) full += Path.DirectorySeparatorChar;
+        return new Uri(full);
+    }
+
+    public bool CanRead() => File.Exists(path) || Directory.Exists(path);
+
     public override string ToString() => path;
 
     public override bool Equals(object? o) => o is JavaFile f && f.path == path;
@@ -6853,6 +6863,231 @@ public static class JavaUrls
     public static string? GetRef(Uri u) => u.Fragment.Length == 0 ? null : u.Fragment[1..];
 
     public static int GetPort(Uri u) => u.IsDefaultPort ? -1 : u.Port;
+
+    /// <summary>URL.getDefaultPort: the protocol's port, -1 for one without.</summary>
+    public static int GetDefaultPort(Uri u) => u.Scheme switch
+    {
+        "http" => 80,
+        "https" => 443,
+        "ftp" => 21,
+        _ => -1,
+    };
+
+    /// <summary>URL.openConnection: an HTTP, HTTPS or file connection, not yet connected.</summary>
+    public static JavaURLConnection OpenConnection(Uri u) => u.Scheme switch
+    {
+        "http" => new JavaHttpURLConnection(u),
+        "https" => new JavaHttpsURLConnection(u),
+        "file" => new JavaFileURLConnection(u),
+        _ => throw new IOException("unknown protocol: " + u.Scheme),
+    };
+}
+
+/// <summary>
+/// java.net.URLConnection: a connection's request properties, timeouts in milliseconds (0 for none) and flags, set
+/// before it connects; a request body written to its output stream; the response's input stream and header fields.
+/// </summary>
+public abstract class JavaURLConnection
+{
+    protected readonly Uri Url;
+    protected readonly Dictionary<string, List<string>> RequestProperties = new(StringComparer.OrdinalIgnoreCase);
+    protected MemoryStream? Body;
+    private int connectTimeout;
+    private int readTimeout;
+    private bool doInput = true;
+    private bool doOutput;
+    private bool useCaches = true;
+
+    protected JavaURLConnection(Uri url) => Url = url;
+
+    public Uri GetURL() => Url;
+
+    public void SetRequestProperty(string key, string? value) => RequestProperties[key] = [value ?? ""];
+
+    public void AddRequestProperty(string key, string? value)
+    {
+        if (!RequestProperties.TryGetValue(key, out var values)) RequestProperties[key] = values = [];
+        values.Add(value ?? "");
+    }
+
+    public string? GetRequestProperty(string key) =>
+        RequestProperties.TryGetValue(key, out var values) ? values.FirstOrDefault() : null;
+
+    public void SetConnectTimeout(int timeout) => connectTimeout = timeout >= 0 ? timeout
+        : throw new ArgumentException("timeout can not be negative");
+
+    public int GetConnectTimeout() => connectTimeout;
+
+    public void SetReadTimeout(int timeout) => readTimeout = timeout >= 0 ? timeout
+        : throw new ArgumentException("timeout can not be negative");
+
+    public int GetReadTimeout() => readTimeout;
+
+    public void SetDoInput(bool value) => doInput = value;
+
+    public bool GetDoInput() => doInput;
+
+    public void SetDoOutput(bool value) => doOutput = value;
+
+    public bool GetDoOutput() => doOutput;
+
+    public void SetUseCaches(bool value) => useCaches = value;
+
+    public bool GetUseCaches() => useCaches;
+
+    /// <summary>The request's body, sent when the response is asked for; doOutput must be set, as Java's.</summary>
+    public virtual Stream GetOutputStream()
+    {
+        if (!doOutput) throw new IOException("cannot write to a URLConnection if doOutput=false - call setDoOutput(true)");
+        return Body ??= new MemoryStream();
+    }
+
+    /// <summary>The timeouts together, as one HttpClient has it: none when both are 0.</summary>
+    protected TimeSpan Timeout => connectTimeout == 0 && readTimeout == 0 ? System.Threading.Timeout.InfiniteTimeSpan
+        : TimeSpan.FromMilliseconds((long) connectTimeout + readTimeout);
+
+    public abstract void Connect();
+
+    public abstract Stream GetInputStream();
+
+    public abstract string? GetHeaderField(string name);
+
+    public string? GetContentEncoding() => GetHeaderField("Content-Encoding");
+
+    public string? GetContentType() => GetHeaderField("Content-Type");
+
+    public long GetContentLengthLong() => long.TryParse(GetHeaderField("Content-Length"), out var n) ? n : -1;
+
+    public int GetContentLength() => GetContentLengthLong() is var n && n <= int.MaxValue ? (int) n : -1;
+}
+
+/// <summary>
+/// java.net.HttpURLConnection over HttpClient: the request is sent when its response is first asked for (the code, a
+/// header, the input stream), with the body written to the output stream, which makes a GET a POST, as Java's does.
+/// An error status's input stream throws, its error stream reads the body.
+/// </summary>
+public class JavaHttpURLConnection : JavaURLConnection
+{
+    public const int HTTP_OK = 200;
+    public const int HTTP_CREATED = 201;
+    public const int HTTP_ACCEPTED = 202;
+    public const int HTTP_NO_CONTENT = 204;
+    public const int HTTP_MOVED_PERM = 301;
+    public const int HTTP_MOVED_TEMP = 302;
+    public const int HTTP_SEE_OTHER = 303;
+    public const int HTTP_NOT_MODIFIED = 304;
+    public const int HTTP_BAD_REQUEST = 400;
+    public const int HTTP_UNAUTHORIZED = 401;
+    public const int HTTP_FORBIDDEN = 403;
+    public const int HTTP_NOT_FOUND = 404;
+    public const int HTTP_INTERNAL_ERROR = 500;
+    public const int HTTP_UNAVAILABLE = 503;
+
+    private string method = "GET";
+    private bool followRedirects = true;
+    private System.Net.Http.HttpResponseMessage? response;
+    private Stream? responseStream;
+
+    public JavaHttpURLConnection(Uri url) : base(url)
+    {
+    }
+
+    public void SetRequestMethod(string method) => this.method = method;
+
+    public string GetRequestMethod() => method;
+
+    public void SetInstanceFollowRedirects(bool follow) => followRedirects = follow;
+
+    public bool GetInstanceFollowRedirects() => followRedirects;
+
+    public override Stream GetOutputStream()
+    {
+        if (method == "GET") method = "POST";
+        return base.GetOutputStream();
+    }
+
+    public override void Connect()
+    {
+        // the request goes out with its body, once that is written: when the response is asked for
+    }
+
+    private System.Net.Http.HttpResponseMessage Response => response ??= Send();
+
+    private System.Net.Http.HttpResponseMessage Send()
+    {
+        var handler = new System.Net.Http.HttpClientHandler { AllowAutoRedirect = followRedirects };
+        var client = new System.Net.Http.HttpClient(handler, true) { Timeout = Timeout };
+        var request = new System.Net.Http.HttpRequestMessage(new System.Net.Http.HttpMethod(method), Url);
+        if (Body != null) request.Content = new System.Net.Http.ByteArrayContent(Body.ToArray());
+        foreach (var (key, values) in RequestProperties)
+        {
+            if (request.Headers.TryAddWithoutValidation(key, values)) continue;
+            request.Content ??= new System.Net.Http.ByteArrayContent([]);
+            request.Content.Headers.TryAddWithoutValidation(key, values);
+        }
+        try
+        {
+            return client.Send(request, System.Net.Http.HttpCompletionOption.ResponseHeadersRead);
+        }
+        catch (System.Net.Http.HttpRequestException e)
+        {
+            throw new IOException(e.Message, e);
+        }
+        catch (System.Threading.Tasks.TaskCanceledException e)
+        {
+            throw new TimeoutException("Read timed out", e);
+        }
+    }
+
+    public int GetResponseCode() => (int) Response.StatusCode;
+
+    public string? GetResponseMessage() => Response.ReasonPhrase;
+
+    public override Stream GetInputStream()
+    {
+        int code = GetResponseCode();
+        if (code >= 400) throw new IOException("Server returned HTTP response code: " + code + " for URL: " + Url);
+        return responseStream ??= Response.Content.ReadAsStream();
+    }
+
+    public Stream? GetErrorStream() => GetResponseCode() >= 400 ? Response.Content.ReadAsStream() : null;
+
+    public override string? GetHeaderField(string name) =>
+        Response.Headers.TryGetValues(name, out var values) || Response.Content.Headers.TryGetValues(name, out values)
+            ? values.FirstOrDefault() : null;
+
+    public void Disconnect() => response?.Dispose();
+}
+
+/// <summary>javax.net.ssl.HttpsURLConnection: an HTTP connection over TLS, HttpClient's.</summary>
+public class JavaHttpsURLConnection : JavaHttpURLConnection
+{
+    public JavaHttpsURLConnection(Uri url) : base(url)
+    {
+    }
+}
+
+/// <summary>A file: URL's connection: the file's content, and its length as the Content-Length header.</summary>
+public sealed class JavaFileURLConnection : JavaURLConnection
+{
+    public JavaFileURLConnection(Uri url) : base(url)
+    {
+    }
+
+    public override void Connect()
+    {
+        if (!File.Exists(Url.LocalPath)) throw new FileNotFoundException(Url.LocalPath);
+    }
+
+    public override Stream GetInputStream()
+    {
+        Connect();
+        return File.OpenRead(Url.LocalPath);
+    }
+
+    public override string? GetHeaderField(string name) =>
+        name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) && File.Exists(Url.LocalPath)
+            ? new FileInfo(Url.LocalPath).Length.ToString(CultureInfo.InvariantCulture) : null;
 }
 
 /// <summary>java.nio.file.StandardCopyOption, for JavaFiles.Copy.</summary>

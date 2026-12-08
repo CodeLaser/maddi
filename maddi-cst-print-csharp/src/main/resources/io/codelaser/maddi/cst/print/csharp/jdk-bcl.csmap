@@ -1761,6 +1761,12 @@ member java.net.URL.getFile/0 -> JavaUrls.GetFile($0) using Maddi.JavaCompat
 member java.net.URL.getRef/0 -> JavaUrls.GetRef($0) using Maddi.JavaCompat
 member java.net.URL.getHost/0 -> $0.Host
 member java.net.URL.getPort/0 -> JavaUrls.GetPort($0) using Maddi.JavaCompat
+member java.net.URL.getDefaultPort/0 -> JavaUrls.GetDefaultPort($0) using Maddi.JavaCompat
+# a connection: JavaCompat's URLConnection over HttpClient, or a file's
+member java.net.URL.openConnection/0 -> JavaUrls.OpenConnection($0) using Maddi.JavaCompat
+pascal java.net.URLConnection -> JavaURLConnection using Maddi.JavaCompat
+pascal java.net.HttpURLConnection -> JavaHttpURLConnection using Maddi.JavaCompat
+pascal javax.net.ssl.HttpsURLConnection -> JavaHttpsURLConnection using Maddi.JavaCompat
 member java.lang.ClassLoader.loadClass/1 -> $0.GetType($1, true)
 member java.lang.Class.asSubclass/1 -> $0
 member java.util.Optional.stream/0 -> $0.AsStream() using Maddi.JavaCompat
@@ -1778,7 +1784,8 @@ member java.nio.file.Files.readAllBytes/1 -> ({B}[]) (object) File.ReadAllBytes(
 member java.nio.file.Files.readString/1 -> File.ReadAllText($1.FullName) using System.IO
 # writeString(Path, CharSequence, OpenOption...), (Path, CharSequence, Charset, OpenOption...)
 member java.nio.file.Files.writeString/3 -> File.WriteAllText($1.FullName, $2) using System.IO
-member java.nio.file.Files.writeString/4 -> File.WriteAllText($1.FullName, $2, $3) using System.IO
+# with a charset: its bytes, without the byte order mark File.WriteAllText writes for Encoding.UTF8
+member java.nio.file.Files.writeString/4 -> File.WriteAllBytes($1.FullName, $3.GetBytes($2)) using System.IO
 member java.nio.file.Files.exists/2 -> $1.Exists
 member java.nio.file.Files.isDirectory/2 -> Directory.Exists($1.FullName) using System.IO
 member java.nio.file.Files.isRegularFile/2 -> $1.Exists
