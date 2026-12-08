@@ -2847,6 +2847,36 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * clear() of a {@code Collection<?>} and a {@code Set<?>}, C#'s non-generic IEnumerable: the collection's own
+     * Clear, through its ICollection where it is generic (timefold's CollectionInverseVariableListener, CS1061).
+     */
+    @Test
+    public void clearOfWildcardCollection() {
+        behaves("Inverses", """
+                package org.example.inverses;
+                import java.util.ArrayList;
+                import java.util.Collection;
+                import java.util.LinkedHashSet;
+                import java.util.List;
+                import java.util.Set;
+                public class Inverses {
+                    static Collection<?> inverse(Object o) {
+                        return o instanceof List<?> l ? l : (Set<?>) o;
+                    }
+                    public static void main(String[] args) {
+                        List<String> list = new ArrayList<>(List.of("a", "b"));
+                        Set<Integer> set = new LinkedHashSet<>(Set.of(1, 2, 3));
+                        inverse(list).clear();
+                        Set<?> s = set;
+                        System.out.println(list.size() + " " + s.size());
+                        inverse(set).clear();
+                        System.out.println(set.isEmpty());
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

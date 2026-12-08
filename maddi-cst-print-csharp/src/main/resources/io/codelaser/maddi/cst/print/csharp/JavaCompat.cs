@@ -188,6 +188,30 @@ public static class JavaCollections
         }
     }
 
+    // clear() of a Collection<?>: the collection's own Clear, its ICollection<T>'s where it is generic; one that cannot
+    // be cleared throws, as Java's UnsupportedOperationException (timefold's CollectionInverseVariableListener)
+    public static void Clear(this System.Collections.IEnumerable e)
+    {
+        switch (e)
+        {
+            case System.Collections.IList l:
+                l.Clear();
+                return;
+            case System.Collections.IDictionary d:
+                d.Clear();
+                return;
+        }
+        foreach (var i in e.GetType().GetInterfaces())
+        {
+            if (i.IsGenericType && i.GetGenericTypeDefinition() == typeof(ICollection<>))
+            {
+                i.GetMethod("Clear")!.Invoke(e, null);
+                return;
+            }
+        }
+        throw new NotSupportedException("clear");
+    }
+
     // Enumerable's, named: as an extension, Contains would be this one, the nearer namespace's
     public static bool Contains(this System.Collections.IEnumerable e, object? item) =>
         Enumerable.Contains(e.Cast<object>(), item);
