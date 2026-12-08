@@ -252,7 +252,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                             : fieldPrinterFactory.create(f, formatter2).print(q, false));
                 });
         // the CST's declared properties, indexers and events, with their accessors (maddi#239)
-        CSharpContext.program().declaredProperties(typeInfo)
+        CSharpContext.program().declaredProperties(typeInfo).stream().filter(p -> !inCompanion(p))
                 .forEach(p -> members.add(CSharpPropertyPrinter.print(p, q)));
         for (LibraryMapping.AddedMember added : additions.members()) {
             OutputBuilder b = new OutputBuilderImpl();
@@ -992,6 +992,11 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
      * ({@link CSharpNames#hasCompanion}): {@code public static class Response { public static Response<T> From<T>(T
      * content) => …; }}, which {@code Response.From(x)} calls, as Java does.
      */
+    /** A static property whose accessors C# declares in the type's companion class. */
+    private static boolean inCompanion(PropertyInfo p) {
+        return p.isStatic() && p.accessors().values().stream().anyMatch(CSharpNames::inCompanion);
+    }
+
     private OutputBuilder companion(Qualification q, MethodPrinterFactory methodPrinterFactory,
                                     FieldPrinterFactory fieldPrinterFactory) {
         String access = typeAccess();
@@ -1009,8 +1014,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             List<OutputBuilder> members = new ArrayList<>();
             typeInfo.fields().stream().filter(CSharpNames::inCompanion)
                     .forEach(f -> members.add(fieldPrinterFactory.create(f, formatter2).print(q, false)));
+            // a static property, as a property: its accessors are no methods of their own (MessagePack's generated
+            // static ReadOnlySpan<byte> Name0 => ... of a generic formatter)
+            CSharpContext.program().declaredProperties(typeInfo).stream().filter(CSharpTypePrinter::inCompanion)
+                    .forEach(p -> members.add(CSharpPropertyPrinter.print(p, q)));
             Stream.concat(typeInfo.constructors().stream(), typeInfo.methods().stream())
-                    .filter(CSharpNames::inCompanion)
+                    .filter(m -> CSharpNames.inCompanion(m) && CSharpContext.program().declaredProperty(m) == null)
                     .forEach(m -> members.add(methodPrinterFactory.create(typeInfo, m, formatter2).print(q)));
             return members.stream().filter(m -> !m.isEmpty()).toList();
         } finally {
