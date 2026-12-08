@@ -25,10 +25,12 @@
 # (X509Certificate, PrivateKey, Provider).
 # 2026-12-08, d6b5562a7: unmappedJdkUses 167 -> 166, errors 161 -> 158: likely GetTypeValue (kernel's PdfObject),
 # Java's ByteArrayOutputStream, DecimalFormat.applyPattern, Character/signum/Modifier/FileFilter, FileChannel.
+# 2026-12-08, be3456c0a (slowTest gate 48024534550): compilingFiles 227 -> 230, unmappedJdkUses 166 -> 126, errors 158 -> 125:
+# likely JavaCompat's Runtime/Process, Timer/TimerTask, Files, logging and Properties, and Charset.newEncoder (d239b566f..be3456c0a).
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	243
-compilingFiles	227
-unmappedJdkUses	166
-errors	158
+compilingFiles	230
+unmappedJdkUses	126
+errors	125
