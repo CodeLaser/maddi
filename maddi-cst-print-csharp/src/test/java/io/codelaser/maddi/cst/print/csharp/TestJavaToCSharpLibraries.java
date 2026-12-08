@@ -164,6 +164,36 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A type named as a segment of a namespace that follows its package, no mapping's: langchain4j's internal class
+     * Exceptions beside the package dev.langchain4j.exception, whose namespace is Dev.Langchain4j.Exceptions (plural,
+     * for System's Exception). In Dev.Langchain4j.Data, C# finds that namespace before the using's type (CS0234), so
+     * the type is written qualified.
+     */
+    @Test
+    public void typeNamedAsFollowedNamespace() {
+        compile = false; // the other types are other files
+        String cs = translate("TypeNamedAsFollowedNamespace", parseAll("""
+                package org.example.data;
+                import org.example.internal.Exceptions;
+                public class Message {
+                    String text(Object o) {
+                        if (o == null) throw Exceptions.runtime("none");
+                        return o.toString();
+                    }
+                }
+                """, """
+                package org.example.internal;
+                public class Exceptions {
+                    public static RuntimeException runtime(String m) { return new RuntimeException(m); }
+                }
+                """, """
+                package org.example.exception;
+                public class TimeoutError extends RuntimeException { }
+                """));
+        contains(cs, "throw Org.Example.Internal.Exceptions.Runtime(\"none\");");
+    }
+
+    /**
      * A map's get as the BCL's GetValueOrDefault, an extension of System.Collections.Generic, in a file that names no
      * generic type itself (iText kernel's PdfStructIdTree, whose map is its superclass's): the file imports it.
      */

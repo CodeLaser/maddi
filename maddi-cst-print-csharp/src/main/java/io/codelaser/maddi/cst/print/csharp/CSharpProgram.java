@@ -396,7 +396,7 @@ public final class CSharpProgram {
         Set<TypeInfo> delegates = policy.functionalInterfaces() == FunctionalInterfaces.ADAPTER ? Set.of()
                 : Set.copyOf(candidates);
         b.namespaceSegments = namespaceSegments(primaryTypes, all, policy.libraries());
-        b.ambiguous = ambiguous(primaryTypes, policy.libraries(), policy.interfaceNames());
+        b.ambiguous = ambiguous(primaryTypes, policy.libraries(), policy.interfaceNames(), b.namespaceSegments);
         b.prefixedHoisted = prefixedHoisted(all);
         b.typeTokens = typeTokens(index);
         b.delegates = delegates;
@@ -910,11 +910,12 @@ public final class CSharpProgram {
 
     /**
      * The simple names of the program's top-level types that two namespaces declare, or the BCL does: where usings
-     * bring both into scope, C# finds the name ambiguous. Also those that are a segment of a namespace the mapping
-     * names: C# finds the namespace before a using's type.
+     * bring both into scope, C# finds the name ambiguous. Also those that are a segment of a program's namespace, as
+     * the mapping names it or as it follows the package: C# finds a namespace in an enclosing one before a using's
+     * type (langchain4j's internal Exceptions, beside dev.langchain4j.exception's namespace Dev.Langchain4j.Exceptions).
      */
     private static Set<String> ambiguous(Collection<TypeInfo> primaryTypes, CSharpLibraries libraries,
-                                         InterfaceNames interfaceNames) {
+                                         InterfaceNames interfaceNames, Map<String, String> namespaceSegments) {
         Map<String, Set<String>> namespaces = new HashMap<>();
         Set<String> segments = new HashSet<>();
         for (TypeInfo t : primaryTypes) {
@@ -929,7 +930,15 @@ public final class CSharpProgram {
             // a namespace the mapping names keeps its segments (sharpen's iText.Layout.Hyphenation), which hide a
             // type of that name outside it (CS0118)
             String mapped = t.packageName() == null ? null : libraries.namespace(t.packageName());
-            if (mapped != null) segments.addAll(List.of(mapped.split("\\.")));
+            if (mapped != null) {
+                segments.addAll(List.of(mapped.split("\\.")));
+            } else if (t.packageName() != null) {
+                // as CSharpNames.namespace has it: each segment in Pascal case, renamed where a type has its name
+                for (String segment : t.packageName().split("\\.")) {
+                    String pascal = CSharpNames.pascal(segment);
+                    segments.add(namespaceSegments.getOrDefault(pascal, pascal));
+                }
+            }
         }
         Set<String> bcl = libraries.typeNames();
         Set<String> ambiguous = new HashSet<>();
