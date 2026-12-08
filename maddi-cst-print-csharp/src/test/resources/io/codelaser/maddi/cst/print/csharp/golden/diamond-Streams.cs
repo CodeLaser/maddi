@@ -12,7 +12,7 @@ public sealed class Streams<A> : IStreams {
         consumer(stream);
         return stream;
     }
-    internal IStream<NewA> group<NewA>(Group<A, NewA> group) => Share(new Bridge<NewA>(this), group.SetBridge);
+    internal IStream<NewA> group<NewA>(Group<A, NewA> group2) => Share(new Bridge<NewA>(this), group2.SetBridge);
     internal IStream<B> Join<B>(Joined<A, B> joined) => Share(new Bridge2<A, B>(this), joined.SetBridge);
     S IStreams.Share<S>(S stream) => Share<S>(stream);
     S IStreams.Share<S>(S stream, Action<S> consumer) => Share<S>(stream, consumer);

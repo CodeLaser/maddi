@@ -2225,6 +2225,39 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * An interface method named as the interface's nested type, {@code Result result()} beside {@code enum Result}
+     * (langchain4j's GuardrailResult), implemented by a class with a field {@code result}, and a default method with a
+     * local {@code result} that calls it: the method is ResultValue(), which neither the field nor the local hides.
+     * Java's run and .NET's print the same.
+     */
+    @Test
+    public void methodNamedAsNestedType() {
+        behaves("Guardrails", """
+                package org.example.guardrails;
+                public class Guardrails {
+                    interface GuardrailResult {
+                        enum Result { SUCCESS, FATAL }
+                        Result result();
+                        default boolean isSuccess() {
+                            var result = result();
+                            return result == Result.SUCCESS;
+                        }
+                    }
+                    static final class Output implements GuardrailResult {
+                        private final Result result;
+                        Output(Result result) { this.result = result; }
+                        public Result result() { return result; }
+                    }
+                    public static void main(String[] args) {
+                        GuardrailResult ok = new Output(GuardrailResult.Result.SUCCESS);
+                        GuardrailResult bad = new Output(GuardrailResult.Result.FATAL);
+                        System.out.println(ok.isSuccess() + " " + bad.isSuccess() + " " + (bad.result() == GuardrailResult.Result.FATAL));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

@@ -423,6 +423,28 @@ final class CSharpContext {
             if (scope.names.containsValue(candidate)) return true;
             if (scope != current && scope.pending.contains(candidate)) return true;
         }
+        return methodNamed(currentType(), candidate, new HashSet<>());
+    }
+
+    /**
+     * A method of the type, a supertype's too, whose C# name is {@code name}: a local of that name would hide it, and a
+     * call {@code result()} in its scope is the local's (CS0149). Methods are PascalCase; one keeps its Java name where
+     * a nested type takes the PascalCase one (GuardrailResult's {@code result()} beside its {@code Result} enum).
+     */
+    private static boolean methodNamed(TypeInfo t, String name, Set<TypeInfo> seen) {
+        if (t == null || !seen.add(t) || !CSharpNames.translated(t)) return false;
+        for (MethodInfo m : t.methods()) {
+            // a method C# prints as one, not a property (a record's accessor, a getter)
+            if (!m.isConstructor() && m.name().equals(name) && !CstQueries.isRecordAccessor(m)
+                && program().accessorOf(m) == null && program().propertyRead(m) == null
+                && name.equals(CSharpNames.method(m))) {
+                return true;
+            }
+        }
+        if (t.parentClass() != null && methodNamed(t.parentClass().typeInfo(), name, seen)) return true;
+        for (var i : t.interfacesImplemented()) {
+            if (methodNamed(i.typeInfo(), name, seen)) return true;
+        }
         return false;
     }
 
