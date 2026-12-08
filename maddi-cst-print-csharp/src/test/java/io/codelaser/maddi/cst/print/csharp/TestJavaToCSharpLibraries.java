@@ -1541,6 +1541,38 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * java.util.Timer and TimerTask are JavaCompat's JavaTimer and JavaTimerTask: a task at a fixed rate runs until the
+     * timer is cancelled, and purge then has nothing left (iText commons's TimerUtil); GZIPInputStream.GZIP_MAGIC is
+     * the constant (Base64). Java's run and .NET's print the same.
+     */
+    @Test
+    public void timerTasks() {
+        String cs = behaves("Ticks", """
+                package org.example.ticks;
+                import java.util.Timer;
+                import java.util.TimerTask;
+                import java.util.zip.GZIPInputStream;
+                public class Ticks {
+                    private static volatile int count;
+                    static final class Tick extends TimerTask {
+                        @Override public void run() { count++; }
+                    }
+                    public static void main(String[] args) throws InterruptedException {
+                        Timer timer = new Timer(true);
+                        timer.scheduleAtFixedRate(new Tick(), 0, 5);
+                        long deadline = System.currentTimeMillis() + 10_000;
+                        while (count < 3 && System.currentTimeMillis() < deadline) Thread.sleep(5);
+                        timer.cancel();
+                        int purged = timer.purge();
+                        System.out.println((count >= 3) + " " + purged + " " + GZIPInputStream.GZIP_MAGIC);
+                    }
+                }
+                """);
+        contains(cs, "class Tick : JavaTimerTask");
+        contains(cs, "timer.ScheduleAtFixedRate(new Tick(), 0, 5);");
+    }
+
+    /**
      * A PrintWriter over a writer is the writer itself, over a stream a StreamWriter (C#'s TextWriter is abstract;
      * iText kernel's XmlDomWriter); an OutputStreamWriter of a charset's name has JavaCharsets.ForName's encoding,
      * without a byte order mark (XMPSerializerRDF). Java's run and .NET's print the same.

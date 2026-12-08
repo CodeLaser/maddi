@@ -5505,6 +5505,112 @@ public class JavaArrayList<E> : List<E>
 /// which the subclass overrides as Java's initialValue. The factory reaches the instance through a holder, as a
 /// constructor's base call cannot name this; it runs at the first read, after the constructor.
 /// </summary>
+/// <summary>
+/// java.util.TimerTask: its Run, which a JavaTimer calls, once or at a period, until Cancel (iText commons's TimerUtil).
+/// </summary>
+public abstract class JavaTimerTask
+{
+    private Timer? timer;
+    private object? gate;
+    private volatile bool cancelled;
+
+    public abstract void Run();
+
+    /// <summary>TimerTask.cancel: no more runs; whether this prevented one.</summary>
+    public virtual bool Cancel()
+    {
+        bool prevented = !cancelled && timer != null;
+        cancelled = true;
+        timer?.Dispose();
+        return prevented;
+    }
+
+    internal bool Cancelled => cancelled;
+
+    internal bool Scheduled => timer != null || cancelled;
+
+    internal void Start(object gate, long delay, long period)
+    {
+        this.gate = gate;
+        timer = new Timer(_ => Fire(), null, delay, period);
+    }
+
+    /// <summary>One run at a time on a JavaTimer, as Java's single timer thread.</summary>
+    private void Fire()
+    {
+        lock (gate!)
+        {
+            if (!cancelled) Run();
+        }
+    }
+}
+
+/// <summary>
+/// java.util.Timer: schedules JavaTimerTasks, once after a delay or at a period, one run at a time; Cancel stops them
+/// all, Purge forgets the cancelled ones (iText commons's TimerUtil).
+/// </summary>
+public class JavaTimer
+{
+    private readonly List<JavaTimerTask> tasks = new();
+    private readonly object gate = new();
+    private bool cancelled;
+
+    public JavaTimer()
+    {
+    }
+
+    public JavaTimer(bool isDaemon)
+    {
+    }
+
+    public JavaTimer(string name)
+    {
+    }
+
+    public JavaTimer(string name, bool isDaemon)
+    {
+    }
+
+    public void Schedule(JavaTimerTask task, long delay) => Start(task, delay, Timeout.Infinite);
+
+    public void Schedule(JavaTimerTask task, long delay, long period) => Start(task, delay, Positive(period));
+
+    public void ScheduleAtFixedRate(JavaTimerTask task, long delay, long period) => Start(task, delay, Positive(period));
+
+    private static long Positive(long period) =>
+        period > 0 ? period : throw new ArgumentException("Non-positive period.");
+
+    private void Start(JavaTimerTask task, long delay, long period)
+    {
+        if (delay < 0) throw new ArgumentException("Negative delay.");
+        lock (tasks)
+        {
+            if (cancelled) throw new InvalidOperationException("Timer already cancelled.");
+            if (task.Scheduled) throw new InvalidOperationException("Task already scheduled or cancelled");
+            tasks.Add(task);
+            task.Start(gate, delay, period);
+        }
+    }
+
+    public void Cancel()
+    {
+        lock (tasks)
+        {
+            cancelled = true;
+            foreach (var task in tasks) task.Cancel();
+            tasks.Clear();
+        }
+    }
+
+    public int Purge()
+    {
+        lock (tasks)
+        {
+            return tasks.RemoveAll(t => t.Cancelled);
+        }
+    }
+}
+
 public class JavaThreadLocal<T> : ThreadLocal<T>
 {
     private sealed class Holder

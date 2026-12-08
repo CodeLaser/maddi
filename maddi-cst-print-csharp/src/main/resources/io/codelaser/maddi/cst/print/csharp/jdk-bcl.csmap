@@ -432,6 +432,9 @@ pascal java.util.zip.ZipOutputStream -> JavaZipOutputStream using Maddi.JavaComp
 pascal java.util.jar.JarFile -> JavaJarFile using Maddi.JavaCompat
 pascal java.util.jar.JarEntry -> JavaZipEntry using Maddi.JavaCompat
 pascal java.util.jar.Manifest -> JavaManifest using Maddi.JavaCompat
+# a Timer runs TimerTasks, at a period, one at a time: JavaCompat's (iText commons's TimerUtil)
+pascal java.util.Timer -> JavaTimer using Maddi.JavaCompat
+pascal java.util.TimerTask -> JavaTimerTask using Maddi.JavaCompat
 
 # ---------------------------------------------------------------- collections
 # List, and the deques, which are C#'s List<T> too
@@ -1313,6 +1316,8 @@ member java.util.Vector.removeAllElements/0 ?receiverSubtype=java.util.Stack -> 
 # an InflaterInputStream of its default Inflater reads zlib's format, as ZLibStream does
 member java.util.zip.InflaterInputStream.new/1 -> new ZLibStream($1, CompressionMode.Decompress) using System.IO.Compression
 member java.util.zip.GZIPInputStream.new/1 -> new GZipStream($1, CompressionMode.Decompress) using System.IO.Compression
+# the gzip header's magic number, little-endian (iText commons's Base64)
+field java.util.zip.GZIPInputStream.GZIP_MAGIC -> 0x8b1f
 member java.util.zip.GZIPOutputStream.new/1 -> new GZipStream($1, CompressionMode.Compress) using System.IO.Compression
 member java.io.RandomAccessFile.new(String,String) -> JavaStreams.RandomAccessFile($1, $2) using Maddi.JavaCompat
 member java.io.RandomAccessFile.new(File,String) -> JavaStreams.RandomAccessFile($1.ToString(), $2) using Maddi.JavaCompat
