@@ -2121,6 +2121,48 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A method of a self-bounded type with a parameter of another self-bounded type's, {@code impact(long, Supplier<S>)}
+     * (Timefold's WeightedScoreImpacter.impactScore), called through the raw type and through a wildcard: the
+     * wildcard interface declares it with the parameter's wildcard interface, which the bridge casts back. Java's run
+     * and .NET's print the same.
+     */
+    @Test
+    public void wildcardInterfaceParameterOfWildcardType() {
+        behaves("Impacts", """
+                package org.example.impacts;
+                public class Impacts {
+                    interface Score<S extends Score<S>> { int value(); }
+                    record Simple(int value) implements Score<Simple> { }
+                    interface Supplier<S extends Score<S>> { S get(); }
+                    interface Impacter<S extends Score<S>> {
+                        String impact(long weight, Supplier<S> supplier);
+                    }
+                    static final class Fixed implements Supplier<Simple> {
+                        public Simple get() { return new Simple(4); }
+                    }
+                    static final class SimpleImpacter implements Impacter<Simple> {
+                        public String impact(long weight, Supplier<Simple> supplier) {
+                            return weight + ":" + (supplier == null ? "none" : String.valueOf(supplier.get().value()));
+                        }
+                    }
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    static String raw(Impacter impacter, long weight, Supplier supplier) {
+                        return impacter.impact(weight, supplier);
+                    }
+                    static String wild(Impacter<?> impacter, long weight) {
+                        return impacter.impact(weight, null);
+                    }
+                    public static void main(String[] args) {
+                        Impacter<Simple> impacter = new SimpleImpacter();
+                        System.out.println(raw(impacter, 3, new Fixed()));
+                        System.out.println(raw(impacter, 5, null));
+                        System.out.println(wild(impacter, 6));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
