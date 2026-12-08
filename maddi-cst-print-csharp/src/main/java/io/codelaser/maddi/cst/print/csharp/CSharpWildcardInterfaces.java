@@ -571,6 +571,12 @@ final class CSharpWildcardInterfaces {
             if (scope == null) return;
             ParameterizedType pt = scope.parameterizedType();
             TypeInfo t = pt == null ? null : pt.typeInfo();
+            // a raw self-bounded type, Score, is its wildcard interface (isWildcardUse): reached through it too
+            if (t != null && pt.arrays() == 0 && pt.parameters().isEmpty() && !t.typeParameters().isEmpty()
+                && CSharpNames.translated(t) && t.typeParameters().stream().anyMatch(tp -> selfBounded(t, tp))) {
+                reached.computeIfAbsent(t, k -> new HashSet<>()).add(member);
+                return;
+            }
             Set<TypeParameter> tps = t == null ? null : wildcarded.get(t);
             if (tps == null || pt.arrays() > 0 || pt.parameters().size() != t.typeParameters().size()) return;
             // not a captured parameter: with a wildcard interface the parameter is that, not captured

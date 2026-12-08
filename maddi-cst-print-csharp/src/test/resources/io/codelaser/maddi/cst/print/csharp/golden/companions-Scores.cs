@@ -28,11 +28,13 @@ public sealed class Scores {
         public override string ToString() => "Inner[raw=" + JavaString.ValueOf(Raw) + ", unassigned=" + JavaString.ValueOf(Unassigned) + "]";
         IScore IInner.Raw => Raw;
         int IInner.Unassigned => Unassigned;
+        int IInner.CompareTo(IInner other) => CompareTo((Inner<Score_>) other);
         int IComparable.CompareTo(object other) => CompareTo((Inner<Score_>) other!);
     }
     public interface IInner : IComparable {
         IScore Raw { get; }
         int Unassigned { get; }
+        int CompareTo(IInner other);
     }
 
     internal sealed class MinCollector<A, P> : IMinCollector where P : IComparable<P> {

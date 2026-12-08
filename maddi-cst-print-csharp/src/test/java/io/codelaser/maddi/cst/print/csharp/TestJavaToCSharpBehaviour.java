@@ -2163,6 +2163,39 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A method of a self-bounded type whose parameter is its type parameter, {@code S subtract(S other)}, called on
+     * the raw type (Timefold's SimulatedAnnealingAcceptor, GreatDelugeAcceptor: {@code Score moveScore}): the raw type
+     * is the wildcard interface, which declares the method with the bound, cast back by the bridge. Java's run and
+     * .NET's print the same.
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    @Test
+    public void rawSelfBoundedReceiver() {
+        behaves("Levels", """
+                package org.example.levels;
+                public class Levels {
+                    interface Score<S extends Score<S>> {
+                        S subtract(S other);
+                        int value();
+                    }
+                    record Simple(int value) implements Score<Simple> {
+                        public Simple subtract(Simple other) { return new Simple(value - other.value); }
+                    }
+                    private Score level = new Simple(10);
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    int lower(Score by) {
+                        level = level.subtract(by);
+                        return level.value();
+                    }
+                    public static void main(String[] args) {
+                        Levels l = new Levels();
+                        System.out.println(l.lower(new Simple(3)) + " " + l.lower(new Simple(4)));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
