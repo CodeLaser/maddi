@@ -1226,6 +1226,28 @@ public static class JavaCharacter
 {
     // Character.getType's categories, by Java's numbers
     public const int Unassigned = 0;
+    public const int UppercaseLetter = 1;
+    public const int LowercaseLetter = 2;
+    public const int TitlecaseLetter = 3;
+    public const int ModifierLetter = 4;
+    public const int OtherLetter = 5;
+    public const int NonSpacingMark = 6;
+    public const int EnclosingMark = 7;
+    public const int CombiningSpacingMark = 8;
+    public const int DecimalDigitNumber = 9;
+    public const int LetterNumber = 10;
+    public const int OtherNumber = 11;
+    public const int DashPunctuation = 20;
+    public const int StartPunctuation = 21;
+    public const int EndPunctuation = 22;
+    public const int ConnectorPunctuation = 23;
+    public const int OtherPunctuation = 24;
+    public const int MathSymbol = 25;
+    public const int CurrencySymbol = 26;
+    public const int ModifierSymbol = 27;
+    public const int OtherSymbol = 28;
+    public const int InitialQuotePunctuation = 29;
+    public const int FinalQuotePunctuation = 30;
     public const int SpaceSeparator = 12;
     public const int LineSeparator = 13;
     public const int ParagraphSeparator = 14;
@@ -1249,6 +1271,31 @@ public static class JavaCharacter
     /// <summary>Character.getType: the UnicodeCategory, in Java's numbering.</summary>
     public static int GetType(int c) =>
         Types[(int)CharUnicodeInfo.GetUnicodeCategory(c)];
+
+    /// <summary>
+    /// Character.digit: the value of a digit in the radix, -1 for none: a decimal digit of any script, a Latin letter,
+    /// ASCII or fullwidth, for 10 and up.
+    /// </summary>
+    public static int Digit(int c, int radix)
+    {
+        if (radix < 2 || radix > 36 || c < 0 || c > 0x10FFFF) return -1;
+        int value = -1;
+        if (c is >= 'a' and <= 'z') value = c - 'a' + 10;
+        else if (c is >= 'A' and <= 'Z') value = c - 'A' + 10;
+        else if (c is >= 0xFF41 and <= 0xFF5A) value = c - 0xFF41 + 10;
+        else if (c is >= 0xFF21 and <= 0xFF3A) value = c - 0xFF21 + 10;
+        else if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.DecimalDigitNumber)
+        {
+            value = (int) CharUnicodeInfo.GetNumericValue(char.ConvertFromUtf32(c), 0);
+        }
+        return value < radix ? value : -1;
+    }
+
+    /// <summary>Character.isBmpCodePoint: below 0x10000.</summary>
+    public static bool IsBmpCodePoint(int c) => c >>> 16 == 0;
+
+    /// <summary>Character.toCodePoint: the code point of a surrogate pair, unchecked as Java's.</summary>
+    public static int ToCodePoint(char high, char low) => (high << 10) + low + (0x10000 - (0xD800 << 10) - 0xDC00);
 
     /// <summary>Character.isValidCodePoint: 0 to 0x10FFFF.</summary>
     public static bool IsValidCodePoint(int c) => (uint) c <= 0x10FFFF;
@@ -1287,6 +1334,11 @@ public static class JavaCharacter
 
 public static class JavaMath
 {
+    /// <summary>Math.signum: -1.0, 0.0 or 1.0 of the sign, a zero and NaN themselves (Math.Sign throws for NaN).</summary>
+    public static double Signum(double d) => d > 0 ? 1.0 : d < 0 ? -1.0 : d;
+
+    public static float Signum(float f) => f > 0 ? 1.0f : f < 0 ? -1.0f : f;
+
     /// <summary>Math.abs(int): the minimum is its own absolute value, as two's complement wraps it.</summary>
     public static int Abs(int i) => i < 0 ? unchecked(-i) : i;
 
@@ -5949,7 +6001,8 @@ public interface IJavaWildcardType
 public static class JavaModifier
 {
     public const int Public = 0x0001, Private = 0x0002, Protected = 0x0004, Static = 0x0008, Final = 0x0010,
-        Interface = 0x0200, Abstract = 0x0400;
+        Synchronized = 0x0020, Volatile = 0x0040, Transient = 0x0080, Native = 0x0100, Interface = 0x0200,
+        Abstract = 0x0400, Strict = 0x0800;
 
     public static int Of(Type t) =>
         (t.IsPublic || t.IsNestedPublic ? Public : 0)

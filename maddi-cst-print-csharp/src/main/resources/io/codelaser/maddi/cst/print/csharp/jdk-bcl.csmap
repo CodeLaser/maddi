@@ -408,6 +408,9 @@ pascal java.util.BitSet -> BitSet using Maddi.JavaCompat
 pascal java.util.Iterator -> IJavaIterator using Maddi.JavaCompat
 pascal java.util.ListIterator -> IJavaListIterator using Maddi.JavaCompat
 pascal java.io.File -> JavaFile using Maddi.JavaCompat
+# a FileFilter is the predicate JavaFile.ListFiles takes; a class that implements it passes its Accept
+type java.io.FileFilter -> Func<Maddi.JavaCompat.JavaFile, bool> using System
+member java.io.FileFilter.accept/1 -> $0($1)
 pascal java.util.Enumeration -> IJavaEnumeration using Maddi.JavaCompat
 pascal java.util.zip.ZipFile -> JavaZipFile using Maddi.JavaCompat
 pascal java.util.zip.ZipEntry -> JavaZipEntry using Maddi.JavaCompat
@@ -856,6 +859,11 @@ member java.lang.Character.isValidCodePoint/1 -> JavaCharacter.IsValidCodePoint(
 member java.lang.Character.forDigit/2 -> JavaCharacter.ForDigit($1, $2) using Maddi.JavaCompat
 member java.lang.Character.charCount/1 -> (@1 >= 0x10000 ? 2 : 1)
 member java.lang.Character.toChars/1 -> char.ConvertFromUtf32($1).ToCharArray()
+member java.lang.Character.digit/2 -> JavaCharacter.Digit($1, $2) using Maddi.JavaCompat
+member java.lang.Character.isBmpCodePoint/1 -> JavaCharacter.IsBmpCodePoint($1) using Maddi.JavaCompat
+member java.lang.Character.toCodePoint/2 -> JavaCharacter.ToCodePoint($1, $2) using Maddi.JavaCompat
+member java.lang.Math.signum/1 -> JavaMath.Signum($1) using Maddi.JavaCompat
+member java.lang.StrictMath.signum/1 -> JavaMath.Signum($1) using Maddi.JavaCompat
 
 # ---------------------------------------------------------------- numbers
 member java.lang.Integer.toString/1 -> $1.ToString()
@@ -1840,6 +1848,18 @@ member java.lang.reflect.ParameterizedType.getActualTypeArguments/0 -> $0.GetGen
 member java.lang.reflect.TypeVariable.getBounds/0 -> $0.GetGenericParameterConstraints()
 member java.lang.reflect.GenericArrayType.getGenericComponentType/0 -> $0.GetElementType()
 member java.lang.reflect.Proxy.isProxyClass/1 -> typeof(DispatchProxy).IsAssignableFrom($1) using System.Reflection
+field java.lang.reflect.Modifier.PUBLIC -> JavaModifier.Public using Maddi.JavaCompat
+field java.lang.reflect.Modifier.PRIVATE -> JavaModifier.Private using Maddi.JavaCompat
+field java.lang.reflect.Modifier.PROTECTED -> JavaModifier.Protected using Maddi.JavaCompat
+field java.lang.reflect.Modifier.STATIC -> JavaModifier.Static using Maddi.JavaCompat
+field java.lang.reflect.Modifier.FINAL -> JavaModifier.Final using Maddi.JavaCompat
+field java.lang.reflect.Modifier.SYNCHRONIZED -> JavaModifier.Synchronized using Maddi.JavaCompat
+field java.lang.reflect.Modifier.VOLATILE -> JavaModifier.Volatile using Maddi.JavaCompat
+field java.lang.reflect.Modifier.TRANSIENT -> JavaModifier.Transient using Maddi.JavaCompat
+field java.lang.reflect.Modifier.NATIVE -> JavaModifier.Native using Maddi.JavaCompat
+field java.lang.reflect.Modifier.INTERFACE -> JavaModifier.Interface using Maddi.JavaCompat
+field java.lang.reflect.Modifier.ABSTRACT -> JavaModifier.Abstract using Maddi.JavaCompat
+field java.lang.reflect.Modifier.STRICT -> JavaModifier.Strict using Maddi.JavaCompat
 member java.lang.reflect.Modifier.isPublic/1 -> (@1 & 0x0001) != 0
 member java.lang.reflect.Modifier.isPrivate/1 -> (@1 & 0x0002) != 0
 member java.lang.reflect.Modifier.isProtected/1 -> (@1 & 0x0004) != 0
@@ -1962,6 +1982,28 @@ field java.io.File.pathSeparator -> Path.PathSeparator.ToString() using System.I
 field java.util.jar.JarFile.MANIFEST_NAME -> JavaJarFile.ManifestName using Maddi.JavaCompat
 field java.io.File.pathSeparatorChar -> Path.PathSeparator using System.IO
 field java.lang.Character.UNASSIGNED -> JavaCharacter.Unassigned using Maddi.JavaCompat
+field java.lang.Character.UPPERCASE_LETTER -> JavaCharacter.UppercaseLetter using Maddi.JavaCompat
+field java.lang.Character.LOWERCASE_LETTER -> JavaCharacter.LowercaseLetter using Maddi.JavaCompat
+field java.lang.Character.TITLECASE_LETTER -> JavaCharacter.TitlecaseLetter using Maddi.JavaCompat
+field java.lang.Character.MODIFIER_LETTER -> JavaCharacter.ModifierLetter using Maddi.JavaCompat
+field java.lang.Character.OTHER_LETTER -> JavaCharacter.OtherLetter using Maddi.JavaCompat
+field java.lang.Character.NON_SPACING_MARK -> JavaCharacter.NonSpacingMark using Maddi.JavaCompat
+field java.lang.Character.ENCLOSING_MARK -> JavaCharacter.EnclosingMark using Maddi.JavaCompat
+field java.lang.Character.COMBINING_SPACING_MARK -> JavaCharacter.CombiningSpacingMark using Maddi.JavaCompat
+field java.lang.Character.DECIMAL_DIGIT_NUMBER -> JavaCharacter.DecimalDigitNumber using Maddi.JavaCompat
+field java.lang.Character.LETTER_NUMBER -> JavaCharacter.LetterNumber using Maddi.JavaCompat
+field java.lang.Character.OTHER_NUMBER -> JavaCharacter.OtherNumber using Maddi.JavaCompat
+field java.lang.Character.DASH_PUNCTUATION -> JavaCharacter.DashPunctuation using Maddi.JavaCompat
+field java.lang.Character.START_PUNCTUATION -> JavaCharacter.StartPunctuation using Maddi.JavaCompat
+field java.lang.Character.END_PUNCTUATION -> JavaCharacter.EndPunctuation using Maddi.JavaCompat
+field java.lang.Character.CONNECTOR_PUNCTUATION -> JavaCharacter.ConnectorPunctuation using Maddi.JavaCompat
+field java.lang.Character.OTHER_PUNCTUATION -> JavaCharacter.OtherPunctuation using Maddi.JavaCompat
+field java.lang.Character.MATH_SYMBOL -> JavaCharacter.MathSymbol using Maddi.JavaCompat
+field java.lang.Character.CURRENCY_SYMBOL -> JavaCharacter.CurrencySymbol using Maddi.JavaCompat
+field java.lang.Character.MODIFIER_SYMBOL -> JavaCharacter.ModifierSymbol using Maddi.JavaCompat
+field java.lang.Character.OTHER_SYMBOL -> JavaCharacter.OtherSymbol using Maddi.JavaCompat
+field java.lang.Character.INITIAL_QUOTE_PUNCTUATION -> JavaCharacter.InitialQuotePunctuation using Maddi.JavaCompat
+field java.lang.Character.FINAL_QUOTE_PUNCTUATION -> JavaCharacter.FinalQuotePunctuation using Maddi.JavaCompat
 field java.lang.Character.CONTROL -> JavaCharacter.Control using Maddi.JavaCompat
 field java.lang.Character.FORMAT -> JavaCharacter.Format using Maddi.JavaCompat
 field java.lang.Character.PRIVATE_USE -> JavaCharacter.PrivateUse using Maddi.JavaCompat

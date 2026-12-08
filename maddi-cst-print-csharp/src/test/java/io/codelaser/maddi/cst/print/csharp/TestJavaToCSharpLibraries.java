@@ -1357,6 +1357,89 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A FileFilter, a class's and a lambda, given to File.listFiles and called itself (iText kernel's CompareTool, commons'
+     * FileUtil). Java's run and .NET's print the same.
+     */
+    @Test
+    public void fileFilter() {
+        String cs = behaves("fileFilter", """
+                package org.example.files;
+                import java.io.File;
+                import java.io.FileFilter;
+                import java.io.FileOutputStream;
+                import java.io.IOException;
+                import java.util.Arrays;
+                public class Filters {
+                    static final class Suffix implements FileFilter {
+                        private final String suffix;
+                        Suffix(String suffix) { this.suffix = suffix; }
+                        @Override public boolean accept(File f) { return f.getName().endsWith(suffix); }
+                    }
+                    static String[] names(File dir, FileFilter filter) {
+                        File[] files = dir.listFiles(filter);
+                        String[] names = new String[files.length];
+                        for (int i = 0; i < files.length; i++) names[i] = files[i].getName();
+                        Arrays.sort(names);
+                        return names;
+                    }
+                    public static void main(String[] args) throws IOException {
+                        File dir = new File(System.getProperty("java.io.tmpdir"), "maddi-ff-" + System.nanoTime());
+                        dir.mkdirs();
+                        for (String n : new String[] {"a.png", "b.txt", "cmp_c.png"}) new FileOutputStream(new File(dir, n)).close();
+                        FileFilter png = new Suffix(".png");
+                        FileFilter cmp = f -> f.getName().startsWith("cmp_");
+                        System.out.println(Arrays.toString(names(dir, png)) + " " + Arrays.toString(names(dir, cmp)) + " "
+                                           + png.accept(new File(dir, "x.png")));
+                        for (File f : dir.listFiles()) f.delete();
+                        dir.delete();
+                    }
+                }
+                """);
+        contains(cs, "Func<Maddi.JavaCompat.JavaFile, bool> png = new Suffix(\".png\").Accept;");
+    }
+
+    /**
+     * Character.digit in radixes, of fullwidth and Arabic-Indic digits too; isBmpCodePoint, toCodePoint, getType's mark
+     * categories; Math.signum of NaN and zeros; Modifier's constants against a field's modifiers (iText io's and
+     * kernel's). Java's run and .NET's print the same.
+     */
+    @Test
+    public void characterDigitSignumModifier() {
+        String cs = behaves("characterDigitSignumModifier", """
+                package org.example.chars;
+                import java.lang.reflect.Field;
+                import java.lang.reflect.Modifier;
+                public class Chars {
+                    public static final String NAME = "x";
+                    public String other = "y";
+                    public static void main(String[] args) throws Exception {
+                        StringBuilder sb = new StringBuilder();
+                        sb.append(Character.digit('7', 10)).append(' ').append(Character.digit('f', 16)).append(' ')
+                          .append(Character.digit('F', 10)).append(' ').append(Character.digit('z', 36)).append(' ')
+                          .append(Character.digit('\uFF19', 10)).append(' ').append(Character.digit('\u0663', 10)).append(' ')
+                          .append(Character.digit('x', 50)).append(' ');
+                        sb.append(Character.isBmpCodePoint(0xFFFF)).append(Character.isBmpCodePoint(0x10000)).append(' ');
+                        sb.append(Character.toCodePoint('\uD83D', '\uDE00')).append(' ');
+                        sb.append(Character.getType('\u0301') == Character.NON_SPACING_MARK).append(' ')
+                          .append(Character.getType('\u20DD') == Character.ENCLOSING_MARK).append(' ')
+                          .append(Character.getType('\u0903') == Character.COMBINING_SPACING_MARK).append(' ')
+                          .append(Character.getType('A') == Character.UPPERCASE_LETTER).append(' ');
+                        sb.append(Math.signum(-2.5)).append(' ').append(Math.signum(3.0)).append(' ')
+                          .append(Math.signum(0.0)).append(' ').append(Double.isNaN(Math.signum(Double.NaN))).append(' ')
+                          .append(Math.signum(-4f)).append(' ');
+                        int flags = Modifier.STATIC | Modifier.PUBLIC | Modifier.FINAL;
+                        Field name = Chars.class.getField("NAME");
+                        Field other = Chars.class.getField("other");
+                        sb.append((name.getModifiers() & flags) == flags).append(' ').append((other.getModifiers() & flags) == flags);
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "JavaCharacter.Digit('7', 10)");
+        contains(cs, "JavaModifier.Static | JavaModifier.Public | JavaModifier.Final");
+    }
+
+    /**
      * A DecimalFormat of a locale's symbols whose pattern applyPattern replaces (iText kernel's ISO8601Converter):
      * quoted literals, a negative subpattern, optional fraction digits. Java's run and .NET's print the same.
      */

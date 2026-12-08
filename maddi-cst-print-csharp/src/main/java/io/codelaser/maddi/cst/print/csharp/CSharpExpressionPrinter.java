@@ -1911,8 +1911,10 @@ public final class CSharpExpressionPrinter {
             || !CSharpNames.translated(from.typeInfo()) || !CSharpTypeName.libraryDelegate(target.typeInfo())) {
             return null;
         }
-        // Comparator declares equals(Object) abstract too
-        MethodInfo sam = target.typeInfo().isFunctionalInterface() ? target.typeInfo().singleAbstractMethod() : null;
+        // Comparator declares equals(Object) abstract too; a library interface no lambda of the program targets
+        // (java.io.FileFilter) has no CST functional-interface facts: its one abstract method
+        MethodInfo sam = target.typeInfo().isFunctionalInterface() ? target.typeInfo().singleAbstractMethod()
+                : CstSupertypes.singleAbstractMethod(target.typeInfo());
         if (sam == null) return null;
         return CstQueries.classChain(from.typeInfo()).stream().flatMap(t -> t.methods().stream())
                 .filter(m -> !m.isStatic() && m.overrides().contains(sam)).findFirst().orElse(null);
