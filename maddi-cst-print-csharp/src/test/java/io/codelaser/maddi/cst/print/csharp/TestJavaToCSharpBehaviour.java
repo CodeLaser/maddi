@@ -1951,6 +1951,62 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A class that implements DataInput over a byte array, whose readUTF is DataInputStream.readUTF(this) (iText io's
+     * RandomAccessFileOrArray): the compatibility library's IJavaDataInput, and its static ReadUTF of any DataInput;
+     * a DataInputStream is one too. Java's run and .NET's print the same.
+     */
+    @Test
+    public void dataInputImplementation() {
+        behaves("Inputs", """
+                package org.example.inputs;
+                import java.io.*;
+                public class Inputs {
+                    static final class Bytes implements DataInput {
+                        private final byte[] b;
+                        private int p;
+                        Bytes(byte[] b) { this.b = b; }
+                        public void readFully(byte[] dst) throws IOException { readFully(dst, 0, dst.length); }
+                        public void readFully(byte[] dst, int off, int len) throws IOException {
+                            if (p + len > b.length) throw new EOFException();
+                            System.arraycopy(b, p, dst, off, len);
+                            p += len;
+                        }
+                        public int skipBytes(int n) { int k = Math.min(n, b.length - p); p += k; return k; }
+                        public boolean readBoolean() throws IOException { return readUnsignedByte() != 0; }
+                        public byte readByte() throws IOException { return (byte) readUnsignedByte(); }
+                        public int readUnsignedByte() throws IOException {
+                            if (p >= b.length) throw new EOFException();
+                            return b[p++] & 0xff;
+                        }
+                        public short readShort() throws IOException { return (short) readUnsignedShort(); }
+                        public int readUnsignedShort() throws IOException { return (readUnsignedByte() << 8) | readUnsignedByte(); }
+                        public char readChar() throws IOException { return (char) readUnsignedShort(); }
+                        public int readInt() throws IOException { return (readUnsignedShort() << 16) | readUnsignedShort(); }
+                        public long readLong() throws IOException { return ((long) readInt() << 32) | (readInt() & 0xffffffffL); }
+                        public float readFloat() throws IOException { return Float.intBitsToFloat(readInt()); }
+                        public double readDouble() throws IOException { return Double.longBitsToDouble(readLong()); }
+                        public String readLine() { return null; }
+                        public String readUTF() throws IOException { return DataInputStream.readUTF(this); }
+                    }
+                    static String twice(DataInput in) throws IOException { return in.readUTF() + in.readInt(); }
+                    public static void main(String[] args) throws IOException {
+                        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                        DataOutputStream out = new DataOutputStream(bytes);
+                        out.writeUTF("h\u00e9llo");
+                        out.writeInt(42);
+                        out.writeUTF("x");
+                        out.writeInt(-1);
+                        out.close();
+                        Bytes in = new Bytes(bytes.toByteArray());
+                        System.out.println(twice(in) + " " + in.readUTF() + in.readInt());
+                        DataInputStream d = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()));
+                        System.out.println(twice(d));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

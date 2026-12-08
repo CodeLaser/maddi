@@ -2070,8 +2070,42 @@ public class ByteArrayOutputStream : Stream
     protected override void Dispose(bool disposing) { }
 }
 
+/// <summary>java.io.DataInput: big-endian reads of Java's primitive types and its modified UTF-8.</summary>
+public interface IJavaDataInput
+{
+    void ReadFully(JavaByte[] b);
+
+    void ReadFully(JavaByte[] b, int off, int len);
+
+    int SkipBytes(int n);
+
+    bool ReadBoolean();
+
+    JavaByte ReadByte();
+
+    int ReadUnsignedByte();
+
+    short ReadShort();
+
+    int ReadUnsignedShort();
+
+    char ReadChar();
+
+    int ReadInt();
+
+    long ReadLong();
+
+    float ReadFloat();
+
+    double ReadDouble();
+
+    string? ReadLine();
+
+    string ReadUTF();
+}
+
 /// <summary>java.io.DataInputStream: big-endian reads, Java's modified UTF-8.</summary>
-public class DataInputStream : IDisposable
+public class DataInputStream : IJavaDataInput, IDisposable
 {
     private readonly Stream input;
 
@@ -2131,11 +2165,15 @@ public class DataInputStream : IDisposable
 
     public double ReadDouble() => BitConverter.Int64BitsToDouble(ReadLong());
 
-    public string ReadUTF()
+    public string ReadUTF() => ReadUTF(this);
+
+    /// <summary>DataInputStream.readUTF(in): a length, then that many bytes of Java's modified UTF-8, from any DataInput.</summary>
+    public static string ReadUTF(IJavaDataInput @in)
     {
-        var length = ReadUnsignedShort();
-        var bytes = new byte[length];
-        input.ReadExactly(bytes, 0, length);
+        var length = @in.ReadUnsignedShort();
+        var raw = new JavaByte[length];
+        @in.ReadFully(raw, 0, length);
+        var bytes = (byte[]) (object) raw;
         var sb = new StringBuilder(length);
         for (var i = 0; i < length;)
         {
@@ -2143,6 +2181,31 @@ public class DataInputStream : IDisposable
             if (a < 0x80) sb.Append((char)a);
             else if ((a & 0xE0) == 0xC0) sb.Append((char)(((a & 0x1F) << 6) | (bytes[i++] & 0x3F)));
             else sb.Append((char)(((a & 0x0F) << 12) | ((bytes[i++] & 0x3F) << 6) | (bytes[i++] & 0x3F)));
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// DataInput.readLine: bytes as Latin-1 characters up to a line end, \n, \r or \r\n; null at the end. A stream that
+    /// cannot seek has no byte to look at after a \r: a \n there ends an empty next line.
+    /// </summary>
+    public string? ReadLine()
+    {
+        var sb = new StringBuilder();
+        int c = input.ReadByte();
+        if (c == -1) return null;
+        while (c != -1 && c != '\n')
+        {
+            if (c == '\r')
+            {
+                if (input.CanSeek)
+                {
+                    if (input.ReadByte() is var next && next != '\n' && next != -1) input.Seek(-1, SeekOrigin.Current);
+                }
+                break;
+            }
+            sb.Append((char) c);
+            c = input.ReadByte();
         }
         return sb.ToString();
     }

@@ -382,6 +382,7 @@ type java.io.StringWriter -> StringWriter using System.IO
 # a StringReader that marks, as Java's does (JavaReaders.MarkSupported)
 type java.io.StringReader -> JavaStringReader using Maddi.JavaCompat
 pascal java.io.DataInputStream -> DataInputStream using Maddi.JavaCompat
+pascal java.io.DataInput -> IJavaDataInput using Maddi.JavaCompat
 pascal java.io.DataOutputStream -> DataOutputStream using Maddi.JavaCompat
 pascal java.nio.Buffer -> JavaBuffer using Maddi.JavaCompat
 pascal java.nio.ByteBuffer -> JavaByteBuffer using Maddi.JavaCompat
