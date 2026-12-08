@@ -1096,6 +1096,38 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A method getType() is GetTypeValue(): as GetType() it would hide object's, which getClass() is (iText's
+     * PdfObject.getType(), a byte, beside its equals' getClass() comparison). Java's run and .NET's print the same.
+     */
+    @Test
+    public void getTypeBesideGetClass() {
+        String cs = behaves("Kinds", """
+                package org.example.kinds;
+                public class Kinds {
+                    abstract static class Node {
+                        abstract byte getType();
+                        @Override public boolean equals(Object o) {
+                            return o != null && getClass() == o.getClass() && getType() == ((Node) o).getType();
+                        }
+                        @Override public int hashCode() { return getType(); }
+                    }
+                    static final class Leaf extends Node { byte getType() { return 3; } }
+                    static final class Branch extends Node { byte getType() { return 3; } }
+                    public static void main(String[] args) {
+                        Node a = new Leaf();
+                        // a method reference keeps getType() a method, not a property
+                        java.util.function.Function<Node, Byte> kind = Node::getType;
+                        System.out.println(a.getType() + " " + a.equals(new Leaf()) + " " + a.equals(new Branch()) + " "
+                                           + a.getClass().getSimpleName() + " " + kind.apply(a));
+                    }
+                }
+                """);
+        contains(cs, "internal abstract sbyte GetTypeValue();");
+        contains(cs, "this.GetType() == o.GetType() &&");
+        contains(cs, "GetTypeValue() == ((Node) o).GetTypeValue();");
+    }
+
+    /**
      * A wildcard that says no more than the type parameter's own bounds, {@code Point<? extends Number>} of
      * {@code Point<T extends Number & Comparable<T>>} (iText kernel's Clipper), is captured with those bounds:
      * {@code Close<T, T2>(Point<T> a, Point<T2> b) where T : IConvertible, IComparable<T> where T2 : ...}, which a

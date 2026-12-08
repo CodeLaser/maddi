@@ -210,6 +210,10 @@ public final class CSharpNames {
         }
         String pascal = pascal(javaName);
         TypeInfo owner = methodInfo.typeInfo();
+        if ("GetType".equals(pascal) && methodInfo.parameters().isEmpty()) {
+            // object's GetType(), which getClass() is, would be hidden (iText's PdfObject.getType(), a byte)
+            return "GetTypeValue";
+        }
         if (pascal.equals(type(owner)) && !pascal.equals(javaName)) {
             // C# has no member named as its type: Metadata.metadata(k, v) is Metadata.Of(k, v)
             return methodInfo.isStatic() ? "Of" : pascal + "Value";
