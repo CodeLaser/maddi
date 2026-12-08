@@ -96,7 +96,9 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
         OutputBuilder b = new OutputBuilderImpl()
                 .add(CSharpAttributes.uses(f.annotations(), LibraryMapping.Target.FIELD, q, true))
                 .add("public".equals(access) ? libraryAttributes(f, SpaceEnum.NEWLINE) : new OutputBuilderImpl())
-                .add(CSharpAttributes.uses(getterAnnotations.stream().filter(CSharpAttributes::onProperty).toList(),
+                // a @Deprecated field and getter (iText layout's BackgroundImage): one [Obsolete] (CS0579)
+                .add(CSharpAttributes.uses(getterAnnotations.stream().filter(CSharpAttributes::onProperty)
+                        .filter(a -> f.annotations().stream().noneMatch(fa -> fa.typeInfo() == a.typeInfo())).toList(),
                         LibraryMapping.Target.FIELD, q, true));
         String onGet = CSharpAttributes.uses(getterAnnotations.stream().filter(a -> !CSharpAttributes.onProperty(a))
                 .toList(), LibraryMapping.Target.METHOD, q, false).toString();

@@ -1622,6 +1622,26 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
             """;
 
     /**
+     * A @Deprecated field whose @Deprecated getter makes it a property (iText layout's BackgroundImage
+     * linearGradientBuilder): one [Obsolete], C# allows no second (CS0579).
+     */
+    @Test
+    public void deprecatedFieldAndGetter() {
+        String cs = translate("Background", """
+                package a;
+                public class Background {
+                    @Deprecated
+                    protected String builder;
+                    public Background(String builder) { this.builder = builder; }
+                    @Deprecated
+                    public String getBuilder() { return builder; }
+                }
+                """);
+        contains(cs, "Builder { get; }");
+        assertEquals(1, cs.split("\\[Obsolete\\]", -1).length - 1, cs);
+    }
+
+    /**
      * An annotation type is an attribute class with properties and their defaults; a use is an attribute, its value
      * element positional; reading an element reads the property.
      */
