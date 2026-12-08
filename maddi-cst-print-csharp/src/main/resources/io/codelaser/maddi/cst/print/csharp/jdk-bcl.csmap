@@ -1911,7 +1911,8 @@ member java.lang.Class.getComponentType/0 -> $0.GetElementType()
 member java.lang.Class.arrayType/0 -> $0.MakeArrayType()
 member java.lang.Class.getPackage/0 -> $0.Namespace
 member java.lang.Package.getName/0 -> $0
-member java.lang.Class.getEnumConstants/0 -> $0.GetEnumValues().Cast<object>().ToArray() using System.Linq
+# an array of the class's enum, as Java's T[]; object[] of a Class<?>
+member java.lang.Class.getEnumConstants/0 -> $0.GetEnumValues().Cast<{RE}>().ToArray() using System.Linq
 member java.lang.Class.getDeclaredMethods/0 -> $0.GetMethods(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static) using System.Reflection
 member java.lang.Class.getDeclaredFields/0 -> $0.GetFields(BindingFlags.DeclaredOnly | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static) using System.Reflection
 member java.lang.Class.getMethods/0 -> $0.GetMethods()

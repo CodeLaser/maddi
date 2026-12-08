@@ -1899,6 +1899,30 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A generic method's Arrays.asList(enumClass.getEnumConstants()) of a Class<T> (iText io's
+     * EnumUtil.getAllValuesOfEnum): the constants as a T[], not an object[] (CS1503). Java's run and .NET's print the
+     * same.
+     */
+    @Test
+    public void enumConstantsOfTypeToken() {
+        behaves("Constants", """
+                package org.example.constants;
+                import java.util.Arrays;
+                import java.util.List;
+                public class Constants {
+                    enum Kind { A, B, C }
+                    static <T extends Enum<T>> List<T> all(Class<T> enumClass) {
+                        return Arrays.asList(enumClass.getEnumConstants());
+                    }
+                    public static void main(String[] args) {
+                        List<Kind> kinds = all(Kind.class);
+                        System.out.println(kinds.size() + " " + (kinds.get(2) == Kind.C));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
