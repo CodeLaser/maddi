@@ -749,7 +749,6 @@ member java.util.Arrays.deepEquals/2 -> JavaArrays.DeepEquals($1, $2) using Madd
 member java.util.Arrays.deepHashCode/1 -> JavaArrays.DeepHashCode($1) using Maddi.JavaCompat
 member java.util.Objects.deepEquals/2 -> JavaArrays.DeepEquals($1, $2) using Maddi.JavaCompat
 member java.util.Objects.equals/2 -> object.Equals($1, $2)
-member java.util.Objects.hash/1 -> HashCode.Combine($*) using System
 member java.util.Objects.hashCode/1 -> ($1?.GetHashCode() ?? 0)
 member java.util.Objects.isNull/1 -> $1 == null
 member java.util.Objects.nonNull/1 -> $1 != null

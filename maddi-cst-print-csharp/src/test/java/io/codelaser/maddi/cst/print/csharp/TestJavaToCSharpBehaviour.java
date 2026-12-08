@@ -2613,6 +2613,32 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * Objects.hash of more than eight values, as langchain4j's request parameters hash their eleven fields: .NET's
+     * HashCode.Combine takes up to eight (CS1501), so the values are combined in nested groups. The hashes differ from
+     * Java's, as every HashCode.Combine's does; equal values hash equal.
+     */
+    @Test
+    public void objectsHashOfManyValues() {
+        behaves("ManyFields", """
+                package org.example.hashes;
+                import java.util.Objects;
+                public class ManyFields {
+                    static int hash(String a, int b, Double c, String d, long e, String f, Integer g, String h,
+                                    boolean i, String j, Object k) {
+                        return Objects.hash(a, b, c, d, e, f, g, h, i, j, k);
+                    }
+                    public static void main(String[] args) {
+                        int one = hash("a", 1, 2.0, "d", 5L, "f", 7, "h", true, "j", null);
+                        int same = hash("a", 1, 2.0, "d", 5L, "f", 7, "h", true, "j", null);
+                        int other = hash("a", 1, 2.0, "d", 5L, "f", 7, "h", true, "J", null);
+                        System.out.println((one == same) + " " + (one != other) + " "
+                                           + (Objects.hash("x", 1) == Objects.hash("x", 1)));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

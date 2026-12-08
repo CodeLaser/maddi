@@ -17,6 +17,7 @@
 
 package io.codelaser.maddi.cst.print.csharp;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -269,6 +270,12 @@ final class CSharpBcl implements LibraryMapping {
         CHOOSERS.put(key, chooser);
     }
 
+    /** {@code HashCode.Combine(a, b)}, nested beyond its eight arguments. */
+    private static String combined(List<String> values) {
+        if (values.size() <= 8) return "HashCode.Combine(" + String.join(", ", values) + ")";
+        return "HashCode.Combine(" + combined(values.subList(0, 7)) + ", " + combined(values.subList(7, values.size())) + ")";
+    }
+
     private static Rule rule(String value, String... namespaces) {
         return new Rule(value, null, List.of(namespaces));
     }
@@ -455,6 +462,14 @@ final class CSharpBcl implements LibraryMapping {
                 + "BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, "
                 + (call != null && call.parameterExpressions().isEmpty() ? "Type.EmptyTypes" : "$*") + ")",
                 REFLECTION, SYSTEM));
+        // HashCode.Combine takes up to eight values: more, Objects.hash of langchain4j's eleven fields, nest (CS1501)
+        chooser("java.util.Objects.hash/1", (method, call) -> {
+            int n = call == null ? 0 : call.parameterExpressions().size();
+            if (n <= 8) return rule("HashCode.Combine($*)", SYSTEM);
+            List<String> values = new ArrayList<>();
+            for (int i = 1; i <= n; i++) values.add("$" + i);
+            return rule(combined(values), SYSTEM);
+        });
         chooser("java.lang.reflect.Constructor.newInstance/1", (method, call) -> rule(
                 call != null && call.parameterExpressions().isEmpty() ? "$0.Invoke(null)" : "$0.Invoke(new object[] { $* })"));
         chooser("java.lang.reflect.Method.invoke/2", (method, call) -> rule(call != null && call.parameterExpressions().size() == 1
