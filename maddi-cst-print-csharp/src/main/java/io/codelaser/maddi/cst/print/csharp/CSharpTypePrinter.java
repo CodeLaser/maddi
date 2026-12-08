@@ -254,7 +254,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                             : fieldPrinterFactory.create(f, formatter2).print(q, false));
                 });
         // the CST's declared properties, indexers and events, with their accessors (maddi#239)
-        CSharpContext.program().declaredProperties(typeInfo)
+        CSharpContext.program().declaredProperties(typeInfo).stream().filter(p -> !inCompanion(p))
                 .forEach(p -> members.add(CSharpPropertyPrinter.print(p, q)));
         for (LibraryMapping.AddedMember added : additions.members()) {
             OutputBuilder b = new OutputBuilderImpl();
@@ -375,12 +375,25 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         if (CSharpNames.hoisted(typeInfo)) {
             // a member of an interface is public, which C# writes as no modifier (null): a functional interface nested
             // in an interface is a public delegate, as the interface's public static methods that take it need (CS0051)
-            TypeInfo enclosing = CstQueries.enclosing(typeInfo);
-            String access = CSharpModifiers.access(typeInfo, enclosing);
-            return "public".equals(access) || access == null && enclosing != null && enclosing.isInterface()
-                   ? "public" : "internal";
+            // and no more than its enclosing types are: Polly's public ExecutionInfo<TResult> of the internal
+            // HedgingExecutionContext<T> is internal beside it (CS0053 with its internal TaskExecution<T>)
+            return publicAsNested(typeInfo) ? "public" : "internal";
         }
         return CSharpModifiers.access(typeInfo, CstQueries.enclosing(typeInfo));
+    }
+
+    /** {@code t} is public, and so is each type it is nested in, as the C# printed of them has it. */
+    private static boolean publicAsNested(TypeInfo t) {
+        for (TypeInfo at = t; at != null; at = CstQueries.enclosing(at)) {
+            if (at.isPrimaryType()) {
+                return at.typeModifiers().stream().anyMatch(TypeModifier::isPublic)
+                       || CSharpContext.program().exposedBase(at);
+            }
+            TypeInfo enclosing = CstQueries.enclosing(at);
+            String access = CSharpModifiers.access(at, enclosing);
+            if (!("public".equals(access) || access == null && enclosing != null && enclosing.isInterface())) return false;
+        }
+        return true;
     }
 
     /** The superclass, unless implicit (Object, Enum, Record), and the interfaces. */
@@ -995,6 +1008,11 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
      * ({@link CSharpNames#hasCompanion}): {@code public static class Response { public static Response<T> From<T>(T
      * content) => …; }}, which {@code Response.From(x)} calls, as Java does.
      */
+    /** A static property whose accessors C# declares in the type's companion class. */
+    private static boolean inCompanion(PropertyInfo p) {
+        return p.isStatic() && p.accessors().values().stream().anyMatch(CSharpNames::inCompanion);
+    }
+
     private OutputBuilder companion(Qualification q, MethodPrinterFactory methodPrinterFactory,
                                     FieldPrinterFactory fieldPrinterFactory) {
         String access = typeAccess();
@@ -1012,8 +1030,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             List<OutputBuilder> members = new ArrayList<>();
             typeInfo.fields().stream().filter(CSharpNames::inCompanion)
                     .forEach(f -> members.add(fieldPrinterFactory.create(f, formatter2).print(q, false)));
+            // a static property, as a property: its accessors are no methods of their own (MessagePack's generated
+            // static ReadOnlySpan<byte> Name0 => ... of a generic formatter)
+            CSharpContext.program().declaredProperties(typeInfo).stream().filter(CSharpTypePrinter::inCompanion)
+                    .forEach(p -> members.add(CSharpPropertyPrinter.print(p, q)));
             Stream.concat(typeInfo.constructors().stream(), typeInfo.methods().stream())
-                    .filter(CSharpNames::inCompanion)
+                    .filter(m -> CSharpNames.inCompanion(m) && CSharpContext.program().declaredProperty(m) == null)
                     .forEach(m -> members.add(methodPrinterFactory.create(typeInfo, m, formatter2).print(q)));
             return members.stream().filter(m -> !m.isEmpty()).toList();
         } finally {

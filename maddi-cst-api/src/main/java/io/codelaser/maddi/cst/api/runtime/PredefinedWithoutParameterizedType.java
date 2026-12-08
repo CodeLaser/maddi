@@ -103,6 +103,9 @@ public interface PredefinedWithoutParameterizedType {
     /** The 64-bit unsigned integer, {@code ulong}. */
     TypeInfo unsignedLongTypeInfo();
 
+    /** C#'s {@code decimal} (maddi#239), as unreachable from Java and Kotlin as the unsigned integers. */
+    TypeInfo decimalTypeInfo();
+
     TypeInfo integerTypeInfo();
 
     boolean isPreOrPostFixOperator(MethodInfo operator);

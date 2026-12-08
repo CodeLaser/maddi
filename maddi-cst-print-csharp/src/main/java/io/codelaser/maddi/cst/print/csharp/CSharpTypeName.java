@@ -211,6 +211,41 @@ public final class CSharpTypeName {
         return true;
     }
 
+    /**
+     * A nested type named outside its owner by its simple name, which a namespace in scope has too
+     * ({@link #inNamespacePath}).
+     */
+    private static boolean namespaceHidesNested(TypeInfo typeInfo) {
+        TypeInfo owner = CstQueries.enclosing(typeInfo);
+        TypeInfo current = CSharpContext.currentType();
+        if (owner == null || current == null || CSharpNames.hoisted(typeInfo) || !CSharpNames.translated(typeInfo)) {
+            return false;
+        }
+        for (TypeInfo t = current; t != null; t = CSharpNames.hoisted(t) ? null : CstQueries.enclosing(t)) {
+            if (t.equals(owner)) return false;
+        }
+        return inNamespacePath(CSharpNames.type(typeInfo));
+    }
+
+    /**
+     * A nested type named in a hoisted type's code ({@link CSharpNames#hoisted}), or code nested in one: its owner
+     * encloses that code in Java, but not in C#, where the hoisted type is beside its primary type.
+     */
+    private static boolean outOfHoistedScope(TypeInfo typeInfo) {
+        TypeInfo owner = CstQueries.enclosing(typeInfo);
+        TypeInfo current = CSharpContext.currentType();
+        if (owner == null || current == null || CSharpNames.hoisted(typeInfo) || !CSharpNames.translated(typeInfo)) {
+            return false;
+        }
+        for (TypeInfo t = current; t != null; t = CSharpNames.hoisted(t) ? null : CstQueries.enclosing(t)) {
+            if (t.equals(owner)) return false;
+        }
+        for (TypeInfo t = current; t != null; t = CstQueries.enclosing(t)) {
+            if (t.equals(owner)) return true;
+        }
+        return false;
+    }
+
     private static boolean nestedInHeader(TypeInfo typeInfo) {
         TypeInfo header = HEADER.get();
         if (header == null || !CSharpNames.translated(typeInfo)) return false;
@@ -480,6 +515,9 @@ public final class CSharpTypeName {
             String value = "UByte".equals(typeInfo.simpleName()) ? "byte" : typeInfo.simpleName().toLowerCase();
             return typeArgument ? value : value + "?";
         }
+        // C#'s decimal (maddi#239), and its box: decimal? where it may be null, decimal as a type argument
+        if (typeInfo.isDecimal()) return "decimal";
+        if (typeInfo.isDecimalBox()) return typeArgument ? "decimal" : "decimal?";
         String primitive = "byte".equals(fqn) ? byteName() : PRIMITIVE.get(fqn);
         if (primitive != null) return primitive;
         String boxed = "java.lang.Byte".equals(fqn) ? byteName() : BOXED.get(fqn);
@@ -789,11 +827,23 @@ public final class CSharpTypeName {
             // the interface as it is named here, then the member type
             return name(CstQueries.enclosing(typeInfo), q) + "." + CSharpNames.type(typeInfo);
         }
+        if (outOfHoistedScope(typeInfo)) {
+            // CustomList<T>.CustomEnumerator hoisted beside its primary type names CustomList, nested in that
+            // primary type: Java's scope has it, C#'s does not (AutoMapper's UnitTests)
+            if (typeInfo.primaryType() != null) CSharpContext.referenced(CSharpNames.topLevel(typeInfo));
+            return fromPrimaryType(typeInfo);
+        }
         if (q == null) {
             CSharpContext.referenced(typeInfo);
             return CSharpNames.type(typeInfo);
         }
         TypeNameRequired required = q.qualifierRequired(typeInfo);
+        if (required == TypeNameImpl.Required.SIMPLE && namespaceHidesNested(typeInfo)) {
+            // When_x.Source named outside When_x, where AutoMapper.UnitTests.Source is a namespace (CS0118): a using
+            // static comes after the namespace's members
+            if (typeInfo.primaryType() != null) CSharpContext.referenced(CSharpNames.topLevel(typeInfo));
+            return fromPrimaryType(typeInfo);
+        }
         if (required == TypeNameImpl.Required.SIMPLE) {
             CSharpContext.referenced(typeInfo);
             return CSharpNames.type(typeInfo);
