@@ -1533,6 +1533,37 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * java.time as iText commons's DateTimeUtil has it: an instant of epoch milliseconds at ZoneOffset.UTC or
+     * ofHours(0), a DateTimeFormatter of a pattern that parses with LocalDateTime::from and formats either way. Java's
+     * run and .NET's print the same.
+     */
+    @Test
+    public void localDateTimeOfInstantAndPattern() {
+        behaves("Times", """
+                package org.example.times;
+                import java.time.Instant;
+                import java.time.LocalDateTime;
+                import java.time.ZoneOffset;
+                import java.time.format.DateTimeFormatter;
+                public class Times {
+                    static LocalDateTime fromMillis(long ms) { return LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneOffset.ofHours(0)); }
+                    static LocalDateTime fromSeconds(long s) { return LocalDateTime.ofInstant(Instant.ofEpochSecond(s), ZoneOffset.UTC); }
+                    static LocalDateTime parse(String text, String format) {
+                        return DateTimeFormatter.ofPattern(format).parse(text, LocalDateTime::from);
+                    }
+                    public static void main(String[] args) {
+                        LocalDateTime a = fromMillis(1_700_000_000_123L);
+                        LocalDateTime b = fromSeconds(86_400L * 365);
+                        DateTimeFormatter f = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+                        System.out.println(a.format(f) + " | " + f.format(b) + " | " + a.getHour() + ":" + a.getMinute());
+                        LocalDateTime c = parse("2024-02-29 13:45:07", "yyyy-MM-dd HH:mm:ss");
+                        System.out.println(c.getYear() + "/" + c.getMonthValue() + "/" + c.getDayOfMonth() + " " + c.getSecond());
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

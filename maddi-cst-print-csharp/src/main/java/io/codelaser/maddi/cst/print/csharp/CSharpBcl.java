@@ -301,6 +301,31 @@ final class CSharpBcl implements LibraryMapping {
         chooser("java.util.Collection.add/1", (method, call) -> call != null && !(setReceiver(call) && setsAreISets(call))
                                                                   && valueUsed(call)
                 ? rule("$0.AddReturning($1)", COMPAT) : rule("$0.Add($1)"));
+        // formatter.parse(text, LocalDateTime::from): the query's type's ParseExact with the formatter's pattern
+        chooser("java.time.format.DateTimeFormatter.parse/2", (method, call) -> {
+            String fqn = call == null || call.parameterizedType() == null || call.parameterizedType().typeInfo() == null
+                    ? "" : call.parameterizedType().typeInfo().fullyQualifiedName();
+            String type = switch (fqn) {
+                case "java.time.LocalDate" -> "DateOnly";
+                case "java.time.LocalTime" -> "TimeOnly";
+                default -> "DateTime";
+            };
+            return rule(type + ".ParseExact($1, $0, CultureInfo.InvariantCulture)", SYSTEM, "System.Globalization");
+        });
+        // formatter.format(temporal): the temporal's ToString with the pattern; an X? cast to its value type
+        chooser("java.time.format.DateTimeFormatter.format/1", (method, call) -> {
+            ParameterizedType t = call == null || call.parameterExpressions().isEmpty() ? null
+                    : call.parameterExpressions().getFirst().parameterizedType();
+            String type = t == null || t.typeInfo() == null ? null : switch (t.typeInfo().fullyQualifiedName()) {
+                case "java.time.LocalDate" -> "DateOnly";
+                case "java.time.LocalTime" -> "TimeOnly";
+                case "java.time.LocalDateTime" -> "DateTime";
+                case "java.time.Instant", "java.time.OffsetDateTime", "java.time.ZonedDateTime" -> "DateTimeOffset";
+                default -> null;
+            };
+            return type == null ? rule("$1.ToString($0, CultureInfo.InvariantCulture)", "System.Globalization")
+                    : rule("((" + type + ") $1).ToString($0, CultureInfo.InvariantCulture)", SYSTEM, "System.Globalization");
+        });
         // toArray(new T[0]), or of the list's size: a new array of the elements, LINQ's; toArray(a) of an array that
         // exists, Java's rule of filling it when it holds them, the compatibility library's
         // A list of Certificates into new X509Certificate[0], which Java checks element by element: Cast<X509Certificate>
