@@ -274,10 +274,12 @@
 # 2026-12-08, 22b077bb2: unmappedJdkUses 91 -> 89, errors 391 -> 389: likely ZoneOffset (DeepCloningUtils) and DateTimeFormatter.format
 # (JaxbOffsetDateTimeAdapter); not bisected.
 # 2026-12-08, aef42bd90: unmappedJdkUses 89 -> 87, errors 389 -> 387: likely Thread.getContextClassLoader (SolverConfig, ConfigUtils); not bisected.
+# 2026-12-08, 1c53b70c0: compilingFiles 1394 -> 1402, errors 387 -> 351: likely the wildcard interfaces (a raw self-bounded receiver, a parameter of a wildcard type, a
+# wildcard-parameter method reached through a wildcard) and a method named as a nested type; not bisected.
 types	1583
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	1565
-compilingFiles	1394
+compilingFiles	1402
 unmappedJdkUses	87
-errors	387
+errors	351
