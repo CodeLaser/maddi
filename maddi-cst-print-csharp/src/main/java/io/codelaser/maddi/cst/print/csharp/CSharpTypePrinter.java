@@ -434,6 +434,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         }
         // a class that implements Set itself: JavaSet, which is the ISet (CSharpBcl.directSet)
         boolean directSet = CSharpBcl.directSet(typeInfo);
+        // and one that implements Map itself: JavaMap, which is the IDictionary (CSharpBcl.directMap)
+        boolean directMap = CSharpBcl.directMap(typeInfo);
         // Java's marker interfaces have no C# counterpart: cloning is MemberwiseClone, serialization is opt-in; a
         // delegate is sealed, and an instance becomes its method group where one is expected (implementationGroup)
         typeInfo.interfacesImplemented().stream()
@@ -446,6 +448,10 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                     if (directSet && "java.util.Set".equals(i.typeInfo().fullyQualifiedName())) {
                         CSharpContext.using(CSharpCompat.NAMESPACE);
                         supers.addFirst("JavaSet<" + i.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
+                                .collect(Collectors.joining(", ")) + ">");
+                    } else if (directMap && "java.util.Map".equals(i.typeInfo().fullyQualifiedName())) {
+                        CSharpContext.using(CSharpCompat.NAMESPACE);
+                        supers.addFirst("JavaMap<" + i.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
                                 .collect(Collectors.joining(", ")) + ">");
                     } else {
                         supers.add(CSharpTypeName.of(i, q));

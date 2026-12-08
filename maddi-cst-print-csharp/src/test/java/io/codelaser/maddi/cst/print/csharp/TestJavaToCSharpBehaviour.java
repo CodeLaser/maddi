@@ -1411,6 +1411,48 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A class that implements Map itself, delegating to a map it holds (iText commons's ConcurrentWeakMap): as an
+     * AbstractMap subclass it extends JavaMap, which is the IDictionary on its Java methods (CS0535 for each
+     * IDictionary member before), its entrySet the JavaEntrySet. Java's run and .NET's print the same.
+     */
+    @Test
+    public void directMapImplementation() {
+        String cs = behaves("Delegating", """
+                package org.example.delegating;
+                import java.util.*;
+                public class Delegating {
+                    static final class Wrapped<K, V> implements Map<K, V> {
+                        private final Map<K, V> map = Collections.synchronizedMap(new LinkedHashMap<>());
+                        @Override public int size() { return map.size(); }
+                        @Override public boolean isEmpty() { return map.isEmpty(); }
+                        @Override public boolean containsKey(Object key) { return map.containsKey(key); }
+                        @Override public boolean containsValue(Object value) { return map.containsValue(value); }
+                        @Override public V get(Object key) { return map.get(key); }
+                        @Override public V put(K key, V value) { return map.put(key, value); }
+                        @Override public V remove(Object key) { return map.remove(key); }
+                        @Override public void putAll(Map<? extends K, ? extends V> m) { map.putAll(m); }
+                        @Override public void clear() { map.clear(); }
+                        @Override public Set<K> keySet() { return map.keySet(); }
+                        @Override public Collection<V> values() { return map.values(); }
+                        @Override public Set<Map.Entry<K, V>> entrySet() { return map.entrySet(); }
+                    }
+                    public static void main(String[] args) {
+                        Map<String, Integer> m = new Wrapped<>();
+                        m.put("a", 1);
+                        m.put("b", 2);
+                        System.out.println(m.size() + " " + m.get("b") + " " + m.containsKey("a") + " " + m.isEmpty());
+                        int sum = 0;
+                        for (Map.Entry<String, Integer> e : m.entrySet()) sum += e.getValue();
+                        m.remove("a");
+                        System.out.println(sum + " " + m.size() + " " + m.containsKey("a"));
+                    }
+                }
+                """);
+        contains(cs, ": JavaMap<K, V>");
+        contains(cs, "JavaEntrySet()");
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

@@ -131,6 +131,11 @@ final class CSharpModifiers {
             overridesClassMethod = CSharpBcl.JAVA_SET_METHODS.contains(m.name() + "/" + m.parameters().size())
                                    && m.typeParameters().isEmpty();
         }
+        // and of one that implements Map itself, which JavaMap declares (CSharpBcl.directMap)
+        if (!overridesClassMethod && CSharpBcl.directMap(owner)) {
+            overridesClassMethod = CSharpBcl.JAVA_MAP_METHODS.contains(m.name() + "/" + m.parameters().size())
+                                   && m.typeParameters().isEmpty();
+        }
         CSharpProgram program = CSharpContext.program();
         if (overridesClassMethod) {
             if (m.isAbstract()) return "abstract override";

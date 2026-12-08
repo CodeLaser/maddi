@@ -126,6 +126,21 @@ final class CSharpBcl implements LibraryMapping {
                 .anyMatch(i -> i.typeInfo() != null && "java.util.Set".equals(i.typeInfo().fullyQualifiedName()));
     }
 
+    /**
+     * A class that implements Java's {@code Map} itself, without a superclass: as one extending {@code AbstractMap}, it
+     * extends the compatibility library's {@code JavaMap}, whose Java methods it overrides ({@link #JAVA_MAP_METHODS}),
+     * its entrySet the abstract {@code JavaEntrySet}.
+     */
+    static boolean directMap(TypeInfo t) {
+        if (t.isInterface() || t.parentClass() != null && !t.parentClass().isJavaLangObject()) return false;
+        return t.interfacesImplemented().stream()
+                .anyMatch(i -> i.typeInfo() != null && "java.util.Map".equals(i.typeInfo().fullyQualifiedName()));
+    }
+
+    /** The Java methods JavaMap declares, abstract or virtual: name/parameter count. */
+    static final Set<String> JAVA_MAP_METHODS = Set.of("entrySet/0", "put/2", "get/1", "containsKey/1",
+            "containsValue/1", "remove/1", "size/0", "isEmpty/0", "clear/0");
+
     /** The Java methods JavaSet declares, abstract or virtual: name/parameter count. */
     static final Set<String> JAVA_SET_METHODS = Set.of("iterator/0", "size/0", "isEmpty/0", "contains/1", "add/1",
             "remove/1", "clear/0", "containsAll/1", "addAll/1", "removeAll/1", "retainAll/1", "toArray/0");
@@ -172,6 +187,11 @@ final class CSharpBcl implements LibraryMapping {
      */
     @Override
     public String overrideName(MethodInfo method) {
+        // a direct Map implementation's entrySet() is JavaMap's JavaEntrySet, as an AbstractMap subclass's
+        if ("entrySet".equals(method.name()) && method.parameters().isEmpty() && !method.isStatic()
+            && directMap(method.typeInfo())) {
+            return "JavaEntrySet";
+        }
         return ROWS.overrideName(method);
     }
 
