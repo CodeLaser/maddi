@@ -1305,6 +1305,16 @@ member java.io.RandomAccessFile.length/0 -> $0.Length
 member java.io.RandomAccessFile.setLength/1 -> $0.SetLength($1)
 member java.io.RandomAccessFile.getFilePointer/0 -> $0.Position
 member java.io.RandomAccessFile.seek/1 -> $0.Position = $1
+# a file stream's channel: JavaCompat's, one per stream (iText io's RandomAccessSourceFactory)
+pascal java.nio.channels.FileChannel -> JavaFileChannel using Maddi.JavaCompat
+member java.io.RandomAccessFile.getChannel/0 -> JavaFileChannel.Of($0) using Maddi.JavaCompat
+member java.io.FileInputStream.getChannel/0 -> JavaFileChannel.Of($0) using Maddi.JavaCompat
+member java.io.FileOutputStream.getChannel/0 -> JavaFileChannel.Of($0) using Maddi.JavaCompat
+member java.nio.channels.spi.AbstractInterruptibleChannel.isOpen/0 -> $0.IsOpen()
+member java.nio.channels.FileChannel.lock/0 -> $0.Lock()
+field java.nio.channels.FileChannel.MapMode.READ_ONLY -> JavaFileChannel.MapMode.ReadOnly using Maddi.JavaCompat
+field java.nio.channels.FileChannel.MapMode.READ_WRITE -> JavaFileChannel.MapMode.ReadWrite using Maddi.JavaCompat
+field java.nio.channels.FileChannel.MapMode.PRIVATE -> JavaFileChannel.MapMode.Private using Maddi.JavaCompat
 member java.io.RandomAccessFile.read/0 -> $0.ReadByte()
 member java.io.RandomAccessFile.read/1 -> $0.Read((byte[]) (object) $1)
 member java.io.RandomAccessFile.read/3 -> $0.Read((byte[]) (object) $1, $2, $3)

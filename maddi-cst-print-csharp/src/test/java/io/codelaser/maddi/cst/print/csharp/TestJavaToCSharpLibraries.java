@@ -1357,6 +1357,49 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A RandomAccessFile's FileChannel (iText io's RandomAccessSourceFactory, MappedChannelRandomAccessSource): one per
+     * file, its size, a read-only mapping of a region read through the buffer, a positional read, a lock, closed by
+     * close. Java's run and .NET's print the same.
+     */
+    @Test
+    public void fileChannel() {
+        String cs = behaves("fileChannel", """
+                package org.example.channels;
+                import java.io.File;
+                import java.io.FileOutputStream;
+                import java.io.IOException;
+                import java.io.RandomAccessFile;
+                import java.nio.ByteBuffer;
+                import java.nio.channels.FileChannel;
+                public class Channels {
+                    public static void main(String[] args) throws IOException {
+                        File file = File.createTempFile("maddi-fc", ".bin");
+                        try (FileOutputStream out = new FileOutputStream(file)) {
+                            for (int i = 0; i < 20; i++) out.write(i * 3);
+                        }
+                        RandomAccessFile raf = new RandomAccessFile(file, "r");
+                        FileChannel channel = raf.getChannel();
+                        StringBuilder sb = new StringBuilder();
+                        sb.append(channel == raf.getChannel()).append(' ').append(channel.size()).append(' ');
+                        ByteBuffer mapped = channel.map(FileChannel.MapMode.READ_ONLY, 5, 10);
+                        sb.append(mapped.remaining()).append(' ').append(mapped.get(0)).append(' ').append(mapped.get(9))
+                          .append(' ').append(mapped.isReadOnly()).append(' ');
+                        ByteBuffer two = ByteBuffer.allocate(2);
+                        sb.append(channel.read(two, 18)).append(' ').append(two.get(0)).append(' ').append(two.get(1))
+                          .append(' ').append(channel.position()).append(' ');
+                        sb.append(channel.isOpen()).append(' ');
+                        channel.close();
+                        sb.append(channel.isOpen());
+                        System.out.println(sb);
+                        file.delete();
+                    }
+                }
+                """);
+        contains(cs, "JavaFileChannel channel = JavaFileChannel.Of(raf);");
+        contains(cs, "channel.Map(JavaFileChannel.MapMode.ReadOnly, 5, 10)");
+    }
+
+    /**
      * A FileFilter, a class's and a lambda, given to File.listFiles and called itself (iText kernel's CompareTool, commons'
      * FileUtil). Java's run and .NET's print the same.
      */

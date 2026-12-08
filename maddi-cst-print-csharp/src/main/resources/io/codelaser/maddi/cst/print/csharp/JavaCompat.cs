@@ -3977,6 +3977,32 @@ public class JavaFile
 
     public string GetPath() => path;
 
+    /// <summary>
+    /// File.createTempFile: a new empty file named prefix, random digits and suffix (".tmp" for null) in the directory,
+    /// the temporary one by default; the prefix at least three characters, as Java's.
+    /// </summary>
+    public static JavaFile CreateTempFile(string prefix, string? suffix, JavaFile? directory = null)
+    {
+        if (prefix.Length < 3) throw new ArgumentException("Prefix string \"" + prefix + "\" too short: length must be at least 3");
+        string dir = directory?.path ?? Path.GetTempPath();
+        while (true)
+        {
+            string name = prefix + (Random.Shared.NextInt64() & long.MaxValue) + (suffix ?? ".tmp");
+            string full = Path.Combine(dir, name);
+            try
+            {
+                new FileStream(full, FileMode.CreateNew).Dispose();
+                return new JavaFile(full);
+            }
+            catch (IOException) when (File.Exists(full))
+            {
+                // taken: another name
+            }
+        }
+    }
+
+    public static JavaFile CreateTempFile(string prefix, string? suffix) => CreateTempFile(prefix, suffix, null);
+
     public string GetName() => Path.GetFileName(path);
 
     public string GetAbsolutePath() => Path.GetFullPath(path);
@@ -4153,6 +4179,145 @@ public static class JavaStreams
     public static FileStream RandomAccessFile(string path, string mode) => mode == "r"
         ? new FileStream(path, FileMode.Open, FileAccess.Read)
         : new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite);
+}
+
+/// <summary>
+/// java.nio.channels.FileChannel of a FileStream (a RandomAccessFile's, a FileInputStream's): one per stream, sharing
+/// its position, closing it. A mapped region is read into a buffer: exactly READ_ONLY's and PRIVATE's view of the file
+/// as it was, where READ_WRITE's writes would have to reach the file, which no buffer does.
+/// </summary>
+public sealed class JavaFileChannel : IDisposable
+{
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FileStream, JavaFileChannel> Channels = new();
+
+    private readonly FileStream stream;
+    private bool open = true;
+
+    private JavaFileChannel(FileStream stream) => this.stream = stream;
+
+    /// <summary>getChannel(): the stream's one channel.</summary>
+    public static JavaFileChannel Of(FileStream stream) => Channels.GetValue(stream, s => new JavaFileChannel(s));
+
+    /// <summary>FileChannel.MapMode.</summary>
+    public sealed class MapMode
+    {
+        public static readonly MapMode ReadOnly = new("READ_ONLY");
+        public static readonly MapMode ReadWrite = new("READ_WRITE");
+        public static readonly MapMode Private = new("PRIVATE");
+
+        private readonly string name;
+
+        private MapMode(string name) => this.name = name;
+
+        public override string ToString() => name;
+    }
+
+    public bool IsOpen() => open && stream.CanRead | stream.CanWrite;
+
+    public long Size()
+    {
+        EnsureOpen();
+        return stream.Length;
+    }
+
+    public long Position()
+    {
+        EnsureOpen();
+        return stream.Position;
+    }
+
+    public JavaFileChannel Position(long newPosition)
+    {
+        EnsureOpen();
+        if (newPosition < 0) throw new ArgumentException("newPosition < 0");
+        stream.Position = newPosition;
+        return this;
+    }
+
+    /// <summary>Reads into the buffer's remaining bytes from the channel's position: their count, -1 at the end.</summary>
+    public int Read(JavaByteBuffer dst)
+    {
+        EnsureOpen();
+        var bytes = new byte[dst.Remaining()];
+        int n = stream.Read(bytes, 0, bytes.Length);
+        if (n == 0 && bytes.Length > 0) return -1;
+        dst.Put(bytes.AsSigned(), 0, n);
+        return n;
+    }
+
+    /// <summary>Reads into the buffer's remaining bytes from a position of the file, the channel's own unchanged.</summary>
+    public int Read(JavaByteBuffer dst, long position)
+    {
+        EnsureOpen();
+        if (position < 0) throw new ArgumentException("Negative position");
+        long saved = stream.Position;
+        try
+        {
+            stream.Position = position;
+            var bytes = new byte[dst.Remaining()];
+            int n = stream.Read(bytes, 0, bytes.Length);
+            if (n == 0 && bytes.Length > 0) return -1;
+            dst.Put(bytes.AsSigned(), 0, n);
+            return n;
+        }
+        finally
+        {
+            stream.Position = saved;
+        }
+    }
+
+    /// <summary>FileChannel.map: the region's bytes, read-only for READ_ONLY; READ_WRITE is not supported.</summary>
+    public JavaByteBuffer Map(MapMode mode, long position, long size)
+    {
+        EnsureOpen();
+        if (position < 0 || size < 0 || size > int.MaxValue) throw new ArgumentException("position or size out of range");
+        if (mode == MapMode.ReadWrite) throw new NotSupportedException("a READ_WRITE mapping of a file");
+        if (mode == MapMode.ReadOnly && position + size > stream.Length)
+        {
+            throw new IOException("Channel not open for writing - cannot extend file to required size");
+        }
+        var bytes = new byte[size];
+        long saved = stream.Position;
+        try
+        {
+            stream.Position = position;
+            stream.ReadAtLeast(bytes, bytes.Length, false);
+        }
+        finally
+        {
+            stream.Position = saved;
+        }
+        var buffer = JavaByteBuffer.Wrap(bytes.AsSigned());
+        return mode == MapMode.ReadOnly ? buffer.AsReadOnlyBuffer() : buffer;
+    }
+
+    /// <summary>
+    /// FileChannel.lock: the whole file, released when the channel closes. Where the platform has no file locks
+    /// (macOS), none: Java's are advisory there too.
+    /// </summary>
+    public JavaFileChannel Lock()
+    {
+        EnsureOpen();
+        try
+        {
+            stream.Lock(0, long.MaxValue);
+        }
+        catch (PlatformNotSupportedException)
+        {
+        }
+        return this;
+    }
+
+    public void Dispose()
+    {
+        open = false;
+        stream.Dispose();
+    }
+
+    private void EnsureOpen()
+    {
+        if (!IsOpen()) throw new ObjectDisposedException("FileChannel", "ClosedChannelException");
+    }
 }
 
 /// <summary>java.util.regex.Matcher: a Regex applied to an input, step by step.</summary>
