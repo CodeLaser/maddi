@@ -105,7 +105,8 @@ public class TestSharpenDirectives {
         assertTrue(lines.contains("type java.util.LinkedHashMap -> LinkedDictionary using iText.Commons.Utils\n"), lines);
         assertTrue(!lines.contains("java.util.Collections ->"), lines);
         assertTrue(lines.contains("type java.util.Timer -> Timer using System.Threading\n"), lines);
-        assertTrue(lines.contains("member java.lang.Integer.toOctalString -> JavaUtil.IntegerToOctalString($*) using iText.Commons.Utils\n"), lines);
+        // Integer.toOctalString has maddi's own rule since e4b43d0ef (Convert.ToString($1, 8)), which stays
+        assertTrue(!lines.contains("member java.lang.Integer.toOctalString"), lines);
         // a JDK method maddi's own mapping has rules for stays maddi's: String.replaceAll, InputStream.read, Map's
         assertTrue(!lines.contains("member java.lang.String.replaceAll"), lines);
         assertTrue(!lines.contains("member java.io.InputStream.read"), lines);
