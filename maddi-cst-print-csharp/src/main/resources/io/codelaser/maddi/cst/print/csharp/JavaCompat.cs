@@ -1792,6 +1792,38 @@ public static class JavaClass
     /// <summary>Class.isRecord: a C# record class, which has the compiler's clone method.</summary>
     public static bool IsRecord(Type t) => t.GetMethod("<Clone>$") != null;
 
+    /// <summary>Enum.valueOf(Class, String): the constant of that name, in a C# enum, whose C# name is the Java name
+    /// in Pascal case (the two match without underscores, case ignored), or in an enum C# declares as a class.
+    /// Throws ArgumentException where Java throws IllegalArgumentException.</summary>
+    public static object EnumValueOf(Type t, string name)
+    {
+        static string Key(string s) => s.Replace("_", "").ToLowerInvariant();
+        t = Nullable.GetUnderlyingType(t) ?? t;
+        if (t.IsEnum)
+        {
+            if (Enum.TryParse(t, name, false, out object? exact)) return exact!;
+            foreach (string n in Enum.GetNames(t))
+            {
+                if (Key(n) == Key(name)) return Enum.Parse(t, n);
+            }
+        }
+        else
+        {
+            // an enum C# declares as a class: its constants are static fields, each with the Java name as Name
+            PropertyInfo? javaName = t.GetProperty("Name");
+            foreach (FieldInfo f in t.GetFields(BindingFlags.Public | BindingFlags.Static))
+            {
+                if (f.FieldType != t) continue;
+                object? constant = f.GetValue(null);
+                if (constant != null && javaName?.GetValue(constant) is string n ? n == name : Key(f.Name) == Key(name))
+                {
+                    return constant!;
+                }
+            }
+        }
+        throw new ArgumentException("No enum constant " + t.FullName + "." + name);
+    }
+
     /// <summary>Member.isSynthetic: one the compiler made.</summary>
     public static bool IsSynthetic(MemberInfo member) =>
         member.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false);
@@ -8271,6 +8303,16 @@ public static class JavaDecimals
 
     /// <summary>BigDecimal.divide(divisor, mc).</summary>
     public static decimal Divide(this decimal value, decimal divisor, JavaMathContext mc) => (value / divisor).Round(mc);
+
+    /// <summary>BigDecimal.valueOf(long, int): unscaled × 10^-scale, keeping the scale, as Java's does.</summary>
+    public static decimal ValueOf(long unscaled, int scale)
+    {
+        if (scale < 0) return unscaled * Pow10(-scale);
+        if (scale > 28) throw new OverflowException("scale " + scale + " is beyond decimal's 28");
+        int[] bits = decimal.GetBits(Math.Abs((decimal) unscaled));
+        return new decimal(bits[0], bits[1], bits[2], unscaled < 0, (byte) scale);
+    }
+
 
     private static int IntegerDigits(decimal value)
     {

@@ -2530,6 +2530,57 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * Enum.valueOf of a class object finds the constant by its Java name, in a C# enum and in an enum C# declares
+     * as a class (by the constant's Java name); BigDecimal.valueOf of an unscaled value and a scale keeps the scale;
+     * getDeclaredAnnotationsByType
+     * and getAnnotationsByType are the attributes of that type (timefold's ConfigUtils, BigDecimalValueRange and
+     * member accessors).
+     */
+    @Test
+    public void enumValueOfDecimalScaleAnnotationsByType() {
+        behaves("ReflectiveLookups", """
+                package org.example.lookups;
+                import java.lang.annotation.ElementType;
+                import java.lang.annotation.Retention;
+                import java.lang.annotation.RetentionPolicy;
+                import java.lang.annotation.Target;
+                import java.math.BigDecimal;
+                public class ReflectiveLookups {
+                    enum Kind { RED, DARK_GREEN }
+                    enum Planet {
+                        SMALL_ONE(1), BIG_ONE(9);
+                        private final int size;
+                        Planet(int size) { this.size = size; }
+                        int size() { return size; }
+                    }
+                    @Retention(RetentionPolicy.RUNTIME)
+                    @Target(ElementType.TYPE)
+                    @interface Marked { }
+                    @Marked
+                    static class Tagged { }
+                    static class Plain { }
+                    public static void main(String[] args) {
+                        System.out.println((Enum.valueOf(Kind.class, "RED") == Kind.RED) + " "
+                                           + (Enum.valueOf(Kind.class, "DARK_GREEN") == Kind.DARK_GREEN));
+                        System.out.println(Enum.valueOf(Planet.class, "BIG_ONE").size());
+                        try {
+                            Enum.valueOf(Kind.class, "BLUE");
+                            System.out.println("found");
+                        } catch (IllegalArgumentException e) {
+                            System.out.println("no constant");
+                        }
+                        BigDecimal d = BigDecimal.valueOf(12345L, 2);
+                        BigDecimal n = BigDecimal.valueOf(-5L, 3);
+                        System.out.println(d + " " + d.scale() + " " + n + " " + n.scale());
+                        System.out.println(Tagged.class.getDeclaredAnnotationsByType(Marked.class).length + " "
+                                           + Tagged.class.getAnnotationsByType(Marked.class).length + " "
+                                           + Plain.class.getDeclaredAnnotationsByType(Marked.class).length);
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

@@ -1668,6 +1668,7 @@ member java.util.UUID.fromString/1 -> Guid.Parse($1) using System
 member java.util.UUID.nameUUIDFromBytes/1 -> JavaUuid.NameUuidFromBytes($1) using Maddi.JavaCompat
 # BigDecimal is decimal: its arithmetic, operators
 member java.math.BigDecimal.valueOf/1 -> (decimal) @1
+member java.math.BigDecimal.valueOf/2 -> JavaDecimals.ValueOf($1, $2) using Maddi.JavaCompat
 member java.math.BigDecimal.new(String) -> decimal.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
 member java.math.BigDecimal.new(int) -> (decimal) @1
 member java.math.BigDecimal.new(long) -> (decimal) @1
@@ -1967,6 +1968,9 @@ member java.lang.Class.getTypeName/0 -> $0.ToString()
 # annotations are attributes
 member java.lang.reflect.AnnotatedElement.getAnnotation/1 -> $0.GetCustomAttribute<{R}>() using System.Reflection
 member java.lang.reflect.AnnotatedElement.isAnnotationPresent/1 -> $0.IsDefined($1, false)
+member java.lang.reflect.AnnotatedElement.getDeclaredAnnotationsByType/1 -> $0.GetCustomAttributes($1, false).Cast<{RE}>().ToArray() using System.Linq
+member java.lang.reflect.AnnotatedElement.getAnnotationsByType/1 -> $0.GetCustomAttributes($1, true).Cast<{RE}>().ToArray() using System.Linq
+member java.lang.Enum.valueOf/2 -> ({R}) JavaClass.EnumValueOf($1, $2) using Maddi.JavaCompat
 member java.lang.annotation.Annotation.annotationType/0 -> $0.GetType()
 member java.lang.reflect.Method.getName/0 -> $0.Name
 member java.lang.reflect.Field.getName/0 -> $0.Name
@@ -1985,6 +1989,8 @@ member java.lang.reflect.Executable.getParameterTypes/0 -> $0.GetParameters().Se
 member java.lang.reflect.Method.isBridge/0 -> false
 member java.lang.reflect.Executable.isVarArgs/0 -> ($0.GetParameters().LastOrDefault()?.IsDefined(typeof(ParamArrayAttribute), false) ?? false) using System.Linq, System
 member java.lang.Class.forName/1 -> Type.GetType($1, true) using System
+# forName's initialize flag and class loader have no .NET counterpart: a type loads, and initializes, when used
+member java.lang.Class.forName/3 -> Type.GetType($1, true) using System
 member java.lang.reflect.Executable.isSynthetic/0 -> $0.IsDefined(typeof(CompilerGeneratedAttribute), false) using System.Runtime.CompilerServices
 member java.lang.reflect.Method.getModifiers/0 -> JavaModifier.Of($0) using Maddi.JavaCompat
 member java.lang.reflect.Field.getModifiers/0 -> JavaModifier.Of($0) using Maddi.JavaCompat
