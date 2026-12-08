@@ -2518,6 +2518,101 @@ public class JavaDeflater
     }
 }
 
+/// <summary>java.util.zip.DataFormatException: input an Inflater cannot decompress.</summary>
+public class JavaDataFormatException : Exception
+{
+    public JavaDataFormatException() { }
+
+    public JavaDataFormatException(string? message) : base(message) { }
+}
+
+/// <summary>
+/// java.util.Inflater on .NET's zlib streams (nowrap: raw deflate): the input given so far is decompressed when output
+/// is first asked for, and handed out in the pieces inflate asks; more input after that starts over with all of it.
+/// Data that is not compressed throws JavaDataFormatException, as Java's.
+/// </summary>
+public class JavaInflater
+{
+    private readonly bool nowrap;
+    private MemoryStream input = new();
+    private byte[]? output;
+    private int read;
+    private bool ended;
+    private long totalIn;
+    private long totalOut;
+
+    public JavaInflater() : this(false) { }
+
+    public JavaInflater(bool nowrap) => this.nowrap = nowrap;
+
+    public void SetInput(JavaByte[] b) => SetInput(b, 0, b.Length);
+
+    public void SetInput(JavaByte[] b, int off, int len)
+    {
+        if (ended) throw new NullReferenceException("Inflater has been closed");
+        input.Write((byte[]) (object) b, off, len);
+        totalIn += len;
+        output = null;
+    }
+
+    private byte[] Output()
+    {
+        if (output != null) return output;
+        var all = new MemoryStream();
+        try
+        {
+            using Stream z = nowrap
+                ? new DeflateStream(new MemoryStream(input.ToArray()), CompressionMode.Decompress)
+                : new ZLibStream(new MemoryStream(input.ToArray()), CompressionMode.Decompress);
+            z.CopyTo(all);
+        }
+        catch (InvalidDataException e)
+        {
+            throw new JavaDataFormatException(e.Message);
+        }
+        output = all.ToArray();
+        return output;
+    }
+
+    public int Inflate(JavaByte[] b) => Inflate(b, 0, b.Length);
+
+    public int Inflate(JavaByte[] b, int off, int len)
+    {
+        if (ended) throw new NullReferenceException("Inflater has been closed");
+        byte[] o = Output();
+        int n = Math.Min(len, o.Length - read);
+        Array.Copy(o, read, (byte[]) (object) b, off, n);
+        read += n;
+        totalOut += n;
+        return n;
+    }
+
+    public bool NeedsInput() => input.Length == 0 || output != null && read >= output.Length;
+
+    public bool Finished() => output != null && read >= output.Length;
+
+    public int GetRemaining() => 0;
+
+    public long GetBytesRead() => totalIn;
+
+    public long GetBytesWritten() => totalOut;
+
+    public int GetTotalIn() => (int) totalIn;
+
+    public int GetTotalOut() => (int) totalOut;
+
+    public void Reset()
+    {
+        input = new MemoryStream();
+        output = null;
+        read = 0;
+        totalIn = 0;
+        totalOut = 0;
+    }
+
+    public void End() => ended = true;
+}
+
 /// <summary>
 /// java.util.zip.DeflaterOutputStream: compresses what is written with def, its buffer buf, into the stream in @out;
 /// finish writes the rest and the trailer, close finishes, ends a Deflater it made itself, and closes @out.

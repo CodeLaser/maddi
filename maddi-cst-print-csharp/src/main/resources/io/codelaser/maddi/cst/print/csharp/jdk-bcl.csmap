@@ -398,6 +398,8 @@ pascal java.util.TimeZone -> JavaTimeZone using Maddi.JavaCompat
 pascal java.util.SimpleTimeZone -> JavaSimpleTimeZone using Maddi.JavaCompat
 # Deflater and DeflaterOutputStream: JavaCompat's, on .NET's zlib streams (signed bytes only)
 pascal java.util.zip.Deflater -> JavaDeflater using Maddi.JavaCompat
+pascal java.util.zip.Inflater -> JavaInflater using Maddi.JavaCompat
+pascal java.util.zip.DataFormatException -> JavaDataFormatException using Maddi.JavaCompat
 # a type line, not pascal: a subclass of the program (sharpen's iText DeflaterOutputStream, on itext-dotnet's
 # ZDeflaterOutputStream in unsigned bytes) keeps OutputStream's rules for write; its own members are rows
 type java.util.zip.DeflaterOutputStream -> JavaDeflaterOutputStream using Maddi.JavaCompat
@@ -1348,6 +1350,9 @@ member java.util.Vector.removeAllElements/0 ?receiverSubtype=java.util.Stack -> 
 # a RandomAccessFile is a FileStream: its file pointer the Position
 # an InflaterInputStream of its default Inflater reads zlib's format, as ZLibStream does
 member java.util.zip.InflaterInputStream.new/1 -> new ZLibStream($1, CompressionMode.Decompress) using System.IO.Compression
+# of an Inflater: zlib's format, or raw deflate for a nowrap one; the stream is a ZLibStream as the type has it, so
+# a nowrap Inflater's input is read as zlib's here: rare, and it fails loudly
+member java.util.zip.InflaterInputStream.new(InputStream,Inflater) -> new ZLibStream($1, CompressionMode.Decompress) using System.IO.Compression
 member java.util.zip.GZIPInputStream.new/1 -> new GZipStream($1, CompressionMode.Decompress) using System.IO.Compression
 # the gzip header's magic number, little-endian (iText commons's Base64)
 field java.util.zip.GZIPInputStream.GZIP_MAGIC -> 0x8b1f

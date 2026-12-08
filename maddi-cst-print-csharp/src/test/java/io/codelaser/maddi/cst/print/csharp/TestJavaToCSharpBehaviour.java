@@ -1847,6 +1847,58 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * An Inflater given a Deflater's output inflates it into a buffer (iText io's FilterUtil.inflateData), and throws a
+     * DataFormatException for bytes that are no zlib data; an InflaterInputStream of an Inflater reads the same. Java's
+     * run and .NET's print the same.
+     */
+    @Test
+    public void inflaterOfDeflaterOutput() {
+        behaves("Inflate", """
+                package org.example.inflate;
+                import java.io.ByteArrayInputStream;
+                import java.io.IOException;
+                import java.io.InputStream;
+                import java.nio.charset.StandardCharsets;
+                import java.util.zip.DataFormatException;
+                import java.util.zip.Deflater;
+                import java.util.zip.Inflater;
+                import java.util.zip.InflaterInputStream;
+                public class Inflate {
+                    static void inflateData(byte[] deflated, byte[] inflated) throws IOException {
+                        Inflater inflater = new Inflater();
+                        inflater.setInput(deflated);
+                        try {
+                            inflater.inflate(inflated);
+                        } catch (DataFormatException dfe) {
+                            throw new IOException("cannot inflate");
+                        }
+                    }
+                    public static void main(String[] args) throws IOException {
+                        byte[] text = "abcabcabcabc hello".getBytes(StandardCharsets.UTF_8);
+                        Deflater deflater = new Deflater();
+                        deflater.setInput(text);
+                        deflater.finish();
+                        byte[] buffer = new byte[100];
+                        int n = deflater.deflate(buffer);
+                        byte[] deflated = new byte[n];
+                        System.arraycopy(buffer, 0, deflated, 0, n);
+                        byte[] inflated = new byte[text.length];
+                        inflateData(deflated, inflated);
+                        System.out.println(new String(inflated, StandardCharsets.UTF_8));
+                        try {
+                            inflateData(new byte[] { 1, 2, 3, 4 }, new byte[4]);
+                        } catch (IOException e) {
+                            System.out.println(e.getMessage());
+                        }
+                        try (InputStream in = new InflaterInputStream(new ByteArrayInputStream(deflated), new Inflater())) {
+                            System.out.println(new String(in.readAllBytes(), StandardCharsets.UTF_8).length());
+                        }
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
