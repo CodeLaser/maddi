@@ -24,10 +24,12 @@
 # virtual calls (ChangeNotifyingArrayList).
 # 2026-12-07, 2b7bd39f5: compilingFiles 251 -> 252, errors 3 -> 1: a class that implements Map.Entry converts to
 # a KeyValuePair (jsoup's Attribute, 55af63603); left: the raw Iterator of DatasetIterator.
+# 2026-12-08, aef42bd90: compilingFiles 252 -> 253, errors 1 -> 0: likely a raw local of a subtype initializer
+# (jsoup Attributes.Dataset); not bisected.
 types	253
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	253
-compilingFiles	252
+compilingFiles	253
 unmappedJdkUses	1
-errors	1
+errors	0

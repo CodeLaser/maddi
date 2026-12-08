@@ -26,10 +26,11 @@
 # bool? type argument (SignatureValidationProperties), a DateTime? compared with an Object (ServiceChronologicalInfo),
 # toArray(new X509Certificate[0]) of a Certificate list (PadesTwoPhaseSigningHelper); not bisected.
 # 2026-12-08, 22b077bb2: errors 12 -> 10: likely nested anonymous captures (SignUtils's keyStore, keyStoreAliases); not bisected.
+# 2026-12-08, aef42bd90: compilingFiles 189 -> 190, unmappedJdkUses 27 -> 16, errors 10 -> 8: likely URLConnection (SignUtils); not bisected.
 types	193
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	193
-compilingFiles	189
-unmappedJdkUses	27
-errors	10
+compilingFiles	190
+unmappedJdkUses	16
+errors	8
