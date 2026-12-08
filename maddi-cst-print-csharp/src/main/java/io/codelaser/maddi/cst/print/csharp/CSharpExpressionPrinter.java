@@ -986,9 +986,29 @@ public final class CSharpExpressionPrinter {
         for (int k = 0; k < mc.typeArguments().size(); k++) {
             String argument = CSharpTypeName.argument(mc.typeArguments().get(k), q);
             boolean ofResult = nullable && k < typeParameters.size() && typeParameters.get(k).equals(result);
-            printed.add(ofResult && !argument.endsWith("?") ? argument + "?" : argument);
+            boolean ofLambda = k < typeParameters.size() && lambdaYieldsBox(mc, typeParameters.get(k));
+            printed.add((ofResult || ofLambda) && !argument.endsWith("?") ? argument + "?" : argument);
         }
         return "<" + String.join(", ", printed) + ">";
+    }
+
+    /**
+     * this.<Boolean>getParametersValueFor(…, p -> p.getContinueAfterFailure()) of a Function<P, T> parameter: the
+     * lambda's Boolean is C#'s bool?, which a Func<P, bool> does not take (CS1662); GetParametersValueFor<bool?>
+     * keeps its null, as Java's T does.
+     */
+    private static boolean lambdaYieldsBox(MethodCall mc, TypeParameter typeParameter) {
+        List<ParameterInfo> parameters = mc.methodInfo().parameters();
+        for (int i = 0; i < mc.parameterExpressions().size() && i < parameters.size(); i++) {
+            if (!(unwrap(mc.parameterExpressions().get(i)) instanceof Lambda lambda)) continue;
+            ParameterizedType declared = parameters.get(i).parameterizedType();
+            if (declared.parameters().isEmpty() || !typeParameter.equals(declared.parameters().getLast().typeParameter())) continue;
+            Expression value = CstQueries.returnedValue(CstQueries.own(lambda.methodInfo().methodBody().statements()));
+            if (value != null && unwrap(value).parameterizedType().isBoxedExcludingVoid() && unboxed(unwrap(value))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

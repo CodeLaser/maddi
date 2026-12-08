@@ -1271,6 +1271,47 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * An explicit Boolean type argument of a generic method that takes a Function<P, T>, whose lambda returns a
+     * Boolean (iText sign's SignatureValidationProperties.getContinueAfterFailure): the lambda's bool? goes into a
+     * Func<P, bool?>, the type argument bool?, and its null stays a null. Java's run and .NET's print the same.
+     */
+    @Test
+    public void explicitBoxedTypeArgumentOfLambda() {
+        String cs = behaves("Props", """
+                package org.example.props;
+                import java.util.HashMap;
+                import java.util.Map;
+                import java.util.function.Function;
+                public class Props {
+                    static final class Entry {
+                        private Boolean strict;
+                        private Integer depth;
+                        Boolean getStrict() { return strict; }
+                        Integer getDepth() { return depth; }
+                    }
+                    private final Map<String, Entry> entries = new HashMap<>();
+                    private <T> T valueFor(String key, Function<Entry, T> getter) {
+                        Entry e = entries.get(key);
+                        return e == null ? null : getter.apply(e);
+                    }
+                    boolean strict(String key) { return this.<Boolean>valueFor(key, p -> p.getStrict()); }
+                    Integer depth(String key) { return this.<Integer>valueFor(key, p -> p.getDepth()); }
+                    public static void main(String[] args) {
+                        Props props = new Props();
+                        Entry e = new Entry();
+                        e.strict = true;
+                        props.entries.put("a", e);
+                        props.entries.put("b", new Entry());
+                        System.out.println(props.strict("a") + " " + props.depth("a") + " " + props.depth("b")
+                                           + " " + props.depth("c"));
+                    }
+                }
+                """);
+        contains(cs, "ValueFor<bool?>");
+        contains(cs, "ValueFor<int?>");
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
