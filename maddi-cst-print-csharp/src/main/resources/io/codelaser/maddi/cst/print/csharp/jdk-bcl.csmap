@@ -1548,6 +1548,11 @@ member java.text.NumberFormat.format/1 -> $0.Format($1)
 member java.text.DecimalFormat.setDecimalFormatSymbols/1 -> $0.SetDecimalFormatSymbols($1)
 member java.text.DecimalFormatSymbols.getInstance/1 -> $1
 member java.text.DecimalFormatSymbols.getInstance/0 -> CultureInfo.CurrentCulture using System.Globalization
+# a new DecimalFormatSymbols is the locale's, a copy that its setters may change (InvariantCulture's is read-only)
+member java.text.DecimalFormatSymbols.new/1 -> ((CultureInfo) $1.Clone()) using System.Globalization
+member java.text.DecimalFormatSymbols.new/0 -> ((CultureInfo) CultureInfo.CurrentCulture.Clone()) using System.Globalization
+member java.text.DecimalFormat.applyPattern/1 -> $0.ApplyPattern($1)
+member java.text.DecimalFormat.toPattern/0 -> $0.ToPattern()
 member java.math.BigDecimal.pow/1 -> JavaMath.Pow($0, $1) using Maddi.JavaCompat
 member java.math.BigDecimal.unscaledValue/0 -> JavaMath.UnscaledValue($0) using Maddi.JavaCompat
 member java.math.BigInteger.add/1 -> @0 + @1

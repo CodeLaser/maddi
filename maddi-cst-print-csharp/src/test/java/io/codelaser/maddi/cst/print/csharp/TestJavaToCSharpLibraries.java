@@ -1357,6 +1357,36 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A DecimalFormat of a locale's symbols whose pattern applyPattern replaces (iText kernel's ISO8601Converter):
+     * quoted literals, a negative subpattern, optional fraction digits. Java's run and .NET's print the same.
+     */
+    @Test
+    public void decimalFormatApplyPattern() {
+        String cs = behaves("decimalFormatApplyPattern", """
+                package org.example.format;
+                import java.text.DecimalFormat;
+                import java.text.DecimalFormatSymbols;
+                import java.util.Locale;
+                public class Iso {
+                    public static void main(String[] args) {
+                        DecimalFormat df = new DecimalFormat("0000", new DecimalFormatSymbols(Locale.US));
+                        StringBuilder sb = new StringBuilder(df.format(2024));
+                        df.applyPattern("'-'00");
+                        sb.append(df.format(7));
+                        df.applyPattern(":00.#########");
+                        sb.append(df.format(5 + 125000000 / 1.0E9));
+                        df.applyPattern("+00;-00");
+                        sb.append(' ').append(df.format(2)).append(' ').append(df.format(-5));
+                        df.applyPattern(":00");
+                        sb.append(df.format(30));
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "df.ApplyPattern(\"'-'00\");");
+    }
+
+    /**
      * A ByteArrayOutputStream subclass that reads the protected buf and count and overrides both writes (iText
      * kernel's MemoryLimitsAwareOutputStream): its own writes, an OutputStreamWriter's through it, writeTo, reset and
      * toByteArray; a UTF-8 OutputStreamWriter writes no byte order mark at the start. Java's run and .NET's print the

@@ -6438,11 +6438,21 @@ public sealed class JavaPriorityQueue<T> : ICollection<T>
 /// </summary>
 public sealed class JavaDecimalFormat
 {
-    private readonly string pattern;
-    private readonly int fractionDigits;
+    private string pattern = "";
+    private int fractionDigits;
     private CultureInfo culture = CultureInfo.CurrentCulture;
 
-    public JavaDecimalFormat(string pattern)
+    /// <summary>The default locale's general number pattern.</summary>
+    public JavaDecimalFormat() : this("#,##0.###")
+    {
+    }
+
+    public JavaDecimalFormat(string pattern) => ApplyPattern(pattern);
+
+    public JavaDecimalFormat(string pattern, CultureInfo symbols) : this(pattern) => culture = symbols;
+
+    /// <summary>DecimalFormat.applyPattern: the format's pattern from now on, its symbols kept.</summary>
+    public void ApplyPattern(string pattern)
     {
         this.pattern = pattern;
         string number = pattern.Split(';')[0];
@@ -6451,6 +6461,9 @@ public sealed class JavaDecimalFormat
         int point = number.IndexOf('.');
         fractionDigits = point < 0 ? 0 : number[(point + 1)..].Count(c => c == '0' || c == '#');
     }
+
+    /// <summary>The pattern as applied; Java's toPattern gives its own normal form (":#00" for ":00").</summary>
+    public string ToPattern() => pattern;
 
     public void SetDecimalFormatSymbols(CultureInfo symbols) => culture = symbols;
 
