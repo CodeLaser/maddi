@@ -341,6 +341,7 @@ type java.lang.Error -> Exception using System
 type java.lang.AssertionError -> Exception using System
 type java.lang.IllegalArgumentException -> ArgumentException using System
 type java.lang.IllegalStateException -> InvalidOperationException using System
+type java.lang.SecurityException -> SecurityException using System.Security
 type java.lang.UnsupportedOperationException -> NotSupportedException using System
 type java.lang.NullPointerException -> NullReferenceException using System
 type java.lang.IndexOutOfBoundsException -> ArgumentOutOfRangeException using System
@@ -1188,6 +1189,7 @@ member java.lang.System.lineSeparator/0 -> Environment.NewLine using System
 member java.lang.System.getProperty/1 ->? JavaSystem.GetProperty($1) using Maddi.JavaCompat
 member java.lang.System.getProperty/2 ->? JavaSystem.GetProperty($1, $2) using Maddi.JavaCompat
 member java.lang.System.exit/1 -> Environment.Exit($1) using System
+member java.lang.System.getenv/1 -> Environment.GetEnvironmentVariable($1) using System
 member java.lang.System.gc/0 -> GC.Collect() using System
 member java.lang.System.identityHashCode/1 -> RuntimeHelpers.GetHashCode($1) using System.Runtime.CompilerServices
 # Java's string conversion (String.valueOf) where C#'s differs: true, 1.0, [1, 2], null
@@ -1328,6 +1330,11 @@ member java.nio.channels.FileChannel.lock/0 -> $0.Lock()
 field java.nio.channels.FileChannel.MapMode.READ_ONLY -> JavaFileChannel.MapMode.ReadOnly using Maddi.JavaCompat
 field java.nio.channels.FileChannel.MapMode.READ_WRITE -> JavaFileChannel.MapMode.ReadWrite using Maddi.JavaCompat
 field java.nio.channels.FileChannel.MapMode.PRIVATE -> JavaFileChannel.MapMode.Private using Maddi.JavaCompat
+type java.nio.file.StandardCopyOption -> JavaStandardCopyOption using Maddi.JavaCompat
+type java.nio.file.CopyOption -> JavaStandardCopyOption using Maddi.JavaCompat
+field java.nio.file.StandardCopyOption.REPLACE_EXISTING -> JavaStandardCopyOption.REPLACE_EXISTING using Maddi.JavaCompat
+field java.nio.file.StandardCopyOption.COPY_ATTRIBUTES -> JavaStandardCopyOption.COPY_ATTRIBUTES using Maddi.JavaCompat
+field java.nio.file.StandardCopyOption.ATOMIC_MOVE -> JavaStandardCopyOption.ATOMIC_MOVE using Maddi.JavaCompat
 member java.io.RandomAccessFile.read/0 -> $0.ReadByte()
 member java.io.RandomAccessFile.read/1 -> $0.Read((byte[]) (object) $1)
 member java.io.RandomAccessFile.read/3 -> $0.Read((byte[]) (object) $1, $2, $3)
@@ -1700,12 +1707,22 @@ member java.nio.file.Path.resolve(String) -> new FileInfo(System.IO.Path.Combine
 member java.nio.file.Paths.get/2 -> new FileInfo(System.IO.Path.Combine($*)) using System.IO
 member java.nio.file.Files.readAllBytes/1 -> ({B}[]) (object) File.ReadAllBytes($1.FullName) using System.IO
 member java.nio.file.Files.readString/1 -> File.ReadAllText($1.FullName) using System.IO
-member java.nio.file.Files.writeString/2 -> File.WriteAllText($1.FullName, $2) using System.IO
+# writeString(Path, CharSequence, OpenOption...), (Path, CharSequence, Charset, OpenOption...)
+member java.nio.file.Files.writeString/3 -> File.WriteAllText($1.FullName, $2) using System.IO
+member java.nio.file.Files.writeString/4 -> File.WriteAllText($1.FullName, $2, $3) using System.IO
 member java.nio.file.Files.exists/2 -> $1.Exists
 member java.nio.file.Files.isDirectory/2 -> Directory.Exists($1.FullName) using System.IO
 member java.nio.file.Files.isRegularFile/2 -> $1.Exists
 member java.nio.file.Files.newInputStream/2 -> $1.OpenRead()
 member java.nio.file.Files.newOutputStream/2 -> $1.Create()
+# the temporary files and directories, copy and delete: JavaCompat's JavaFiles (iText commons's FileUtil)
+member java.nio.file.Files.createTempFile/3 -> JavaFiles.CreateTempFile($1, $2) using Maddi.JavaCompat
+member java.nio.file.Files.createTempFile/4 -> JavaFiles.CreateTempFile($1, $2, $3) using Maddi.JavaCompat
+member java.nio.file.Files.createTempDirectory/2 -> JavaFiles.CreateTempDirectory($1) using Maddi.JavaCompat
+member java.nio.file.Files.createTempDirectory/3 -> JavaFiles.CreateTempDirectory($1, $2) using Maddi.JavaCompat
+member java.nio.file.Files.copy(Path,Path,CopyOption[]) -> JavaFiles.Copy($*) using Maddi.JavaCompat
+member java.nio.file.Files.delete/1 -> JavaFiles.Delete($1) using Maddi.JavaCompat
+member java.nio.file.Files.deleteIfExists/1 -> JavaFiles.DeleteIfExists($1) using Maddi.JavaCompat
 
 # ---------------------------------------------------------------- concurrency
 # Futures as tasks, executors as task schedulers, latches and locks.

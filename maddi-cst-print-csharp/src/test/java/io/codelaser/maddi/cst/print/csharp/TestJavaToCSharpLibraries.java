@@ -1484,6 +1484,63 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * java.nio.file.Files's temporary files and directories, copy (refusing an existing target unless REPLACE_EXISTING)
+     * and delete are JavaCompat's JavaFiles; File.toPath a FileInfo; System.getenv Environment's; SecurityException
+     * C#'s (iText commons's FileUtil). Java's run and .NET's print the same.
+     */
+    @Test
+    public void filesCopyDelete() {
+        String cs = behaves("FileOps", """
+                package org.example.fileops;
+                import java.io.File;
+                import java.io.IOException;
+                import java.nio.file.Files;
+                import java.nio.file.Path;
+                import java.nio.file.StandardCopyOption;
+                public class FileOps {
+                    public static void main(String[] args) throws IOException {
+                        Path dir = Files.createTempDirectory("ops");
+                        Path from = Files.createTempFile("from", ".txt");
+                        Files.writeString(from, "abc");
+                        File target = new File(dir.toString(), "to.txt");
+                        Path to = target.toPath();
+                        Files.copy(from, to);
+                        boolean refused;
+                        try {
+                            Files.copy(from, to);
+                            refused = false;
+                        } catch (IOException e) {
+                            refused = true;
+                        }
+                        Files.writeString(from, "abcd");
+                        Files.copy(from, to, StandardCopyOption.REPLACE_EXISTING);
+                        String copied = Files.readString(to);
+                        Files.delete(to);
+                        Files.delete(from);
+                        boolean missing;
+                        try {
+                            Files.delete(to);
+                            missing = false;
+                        } catch (IOException e) {
+                            missing = true;
+                        }
+                        Files.delete(dir);
+                        String unset;
+                        try {
+                            unset = System.getenv("MADDI_NOT_SET_ANYWHERE");
+                        } catch (SecurityException e) {
+                            unset = "denied";
+                        }
+                        System.out.println(refused + " " + copied + " " + missing + " " + Files.exists(dir) + " "
+                                           + (unset == null));
+                    }
+                }
+                """);
+        contains(cs, "JavaFiles.Copy(from, to, JavaStandardCopyOption.REPLACE_EXISTING);");
+        contains(cs, "Environment.GetEnvironmentVariable(\"MADDI_NOT_SET_ANYWHERE\")");
+    }
+
+    /**
      * A PrintWriter over a writer is the writer itself, over a stream a StreamWriter (C#'s TextWriter is abstract;
      * iText kernel's XmlDomWriter); an OutputStreamWriter of a charset's name has JavaCharsets.ForName's encoding,
      * without a byte order mark (XMPSerializerRDF). Java's run and .NET's print the same.

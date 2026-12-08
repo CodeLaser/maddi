@@ -3977,6 +3977,9 @@ public class JavaFile
 
     public string GetPath() => path;
 
+    /// <summary>File.toPath: the path, a FileInfo as C# has java.nio.file.Path.</summary>
+    public FileInfo ToPath() => new(path);
+
     /// <summary>
     /// File.createTempFile: a new empty file named prefix, random digits and suffix (".tmp" for null) in the directory,
     /// the temporary one by default; the prefix at least three characters, as Java's.
@@ -6500,6 +6503,89 @@ public static class JavaUrls
     public static string? GetRef(Uri u) => u.Fragment.Length == 0 ? null : u.Fragment[1..];
 
     public static int GetPort(Uri u) => u.IsDefaultPort ? -1 : u.Port;
+}
+
+/// <summary>java.nio.file.StandardCopyOption, for JavaFiles.Copy.</summary>
+public enum JavaStandardCopyOption
+{
+    REPLACE_EXISTING,
+    COPY_ATTRIBUTES,
+    ATOMIC_MOVE,
+}
+
+/// <summary>
+/// java.nio.file.Files's operations that C#'s File and Directory have no counterpart of, on a FileInfo path (iText
+/// commons's FileUtil): temporary files and directories, a copy that refuses an existing target unless told to replace
+/// it, a delete that refuses a missing one.
+/// </summary>
+public static class JavaFiles
+{
+    /// <summary>Files.createTempFile: a new empty file in the temporary directory, prefix, digits, suffix (".tmp" for null).</summary>
+    public static FileInfo CreateTempFile(string? prefix, string? suffix) => CreateTempFile(null, prefix, suffix);
+
+    public static FileInfo CreateTempFile(FileInfo? directory, string? prefix, string? suffix)
+    {
+        string dir = directory?.ToString() ?? Path.GetTempPath();
+        while (true)
+        {
+            string full = Path.Combine(dir, (prefix ?? "") + (Random.Shared.NextInt64() & long.MaxValue) + (suffix ?? ".tmp"));
+            try
+            {
+                new FileStream(full, FileMode.CreateNew).Dispose();
+                return new FileInfo(full);
+            }
+            catch (IOException) when (File.Exists(full))
+            {
+                // taken: another name
+            }
+        }
+    }
+
+    /// <summary>Files.createTempDirectory: a new directory in the temporary directory, prefix and digits.</summary>
+    public static FileInfo CreateTempDirectory(string? prefix) => CreateTempDirectory(null, prefix);
+
+    public static FileInfo CreateTempDirectory(FileInfo? directory, string? prefix)
+    {
+        string dir = directory?.ToString() ?? Path.GetTempPath();
+        while (true)
+        {
+            string full = Path.Combine(dir, (prefix ?? "") + (Random.Shared.NextInt64() & long.MaxValue));
+            if (Directory.Exists(full) || File.Exists(full)) continue;
+            Directory.CreateDirectory(full);
+            return new FileInfo(full);
+        }
+    }
+
+    /// <summary>Files.copy of a file: an IOException when the target exists, unless REPLACE_EXISTING.</summary>
+    public static FileInfo Copy(FileInfo source, FileInfo target, params JavaStandardCopyOption[] options)
+    {
+        bool replace = options.Contains(JavaStandardCopyOption.REPLACE_EXISTING);
+        if (!replace && (File.Exists(target.FullName) || Directory.Exists(target.FullName)))
+        {
+            throw new IOException(target.ToString());
+        }
+        File.Copy(source.FullName, target.FullName, replace);
+        return target;
+    }
+
+    /// <summary>Files.delete: a file or an empty directory; an IOException when there is none.</summary>
+    public static void Delete(FileInfo path)
+    {
+        if (!DeleteIfExists(path)) throw new FileNotFoundException(path.ToString());
+    }
+
+    /// <summary>Files.deleteIfExists: a file or an empty directory; whether there was one.</summary>
+    public static bool DeleteIfExists(FileInfo path)
+    {
+        if (File.Exists(path.FullName))
+        {
+            File.Delete(path.FullName);
+            return true;
+        }
+        if (!Directory.Exists(path.FullName)) return false;
+        Directory.Delete(path.FullName, false);
+        return true;
+    }
 }
 
 /// <summary>java.nio.file.Path's operations on a FileInfo, the path as written (ToString).</summary>
