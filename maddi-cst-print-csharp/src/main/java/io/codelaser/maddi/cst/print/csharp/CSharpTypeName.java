@@ -104,7 +104,8 @@ public final class CSharpTypeName {
 
     /** The structs a Java reference type maps to, {@link #valueReference}. */
     private static final Set<String> STRUCTS = Set.of("decimal", "Guid", "DateOnly", "TimeOnly", "DateTime",
-            "DateTimeOffset", "TimeSpan", "JavaChronoUnit", "JavaPeriod", "JavaTimeUnit");
+            "DateTimeOffset", "TimeSpan", "JavaChronoUnit", "JavaPeriod", "JavaTimeUnit", "JavaUnicodeScript",
+            "JavaCodingErrorAction", "JavaMeterType", "JavaStandardCopyOption");
 
     /**
      * Collections of {@code ?}: C#'s non-generic interfaces, which all its generic collections implement. A collection
@@ -636,6 +637,14 @@ public final class CSharpTypeName {
         if (pt == null || pt.arrays() != 0 || pt.isTypeParameter() || pt.typeInfo() == null) return false;
         if (pt.isBoxedExcludingVoid()) return true;
         TypeInfo typeInfo = pt.typeInfo();
+        // a struct or an enum the mapping makes of a JDK type, DateTime of a Date, JavaUnicodeScript of
+        // Character.UnicodeScript: nullable unless the policy has it as the value; before a JDK enum's zero instance
+        if (!CSharpNames.translated(typeInfo)) {
+            LibraryMapping.TypeMapping mapped = CSharpContext.libraries().type(typeInfo);
+            if (mapped != null && !mapped.ofArgument() && STRUCTS.contains(mapped.name())) {
+                return CSharpContext.program().valueReferences() == CSharpProgram.ValueReferences.NULLABLE;
+            }
+        }
         // a C# enum or struct (a zero instance, maddi#239) is X? only where its use says NULLABLE, its Nullable<X>;
         // a library's too (TimeSpan), where a front end gives it a zero instance
         if (typeInfo.hasZeroInstance()) {

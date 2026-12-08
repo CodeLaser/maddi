@@ -2258,6 +2258,39 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A field of the JDK's enum Character.UnicodeScript, the compatibility library's enum JavaUnicodeScript and so
+     * {@code JavaUnicodeScript?}, passed to a method whose type parameter is bounded, {@code T extends Enum<T>} (iText
+     * layout's TextRenderer with io's EnumUtil.throwIfNull): cast to the value type, which meets C#'s
+     * {@code where T : Enum} (CS0312). Java's run and .NET's print the same.
+     */
+    @Test
+    public void libraryEnumIntoBoundedTypeParameter() {
+        behaves("Scripts", """
+                package org.example.scripts;
+                import java.util.EnumSet;
+                import java.util.Set;
+                public class Scripts {
+                    static final class Range {
+                        Character.UnicodeScript script;
+                        Range(Character.UnicodeScript script) { this.script = script; }
+                    }
+                    static <T extends Enum<T>> T throwIfNull(T value) {
+                        if (value == null) throw new IllegalArgumentException("null");
+                        return value;
+                    }
+                    public static void main(String[] args) {
+                        Set<Character.UnicodeScript> supported = EnumSet.of(Character.UnicodeScript.LATIN);
+                        Range r = new Range(Character.UnicodeScript.of('a'));
+                        Range g = new Range(Character.UnicodeScript.of('\u03b1'));
+                        Range none = new Range(null);
+                        System.out.println(supported.contains(throwIfNull(r.script)) + " "
+                            + supported.contains(throwIfNull(g.script)) + " " + (none.script == null));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
