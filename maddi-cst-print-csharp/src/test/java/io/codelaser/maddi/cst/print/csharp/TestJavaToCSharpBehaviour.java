@@ -1312,6 +1312,37 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A LocalDateTime, C#'s DateTime?, and an Integer compared with an Object constant that is null, a sentinel (iText
+     * sign's TimestampConstants.UNDEFINED_TIMESTAMP_DATE in ServiceChronologicalInfo): C# has no == of a DateTime? and
+     * an object (CS0019), object.Equals is the comparison. Java's run and .NET's print the same.
+     */
+    @Test
+    public void valueReferenceComparedWithObject() {
+        String cs = behaves("Sentinel", """
+                package org.example.sentinel;
+                import java.time.LocalDateTime;
+                public class Sentinel {
+                    public static final Object UNDEFINED = null;
+                    private LocalDateTime start;
+                    private Integer count;
+                    LocalDateTime getStart() { return start; }
+                    String describe() {
+                        return (getStart() != UNDEFINED ? "start " + getStart().getYear() + "-" + getStart().getHour() : "no start")
+                               + (count == UNDEFINED ? ", no count" : ", count " + count);
+                    }
+                    public static void main(String[] args) {
+                        Sentinel s = new Sentinel();
+                        System.out.println(s.describe());
+                        s.start = LocalDateTime.of(2024, 5, 1, 10, 0);
+                        s.count = 3;
+                        System.out.println(s.describe());
+                    }
+                }
+                """);
+        contains(cs, "object.Equals(");
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

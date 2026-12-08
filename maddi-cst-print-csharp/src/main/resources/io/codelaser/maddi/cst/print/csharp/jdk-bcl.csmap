@@ -1543,6 +1543,12 @@ member java.time.LocalDateTime.format/1 -> $0.ToString($1, CultureInfo.Invariant
 member java.time.LocalDate.getYear/0 -> $0.Year
 member java.time.LocalDate.getMonthValue/0 -> $0.Month
 member java.time.LocalDate.getDayOfMonth/0 -> $0.Day
+member java.time.LocalDateTime.getYear/0 -> $0.Year
+member java.time.LocalDateTime.getMonthValue/0 -> $0.Month
+member java.time.LocalDateTime.getDayOfMonth/0 -> $0.Day
+member java.time.LocalDateTime.getHour/0 -> $0.Hour
+member java.time.LocalDateTime.getMinute/0 -> $0.Minute
+member java.time.LocalDateTime.getSecond/0 -> $0.Second
 member java.time.Duration.ofNanos/1 -> TimeSpan.FromTicks(@1 / 100) using System
 member java.time.Duration.ofMillis/1 -> TimeSpan.FromMilliseconds($1) using System
 member java.time.Duration.ofSeconds/1 -> TimeSpan.FromSeconds($1) using System

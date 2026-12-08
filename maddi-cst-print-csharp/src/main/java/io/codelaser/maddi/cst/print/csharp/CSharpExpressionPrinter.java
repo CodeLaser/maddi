@@ -3233,12 +3233,15 @@ public final class CSharpExpressionPrinter {
     /** The operators whose result, narrowed, depends on the low bits of their operands only. */
     private static final Set<String> LOW_BITS_OPERATORS = Set.of("+", "-", "*", "&", "|", "^");
 
-    /** {@code value} is a C# value type (a primitive, an enum C# declares as an enum), {@code other} an Object. */
+    /**
+     * {@code value} is a C# value type (a primitive, an enum C# declares as an enum, an X? of a value reference: a
+     * LocalDateTime's DateTime?, an Integer's int?), {@code other} an Object.
+     */
     private static boolean valueAndObject(Expression value, Expression other) {
         ParameterizedType v = value.parameterizedType();
         ParameterizedType o = other.parameterizedType();
         if (v == null || o == null || v.arrays() > 0 || !o.isJavaLangObject() || o.arrays() > 0) return false;
-        return v.isPrimitiveExcludingVoid() || v.typeInfo() != null && v.typeInfo().typeNature().isEnum()
+        return v.isPrimitiveExcludingVoid() || CSharpTypeName.valueReference(v) || v.typeInfo() != null && v.typeInfo().typeNature().isEnum()
                                                && CSharpNames.translated(v.typeInfo()) && CSharpNames.simpleEnum(v.typeInfo());
     }
 
