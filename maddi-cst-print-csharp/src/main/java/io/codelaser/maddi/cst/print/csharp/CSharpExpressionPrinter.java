@@ -1819,9 +1819,23 @@ public final class CSharpExpressionPrinter {
         return i < 0 && i >= Byte.MIN_VALUE ? Integer.toString(i & 0xFF) : null;
     }
 
-    /** {@code (uint) c}, {@code (ulong) c} of an int or long constant: the unsigned literal of its bits. */
+    /**
+     * {@code (uint) c}, {@code (ulong) c} of an int or long constant: the unsigned literal of its bits; {@code (decimal) c}
+     * of a numeric constant: the decimal literal, 0.5m (maddi#239).
+     */
     private static String unsignedLiteral(Cast cast) {
         TypeInfo t = cast.parameterizedType().arrays() == 0 ? cast.parameterizedType().typeInfo() : null;
+        if (t != null && t.isDecimal()) {
+            return switch (unwrap(cast.expression())) {
+                case IntConstant ic -> ic.constant() + "m";
+                case LongConstant lc -> lc.constant() + "m";
+                // as it was written, when the front end says (its scale: 0.30m is no 0.3m)
+                case DoubleConstant dc when dc.sourceSpelling() != null -> dc.sourceSpelling() + "m";
+                case DoubleConstant dc when Double.isFinite(dc.constant()) ->
+                        java.math.BigDecimal.valueOf(dc.constant()).toPlainString() + "m";
+                default -> null;
+            };
+        }
         if (t == null || !t.isUnsigned()) return null;
         return switch (unwrap(cast.expression())) {
             case IntConstant ic when "uint".equals(t.simpleName()) -> Integer.toUnsignedString(ic.constant()) + "u";

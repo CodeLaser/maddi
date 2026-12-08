@@ -339,6 +339,20 @@ public interface TypeInfo extends NamedType, Info {
         return false;
     }
 
+    /**
+     * C#'s {@code decimal} (CodeLaser/maddi#239): a 128-bit decimal floating point primitive, which only a front end
+     * of a language that has it creates. A primitive ({@link #isPrimitiveExcludingVoid()}); its box is
+     * {@link #isDecimalBox()}.
+     */
+    default boolean isDecimal() {
+        return false;
+    }
+
+    /** The box of {@code decimal} ({@link #isDecimal()}): a type argument's, a nullable use's, as unreachable. */
+    default boolean isDecimalBox() {
+        return false;
+    }
+
     /** Returns {@code true} if this type is {@code java.io.Serializable}. */
     boolean isJavaIoSerializable();
 

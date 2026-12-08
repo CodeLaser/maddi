@@ -479,6 +479,9 @@ public final class CSharpTypeName {
             String value = "UByte".equals(typeInfo.simpleName()) ? "byte" : typeInfo.simpleName().toLowerCase();
             return typeArgument ? value : value + "?";
         }
+        // C#'s decimal (maddi#239), and its box: decimal? where it may be null, decimal as a type argument
+        if (typeInfo.isDecimal()) return "decimal";
+        if (typeInfo.isDecimalBox()) return typeArgument ? "decimal" : "decimal?";
         String primitive = "byte".equals(fqn) ? byteName() : PRIMITIVE.get(fqn);
         if (primitive != null) return primitive;
         String boxed = "java.lang.Byte".equals(fqn) ? byteName() : BOXED.get(fqn);

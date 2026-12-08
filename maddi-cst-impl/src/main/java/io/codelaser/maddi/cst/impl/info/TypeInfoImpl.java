@@ -411,7 +411,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
 
     @Override
     public boolean isNumeric() {
-        return isUnsigned() || isUnsignedBox() || isInt() || isInteger() ||
+        return isUnsigned() || isUnsignedBox() || isDecimal() || isDecimalBox() || isInt() || isInteger() ||
                isLong() || isBoxedLong() ||
                isShort() || isBoxedShort() ||
                isByte() || isBoxedByte() ||
@@ -423,7 +423,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
     @Override
     public boolean isBoxedExcludingVoid() {
         return isBoxedByte() || isBoxedShort() || isInteger() || isBoxedLong()
-               || isCharacter() || isBoxedFloat() || isBoxedDouble() || isBoxedBoolean() || isUnsignedBox();
+               || isCharacter() || isBoxedFloat() || isBoxedDouble() || isBoxedBoolean() || isUnsignedBox() || isDecimalBox();
     }
 
     @Override
@@ -566,7 +566,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
 
     @Override
     public boolean isPrimitiveExcludingVoid() {
-        return PRIMITIVE_TYPE_NAMES_EXCL_VOID.contains(fullyQualifiedName) || isUnsigned();
+        return PRIMITIVE_TYPE_NAMES_EXCL_VOID.contains(fullyQualifiedName) || isUnsigned() || isDecimal();
     }
 
     private static final Set<String> UNSIGNED_TYPE_NAMES = Set.of("ubyte", "ushort", "uint", "ulong");
@@ -587,21 +587,38 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         return UNSIGNED_BOX_NAMES.contains(fullyQualifiedName) && inUnsignedUnit();
     }
 
+    @Override
+    public boolean isDecimal() {
+        return "decimal".equals(fullyQualifiedName) && inUnit(DECIMAL_URI);
+    }
+
+    @Override
+    public boolean isDecimalBox() {
+        return "Decimal".equals(fullyQualifiedName) && inUnit(DECIMAL_URI);
+    }
+
     private boolean inUnsignedUnit() {
+        return inUnit(UNSIGNED_URI);
+    }
+
+    private boolean inUnit(String predefined) {
         if (!compilationUnitOrEnclosingType.isLeft()) return false;
         URI uri = compilationUnitOrEnclosingType.getLeft().uri();
-        return uri != null && UNSIGNED_URI.equals(uri.toString());
+        return uri != null && predefined.equals(uri.toString());
     }
 
     /** The predefined compilation unit of the unsigned integers (PredefinedImpl). */
     public static final String UNSIGNED_URI = "predefined://unsigned";
+
+    /** The predefined compilation unit of C#'s decimal (PredefinedImpl). */
+    public static final String DECIMAL_URI = "predefined://decimal";
 
     private static final Set<String> PRIMITIVE_TYPE_NAMES =
             Set.of("byte", "short", "int", "long", "char", "float", "double", "boolean", "void");
 
     @Override
     public boolean isPrimitive() {
-        return PRIMITIVE_TYPE_NAMES.contains(fullyQualifiedName) || isUnsigned();
+        return PRIMITIVE_TYPE_NAMES.contains(fullyQualifiedName) || isUnsigned() || isDecimal();
     }
 
     @Override
