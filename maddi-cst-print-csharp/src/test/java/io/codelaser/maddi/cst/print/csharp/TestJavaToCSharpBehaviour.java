@@ -2291,6 +2291,43 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * URI.normalize of relative URIs (iText io's UrlUtil), URLConnection.guessContentTypeFromName and
+     * guessContentTypeFromStream (langchain4j's CustomMimeTypesFileTypeDetector): the compatibility library's, with
+     * Java's common types. Java's run and .NET's print the same.
+     */
+    @Test
+    public void uriNormalizeAndContentTypes() {
+        behaves("Types", """
+                package org.example.types;
+                import java.io.ByteArrayInputStream;
+                import java.io.IOException;
+                import java.io.InputStream;
+                import java.net.URI;
+                import java.net.URLConnection;
+                import java.nio.charset.StandardCharsets;
+                public class Types {
+                    static String sniff(byte[] bytes) throws IOException {
+                        InputStream in = new ByteArrayInputStream(bytes);
+                        String type = URLConnection.guessContentTypeFromStream(in);
+                        return String.valueOf(type) + "@" + in.read();
+                    }
+                    public static void main(String[] args) throws IOException {
+                        for (String s : new String[] { "a/./b/../c", "../x/./y", "a/b/..", "./a", "/a/../b?q=1" }) {
+                            System.out.println(URI.create(s).normalize());
+                        }
+                        for (String n : new String[] { "a.txt", "dir/page.HTML", "x.png", "y.jpeg", "doc.pdf", "z.unknown", "noext" }) {
+                            System.out.println(n + " " + String.valueOf(URLConnection.guessContentTypeFromName(n)));
+                        }
+                        System.out.println(sniff(new byte[] { (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0 }));
+                        System.out.println(sniff("GIF89a".getBytes(StandardCharsets.US_ASCII)));
+                        System.out.println(sniff("<?xml version=\\"1.0\\"?><a/>".getBytes(StandardCharsets.US_ASCII)));
+                        System.out.println(sniff("plain text".getBytes(StandardCharsets.US_ASCII)));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

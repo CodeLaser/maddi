@@ -7013,6 +7013,37 @@ public static class JavaServiceLoader
 /// </summary>
 public static class JavaUrls
 {
+    /// <summary>
+    /// URI.normalize: "." and "x/.." segments removed. .NET's absolute Uri is normalized already; a relative one keeps
+    /// its leading "..", as Java's.
+    /// </summary>
+    public static Uri Normalize(Uri uri)
+    {
+        if (uri.IsAbsoluteUri) return uri;
+        string text = uri.OriginalString;
+        int end = text.IndexOfAny(new[] { '?', '#' });
+        string path = end < 0 ? text : text.Substring(0, end), rest = end < 0 ? "" : text.Substring(end);
+        string[] parts = path.Split('/');
+        var kept = new List<string>();
+        bool trailing = false;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            string part = parts[i];
+            trailing = false;
+            if (part == ".") { trailing = i == parts.Length - 1; continue; }
+            if (part == ".." && kept.Count > 0 && kept[^1] != ".." && kept[^1] != "")
+            {
+                kept.RemoveAt(kept.Count - 1);
+                trailing = i == parts.Length - 1;
+                continue;
+            }
+            kept.Add(part);
+        }
+        string normalized = string.Join("/", kept);
+        if (trailing && normalized.Length > 0) normalized += "/";
+        return new Uri(normalized + rest, UriKind.RelativeOrAbsolute);
+    }
+
     public static Uri New(string protocol, string host, int port, string file) =>
         new(protocol + "://" + host + (port == -1 ? "" : ":" + port) + file);
 
@@ -7047,6 +7078,55 @@ public static class JavaUrls
 /// </summary>
 public abstract class JavaURLConnection
 {
+    private static readonly Dictionary<string, string> ContentTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["txt"] = "text/plain", ["text"] = "text/plain", ["java"] = "text/plain", ["htm"] = "text/html",
+        ["html"] = "text/html", ["xml"] = "application/xml", ["gif"] = "image/gif", ["jpg"] = "image/jpeg",
+        ["jpeg"] = "image/jpeg", ["jpe"] = "image/jpeg", ["png"] = "image/png", ["pdf"] = "application/pdf",
+        ["zip"] = "application/zip",
+    };
+
+    /// <summary>URLConnection.guessContentTypeFromName: the type of the name's extension, of Java's common ones; else null.</summary>
+    public static string? GuessContentTypeFromName(string? name)
+    {
+        if (name == null) return null;
+        int cut = Math.Max(name.LastIndexOf('/'), name.LastIndexOf('#'));
+        string file = name.Substring(cut + 1);
+        int dot = file.LastIndexOf('.');
+        return dot >= 0 && ContentTypes.TryGetValue(file.Substring(dot + 1), out var type) ? type : null;
+    }
+
+    /// <summary>
+    /// URLConnection.guessContentTypeFromStream: the type of the stream's first bytes (PNG, GIF, JPEG, XML, HTML, a
+    /// class file), which it reads and seeks back over; null for a stream that cannot seek, as Java's for one that
+    /// does not support mark, or for other bytes.
+    /// </summary>
+    public static string? GuessContentTypeFromStream(Stream input)
+    {
+        if (!input.CanSeek) return null;
+        long start = input.Position;
+        var b = new byte[16];
+        int n = 0, r;
+        while (n < b.Length && (r = input.Read(b, n, b.Length - n)) > 0) n += r;
+        input.Position = start;
+        if (n >= 4 && b[0] == 0xCA && b[1] == 0xFE && b[2] == 0xBA && b[3] == 0xBE) return "application/java-vm";
+        if (n >= 4 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8') return "image/gif";
+        if (n >= 8 && b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G' && b[4] == 0x0D && b[5] == 0x0A
+            && b[6] == 0x1A && b[7] == 0x0A) return "image/png";
+        if (n >= 4 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF && (b[3] == 0xE0 || b[3] == 0xEE || b[3] == 0xE1))
+            return "image/jpeg";
+        if (n >= 1 && b[0] == '<')
+        {
+            string head = Encoding.ASCII.GetString(b, 0, n);
+            if (head.StartsWith("<?xml")) return "application/xml";
+            if (head.StartsWith("<!DOCTYPE HTML", StringComparison.OrdinalIgnoreCase) || head.StartsWith("<!--")
+                || head.StartsWith("<html", StringComparison.OrdinalIgnoreCase)
+                || head.StartsWith("<head", StringComparison.OrdinalIgnoreCase)
+                || head.StartsWith("<body", StringComparison.OrdinalIgnoreCase)) return "text/html";
+        }
+        return null;
+    }
+
     protected readonly Uri Url;
     protected readonly Dictionary<string, List<string>> RequestProperties = new(StringComparer.OrdinalIgnoreCase);
     protected MemoryStream? Body;

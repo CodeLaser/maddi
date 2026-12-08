@@ -1778,6 +1778,7 @@ member java.net.URL.toURI/0 -> $0
 member java.net.URL.getPath/0 -> $0.AbsolutePath
 member java.net.URL.getProtocol/0 -> $0.Scheme
 member java.net.URI.toURL/0 -> $0
+member java.net.URI.normalize/0 -> JavaUrls.Normalize($0) using Maddi.JavaCompat
 member java.net.URL.new(String) -> new Uri($1) using System
 # java.net.URL's file, ref, host and port (JavaUrls: an explicit default port reads as none)
 member java.net.URL.new(String,String,int,String) -> JavaUrls.New($1, $2, $3, $4) using Maddi.JavaCompat
