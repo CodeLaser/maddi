@@ -874,6 +874,10 @@ member java.nio.charset.Charset.encode(CharBuffer) -> JavaCharsets.Encode($0, $1
 member java.nio.charset.Charset.encode(String) -> JavaCharsets.Encode($0, $1) using Maddi.JavaCompat
 member java.nio.CharBuffer.wrap(char[]) -> new string($1)
 member java.nio.CharBuffer.wrap(CharSequence) -> $1.ToString()
+# a CharBuffer kept is JavaCompat's (iText io's CMapCharsetEncoder: allocate, put, flip, encode); a string, wrap's,
+# converts to one; reset of an encoder, which keeps no state, is the encoder
+pascal java.nio.CharBuffer -> JavaCharBuffer using Maddi.JavaCompat
+member java.nio.charset.CharsetEncoder.reset/0 -> JavaCharsets.Reset($0) using Maddi.JavaCompat
 type java.nio.charset.CodingErrorAction -> JavaCodingErrorAction using Maddi.JavaCompat
 field java.nio.charset.CodingErrorAction.IGNORE -> JavaCodingErrorAction.IGNORE using Maddi.JavaCompat
 field java.nio.charset.CodingErrorAction.REPLACE -> JavaCodingErrorAction.REPLACE using Maddi.JavaCompat

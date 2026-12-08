@@ -2352,6 +2352,46 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A CharBuffer allocated, filled with a code point's chars, flipped and encoded by a reset encoder (iText io's
+     * CMapCharsetEncoder): the compatibility library's JavaCharBuffer, read past by the encode. Java's run and .NET's
+     * print the same.
+     */
+    @Test
+    public void charBufferEncode() {
+        behaves("Encoders", """
+                package org.example.encoders;
+                import java.nio.ByteBuffer;
+                import java.nio.CharBuffer;
+                import java.nio.charset.CharacterCodingException;
+                import java.nio.charset.CharsetEncoder;
+                import java.nio.charset.StandardCharsets;
+                public class Encoders {
+                    private final CharsetEncoder encoder = StandardCharsets.UTF_8.newEncoder();
+                    private final CharBuffer charBuf = CharBuffer.allocate(2);
+                    byte[] encode(int cp) throws CharacterCodingException {
+                        charBuf.clear();
+                        charBuf.put(Character.toChars(cp));
+                        charBuf.flip();
+                        encoder.reset();
+                        ByteBuffer dest = encoder.encode(charBuf);
+                        byte[] result = new byte[dest.limit()];
+                        dest.get(result);
+                        return result;
+                    }
+                    public static void main(String[] args) throws CharacterCodingException {
+                        Encoders e = new Encoders();
+                        for (int cp : new int[] { 'A', 0xe9, 0x20ac, 0x1f600 }) {
+                            StringBuilder sb = new StringBuilder();
+                            for (byte b : e.encode(cp)) sb.append(b & 0xff).append(' ');
+                            System.out.println(sb.toString().trim());
+                        }
+                        System.out.println(e.charBuf.remaining());
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

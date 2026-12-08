@@ -2937,6 +2937,66 @@ public abstract class JavaBuffer
 }
 
 /// <summary>
+/// java.nio.CharBuffer on an array of chars: allocate, wrap, put, get, the buffer's flip and clear; its toString is the
+/// remaining chars. CharBuffer.wrap of a CharSequence is a string (the mapping's), which converts to one.
+/// </summary>
+public sealed class JavaCharBuffer : JavaBuffer
+{
+    private readonly char[] hb;
+
+    private JavaCharBuffer(char[] hb, int position, int limit) : base(hb.Length, position, limit) => this.hb = hb;
+
+    public static JavaCharBuffer Allocate(int capacity)
+    {
+        if (capacity < 0) throw new ArgumentException("capacity < 0: (" + capacity + " < 0)");
+        return new JavaCharBuffer(new char[capacity], 0, capacity);
+    }
+
+    public static JavaCharBuffer Wrap(char[] array) => new(array, 0, array.Length);
+
+    public static JavaCharBuffer Wrap(string text) => Wrap(text.ToCharArray());
+
+    public static implicit operator JavaCharBuffer(string text) => Wrap(text);
+
+    public JavaCharBuffer Put(char c)
+    {
+        hb[Next(1, true)] = c;
+        return this;
+    }
+
+    public JavaCharBuffer Put(char[] src) => Put(src, 0, src.Length);
+
+    public JavaCharBuffer Put(char[] src, int offset, int length)
+    {
+        System.Array.Copy(src, offset, hb, Next(length, true), length);
+        return this;
+    }
+
+    public JavaCharBuffer Put(string src)
+    {
+        src.CopyTo(0, hb, Next(src.Length, true), src.Length);
+        return this;
+    }
+
+    public char Get() => hb[Next(1, false)];
+
+    public char Get(int index) => hb[Check(index, 1)];
+
+    public int Length() => Remaining();
+
+    /// <summary>CharBuffer.charAt: relative to the position, as a CharSequence's.</summary>
+    public char CharAt(int index) => hb[Check(Position() + index, 1)];
+
+    public char[] Array() => hb;
+
+    public override bool IsReadOnly() => false;
+
+    public override bool IsDirect() => false;
+
+    public override string ToString() => new string(hb, Position(), Remaining());
+}
+
+/// <summary>
 /// java.nio.ByteBuffer on an array of Java's bytes, which wrap shares and array gives; big-endian, Java's default
 /// order (order() itself is not offered). A duplicate, a slice and a read-only view share the bytes.
 /// </summary>
@@ -8159,6 +8219,17 @@ public static class JavaCharsets
     /// <summary>CharsetEncoder.encode and Charset.encode of the text (a wrapped CharBuffer): a buffer of its bytes.</summary>
     public static JavaByteBuffer Encode(Encoding encoder, string text) =>
         JavaByteBuffer.Wrap((JavaByte[]) (object) encoder.GetBytes(text));
+
+    /// <summary>CharsetEncoder.encode of a CharBuffer: its remaining chars, which it is read past.</summary>
+    public static JavaByteBuffer Encode(Encoding encoder, JavaCharBuffer chars)
+    {
+        string text = chars.ToString();
+        chars.Position(chars.Limit());
+        return Encode(encoder, text);
+    }
+
+    /// <summary>CharsetEncoder.reset: an Encoding keeps no state between encode calls; the encoder itself.</summary>
+    public static Encoding Reset(Encoding encoder) => encoder;
 
     public static Encoding NewDecoder(Encoding encoding)
     {
