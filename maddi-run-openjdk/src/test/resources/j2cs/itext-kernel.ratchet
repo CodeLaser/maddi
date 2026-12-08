@@ -45,10 +45,12 @@
 # signatures' types made public (XMPNode, Clipper's OutRec), GetValueOrDefault's import (PdfStructIdTree); not bisected.
 # 2026-12-08, 919b31fc5: compilingFiles 551 -> 552, errors 10 -> 9: likely PdfName's constant Encoding hiding
 # System.Text.Encoding, named in full (d994e5316); not bisected.
+# 2026-12-08, 22b077bb2: compilingFiles 552 -> 554, errors 9 -> 7: likely MetaFont's Encoding from the rule's namespace and
+# PdfDictionary's entrySet view; not bisected.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	552
+compilingFiles	554
 unmappedJdkUses	12
-errors	9
+errors	7

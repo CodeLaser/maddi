@@ -30,10 +30,13 @@
 # PrintWriter, GZIP_MAGIC, ParseException; not bisected.
 # 2026-12-08, 919b31fc5: unmappedJdkUses 125 -> 119, errors 124 -> 118: likely LocalDateTime's getYear, getMonthValue,
 # getDayOfMonth, getHour, getMinute, getSecond (DateTimeUtil.serializeDateToISO8601); not bisected.
+# 2026-12-08, 22b077bb2: compilingFiles 230 -> 236, unmappedJdkUses 119 -> 105, errors 118 -> 81: likely ConcurrentWeakMap as a JavaMap and its EntrySet view,
+# ConcurrentHashSet's raw overrides, the zip encoding and level, java.time's ZoneOffset, ofInstant and ofPattern,
+# invokeAll, URI.resolve; not bisected.
 types	243
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	243
-compilingFiles	230
-unmappedJdkUses	119
-errors	118
+compilingFiles	236
+unmappedJdkUses	105
+errors	81

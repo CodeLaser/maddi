@@ -13,10 +13,11 @@
 # gate 48002522561), so from a C# commit between 5a24d8eaf and 98481cb53, not 87f224854; which one is not known.
 # 2026-12-08, 023f802b7: compilingFiles 243 -> 246, unmappedJdkUses 473 -> 465, errors 488 -> 471, likely java.util.logging
 # and Properties (d239b566f, 64c965d37) and the general fixes up to 023f802b7 (not bisected).
+# 2026-12-08, 22b077bb2: errors 471 -> 470: likely one attribute for a field and its getter (ServiceInfo's JsonIgnore); not bisected.
 types	274
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	274
 compilingFiles	246
 unmappedJdkUses	465
-errors	471
+errors	470

@@ -20,10 +20,12 @@
 # and DOM's short node types, DocumentType, ProcessingInstruction, isEqualNode, setAttributeNS.
 # 2026-12-08, f6468abb5: compilingFiles 265 -> 266, errors 20 -> 8: likely JavaCollection for AbstractCollection
 # (FontSetCollection, 12 of them).
+# 2026-12-08, 22b077bb2: compilingFiles 266 -> 270, errors 8 -> 1: likely nested anonymous captures, Array.Copy hidden by a
+# property, one [Obsolete] for a deprecated field and getter; not bisected.
 types	271
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	271
-compilingFiles	266
+compilingFiles	270
 unmappedJdkUses	85
-errors	8
+errors	1
