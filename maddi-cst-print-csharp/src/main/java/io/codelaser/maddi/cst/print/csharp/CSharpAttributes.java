@@ -245,6 +245,19 @@ final class CSharpAttributes {
         return b.add(SymbolEnum.RIGHT_BRACKET);
     }
 
+    /**
+     * A library's generic attribute, its mapping's {@code ProducesResponseType(400)}: the use's type arguments after
+     * the name, {@code ProducesResponseType<ProblemDetails>(400)} (eShop's Catalog.API); a template naming its own as is.
+     */
+    private static String withTypeArguments(String attribute, AnnotationExpression ae, Qualification q) {
+        if (ae.typeArguments().isEmpty()) return attribute;
+        int open = attribute.indexOf('(');
+        String name = open < 0 ? attribute : attribute.substring(0, open);
+        if (name.contains("<")) return attribute;
+        return name + ae.typeArguments().stream().map(a -> CSharpTypeName.of(a, q))
+                .collect(java.util.stream.Collectors.joining(", ", "<", ">")) + (open < 0 ? "" : attribute.substring(open));
+    }
+
     private static OutputBuilder use(AnnotationExpression ae, LibraryMapping.Target target, Qualification q) {
         TypeInfo type = ae.typeInfo();
         if ("java.lang.Deprecated".equals(type.fullyQualifiedName())) {
@@ -260,7 +273,8 @@ final class CSharpAttributes {
             OutputBuilder b = new OutputBuilderImpl();
             for (int i = 0; i < mapped.attributes().size(); i++) {
                 if (i > 0) b.add(SpaceEnum.ONE);
-                b.add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(mapped.attributes().get(i))).add(SymbolEnum.RIGHT_BRACKET);
+                b.add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(withTypeArguments(mapped.attributes().get(i), ae, q)))
+                        .add(SymbolEnum.RIGHT_BRACKET);
             }
             return b;
         }
