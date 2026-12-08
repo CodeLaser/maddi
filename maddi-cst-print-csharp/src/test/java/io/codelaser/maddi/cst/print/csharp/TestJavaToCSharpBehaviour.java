@@ -2808,6 +2808,45 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * An abstract class that implements a generic interface raw, {@code implements RequestCallBack} of a
+     * {@code RequestCallBack<T extends Response>}, and leaves its methods to subclasses: C# has the interface as
+     * {@code IRequestCallBack<Response>} and the redeclared methods with Response, the bound, for T, which is not in
+     * scope (nacos's AbstractRequestCallBack, CS0246); an unbounded parameter is object.
+     */
+    @Test
+    public void abstractRedeclarationOfRawInterface() {
+        behaves("CallBacks", """
+                package org.example.callbacks;
+                public class CallBacks {
+                    static class Response {
+                        String text() { return "response"; }
+                    }
+                    interface RequestCallBack<T extends Response> {
+                        long getTimeout();
+                        void onResponse(T response);
+                    }
+                    interface Sink<E> {
+                        void accept(E e);
+                    }
+                    @SuppressWarnings("rawtypes")
+                    abstract static class AbstractRequestCallBack implements RequestCallBack, Sink {
+                        public long getTimeout() { return 3000L; }
+                    }
+                    public static void main(String[] args) {
+                        StringBuilder sb = new StringBuilder();
+                        AbstractRequestCallBack cb = new AbstractRequestCallBack() {
+                            public void onResponse(Response response) { sb.append(response.text()); }
+                            public void accept(Object e) { sb.append(" ").append(e); }
+                        };
+                        cb.onResponse(new Response());
+                        cb.accept("x");
+                        System.out.println(sb + " " + cb.getTimeout());
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

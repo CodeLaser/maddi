@@ -18,6 +18,7 @@
 package io.codelaser.maddi.cst.print.csharp;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,7 @@ import io.codelaser.maddi.cst.api.output.Qualification;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.type.NullableState;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
+import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.impl.info.CompilationUnitPrinterImpl;
 import io.codelaser.maddi.cst.impl.output.*;
 import io.codelaser.maddi.cst.print.translate.CstQueries;
@@ -1109,7 +1111,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
     private List<OutputBuilder> abstractRedeclarations(Qualification q) {
         List<OutputBuilder> out = new ArrayList<>();
         Set<String> declared = new HashSet<>();
-        for (CSharpHierarchy.LeftAbstract left : CSharpHierarchy.leftAbstract(typeInfo)) {
+        for (CSharpHierarchy.LeftAbstract raw : CSharpHierarchy.leftAbstract(typeInfo)) {
+            CSharpHierarchy.LeftAbstract left = erasedRaw(raw);
             MethodInfo m = left.method();
             String property = CSharpContext.program().computedProperty(m);
             if (property != null) {
@@ -1142,14 +1145,40 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             StringBuilder signature = new StringBuilder(name);
             for (int k = 0; k < m.parameters().size(); k++) {
                 if (k > 0) sb.append(", ");
-                String type = CSharpTypeName.of(CstSupertypes.substituteDroppingWildcards(m.parameters().get(k).parameterizedType(),
-                        left.typeArguments()), q);
+                ParameterizedType parameterType = CstSupertypes.substituteDroppingWildcards(
+                        m.parameters().get(k).parameterizedType(), left.typeArguments());
+                // an unbounded parameter of a raw interface: object, as the raw interface is printed
+                String type = rawUnbounded(parameterType, m) ? "object" + "[]".repeat(parameterType.arrays())
+                        : CSharpTypeName.of(parameterType, q);
                 sb.append(type).append(' ').append(CSharpNames.name(m.parameters().get(k).name()));
                 signature.append(',').append(type);
             }
             if (declared.add(signature.toString())) out.add(new OutputBuilderImpl().add(new TextImpl(sb + ");")));
         }
         return out;
+    }
+
+    /**
+     * A method left abstract from an interface the class implements raw, {@code implements RequestCallBack} of a
+     * {@code RequestCallBack<T extends Response>}: C# has the interface as {@code IRequestCallBack<Response>}, so its
+     * type parameters are their erased bounds in the redeclaration too, {@code OnResponse(Response response)}, not
+     * {@code T}, which is not in scope (nacos's AbstractRequestCallBack, CS0246).
+     */
+    private static CSharpHierarchy.LeftAbstract erasedRaw(CSharpHierarchy.LeftAbstract left) {
+        List<TypeParameter> own = left.method().typeInfo().typeParameters();
+        if (own.isEmpty() || own.stream().allMatch(left.typeArguments()::containsKey)) return left;
+        Map<TypeParameter, ParameterizedType> completed = new HashMap<>(left.typeArguments());
+        for (TypeParameter tp : own) {
+            if (completed.containsKey(tp)) continue;
+            ParameterizedType bound = tp.typeBounds().stream().filter(b -> !b.isJavaLangObject()).findFirst().orElse(null);
+            if (bound != null && bound.typeInfo() != null && !bound.isTypeParameter()) completed.put(tp, bound.erased());
+        }
+        return new CSharpHierarchy.LeftAbstract(left.method(), completed);
+    }
+
+    /** A type parameter of the method's interface that no type argument replaced: an unbounded one of a raw interface. */
+    private static boolean rawUnbounded(ParameterizedType t, MethodInfo m) {
+        return t.isTypeParameter() && m.typeInfo().typeParameters().contains(t.typeParameter());
     }
 
     // ---------------------------------------------------------------- helpers
