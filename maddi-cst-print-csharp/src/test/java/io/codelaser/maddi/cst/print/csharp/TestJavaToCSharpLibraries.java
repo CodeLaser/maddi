@@ -1694,8 +1694,33 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                     }
                 }
                 """);
-        contains(cs, "JavaEnumSets.Of(first, rest)");
+        contains(cs, "JavaEnumSets.Of((Kind) first, rest)");
         contains(cs, "JavaEnumSets.AllOf<Kind>()");
+    }
+
+    /**
+     * An enum parameter that may be null, Kind?, as the one element of Collections.singletonList, whose List<Kind>
+     * C# types the element as Kind (iText sign's KeyUsageExtension, CS1950): cast. Java's run and .NET's print the same.
+     */
+    @Test
+    public void nullableEnumIntoSingletonList() {
+        String cs = behaves("Usages", """
+                package org.example.usages;
+                import java.util.Collections;
+                import java.util.List;
+                public class Usages {
+                    enum Kind { SIGN, ENCIPHER }
+                    private final List<Kind> kinds;
+                    Usages(List<Kind> kinds) { this.kinds = kinds; }
+                    Usages(Kind kind) { this(Collections.singletonList(kind)); }
+                    public static void main(String[] args) {
+                        Usages u = new Usages(Kind.ENCIPHER);
+                        if (args.length > 5) System.out.println(new Usages((Kind) null).kinds);
+                        System.out.println(u.kinds.size() + " " + (u.kinds.get(0) == Kind.ENCIPHER));
+                    }
+                }
+                """);
+        contains(cs, "(Kind) kind }");
     }
 
     /**

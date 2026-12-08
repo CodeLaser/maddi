@@ -2405,6 +2405,13 @@ public final class CSharpExpressionPrinter {
         if (type != null && !type.isTypeParameter() && CSharpTypeName.valueReference(type) && unboxedValue(value)) {
             return unboxCast(CSharpTypeName.argument(inner.parameterizedType(), q), value, q);
         }
+        // an X? (an enum's, an Integer's int?) as the element of a collection factory, Collections.singletonList(k)
+        // a List<X>'s, whose type argument is the value type itself (iText sign's KeyUsageExtension, CS1950): cast
+        if (type != null && type.isTypeParameter() && type.typeParameter().isMethodTypeParameter() && method.isStatic()
+            && COLLECTION_FACTORIES.contains(method.typeInfo().fullyQualifiedName()) && type.arrays() == 0
+            && unboxed(inner)) {
+            return unboxCast(CSharpTypeName.argument(inner.parameterizedType(), q), value, q);
+        }
         // the method's own type parameter is whatever the template makes of it: Objects.requireNonNullElse(i, 0) is
         // i ?? 0, of the int? itself
         if (type != null && type.isTypeParameter() && type.typeParameter().isMethodTypeParameter() && unboxed(inner)) {
@@ -2427,6 +2434,10 @@ public final class CSharpExpressionPrinter {
         if (seen != null && (rawIntoGeneric(inner, seen) || wildcardIntoGeneric(inner, seen))) type = seen;
         return CSharpNullability.intoParameter(value, method, i, elementOrKey, converted(value, type, q));
     }
+
+    /** The JDK's types whose static methods make a collection of their arguments: the element is not nullable. */
+    private static final Set<String> COLLECTION_FACTORIES = Set.of("java.util.Collections", "java.util.List",
+            "java.util.Set", "java.util.Arrays", "java.util.EnumSet");
 
     /** A type parameter of the called method's type, as the receiver's type has it; null when there is none. */
     private static ParameterizedType asReceiverHasIt(MethodCall mc, ParameterizedType type) {
