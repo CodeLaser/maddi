@@ -2328,6 +2328,30 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * Three {@code if (x instanceof A a)} in one block with the same pattern variable (fernflower's
+     * SwitchPatternHelper): C# has the three in the block's scope, so they are {@code a}, {@code a2} and {@code a3};
+     * the third was {@code a} again (CS0128). Java's run and .NET's print the same.
+     */
+    @Test
+    public void threeSamePatternVariables() {
+        behaves("Patterns", """
+                package org.example.patterns;
+                public class Patterns {
+                    static String kind(Object o) {
+                        String s = "";
+                        if (o instanceof Integer n && n > 10) s += "big";
+                        if (o instanceof Integer n && n % 2 == 0) s += "even";
+                        if (o instanceof Integer n && n < 0) s += "negative";
+                        return s;
+                    }
+                    public static void main(String[] args) {
+                        System.out.println(kind(12) + " " + kind(-4) + " " + kind(7) + " " + kind("x"));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
