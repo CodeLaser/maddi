@@ -1603,6 +1603,48 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * An anonymous Iterable whose iterator() returns an anonymous Iterator that uses the method's parameter and local
+     * (iText sign's SignUtils.getCertificates): the Iterable uses them only through the Iterator, and passes them on
+     * to it (CS0103 before). Java's run and .NET's print the same.
+     */
+    @Test
+    public void nestedAnonymousCaptures() {
+        behaves("Certs", """
+                package org.example.certs;
+                import java.util.*;
+                public class Certs {
+                    static Iterable<String> upper(final List<String> names) {
+                        final Iterator<String> source = names.iterator();
+                        return new Iterable<String>() {
+                            @Override
+                            public Iterator<String> iterator() {
+                                return new Iterator<String>() {
+                                    private String next;
+                                    @Override public boolean hasNext() {
+                                        while (next == null && source.hasNext()) {
+                                            String s = source.next();
+                                            if (!s.isEmpty() && names.contains(s)) next = s.toUpperCase();
+                                        }
+                                        return next != null;
+                                    }
+                                    @Override public String next() {
+                                        if (!hasNext()) throw new NoSuchElementException();
+                                        String n = next;
+                                        next = null;
+                                        return n;
+                                    }
+                                };
+                            }
+                        };
+                    }
+                    public static void main(String[] args) {
+                        for (String s : upper(List.of("a", "", "bc"))) System.out.println(s);
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
