@@ -1773,6 +1773,80 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * AccessController.doPrivileged of an anonymous PrivilegedAction whose run() catches into its own e (iText io's
+     * BufferCleaner, ByteBufferRandomAccessSource): the action called, the catch variable not taken for a capture
+     * (CS0103); Integer.toOctalString (StreamUtil); a URISyntaxException caught (UrlUtil). Java's run and .NET's print
+     * the same.
+     */
+    @SuppressWarnings("removal")
+    @Test
+    public void privilegedActionAndOctal() {
+        behaves("Privileged", """
+                package org.example.privileged;
+                import java.net.URI;
+                import java.net.URISyntaxException;
+                import java.security.AccessController;
+                import java.security.PrivilegedAction;
+                public class Privileged {
+                    static String parse(String s) {
+                        try {
+                            return new URI(s).getHost();
+                        } catch (URISyntaxException e) {
+                            return null;
+                        }
+                    }
+                    public static void main(String[] args) {
+                        final String text = "12x";
+                        Throwable error = AccessController.doPrivileged(new PrivilegedAction<Throwable>() {
+                            @Override
+                            public Throwable run() {
+                                try {
+                                    Integer.parseInt(text);
+                                    return null;
+                                } catch (NumberFormatException e) {
+                                    return e;
+                                }
+                            }
+                        });
+                        System.out.println((error != null) + " " + Integer.toOctalString(8) + " " + Integer.toOctalString(255));
+                    }
+                }
+                """);
+    }
+
+    /**
+     * An anonymous class, a class of its own in C#, whose method catches into an e while it captures a local (iText
+     * io's BufferCleaner): the catch variable is its own, no capture to pass (CS0103). Java's run and .NET's print the
+     * same.
+     */
+    @Test
+    public void anonymousCatchVariableNotCaptured() {
+        behaves("Attempts", """
+                package org.example.attempts;
+                public class Attempts {
+                    abstract static class Attempt {
+                        abstract String run();
+                        String twice() { return run() + run(); }
+                    }
+                    public static void main(String[] args) {
+                        final String text = "7x";
+                        Attempt a = new Attempt() {
+                            @Override
+                            String run() {
+                                try {
+                                    return String.valueOf(Integer.parseInt(text));
+                                } catch (NumberFormatException e) {
+                                    return e.getMessage() == null ? "none" : "bad";
+                                }
+                            }
+                        };
+                        System.out.println(a.twice());
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

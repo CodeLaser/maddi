@@ -8366,6 +8366,9 @@ public class JavaProvider
 /// <summary>java.security.Security's provider list: the JDK's names, and those the program adds.</summary>
 public static class JavaSecurity
 {
+    /// <summary>AccessController.doPrivileged: the action's result; .NET has no security manager to ask.</summary>
+    public static T DoPrivileged<T>(Func<T> action) => action();
+
     private static readonly List<JavaProvider> Providers = new[]
     {
         "SUN", "SunRsaSign", "SunEC", "SunJSSE", "SunJCE", "SunJGSS", "SunSASL", "XMLDSig", "SunPCSC", "JdkLDAP",

@@ -261,6 +261,8 @@ type java.util.PrimitiveIterator.OfLong -> IJavaIterator<long> using Maddi.JavaC
 type java.util.PrimitiveIterator.OfDouble -> IJavaIterator<double> using Maddi.JavaCompat
 type java.lang.Runnable -> Action using System
 type java.util.concurrent.Callable -> Func using System
+# a privileged action is a function; .NET has no security manager: doPrivileged calls it
+type java.security.PrivilegedAction -> Func using System
 type java.util.Comparator -> Comparison using System
 type java.lang.StringBuilder -> StringBuilder using System.Text
 type java.lang.AbstractStringBuilder -> StringBuilder using System.Text
@@ -355,6 +357,7 @@ type java.lang.NumberFormatException -> FormatException using System
 type java.util.regex.PatternSyntaxException -> ArgumentException using System
 # what new Uri throws for a malformed one
 type java.net.MalformedURLException -> UriFormatException using System
+type java.net.URISyntaxException -> UriFormatException using System
 type java.lang.ArithmeticException -> ArithmeticException using System
 type java.lang.CloneNotSupportedException -> NotSupportedException using System
 type java.lang.InterruptedException -> ThreadInterruptedException using System.Threading
@@ -961,6 +964,8 @@ member java.lang.Float.valueOf(float) -> $1
 member java.lang.Float.valueOf(String) -> float.Parse($1, CultureInfo.InvariantCulture) using System.Globalization
 member java.lang.Integer.toHexString/1 -> Convert.ToString($1, 16) using System
 member java.lang.Integer.toBinaryString/1 -> Convert.ToString($1, 2) using System
+member java.lang.Integer.toOctalString/1 -> Convert.ToString($1, 8) using System
+member java.lang.Long.toOctalString/1 -> Convert.ToString($1, 8) using System
 member java.lang.Long.toHexString/1 -> Convert.ToString($1, 16) using System
 member java.lang.Integer.bitCount/1 -> BitOperations.PopCount((uint) $1) using System.Numerics
 member java.lang.Double.isNaN/1 -> double.IsNaN($1)
@@ -1153,6 +1158,8 @@ member java.util.function.ToLongBiFunction.applyAsLong -> $0($*)
 member java.util.function.ToDoubleBiFunction.applyAsDouble -> $0($*)
 member java.lang.Runnable.run -> $0($*)
 member java.util.concurrent.Callable.call -> $0($*)
+member java.security.PrivilegedAction.run -> $0($*)
+member java.security.AccessController.doPrivileged(PrivilegedAction) -> JavaSecurity.DoPrivileged($1) using Maddi.JavaCompat
 member java.util.Comparator.compare -> $0($*)
 member java.util.Comparator.comparing/1 -> JavaComparator.Comparing<{R0}>($1) using Maddi.JavaCompat
 member java.util.Comparator.comparingInt/1 -> JavaComparator.Comparing<{R0}>($1) using Maddi.JavaCompat
