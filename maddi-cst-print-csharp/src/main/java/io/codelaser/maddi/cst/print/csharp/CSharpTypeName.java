@@ -695,7 +695,20 @@ public final class CSharpTypeName {
                             // in an expression a member hides it (jsoup's Element.Attributes() and its left-out
                             // Attributes type); a type's position looks for types only (Type Type())
                             || EXPRESSION.get() && CSharpContext.currentType() != null && memberNamed(List.of(name), true);
+        // global::, as a namespace's first segment may be a member's name too: TimeProvider.System, in a subclass
+        if (!ambiguous && inNamespacePath(name)) return "global::" + bcl.namespace() + "." + template;
         return ambiguous ? bcl.namespace() + "." + template : template;
+    }
+
+    /**
+     * A namespace of that name is in scope where the code is: in {@code Serilog.Sinks.File.Tests}, {@code File} is the
+     * namespace {@code Serilog.Sinks.File}, so {@code System.IO.File} is written out (CS0234).
+     */
+    private static boolean inNamespacePath(String name) {
+        TypeInfo current = CSharpContext.currentType();
+        if (current == null || current.packageName() == null) return false;
+        String namespace = CSharpNames.namespace(current.packageName(), CSharpNames.translated(current));
+        return CSharpContext.program().namespaceInScope(name, namespace);
     }
 
     /**

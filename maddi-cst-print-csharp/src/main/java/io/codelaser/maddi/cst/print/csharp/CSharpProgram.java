@@ -644,6 +644,33 @@ public final class CSharpProgram {
         return types;
     }
 
+    /**
+     * Whether a simple name is a namespace where code of {@code current} sits: C# looks it up as a namespace inside
+     * each namespace around it, so in {@code Polly.Utils}, {@code Timeout} is {@code Polly.Timeout}, and the library
+     * type {@code System.Threading.Timeout} is written out (CS0234). The program's namespaces and the one it is in.
+     */
+    boolean namespaceInScope(String name, String current) {
+        Set<String> namespaces = memo.namespaces;
+        if (namespaces == null) {
+            Set<String> all = new HashSet<>();
+            for (TypeInfo t : types) {
+                if (t.packageName() == null) continue;
+                String ns = CSharpNames.namespace(t.packageName(), CSharpNames.translated(t));
+                for (int i = ns.indexOf('.'); i >= 0; i = ns.indexOf('.', i + 1)) all.add(ns.substring(0, i));
+                if (!ns.isEmpty()) all.add(ns);
+            }
+            memo.namespaces = namespaces = Set.copyOf(all);
+        }
+        String prefix = current;
+        while (true) {
+            String candidate = prefix.isEmpty() ? name : prefix + "." + name;
+            if (namespaces.contains(candidate) || current.equals(candidate) || current.startsWith(candidate + ".")) return true;
+            if (prefix.isEmpty()) return false;
+            int dot = prefix.lastIndexOf('.');
+            prefix = dot < 0 ? "" : prefix.substring(0, dot);
+        }
+    }
+
     /** The {@code package-info} of {@code packageName}, whose annotations are the package's; null without one. */
     TypeInfo packageInfo(String packageName) {
         return packageInfos.get(packageName);
@@ -817,6 +844,8 @@ public final class CSharpProgram {
         final Map<TypeInfo, Set<Object>> staying = new ConcurrentHashMap<>();
         /** Whether an enum is a C# enum ({@link CSharpNames#simpleEnum}). */
         final Map<TypeInfo, Boolean> simpleEnum = new ConcurrentHashMap<>();
+        /** The program's namespaces as printed, with their prefixes ({@link CSharpProgram#namespaceInScope}). */
+        volatile Set<String> namespaces;
         /** The interface methods an abstract class redeclares ({@link CSharpHierarchy#leftAbstract}). */
         final Map<TypeInfo, List<CSharpHierarchy.LeftAbstract>> leftAbstract = new ConcurrentHashMap<>();
         /** C#'s names of the methods of named types ({@link CSharpNames#method}). */
@@ -914,6 +943,11 @@ public final class CSharpProgram {
         Map<String, String> renamed = new HashMap<>();
         for (TypeInfo t : primaryTypes) {
             if (!CSharpNames.translated(t) || t.packageName() == null) continue;
+            // C#'s own namespaces are C#'s already, and other assemblies name them so (Serilog.Sinks.File)
+            if (t.compilationUnit() != null
+                && t.compilationUnit().language() == io.codelaser.maddi.cst.api.element.CompilationUnit.Language.CSHARP) {
+                continue;
+            }
             for (String segment : t.packageName().split("\\.")) {
                 String pascal = CSharpNames.pascal(segment);
                 if (typeNames.contains(pascal)) renamed.put(pascal, plural(pascal));
