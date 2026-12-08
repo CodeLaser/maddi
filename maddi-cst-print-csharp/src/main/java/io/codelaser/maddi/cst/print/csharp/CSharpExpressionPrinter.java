@@ -3020,6 +3020,18 @@ public final class CSharpExpressionPrinter {
             if (resultType != null) created = "(" + CSharpTypeName.of(resultType, q) + ") " + created;
             return text(parameterList + " => " + created);
         }
+        if (!method.isStatic() && !CSharpNames.translated(method.typeInfo()) && scope.parameterizedType() != null) {
+            // NameFactory::get of an interface of the program that extends Supplier: the interface's own Get(), as a
+            // call has it (librarySingleAbstractMethodCall), not the delegate's invocation (CS0149)
+            MethodInfo sam = CSharpNames.librarySingleAbstractMethod(scope.parameterizedType().typeInfo());
+            if (sam != null && sam.name().equals(method.name()) && sam.typeInfo().equals(method.typeInfo())
+                && sam.parameters().size() == method.parameters().size()) {
+                String own = CSharpNames.pascal(method.name());
+                if (!unboundReceiver) return new OutputBuilderImpl().add(receiver(scope, q)).add(SymbolEnum.DOT).add(text(own));
+                return text(parameterList + " => " + parameters.getFirst() + "." + own + "("
+                            + String.join(", ", parameters.subList(1, parameters.size())) + ")");
+            }
+        }
         LibraryMapping.Rule rule = CSharpNames.translated(method.typeInfo()) ? null
                 : CSharpContext.libraries().call(method, null);
         if (rule != null) {

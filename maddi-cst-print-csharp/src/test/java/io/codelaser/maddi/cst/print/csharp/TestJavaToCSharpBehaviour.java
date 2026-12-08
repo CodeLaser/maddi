@@ -2639,6 +2639,34 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * An interface of the program that extends Supplier, langchain4j's InputGuardrailsConfigBuilderFactory: C#
+     * declares it an interface with Get(), Supplier being a delegate it cannot extend. Supplier's get through it, a
+     * method reference {@code Factory::get} as a call, is that Get(), not the delegate's invocation (CS0149).
+     */
+    @Test
+    public void supplierSubinterfaceGet() {
+        behaves("Factories", """
+                package org.example.factories;
+                import java.util.List;
+                import java.util.Optional;
+                import java.util.function.Supplier;
+                public class Factories {
+                    interface NameFactory extends Supplier<String> { }
+                    static final class Fixed implements NameFactory {
+                        public String get() { return "fixed"; }
+                    }
+                    public static void main(String[] args) {
+                        List<NameFactory> found = List.of(new Fixed());
+                        String name = found.stream().findFirst().map(NameFactory::get).orElse("none");
+                        NameFactory f = found.get(0);
+                        Optional<NameFactory> none = Optional.empty();
+                        System.out.println(name + " " + f.get() + " " + none.map(NameFactory::get).orElse("none"));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
