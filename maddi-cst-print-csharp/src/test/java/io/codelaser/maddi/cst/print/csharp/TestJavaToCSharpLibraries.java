@@ -187,6 +187,35 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "using System.Collections.Generic;");
     }
 
+    /**
+     * A nested package-private type that a protected member of another file's public class names, Clipper's
+     * {@code protected static Path.OutRec parseFirstLeft(Path.OutRec)} (iText kernel, CS0050, CS0051): public, and so
+     * is the type it is nested in.
+     */
+    @Test
+    public void nestedTypeOfPublicSignature() {
+        compile = false; // the clipper is another file
+        String cs = translate("NestedTypeOfPublicSignature", parseAll("""
+                package org.example.clipper;
+                class Path {
+                    static class OutRec {
+                        int index;
+                    }
+                    static class Join {
+                    }
+                }
+                """, """
+                package org.example.clipper;
+                public abstract class ClipperBase {
+                    protected static Path.OutRec parseFirstLeft(Path.OutRec firstLeft) { return firstLeft; }
+                    Path.Join join() { return null; }
+                }
+                """));
+        contains(cs, "public sealed class Path");
+        contains(cs, "public sealed class OutRec");
+        contains(cs, "internal sealed class Join");
+    }
+
     /** The primary types of several sources, the first's first: a program of more than one file. */
     private List<TypeInfo> parseAll(String first, String... others) {
         java.util.Map<String, String> sources = new java.util.LinkedHashMap<>();

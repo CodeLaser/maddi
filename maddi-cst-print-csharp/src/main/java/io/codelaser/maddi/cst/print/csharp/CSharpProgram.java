@@ -34,6 +34,7 @@ import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.expression.MethodCall;
 import io.codelaser.maddi.cst.api.expression.VariableExpression;
+import io.codelaser.maddi.cst.api.info.Access;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
@@ -464,7 +465,9 @@ public final class CSharpProgram {
     /**
      * Java's public class may extend a package-private one, {@code public final class Group0Mapping1CollectorBiNode
      * extends AbstractGroupBiNode}; C#'s base class or interface is at least as accessible as the type (CS0060,
-     * CS0061). The supertypes of a public type that are not public, transitively, are printed public.
+     * CS0061). The supertypes of a public type that are not public, transitively, are printed public. So are the
+     * types that the signature of its public or protected member names: Java's {@code public XMPMetaImpl(XMPNode tree)}
+     * may take a package-private type, C#'s may not (CS0050–CS0053; iText kernel's XMPMetaImpl, Clipper's OutRec).
      */
     private static Set<TypeInfo> exposedBases(List<TypeInfo> all) {
         Set<TypeInfo> exposed = new HashSet<>();
@@ -482,11 +485,50 @@ public final class CSharpProgram {
                 TypeInfo st = s.typeInfo();
                 if (st == null || !CSharpNames.translated(st)) continue;
                 // a nested base needs the types it is nested in as visible
-                for (TypeInfo x = st; x != null && !publicThroughout(x); x = CstQueries.enclosing(x)) exposed.add(x);
+                for (TypeInfo x = st; x != null && !publicThroughout(x); x = CstQueries.enclosing(x)) {
+                    exposed.add(x);
+                    todo.push(x);
+                }
                 todo.push(st);
+            }
+            List<TypeInfo> named = new ArrayList<>();
+            for (MethodInfo m : Stream.concat(t.constructors().stream(), t.methods().stream()).toList()) {
+                if (m.isSynthetic() || !outside(m.access(), t)) continue;
+                signatureTypes(m.returnType(), named);
+                m.parameters().forEach(p -> signatureTypes(p.parameterizedType(), named));
+            }
+            for (FieldInfo f : t.fields()) {
+                if (f.isSynthetic()) continue;
+                boolean component = t.typeNature().isRecord() && !f.isStatic();
+                if (component || t.isInterface() || f.modifiers().stream().anyMatch(m -> m.isPublic() || m.isProtected())) {
+                    signatureTypes(f.type(), named);
+                }
+            }
+            for (TypeInfo n : named) {
+                // a type the signature names, as visible as the member, and the types it is nested in
+                for (TypeInfo x = n; x != null && !publicThroughout(x); x = CstQueries.enclosing(x)) {
+                    if (exposed.add(x)) todo.push(x);
+                }
             }
         }
         return Set.copyOf(exposed);
+    }
+
+    /** A member C# sees outside the assembly: public or protected, or any but a private one of an interface. */
+    private static boolean outside(Access access, TypeInfo owner) {
+        if (access == null) return owner.isInterface();
+        return access.isPublic() || access.isProtected() || owner.isInterface() && !access.isPrivate();
+    }
+
+    /** The program's types {@code pt} names, its type arguments' too. */
+    private static void signatureTypes(ParameterizedType pt, List<TypeInfo> named) {
+        if (pt == null) return;
+        TypeInfo t = pt.typeInfo();
+        if (t != null && !pt.isTypeParameter() && CSharpNames.translated(t) && !t.isAnonymous()
+            && t.enclosingMethod() == null) {
+            named.add(t);
+        }
+        pt.parameters().forEach(p -> signatureTypes(p, named));
     }
 
     /** Public, as declared or as a member of an interface, and so is every type it is nested in. */

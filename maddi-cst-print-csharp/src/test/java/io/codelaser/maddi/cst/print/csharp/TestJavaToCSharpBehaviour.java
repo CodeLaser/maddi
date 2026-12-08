@@ -1128,6 +1128,34 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A public member may name a package-private type in Java, not in C# (CS0050, CS0051): iText kernel's
+     * {@code public XMPMetaImpl(XMPNode tree)}. The types the signatures of a public type's public and protected members
+     * name are printed public (a nested one of another file: TestJavaToCSharpLibraries.nestedTypeOfPublicSignature).
+     * Java's run and .NET's print the same.
+     */
+    @Test
+    public void typesOfPublicSignatures() {
+        String cs = behaves("Meta", """
+                package org.example.meta;
+                public class Meta {
+                    private final Node root;
+                    public Meta(Node root) { this.root = root; }
+                    public Node getRoot() { return root; }
+                    protected static Node other(Node n) { return new Node(n.name + "'"); }
+                    public static void main(String[] args) {
+                        Meta m = new Meta(new Node("r"));
+                        System.out.println(m.getRoot().name + " " + other(m.getRoot()).name);
+                    }
+                }
+                class Node {
+                    final String name;
+                    Node(String name) { this.name = name; }
+                }
+                """);
+        contains(cs, "public sealed class Node");
+    }
+
+    /**
      * A class extending AbstractCollection (iText kernel's PdfDictionaryValues) extends the compatibility library's
      * JavaCollection, whose Java methods it overrides and which is an ICollection on them: a foreach, Count, and the
      * inherited remove through the iterator. Java's run and .NET's print the same.
