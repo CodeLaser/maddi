@@ -4954,6 +4954,8 @@ public class JavaZipEntry
 
     public long GetSize() => Entry?.Length ?? -1;
 
+    public long GetCompressedSize() => Entry?.CompressedLength ?? -1;
+
     public long GetTime() => (Time ?? Entry?.LastWriteTime)?.ToUnixTimeMilliseconds() ?? -1;
 
     public void SetTime(long time) => Time = DateTimeOffset.FromUnixTimeMilliseconds(time);
@@ -4967,6 +4969,9 @@ public class JavaZipFile : IDisposable
     protected readonly ZipArchive Archive;
 
     public JavaZipFile(string path) => Archive = ZipFile.OpenRead(path);
+
+    /// <summary>ZipFile(name, charset): the entries' names in that encoding.</summary>
+    public JavaZipFile(string path, Encoding names) => Archive = ZipFile.Open(path, ZipArchiveMode.Read, names);
 
     public JavaZipFile(JavaFile file) : this(file.GetPath())
     {
@@ -5029,15 +5034,46 @@ public class JavaManifest
 /// <summary>java.util.zip.ZipOutputStream: an archive written entry by entry.</summary>
 public class JavaZipOutputStream : Stream
 {
+    /// <summary>Java's compression methods: STORED, without compression, and DEFLATED, the default.</summary>
+    public const int STORED = 0;
+    public const int DEFLATED = 8;
+
     private readonly ZipArchive archive;
     private Stream? current;
+    private int method = DEFLATED;
+    private int level = -1;
 
     public JavaZipOutputStream(Stream output) => archive = new ZipArchive(output, ZipArchiveMode.Create);
+
+    /// <summary>ZipOutputStream(out, charset): the entries' names in that encoding.</summary>
+    public JavaZipOutputStream(Stream output, Encoding names) =>
+        archive = new ZipArchive(output, ZipArchiveMode.Create, false, names);
+
+    /// <summary>The method of the entries that follow: STORED or DEFLATED.</summary>
+    public void SetMethod(int method)
+    {
+        if (method != STORED && method != DEFLATED) throw new ArgumentException("invalid compression method");
+        this.method = method;
+    }
+
+    /// <summary>The deflate level, 0 to 9 or -1 for the default, as .NET's nearest CompressionLevel.</summary>
+    public void SetLevel(int level)
+    {
+        if (level < -1 || level > 9) throw new ArgumentException("invalid compression level");
+        this.level = level;
+    }
+
+    private System.IO.Compression.CompressionLevel Compression => method == STORED || level == 0
+        ? System.IO.Compression.CompressionLevel.NoCompression
+        : level == -1 ? System.IO.Compression.CompressionLevel.Optimal
+        : level <= 3 ? System.IO.Compression.CompressionLevel.Fastest
+        : level == 9 ? System.IO.Compression.CompressionLevel.SmallestSize
+        : System.IO.Compression.CompressionLevel.Optimal;
 
     public void PutNextEntry(JavaZipEntry entry)
     {
         CloseEntry();
-        var created = archive.CreateEntry(entry.GetName());
+        var created = archive.CreateEntry(entry.GetName(), Compression);
         if (entry.Time is { } time) created.LastWriteTime = time;
         current = created.Open();
     }

@@ -1494,6 +1494,45 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A zip written with a name encoding, DEFLATED at level 9, and read back with one (iText commons's ZipFileWriter
+     * and ZipFileReader): the compatibility library's JavaZipOutputStream and JavaZipFile take the encoding, the method
+     * and the level; an entry's compressed size. Java's run and .NET's print the same.
+     */
+    @Test
+    public void zipWithEncodingAndLevel() {
+        behaves("Zips", """
+                package org.example.zips;
+                import java.io.FileOutputStream;
+                import java.io.IOException;
+                import java.nio.charset.StandardCharsets;
+                import java.nio.file.Files;
+                import java.nio.file.Path;
+                import java.util.zip.ZipEntry;
+                import java.util.zip.ZipFile;
+                import java.util.zip.ZipOutputStream;
+                public class Zips {
+                    public static void main(String[] args) throws IOException {
+                        Path path = Files.createTempFile("zips", ".zip");
+                        byte[] content = "abcabcabc".repeat(200).getBytes(StandardCharsets.UTF_8);
+                        try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(path.toString()), StandardCharsets.UTF_8)) {
+                            out.setMethod(ZipOutputStream.DEFLATED);
+                            out.setLevel(9);
+                            out.putNextEntry(new ZipEntry("caf\u00e9.txt"));
+                            out.write(content, 0, content.length);
+                            out.closeEntry();
+                        }
+                        try (ZipFile zip = new ZipFile(path.toString(), StandardCharsets.UTF_8)) {
+                            ZipEntry entry = zip.getEntry("caf\u00e9.txt");
+                            System.out.println(entry.getName() + " " + entry.getSize() + " "
+                                               + (entry.getCompressedSize() < entry.getSize()));
+                        }
+                        Files.delete(path);
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
