@@ -932,6 +932,11 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 .collect(Collectors.joining(", "));
         // a method that is a property is implemented as one; a library's, BiPredicate.test, is the interface's Test
         String property = CSharpContext.program().computedProperty(sam);
+        // a declared property's get accessor (maddi#239), IBlogger<T>'s IList<string> Messages { get; }
+        PropertyInfo declared = property == null ? CSharpContext.program().declaredProperty(sam) : null;
+        if (declared != null && declared.kind() == PropertyInfo.Kind.PROPERTY && declared.roleOf(sam) == PropertyInfo.Role.GET) {
+            property = CSharpNames.name(declared.name());
+        }
         String name = CSharpNames.translated(sam.typeInfo()) ? CSharpNames.method(sam) : CSharpNames.pascal(sam.name());
         String member = property != null ? property : name + "(" + parameters + ")";
         return new Signature(samParameters, samReturn, parameterTypes, names, member);
