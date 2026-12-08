@@ -404,6 +404,7 @@ pascal java.net.SocketTimeoutException -> SocketTimeoutException using Maddi.Jav
 pascal java.io.ByteArrayInputStream -> ByteArrayInputStream using Maddi.JavaCompat
 pascal java.io.ByteArrayOutputStream -> ByteArrayOutputStream using Maddi.JavaCompat
 pascal java.util.BitSet -> BitSet using Maddi.JavaCompat
+pascal java.util.Properties -> JavaProperties using Maddi.JavaCompat
 # an interface, which the program's iterators implement
 pascal java.util.Iterator -> IJavaIterator using Maddi.JavaCompat
 pascal java.util.ListIterator -> IJavaListIterator using Maddi.JavaCompat

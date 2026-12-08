@@ -4320,6 +4320,149 @@ public sealed class JavaFileChannel : IDisposable
     }
 }
 
+/// <summary>
+/// java.util.Properties: a dictionary of objects, strings in practice, read from Java's properties format (a stream
+/// is ISO-8859-1 with \\u escapes, as Java's load(InputStream)), and its string lookups.
+/// </summary>
+public class JavaProperties : Dictionary<object, object>
+{
+    private readonly JavaProperties? defaults;
+
+    public JavaProperties()
+    {
+    }
+
+    public JavaProperties(JavaProperties? defaults) => this.defaults = defaults;
+
+    public JavaProperties(int initialCapacity) : base(initialCapacity)
+    {
+    }
+
+    // Properties redeclares Hashtable's members, which the translation calls by their Java names: the dictionary's
+    public ICollection<KeyValuePair<object, object>> EntrySet() => this;
+
+    public ISet<object> KeySet() => new HashSet<object>(Keys);
+
+    public new ICollection<object> Values() => base.Values;
+
+    public int Size() => Count;
+
+    public bool IsEmpty() => Count == 0;
+
+    public object? Get(object key) => TryGetValue(key, out var value) ? value : null;
+
+    public object? GetOrDefault(object key, object? defaultValue) => TryGetValue(key, out var value) ? value : defaultValue;
+
+    /// <summary>The previous value, or null.</summary>
+    public object? Put(object key, object value)
+    {
+        TryGetValue(key, out var previous);
+        this[key] = value;
+        return previous;
+    }
+
+    /// <summary>Java's remove: the value it had, or null.</summary>
+    public new object? Remove(object key) => base.Remove(key, out var previous) ? previous : null;
+
+    public void PutAll(IDictionary<object, object> map)
+    {
+        foreach (var (key, value) in map) this[key] = value;
+    }
+
+    /// <summary>The value of a string key, else the defaults', else null; a value that is no string is none.</summary>
+    public string? GetProperty(string key) =>
+        TryGetValue(key, out var value) && value is string s ? s : defaults?.GetProperty(key);
+
+    public string? GetProperty(string key, string? defaultValue) => GetProperty(key) ?? defaultValue;
+
+    /// <summary>The previous value, or null.</summary>
+    public object? SetProperty(string key, string value)
+    {
+        TryGetValue(key, out var previous);
+        this[key] = value;
+        return previous;
+    }
+
+    /// <summary>The string keys of string values, the defaults' too.</summary>
+    public ISet<string> StringPropertyNames()
+    {
+        var names = defaults?.StringPropertyNames() ?? new HashSet<string>();
+        foreach (var (key, value) in this)
+        {
+            if (key is string k && value is string) names.Add(k);
+        }
+        return names;
+    }
+
+    public void Load(Stream input) => Load(new StreamReader(input, Encoding.Latin1, false));
+
+    public void Load(TextReader reader)
+    {
+        string? line;
+        var logical = new StringBuilder();
+        bool continued = false;
+        while ((line = reader.ReadLine()) != null)
+        {
+            string trimmed = line.TrimStart(' ', '\t', '\f');
+            if (!continued)
+            {
+                if (trimmed.Length == 0 || trimmed[0] == '#' || trimmed[0] == '!') continue;
+                logical.Clear();
+            }
+            // an odd number of backslashes at the end continues the line, its next one's leading white space dropped
+            int backslashes = 0;
+            for (int i = trimmed.Length - 1; i >= 0 && trimmed[i] == '\\'; i--) backslashes++;
+            continued = backslashes % 2 == 1;
+            logical.Append(continued ? trimmed[..^1] : trimmed);
+            if (!continued) Add(logical.ToString());
+        }
+        if (continued) Add(logical.ToString());
+    }
+
+    private void Add(string line)
+    {
+        int i = 0;
+        var key = new StringBuilder();
+        // the key: up to an unescaped '=', ':' or white space
+        while (i < line.Length && line[i] is not ('=' or ':' or ' ' or '\t' or '\f'))
+        {
+            i = Unescape(line, i, key);
+        }
+        while (i < line.Length && line[i] is ' ' or '\t' or '\f') i++;
+        if (i < line.Length && line[i] is '=' or ':') i++;
+        while (i < line.Length && line[i] is ' ' or '\t' or '\f') i++;
+        var value = new StringBuilder();
+        while (i < line.Length) i = Unescape(line, i, value);
+        this[key.ToString()] = value.ToString();
+    }
+
+    /// <summary>One character at <paramref name="i"/>, a backslash escape resolved; the index after it.</summary>
+    private static int Unescape(string line, int i, StringBuilder into)
+    {
+        char c = line[i++];
+        if (c != '\\' || i >= line.Length)
+        {
+            into.Append(c);
+            return i;
+        }
+        c = line[i++];
+        switch (c)
+        {
+            case 't': into.Append('\t'); break;
+            case 'n': into.Append('\n'); break;
+            case 'r': into.Append('\r'); break;
+            case 'f': into.Append('\f'); break;
+            case 'u':
+                if (i + 4 > line.Length) throw new ArgumentException("Malformed \\uxxxx encoding.");
+                into.Append((char) Convert.ToInt32(line.Substring(i, 4), 16));
+                i += 4;
+                break;
+            default: into.Append(c); break;
+        }
+        return i;
+    }
+}
+
 /// <summary>java.util.regex.Matcher: a Regex applied to an input, step by step.</summary>
 public class JavaMatcher
 {

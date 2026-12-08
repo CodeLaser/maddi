@@ -1357,6 +1357,45 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * java.util.Properties loaded from a stream in Java's format (iText io's CjkResourceLoader): comments, the three
+     * separators, continued lines, escapes; getProperty with defaults, its entries as a map's. Java's run and .NET's
+     * print the same.
+     */
+    @Test
+    public void properties() {
+        String cs = behaves("properties", """
+                package org.example.props;
+                import java.io.ByteArrayInputStream;
+                import java.io.IOException;
+                import java.nio.charset.StandardCharsets;
+                import java.util.Map;
+                import java.util.Properties;
+                import java.util.TreeMap;
+                public class Props {
+                    public static void main(String[] args) throws IOException {
+                        String text = "# comment\\n! other\\n  a = 1\\nb:2\\nc 3\\nlong = x, \\\\\\n    y\\n"
+                                      + "tab\\\\tkey=\\\\u0041\\\\n\\nempty\\n";
+                        Properties p = new Properties();
+                        p.load(new ByteArrayInputStream(text.getBytes(StandardCharsets.ISO_8859_1)));
+                        Map<String, String> sorted = new TreeMap<>();
+                        for (Map.Entry<Object, Object> e : p.entrySet()) sorted.put((String) e.getKey(), (String) e.getValue());
+                        StringBuilder sb = new StringBuilder();
+                        for (Map.Entry<String, String> e : sorted.entrySet()) {
+                            sb.append('[').append(e.getKey()).append('=').append(e.getValue()).append(']');
+                        }
+                        Properties withDefaults = new Properties(p);
+                        withDefaults.setProperty("a", "9");
+                        sb.append(' ').append(p.getProperty("a")).append(' ').append(withDefaults.getProperty("a")).append(' ')
+                          .append(withDefaults.getProperty("b")).append(' ').append(p.getProperty("zz", "none")).append(' ')
+                          .append(p.size());
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "var p = new JavaProperties();");
+    }
+
+    /**
      * A RandomAccessFile's FileChannel (iText io's RandomAccessSourceFactory, MappedChannelRandomAccessSource): one per
      * file, its size, a read-only mapping of a region read through the buffer, a positional read, a lock, closed by
      * close. Java's run and .NET's print the same.
