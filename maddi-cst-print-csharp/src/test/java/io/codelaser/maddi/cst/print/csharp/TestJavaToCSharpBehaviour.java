@@ -2667,6 +2667,37 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A lambda whose result is a boxed variable, an Integer parameter, into a {@code Function<Query, Integer>}, C#'s
+     * {@code Func<Query, int>}: the result is unboxed, {@code (int) maxResults} (langchain4j's
+     * EmbeddingStoreContentRetriever, through this(…), CS1662).
+     */
+    @Test
+    public void lambdaReturnsBoxedVariableIntoValueDelegate() {
+        behaves("Retrievers", """
+                package org.example.retrievers;
+                import java.util.function.Function;
+                public class Retrievers {
+                    private final Function<String, Integer> maxResults;
+                    private final Function<String, Double> minScore;
+                    private Retrievers(Function<String, Integer> maxResults, Function<String, Double> minScore) {
+                        this.maxResults = maxResults;
+                        this.minScore = minScore;
+                    }
+                    Retrievers(Integer maxResults, Double minScore) {
+                        this(query -> maxResults, query -> minScore);
+                    }
+                    static int apply(Function<String, Integer> f, String s) { return f.apply(s); }
+                    public static void main(String[] args) {
+                        Retrievers r = new Retrievers(5, 0.5);
+                        Integer boxed = 7;
+                        System.out.println(r.maxResults.apply("q") + " " + r.minScore.apply("q") + " "
+                                           + apply(s -> boxed, "x"));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

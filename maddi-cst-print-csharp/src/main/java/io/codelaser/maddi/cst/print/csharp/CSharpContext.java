@@ -67,6 +67,8 @@ final class CSharpContext {
         final Deque<Expression> selectors = new ArrayDeque<>();
         /** The library rules of the calls printed, null included: a call's is asked for more than once. */
         final Map<MethodCall, LibraryMapping.Rule> rules = new IdentityHashMap<>();
+        /** The lambdas passed where the delegate's type is fixed, its result a value type ({@link #fixedDelegate}). */
+        final Set<MethodInfo> fixedDelegates = new HashSet<>();
         final Set<String> usings = new TreeSet<>();
         Set<Object> privateReachedFromOutside = Set.of();
         CSharpProgram program = CSharpProgram.NONE;
@@ -181,6 +183,19 @@ final class CSharpContext {
     }
 
     /** The library mappings' rule for {@code call}, of a library's method; null when they have none. */
+    /**
+     * The lambda of {@code method} is passed to a parameter whose type has no type parameter, {@code Function<Query,
+     * Integer>}, C#'s {@code Func<Query, int>}: no inference makes its result {@code int?}, and a boxed result is
+     * unboxed into it.
+     */
+    static void fixedDelegate(MethodInfo lambda) {
+        STATE.get().fixedDelegates.add(lambda);
+    }
+
+    static boolean isFixedDelegate(MethodInfo lambda) {
+        return STATE.get().fixedDelegates.contains(lambda);
+    }
+
     static LibraryMapping.Rule rule(MethodCall call) {
         Map<MethodCall, LibraryMapping.Rule> rules = STATE.get().rules;
         if (rules.containsKey(call)) return rules.get(call);

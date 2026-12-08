@@ -2259,6 +2259,14 @@ public final class CSharpExpressionPrinter {
 
     /** The {@code i}-th argument of a call of {@code method}: converted to its parameter's type, asserted when null may not go there. */
     private static OutputBuilder argument(Expression value, MethodInfo method, int i, Qualification q) {
+        // query -> maxResults into a Function<Query, Integer>: C#'s Func<Query, int>, whose result is unboxed (returned)
+        if (method != null && unwrap(value) instanceof Lambda lambda && i < method.parameters().size()
+            && !method.parameters().get(i).isVarArgs()
+            && !CstQueries.mentionsTypeParameter(method.parameters().get(i).parameterizedType())
+            && lambda.abstractFunctionalTypeInfo() != null) {
+            MethodInfo sam = CstSupertypes.singleAbstractMethod(lambda.abstractFunctionalTypeInfo());
+            if (sam != null && sam.returnType().isTypeParameter()) CSharpContext.fixedDelegate(lambda.methodInfo());
+        }
         // ref x, out x: the variable itself, unconverted (maddi#239); an in argument needs no keyword
         ParameterInfo.Passing passing = method != null && i < method.parameters().size()
                 ? method.parameters().get(i).passing() : ParameterInfo.Passing.VALUE;
@@ -2673,7 +2681,8 @@ public final class CSharpExpressionPrinter {
         // a lambda's result is its delegate's type argument, an override of T Get()'s the class's: the value type.
         // An override's boxed value too, int GetKey() => (int) key! of an Integer key (CS0266 without the cast)
         if (method != null && (unboxedValue(value) && method.typeInfo().isAnonymous()
-                               || CSharpMethodPrinter.plainResult(method) && unboxed(unwrap(value)))) {
+                               || CSharpMethodPrinter.plainResult(method) && unboxed(unwrap(value))
+                               || CSharpContext.isFixedDelegate(method) && unboxed(unwrap(value)))) {
             return unboxCast(CSharpTypeName.argument(value.parameterizedType(), q), value, q);
         }
         return CSharpNullability.intoReturn(value, converted(value, method == null ? null
