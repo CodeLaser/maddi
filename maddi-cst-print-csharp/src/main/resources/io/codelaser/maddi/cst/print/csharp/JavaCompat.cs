@@ -5252,6 +5252,57 @@ public class JavaMessageDigest : ICloneable
 /// java.util.StringTokenizer: the tokens between delimiter chars (by default space, tab, newline, carriage return,
 /// form feed), and the delimiters themselves as tokens with returnDelims; nextToken(delim) changes the set.
 /// </summary>
+/// <summary>
+/// java.util.StringJoiner: the added values joined by the delimiter between the prefix and the suffix; the empty value
+/// (prefix + suffix unless set) where none was added; a null value is "null", as Java's.
+/// </summary>
+public sealed class JavaStringJoiner
+{
+    private readonly string prefix;
+    private readonly string delimiter;
+    private readonly string suffix;
+    private StringBuilder? value;
+    private string? emptyValue;
+
+    public JavaStringJoiner(string delimiter) : this(delimiter, "", "") { }
+
+    public JavaStringJoiner(string delimiter, string prefix, string suffix)
+    {
+        this.delimiter = delimiter ?? throw new NullReferenceException("The delimiter must not be null");
+        this.prefix = prefix ?? throw new NullReferenceException("The prefix must not be null");
+        this.suffix = suffix ?? throw new NullReferenceException("The suffix must not be null");
+    }
+
+    public JavaStringJoiner SetEmptyValue(string emptyValue)
+    {
+        this.emptyValue = emptyValue ?? throw new NullReferenceException("The empty value must not be null");
+        return this;
+    }
+
+    public JavaStringJoiner Add(object? newElement)
+    {
+        if (value == null) value = new StringBuilder(prefix);
+        else value.Append(delimiter);
+        value.Append(newElement?.ToString() ?? "null");
+        return this;
+    }
+
+    /// <summary>StringJoiner.merge: the other's values, without its prefix and suffix, as one added value.</summary>
+    public JavaStringJoiner Merge(JavaStringJoiner other)
+    {
+        if (other.value == null) return this;
+        string content = other.value.ToString(other.prefix.Length, other.value.Length - other.prefix.Length);
+        if (value == null) value = new StringBuilder(prefix);
+        else value.Append(delimiter);
+        value.Append(content);
+        return this;
+    }
+
+    public int Length() => value == null ? (emptyValue ?? prefix + suffix).Length : value.Length + suffix.Length;
+
+    public override string ToString() => value == null ? emptyValue ?? prefix + suffix : value + suffix;
+}
+
 public class JavaStringTokenizer : IJavaEnumeration<object>
 {
     private readonly string str;

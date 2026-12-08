@@ -430,6 +430,7 @@ pascal java.net.NetworkInterface -> JavaNetworkInterface using Maddi.JavaCompat
 pascal java.io.ByteArrayInputStream -> ByteArrayInputStream using Maddi.JavaCompat
 pascal java.io.ByteArrayOutputStream -> ByteArrayOutputStream using Maddi.JavaCompat
 pascal java.util.BitSet -> BitSet using Maddi.JavaCompat
+pascal java.util.StringJoiner -> JavaStringJoiner using Maddi.JavaCompat
 pascal java.util.Properties -> JavaProperties using Maddi.JavaCompat
 # java.util.logging: JavaCompat's Logger, to standard error from INFO (iText kernel's Clipper)
 pascal java.util.logging.Logger -> JavaJulLogger using Maddi.JavaCompat

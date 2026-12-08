@@ -2505,6 +2505,31 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * StringJoiner with a prefix and a suffix, its empty value, merge and length (nacos's AbstractObjectUtils): the
+     * compatibility library's JavaStringJoiner. Java's run and .NET's print the same.
+     */
+    @Test
+    public void stringJoiner() {
+        behaves("Joiners", """
+                package org.example.joiners;
+                import java.util.StringJoiner;
+                public class Joiners {
+                    public static void main(String[] args) {
+                        StringJoiner j = new StringJoiner(", ", "{", "}");
+                        System.out.println(j + " " + j.length());
+                        j.setEmptyValue("EMPTY");
+                        System.out.println(j + " " + j.length());
+                        for (int i : new int[] { 1, 2, 3 }) j.add(String.valueOf(i));
+                        j.add(null);
+                        System.out.println(j + " " + j.length());
+                        StringJoiner other = new StringJoiner("-", "[", "]").add("a").add("b");
+                        System.out.println(new StringJoiner("|").add("x").merge(other).merge(new StringJoiner(";")));
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
