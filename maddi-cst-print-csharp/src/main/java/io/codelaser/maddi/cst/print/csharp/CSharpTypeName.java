@@ -211,6 +211,22 @@ public final class CSharpTypeName {
     }
 
     /**
+     * A nested type named outside its owner by its simple name, which a namespace in scope has too
+     * ({@link #inNamespacePath}).
+     */
+    private static boolean namespaceHidesNested(TypeInfo typeInfo) {
+        TypeInfo owner = CstQueries.enclosing(typeInfo);
+        TypeInfo current = CSharpContext.currentType();
+        if (owner == null || current == null || CSharpNames.hoisted(typeInfo) || !CSharpNames.translated(typeInfo)) {
+            return false;
+        }
+        for (TypeInfo t = current; t != null; t = CSharpNames.hoisted(t) ? null : CstQueries.enclosing(t)) {
+            if (t.equals(owner)) return false;
+        }
+        return inNamespacePath(CSharpNames.type(typeInfo));
+    }
+
+    /**
      * A nested type named in a hoisted type's code ({@link CSharpNames#hoisted}), or code nested in one: its owner
      * encloses that code in Java, but not in C#, where the hoisted type is beside its primary type.
      */
@@ -813,6 +829,12 @@ public final class CSharpTypeName {
             return CSharpNames.type(typeInfo);
         }
         TypeNameRequired required = q.qualifierRequired(typeInfo);
+        if (required == TypeNameImpl.Required.SIMPLE && namespaceHidesNested(typeInfo)) {
+            // When_x.Source named outside When_x, where AutoMapper.UnitTests.Source is a namespace (CS0118): a using
+            // static comes after the namespace's members
+            if (typeInfo.primaryType() != null) CSharpContext.referenced(CSharpNames.topLevel(typeInfo));
+            return fromPrimaryType(typeInfo);
+        }
         if (required == TypeNameImpl.Required.SIMPLE) {
             CSharpContext.referenced(typeInfo);
             return CSharpNames.type(typeInfo);
