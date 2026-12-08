@@ -1128,6 +1128,38 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
+     * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
+     * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
+     * Java's run and .NET's print the same.
+     */
+    @Test
+    public void narrowingCompoundOfElement() {
+        String cs = behaves("Bits", """
+                package org.example.bits;
+                public class Bits {
+                    public static void main(String[] args) {
+                        byte[] bytes = new byte[3];
+                        short[] shorts = new short[2];
+                        char[] chars = { 'a', 'b' };
+                        int n = args.length + 300;
+                        for (int i = 0; i < 2; i++) { bytes[i] |= 255; }
+                        bytes[1] ^= 0xf0;
+                        bytes[2] += n;
+                        shorts[0] -= 70000;
+                        shorts[1] *= n;
+                        chars[1] += n;
+                        System.out.println(bytes[0] + " " + bytes[1] + " " + bytes[2] + " " + shorts[0] + " " + shorts[1]
+                                           + " " + (int) chars[1]);
+                    }
+                }
+                """);
+        contains(cs, "bytes[i] |= unchecked((sbyte) 255);");
+        contains(cs, "bytes[2] += (sbyte) n;");
+        contains(cs, "chars[1] += (char) n;");
+    }
+
+    /**
      * A synchronized getter that is a property carries its {@code [MethodImpl(MethodImplOptions.Synchronized)]} on the
      * get accessor, where C# allows it (CS0592; iText kernel's XMPSchemaRegistryImpl.getNamespaces); a synchronized
      * method keeps it on itself. Java's run and .NET's print the same.

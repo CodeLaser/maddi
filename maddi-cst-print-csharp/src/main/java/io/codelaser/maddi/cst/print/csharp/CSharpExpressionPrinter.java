@@ -3157,7 +3157,9 @@ public final class CSharpExpressionPrinter {
     /**
      * {@code c += 2} of a char, a byte or a short: Java's compound assignment narrows its result implicitly, C#'s does
      * not convert an int to a char (CS0266), nor a non-constant int to a byte or a short. Of a plain variable, which
-     * may be read twice: {@code c = (char) (c + 2)}. Null otherwise.
+     * may be read twice: {@code c = (char) (c + 2)}. Of another, an array's element, with an operator whose narrowed
+     * result depends on the operands' low bits only ({@code + - * & | ^}): the operand narrowed,
+     * {@code a[i] |= unchecked((sbyte) 255)} (iText kernel's PdfType0Font, CS0031). Null otherwise.
      */
     private static OutputBuilder narrowingCompound(Assignment a, String operator, Qualification q) {
         if (a.assignmentOperator() == null || !operator.endsWith("=") || operator.length() < 2) return null;
@@ -3167,12 +3169,19 @@ public final class CSharpExpressionPrinter {
         boolean fits = target != 'C' && value != 'J' && value != 'F' && value != 'D'
                        && CSharpConstants.value(a.value()) instanceof Integer i
                        && (target == 'B' ? CSharpTypeName.fitsByte(i) : i >= Short.MIN_VALUE && i <= Short.MAX_VALUE);
-        if (fits || !(a.variableTarget() instanceof LocalVariable || a.variableTarget() instanceof ParameterInfo
-                      || a.variableTarget() instanceof FieldReference fr && (fr.fieldInfo().isStatic() || CstQueries.onThis(fr)))) {
-            return null;
-        }
+        if (fits) return null;
         String type = target == 'C' ? "char" : target == 'B' ? CSharpTypeName.byteName() : "short";
         String op = operator.substring(0, operator.length() - 1);
+        if (!(a.variableTarget() instanceof LocalVariable || a.variableTarget() instanceof ParameterInfo
+              || a.variableTarget() instanceof FieldReference fr && (fr.fieldInfo().isStatic() || CstQueries.onThis(fr)))) {
+            if (!LOW_BITS_OPERATORS.contains(op) || value == 'J' || value == 'F' || value == 'D') return null;
+            OutputBuilder cast = new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(type))
+                    .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST)
+                    .add(atomic(unwrap(a.value())) || unwrap(a.value()) instanceof ConstantExpression<?> c && !negative(c)
+                            ? print(a.value(), q) : parenthesized(print(a.value(), q)));
+            return new OutputBuilderImpl().add(variable(a.variableTarget(), q)).add(SymbolEnum.assignment(operator))
+                    .add(CSharpConstants.value(a.value()) != null ? unchecked(cast) : cast);
+        }
         return new OutputBuilderImpl().add(variable(a.variableTarget(), q)).add(SymbolEnum.assignment("="))
                 .add(SymbolEnum.LEFT_PARENTHESIS).add(text(type)).add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST)
                 .add(SymbolEnum.LEFT_PARENTHESIS).add(variable(a.variableTarget(), q))
@@ -3180,6 +3189,9 @@ public final class CSharpExpressionPrinter {
                      ? print(a.value(), q) : parenthesized(print(a.value(), q)))
                 .add(SymbolEnum.RIGHT_PARENTHESIS);
     }
+
+    /** The operators whose result, narrowed, depends on the low bits of their operands only. */
+    private static final Set<String> LOW_BITS_OPERATORS = Set.of("+", "-", "*", "&", "|", "^");
 
     /** {@code value} is a C# value type (a primitive, an enum C# declares as an enum), {@code other} an Object. */
     private static boolean valueAndObject(Expression value, Expression other) {
