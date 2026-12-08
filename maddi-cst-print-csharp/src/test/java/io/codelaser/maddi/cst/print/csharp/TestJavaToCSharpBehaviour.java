@@ -2196,6 +2196,35 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * A method of a self-bounded type whose parameter is the type's wildcard, {@code inheritFolded(Config<?> folded)},
+     * called through a wildcard (Timefold's MoveSelectorConfig in ChangeMoveSelectorFactory): the parameter is the
+     * wildcard interface, not captured, so the wildcard interface declares the method. Java's run and .NET's print
+     * the same.
+     */
+    @Test
+    public void wildcardParameterMethodThroughWildcard() {
+        behaves("Configs", """
+                package org.example.configs;
+                public class Configs {
+                    static abstract class Config<C extends Config<C>> {
+                        String name = "";
+                        public void inheritFolded(Config<?> folded) { name = name + "<" + folded.name; }
+                        abstract C copy();
+                    }
+                    static final class Change extends Config<Change> {
+                        Change(String name) { this.name = name; }
+                        Change copy() { return new Change(name); }
+                    }
+                    public static void main(String[] args) {
+                        Config<?> unfolded = args.length > 5 ? null : new Change("a");
+                        unfolded.inheritFolded(new Change("b"));
+                        System.out.println(unfolded.name);
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.

@@ -423,7 +423,8 @@ final class CSharpWildcardInterfaces {
                                                                      // an interface's redeclaration is ambiguous with
                                                                      // the supertype's on the interface itself (CS0121)
                                                                      || t.isInterface())))
-            || CSharpWildcards.mayCapture(m) || program.typeToken(m) >= 0
+            // a method whose wildcard parameter C# captures is generic; one that prints the wildcard interface is not
+            || !CSharpWildcards.captured(m, null).typeParameters().isEmpty() || program.typeToken(m) >= 0
             // one C# prints erased only where the code calls it through a wildcard (a subtype's too)
             || program.erasedGeneric(m) && (!plainErasure(m) || !program.reachedThroughAnyWildcard(m))
             || CSharpHierarchy.interfaceMethodDefaulted(t, m) != null) {
