@@ -813,6 +813,8 @@ public final class CSharpProgram {
         final Map<TypeInfo, Boolean> inner = new ConcurrentHashMap<>();
         /** Whether a generic type has a companion class for its static members ({@link CSharpNames#hasCompanion}). */
         final Map<TypeInfo, Boolean> hasCompanion = new ConcurrentHashMap<>();
+        /** The static members of a generic type that stay in it, beside its companion ({@link CSharpNames#inCompanion}). */
+        final Map<TypeInfo, Set<Object>> staying = new ConcurrentHashMap<>();
         /** Whether an enum is a C# enum ({@link CSharpNames#simpleEnum}). */
         final Map<TypeInfo, Boolean> simpleEnum = new ConcurrentHashMap<>();
         /** The interface methods an abstract class redeclares ({@link CSharpHierarchy#leftAbstract}). */

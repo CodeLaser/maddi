@@ -29,12 +29,17 @@ import java.util.stream.Collectors;
 
 import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
+import io.codelaser.maddi.cst.api.expression.Expression;
+import io.codelaser.maddi.cst.api.expression.MethodCall;
+import io.codelaser.maddi.cst.api.expression.MethodReference;
+import io.codelaser.maddi.cst.api.expression.VariableExpression;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.PropertyInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.statement.LocalTypeDeclaration;
+import io.codelaser.maddi.cst.api.variable.FieldReference;
 import io.codelaser.maddi.cst.print.translate.CstQueries;
 import io.codelaser.maddi.cst.print.translate.CstSupertypes;
 
@@ -346,11 +351,67 @@ public final class CSharpNames {
     static boolean inCompanion(Object member) {
         return switch (member) {
             case MethodInfo m -> (m.isStatic() || m.isStaticInitializer()) && (!m.isConstructor() || m.isStaticInitializer())
-                                 && !m.isSynthetic() && hasCompanion(m.typeInfo()) && !perParameterization(m);
+                                 && !m.isSynthetic() && hasCompanion(m.typeInfo()) && !staying(m.typeInfo()).contains(m);
             case FieldInfo f -> f.isStatic() && !f.isSynthetic() && hasCompanion(f.owner())
-                                && !CstQueries.mentionsAny(f.type(), f.owner().typeParameters());
+                                && !staying(f.owner()).contains(f);
             default -> false;
         };
+    }
+
+    /*
+     The static members that stay in their generic type: those whose signature or code names one of its type parameters
+     (C# source's private static MethodInfo GetMethodInfoForAction() => typeof(TRequest)...), and those that use one
+     that stays, which the companion could reach only through a constructed type it has no arguments for.
+     */
+    private static Set<Object> staying(TypeInfo t) {
+        Map<TypeInfo, Set<Object>> cache = CSharpContext.memo().staying;
+        Set<Object> known = cache.get(t);
+        if (known == null) {
+            known = computeStaying(t);
+            cache.put(t, known);
+        }
+        return known;
+    }
+
+    private static Set<Object> computeStaying(TypeInfo t) {
+        List<TypeParameter> own = t.typeParameters();
+        Map<Object, Element> code = new java.util.LinkedHashMap<>();
+        Set<Object> stay = new HashSet<>();
+        for (MethodInfo m : t.methods()) {
+            if (!m.isStatic() && !m.isStaticInitializer() || m.isSynthetic()) continue;
+            if (m.methodBody() != null) code.put(m, m.methodBody());
+            if (perParameterization(m)) stay.add(m);
+        }
+        for (FieldInfo f : t.fields()) {
+            if (!f.isStatic() || f.isSynthetic()) continue;
+            if (f.initializer() != null && !f.initializer().isEmpty()) code.put(f, f.initializer());
+            if (CstQueries.mentionsAny(f.type(), own)) stay.add(f);
+        }
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (Map.Entry<Object, Element> e : code.entrySet()) {
+                if (!stay.contains(e.getKey()) && uses(e.getValue(), own, stay)) {
+                    stay.add(e.getKey());
+                    changed = true;
+                }
+            }
+        }
+        return Set.copyOf(stay);
+    }
+
+    // code naming one of the type parameters (typeof(T), default(T), a local of T), or a member that stays
+    private static boolean uses(Element code, List<TypeParameter> own, Set<Object> stay) {
+        boolean[] found = {false};
+        code.visit((Element e) -> {
+            if (e instanceof Expression x && CstQueries.mentionsAny(x.parameterizedType(), own)
+                || e instanceof MethodCall mc && stay.contains(mc.methodInfo())
+                || e instanceof MethodReference mr && stay.contains(mr.methodInfo())
+                || e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr
+                   && stay.contains(fr.fieldInfo())) found[0] = true;
+            return !found[0];
+        });
+        return found[0];
     }
 
     /*
