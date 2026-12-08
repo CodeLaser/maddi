@@ -1546,6 +1546,26 @@ member java.time.Duration.ofNanos/1 -> TimeSpan.FromTicks(@1 / 100) using System
 member java.time.Duration.ofMillis/1 -> TimeSpan.FromMilliseconds($1) using System
 member java.time.Duration.ofSeconds/1 -> TimeSpan.FromSeconds($1) using System
 member java.time.Duration.ofMinutes/1 -> TimeSpan.FromMinutes($1) using System
+member java.time.Duration.ofHours/1 -> TimeSpan.FromHours($1) using System
+member java.time.Duration.ofDays/1 -> TimeSpan.FromDays($1) using System
+member java.time.Duration.toDays/0 -> (long) @0.TotalDays
+member java.time.Duration.toHours/0 -> (long) @0.TotalHours
+member java.time.Duration.toMinutes/0 -> (long) @0.TotalMinutes
+member java.time.Duration.toSeconds/0 -> (long) @0.TotalSeconds
+member java.time.Duration.isZero/0 -> @0 == TimeSpan.Zero using System
+member java.time.Duration.isNegative/0 -> @0 < TimeSpan.Zero using System
+member java.time.Duration.negated/0 -> -@0
+member java.time.Duration.abs/0 -> @0.Duration()
+member java.time.Duration.compareTo/1 -> @0.CompareTo($1)
+member java.time.Duration.multipliedBy/1 -> @0 * @1
+member java.time.Duration.dividedBy(long) -> @0 / @1
+member java.time.Duration.plusMillis/1 -> @0 + TimeSpan.FromMilliseconds($1) using System
+member java.time.Duration.plusSeconds/1 -> @0 + TimeSpan.FromSeconds($1) using System
+member java.time.Duration.plusMinutes/1 -> @0 + TimeSpan.FromMinutes($1) using System
+member java.time.Duration.plusHours/1 -> @0 + TimeSpan.FromHours($1) using System
+member java.time.Duration.plusDays/1 -> @0 + TimeSpan.FromDays($1) using System
+member java.time.Duration.minusMillis/1 -> @0 - TimeSpan.FromMilliseconds($1) using System
+member java.time.Duration.minusSeconds/1 -> @0 - TimeSpan.FromSeconds($1) using System
 member java.time.Duration.toMillis/0 -> (long) @0.TotalMilliseconds
 member java.time.Duration.toNanos/0 -> @0.Ticks * 100
 member java.time.Duration.getSeconds/0 -> (long) @0.TotalSeconds

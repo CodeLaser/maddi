@@ -1724,6 +1724,31 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * java.time.Duration's days and hours, its conversions, signs, arithmetic and comparison as TimeSpan's (iText
+     * sign's SignatureValidationProperties, Duration.ofDays). Java's run and .NET's print the same.
+     */
+    @Test
+    public void durations() {
+        String cs = behaves("Durations", """
+                package org.example.durations;
+                import java.time.Duration;
+                public class Durations {
+                    public static void main(String[] args) {
+                        Duration month = Duration.ofDays(30);
+                        Duration day = Duration.ofHours(24);
+                        Duration d = month.minus(day.multipliedBy(2)).plusSeconds(90).plusMillis(500);
+                        Duration back = d.negated();
+                        System.out.println(month.toDays() + " " + day.toHours() + " " + d.toMinutes() + " "
+                                           + d.toSeconds() + " " + back.isNegative() + " " + back.abs().equals(d) + " "
+                                           + Duration.ZERO.isZero() + " " + (day.compareTo(month) < 0) + " "
+                                           + month.dividedBy(30).toHours());
+                    }
+                }
+                """);
+        contains(cs, "TimeSpan.FromDays(30)");
+    }
+
+    /**
      * A PrintWriter over a writer is the writer itself, over a stream a StreamWriter (C#'s TextWriter is abstract;
      * iText kernel's XmlDomWriter); an OutputStreamWriter of a charset's name has JavaCharsets.ForName's encoding,
      * without a byte order mark (XMPSerializerRDF). Java's run and .NET's print the same.
