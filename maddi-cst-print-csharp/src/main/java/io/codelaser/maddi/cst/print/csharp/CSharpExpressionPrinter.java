@@ -3067,6 +3067,13 @@ public final class CSharpExpressionPrinter {
         }
         unmapped(method, mr);
         String name = CSharpNames.method(method) + methodGroupTypeArguments(mr, q);
+        if (untypedDelegate(mr) && !unboundReceiver) {
+            // to System.Delegate, MapPut("/cancel", OrdersApi.CancelOrderAsync): only a method group has a natural
+            // type there, and minimal APIs read its parameters' attributes, which a lambda would drop
+            return scope instanceof TypeExpression te
+                    ? text(CSharpTypeName.nameInExpression(te.parameterizedType().typeInfo(), q) + "." + name)
+                    : new OutputBuilderImpl().add(receiver(scope, q)).add(SymbolEnum.DOT).add(text(name));
+        }
         // a result the analysis has nullable goes to a delegate whose result is not (CS8621): a method group takes no
         // !, a lambda does, where its receiver is evaluated once anyway, a type or this
         boolean forgiven = !method.isVoid() && CSharpContext.program().facts().nullabilityAnalysed()
@@ -3101,6 +3108,13 @@ public final class CSharpExpressionPrinter {
             return lambda.add(receiver(scope, q)).add(SymbolEnum.DOT).add(text(name + arguments));
         }
         return new OutputBuilderImpl().add(receiver(scope, q)).add(SymbolEnum.DOT).add(text(name));
+    }
+
+    /** A method reference to a type that is no functional interface: C#'s System.Delegate, as the export has it. */
+    private static boolean untypedDelegate(MethodReference mr) {
+        TypeInfo target = mr.parameterizedType() == null ? null : mr.parameterizedType().typeInfo();
+        return target != null && !target.isFunctionalInterface() && target.singleAbstractMethod() == null
+               && !CSharpContext.program().delegate(target);
     }
 
     /** The property C# has for a method, as {@link #member} prints a call of it: a record's component, a getter's. */
