@@ -17,10 +17,12 @@
 # 2026-12-07, fc6691455: unmappedJdkUses 507 -> 474, errors 946 -> 913: likely JavaCompat's MessageDigest and Date comparisons.
 # 2026-12-08, ed7a0e30c: compilingFiles 96 -> 172, unmappedJdkUses 474 -> 46, errors 913 -> 70: likely JavaCompat's java.security: X509Certificate,
 # X509CRL, X500Principal, CertificateFactory, KeyStore, Signature, keys and GeneralSecurityException's exceptions.
+# 2026-12-08, ca89c9047: compilingFiles 172 -> 174, unmappedJdkUses 46 -> 37, errors 70 -> 66: likely JavaCompat's SAX over XmlReader
+# and DOM's short node types, DocumentType, ProcessingInstruction, isEqualNode, setAttributeNS.
 types	193
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	193
-compilingFiles	172
-unmappedJdkUses	46
-errors	70
+compilingFiles	174
+unmappedJdkUses	37
+errors	66

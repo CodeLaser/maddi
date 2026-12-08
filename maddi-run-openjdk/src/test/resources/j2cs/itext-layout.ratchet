@@ -16,10 +16,12 @@
 # UnicodeScript's (the first record's 120 unknown names were Character). Left: SAX (XMLReader, DefaultHandler,
 # Attributes), CS0535 x9, CS0176 x4.
 # 2026-12-07, a4cd3c014: likely Stack JavaCompat's JavaStack, a List: errors 26.
+# 2026-12-08, ca89c9047: unmappedJdkUses 98 -> 85, errors 26 -> 20: likely JavaCompat's SAX over XmlReader
+# and DOM's short node types, DocumentType, ProcessingInstruction, isEqualNode, setAttributeNS.
 types	271
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	271
 compilingFiles	265
-unmappedJdkUses	98
-errors	26
+unmappedJdkUses	85
+errors	20
