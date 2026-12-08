@@ -1003,6 +1003,8 @@ public final class CSharpExpressionPrinter {
     private static String typeArguments(MethodCall mc, Qualification q) {
         String tokenArgument = typeTokenArgument(mc, q);
         if (tokenArgument != null) return tokenArgument;
+        // Select<int, (anonymous)>: C# infers what it cannot name
+        if (mc.typeArguments().stream().anyMatch(CSharpTypeName::mentionsAnonymous)) return "";
         if (CSharpContext.program().erasedGeneric(mc.methodInfo())) return "";
         // this.<OverflowPropertyValue>getProperty(…) into a variable a null reaches: GetProperty<OverflowPropertyValue?>,
         // whose (T) of a null is null, not an exception (CSharpValueNulls)
@@ -1352,10 +1354,27 @@ public final class CSharpExpressionPrinter {
         return inCall(cc, () -> constructorCallInCall(cc, type, q));
     }
 
+    /** {@code new { n = n, twice = n * 2 }}: an anonymous type's creation, its constructor's parameters its properties. */
+    private static OutputBuilder anonymousTypeCreation(ConstructorCall cc, Qualification q) {
+        List<ParameterInfo> parameters = cc.constructor().parameters();
+        List<Expression> args = cc.parameterExpressions();
+        if (args.isEmpty()) return new OutputBuilderImpl().add(text("new { }"));
+        OutputBuilder b = new OutputBuilderImpl().add(text("new")).add(SpaceEnum.ONE).add(SymbolEnum.LEFT_BRACE);
+        for (int i = 0; i < args.size() && i < parameters.size(); i++) {
+            if (i > 0) b.add(SymbolEnum.COMMA);
+            b.add(SpaceEnum.ONE).add(text(CSharpNames.name(parameters.get(i).name()))).add(SymbolEnum.assignment("="))
+                    .add(print(args.get(i), q));
+        }
+        return b.add(SpaceEnum.ONE).add(SymbolEnum.RIGHT_BRACE);
+    }
+
     private static OutputBuilder constructorCallInCall(ConstructorCall cc, ParameterizedType type, Qualification q) {
         // a struct's copy, new T(x): x, which C# copies itself (maddi#239)
         if (structCopy(cc)) return print(cc.parameterExpressions().getFirst(), q);
         if (cc.anonymousClass() != null) return anonymousCreation(cc, type, q);
+        if (cc.constructor() != null && CSharpTypeName.anonymous(cc.constructor().typeInfo())) {
+            return anonymousTypeCreation(cc, q);
+        }
         if (type.arrays() > 0) return arrayCreation(cc, type, q);
         if (CSharpTypeName.multiRank(type) > 0) {
             OutputBuilder multi = multiArrayCreation(cc, type, q);

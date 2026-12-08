@@ -268,6 +268,21 @@ public final class CSharpTypeName {
         return of(element, q, !element.isBoxedExcludingVoid());
     }
 
+    /**
+     * An anonymous type of C# source, {@code new { n, twice = n * 2 }}: the C# front end's library type of its own
+     * (roslyn-export's AnonymousName), which C# cannot name: created as written, inferred where it is a type argument
+     * or a local's type.
+     */
+    static boolean anonymous(TypeInfo typeInfo) {
+        return typeInfo != null && typeInfo.fullyQualifiedName().startsWith("CompilerGenerated.Anonymous_");
+    }
+
+    /** {@code type} is, or has among its type arguments at any depth, an anonymous type ({@link #anonymous}). */
+    static boolean mentionsAnonymous(ParameterizedType type) {
+        return type != null && (anonymous(type.typeInfo())
+                                || type.parameters().stream().anyMatch(CSharpTypeName::mentionsAnonymous));
+    }
+
     private static final Pattern MULTI_ARRAY = Pattern.compile("CompilerGenerated\\.Array([2-9]|[1-9][0-9]+)_1");
 
     /**
