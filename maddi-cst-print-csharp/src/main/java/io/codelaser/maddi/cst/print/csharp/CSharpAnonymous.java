@@ -35,6 +35,7 @@ import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.statement.LocalVariableCreation;
+import io.codelaser.maddi.cst.api.statement.TryStatement;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.api.variable.FieldReference;
 import io.codelaser.maddi.cst.api.variable.LocalVariable;
@@ -163,6 +164,9 @@ final class CSharpAnonymous {
                     lambda.parameters().forEach(p -> insideParameters.add(p.name()));
                 } else if (e instanceof RecordPattern rp && rp.localVariable() != null) {
                     inside.add(rp.localVariable().simpleName());
+                } else if (e instanceof TryStatement.CatchClause cc && cc.catchVariable() != null) {
+                    // catch (Exception e): the clause's own (iText io's BufferCleaner, CS0103 of a captured e)
+                    inside.add(cc.catchVariable().simpleName());
                 }
                 return true;
             });
