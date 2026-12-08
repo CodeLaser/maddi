@@ -163,6 +163,30 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "Example.Layout.Hyphenation.Hyphenation h");
     }
 
+    /**
+     * A map's get as the BCL's GetValueOrDefault, an extension of System.Collections.Generic, in a file that names no
+     * generic type itself (iText kernel's PdfStructIdTree, whose map is its superclass's): the file imports it.
+     */
+    @Test
+    public void getValueOrDefaultImportsGeneric() {
+        compile = false; // the tree is another file
+        String cs = translate("GetValueOrDefaultImportsGeneric", parseAll("""
+                package org.example.tree;
+                public class IdTree extends NameTree {
+                    public Object byId(String id) { return items.get(id); }
+                    public Object byIdOr(String id) { return items.getOrDefault(id, "none"); }
+                }
+                """, """
+                package org.example.tree;
+                import java.util.LinkedHashMap;
+                public class NameTree {
+                    protected LinkedHashMap<String, Object> items = new LinkedHashMap<>();
+                }
+                """));
+        contains(cs, "items.GetValueOrDefault(id)");
+        contains(cs, "using System.Collections.Generic;");
+    }
+
     /** The primary types of several sources, the first's first: a program of more than one file. */
     private List<TypeInfo> parseAll(String first, String... others) {
         java.util.Map<String, String> sources = new java.util.LinkedHashMap<>();

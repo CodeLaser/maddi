@@ -333,17 +333,19 @@ final class CSharpBcl implements LibraryMapping {
                 ? "new List<{R0}>($1)" : "new List<{R0}> { $* }"));
         // a value-type value is null when absent, as Java's Integer; the BCL's GetValueOrDefault is for a concrete
         // dictionary, which is also read-only one; an IDictionary has the compatibility library's Get
-        // a read-only dictionary has the BCL's GetValueOrDefault, a value type's absence is null
+        // a read-only dictionary has the BCL's GetValueOrDefault, a value type's absence is null; GetValueOrDefault is
+        // an extension of System.Collections.Generic, which a file that names no generic type does not import
+        // (iText kernel's PdfStructIdTree)
         chooser("java.util.Map.get/1", (method, call) -> objectArgument(call) && !valueType(call, 1) && !readOnlyReceiver(call)
                 ? nullable("$0.GetObject($1)", COMPAT) : readOnlyReceiver(call)
-                ? rule(valueType(call, 1) ? "($0.ContainsKey($1) ? $0[$1] : ({R}) null)" : "$0.GetValueOrDefault($1)")
+                ? rule(valueType(call, 1) ? "($0.ContainsKey($1) ? $0[$1] : ({R}) null)" : "$0.GetValueOrDefault($1)", GENERIC)
                 : valueType(call, 1) ? nullable("$0.GetValueOrNull($1)", COMPAT)
-                : interfaceTyped(call) ? nullable("$0.Get($1)", COMPAT) : rule("$0.GetValueOrDefault($1)"));
+                : interfaceTyped(call) ? nullable("$0.Get($1)", COMPAT) : rule("$0.GetValueOrDefault($1)", GENERIC));
         // a value type's function gives null to remove, as Java's Integer: the int? variant
         chooser("java.util.Map.computeIfPresent/2", (method, call) -> valueType(call, 1)
                 ? nullable("$0.ComputeIfPresentValue($1, $2)", COMPAT) : nullable("$0.ComputeIfPresent($1, $2)", COMPAT));
         chooser("java.util.Map.getOrDefault/2", (method, call) -> interfaceTyped(call) && !readOnlyReceiver(call)
-                ? rule("$0.GetOrDefault($1, $2)", COMPAT) : rule("$0.GetValueOrDefault($1, $2)"));
+                ? rule("$0.GetOrDefault($1, $2)", COMPAT) : rule("$0.GetValueOrDefault($1, $2)", GENERIC));
         chooser("java.util.Map.of", (method, call) -> rule(mapOf(call)));
         chooser("java.util.Set.of", (method, call) -> rule(arrayAsVarargs(method, call)
                 ? "new HashSet<{R0}>($1)" : "new HashSet<{R0}> { $* }"));
