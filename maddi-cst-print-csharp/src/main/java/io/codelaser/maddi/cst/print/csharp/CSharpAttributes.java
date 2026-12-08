@@ -221,6 +221,11 @@ final class CSharpAttributes {
     private static OutputBuilder sourceAttribute(AnnotationExpression ae, Qualification q) {
         String name = CSharpTypeName.name(ae.typeInfo(), q);
         if (name.endsWith("Attribute")) name = name.substring(0, name.length() - "Attribute".length());
+        // a generic attribute, [ProducesResponseType<ProblemDetails>(400)]
+        if (!ae.typeArguments().isEmpty()) {
+            name += ae.typeArguments().stream().map(a -> CSharpTypeName.of(a, q))
+                    .collect(java.util.stream.Collectors.joining(", ", "<", ">"));
+        }
         OutputBuilder b = new OutputBuilderImpl().add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(name));
         if (!ae.keyValuePairs().isEmpty()) {
             b.add(SymbolEnum.LEFT_PARENTHESIS);
