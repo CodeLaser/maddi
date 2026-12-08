@@ -2702,6 +2702,14 @@ public final class CSharpExpressionPrinter {
                                || CSharpMethodPrinter.plainResult(method) && unboxed(unwrap(value)))) {
             return unboxCast(CSharpTypeName.argument(value.parameterizedType(), q), value, q);
         }
+        // an async method's value is its task's result: return default of a Task<R> is R's (maddi#239)
+        if (method != null && method.isAsync() && value instanceof NullConstant) {
+            ParameterizedType task = method.returnType();
+            if (task.arrays() == 0 && task.parameters().size() == 1 && task.parameters().getFirst().isTypeParameter()
+                && task.parameters().getFirst().arrays() == 0) {
+                return text("default");
+            }
+        }
         return CSharpNullability.intoReturn(value, converted(value, method == null ? null
                 : CSharpValueNulls.target(method.returnType(), CSharpValueNulls.nullable(method)), q));
     }
