@@ -37,10 +37,12 @@
 # and DOM's short node types, DocumentType, ProcessingInstruction, isEqualNode, setAttributeNS.
 # 2026-12-08, d6b5562a7: compilingFiles 203 -> 210, unmappedJdkUses 111 -> 88, errors 85 -> 62: likely GetTypeValue (kernel's PdfObject),
 # Java's ByteArrayOutputStream, DecimalFormat.applyPattern, Character/signum/Modifier/FileFilter, FileChannel.
+# 2026-12-08, 023f802b7: compilingFiles 210 -> 212, unmappedJdkUses 88 -> 78, errors 62 -> 58: likely java.util.Properties
+# (CjkResourceLoader) and java.util.logging (d239b566f, 64c965d37), not bisected.
 types	225
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	225
-compilingFiles	210
-unmappedJdkUses	88
-errors	62
+compilingFiles	212
+unmappedJdkUses	78
+errors	58

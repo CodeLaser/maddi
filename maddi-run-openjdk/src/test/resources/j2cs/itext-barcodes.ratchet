@@ -10,10 +10,11 @@
 # 2026-12-07, 7574abf4e: a class whose own fields have its type is no static class (EncodeHintType), a char constant
 # of a cast int literal a const (Barcode128's switch): 25 compile, errors 68.
 # 2026-12-07, 2de088970: unmappedJdkUses 92 -> 90, errors 68 -> 67: likely one of 2de088970's JDK mappings.
+# 2026-12-08, 023f802b7: errors 67 -> 65, likely one of the general fixes since d6b5562a7 (not bisected).
 types	38
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	38
 compilingFiles	25
 unmappedJdkUses	90
-errors	67
+errors	65

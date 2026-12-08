@@ -37,10 +37,13 @@
 # Point<? extends Number> with Point's own constraints (Clipper's ArePointsClose, DistanceFromLineSqrd).
 # 2026-12-08, d6b5562a7: compilingFiles 526 -> 538, unmappedJdkUses 71 -> 52, errors 84 -> 45: likely GetTypeValue (kernel's PdfObject),
 # Java's ByteArrayOutputStream, DecimalFormat.applyPattern, Character/signum/Modifier/FileFilter, FileChannel.
+# 2026-12-08, 023f802b7: compilingFiles 538 -> 543, unmappedJdkUses 52 -> 12, errors 45 -> 33: likely java.util.logging's
+# Logger and Level (Clipper), [MethodImpl] on a synchronized property's get, a byte array element's |= 255, Encoding.Latin1 in
+# full beside an Encoding property (64c965d37, 9877bb33b, 657c49576, 023f802b7), not bisected.
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	538
-unmappedJdkUses	52
-errors	45
+compilingFiles	543
+unmappedJdkUses	12
+errors	33
