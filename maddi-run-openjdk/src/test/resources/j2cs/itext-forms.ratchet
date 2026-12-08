@@ -13,10 +13,12 @@
 # method called through this, Pattern.split and Charset.newDecoder (e7aca441a..38fc0c25c).
 # 2026-12-07, a4cd3c014: Stack JavaCompat's JavaStack, a List (Xml2Som), SAXException's getMessage the Message: 99 compile,
 # errors 3.
+# 2026-12-07, 2b7bd39f5: compilingFiles 99 -> 101, unmappedJdkUses 1 -> 0, errors 3 -> 0: Calendar is JavaCompat's
+# JavaCalendar (SignedAppearanceText, PdfFormAnnotation).
 types	101
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	101
-compilingFiles	99
-unmappedJdkUses	1
-errors	3
+compilingFiles	101
+unmappedJdkUses	0
+errors	0

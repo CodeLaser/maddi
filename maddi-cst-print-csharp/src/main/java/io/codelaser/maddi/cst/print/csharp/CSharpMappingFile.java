@@ -606,7 +606,7 @@ public final class CSharpMappingFile implements LibraryMapping {
             if (rule != null) return rule;
             // a pascal type's guess is for its own methods: a supertype's would name a member the receiver's C# type
             // may not have (DeflaterOutputStream.write(int) is no FilterOutputStream's Write(int))
-            if (candidate != method) continue;
+            if (candidate != method || CSharpBcl.objectOverridable(candidate)) continue;
             TypeMapping mapping = types.get(candidate.typeInfo().fullyQualifiedName());
             if (mapping != null && mapping.compat()) {
                 String name = CSharpNames.pascal(candidate.name());

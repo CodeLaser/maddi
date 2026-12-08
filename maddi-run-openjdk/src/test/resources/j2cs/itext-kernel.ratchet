@@ -25,10 +25,16 @@
 # 2026-12-07, a4cd3c014: Stack JavaCompat's JavaStack, a List: errors 500.
 # 2026-12-07, fcba60374: compilingFiles 473 -> 485, unmappedJdkUses 363 -> 361, errors 500 -> 420: likely the Java stream bases (JavaInputStream, JavaOutputStream, Filter, Buffered), array reads -1 at the end, ByteBuffer,
 # EOFException, readers that mark.
+# 2026-12-07, 2b7bd39f5: compilingFiles 485 -> 491, unmappedJdkUses 361 -> 244, errors 420 -> 295: likely Date, Calendar and TimeZone as JavaCompat's (PdfDate, XMP).
+# 2026-12-07, fc6691455: compilingFiles 491 -> 501, unmappedJdkUses 244 -> 186, errors 295 -> 237: likely JavaCompat's Date, Calendar and TimeZone (PdfDate, XMP dates), MessageDigest, Deflater.
+# 2026-12-08, ed7a0e30c: compilingFiles 501 -> 516, unmappedJdkUses 186 -> 146, errors 237 -> 181: likely JavaCompat's java.security
+# (certificates, keys, GeneralSecurityException).
+# 2026-12-08, 7063e75a6: compilingFiles 516 -> 519, unmappedJdkUses 146 -> 103, errors 181 -> 150: likely JavaCompat's javax.crypto
+# (AES Cipher, SecretKeySpec, IvParameterSpec, KeyGenerator, AlgorithmParameters).
 types	560
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	558
-compilingFiles	485
-unmappedJdkUses	361
-errors	420
+compilingFiles	519
+unmappedJdkUses	103
+errors	150
