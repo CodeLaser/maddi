@@ -347,6 +347,11 @@ final class CSharpBcl implements LibraryMapping {
         chooser("java.util.Map.getOrDefault/2", (method, call) -> interfaceTyped(call) && !readOnlyReceiver(call)
                 ? rule("$0.GetOrDefault($1, $2)", COMPAT) : rule("$0.GetValueOrDefault($1, $2)", GENERIC));
         chooser("java.util.Map.of", (method, call) -> rule(mapOf(call)));
+        // EnumSet.of(first, rest), the rest an array: JavaCompat's, the first and the rest's elements
+        chooser("java.util.EnumSet.of", (method, call) -> method.isVarargs() && call != null
+                                                          && call.parameterExpressions().size() == 2
+                                                          && arrayTyped(call.parameterExpressions().get(1))
+                ? rule("JavaEnumSets.Of($1, $2)", COMPAT) : rule("new HashSet<{R0}> { $* }"));
         chooser("java.util.Set.of", (method, call) -> rule(arrayAsVarargs(method, call)
                 ? "new HashSet<{R0}>($1)" : "new HashSet<{R0}> { $* }"));
         chooser("java.util.Arrays.asList/1", (method, call) -> call != null && call.parameterExpressions().size() == 1

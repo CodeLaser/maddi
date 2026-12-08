@@ -699,7 +699,9 @@ member java.util.SequencedMap.sequencedValues/0 -> $0.Values
 member java.util.SequencedMap.sequencedKeySet/0 -> $0.Keys
 member java.util.EnumSet.noneOf/1 -> new HashSet<{R0}>()
 member java.util.EnumSet.copyOf/1 -> new HashSet<{R0}>($1)
-member java.util.EnumSet.of -> new HashSet<{R0}> { $* }
+# EnumSet.of: a chooser in CSharpBcl; allOf and complementOf JavaCompat's (iText sign's ValidatorContexts)
+member java.util.EnumSet.allOf/1 -> JavaEnumSets.AllOf<{R0}>() using Maddi.JavaCompat
+member java.util.EnumSet.complementOf/1 -> JavaEnumSets.ComplementOf($1) using Maddi.JavaCompat
 member java.util.Collections.rotate/2 -> JavaCollections.Rotate($1, $2) using Maddi.JavaCompat
 member java.util.Collections.shuffle/1 -> JavaCollections.Shuffle($1, Random.Shared) using Maddi.JavaCompat, System
 member java.util.Collections.shuffle/2 -> JavaCollections.Shuffle($1, $2) using Maddi.JavaCompat

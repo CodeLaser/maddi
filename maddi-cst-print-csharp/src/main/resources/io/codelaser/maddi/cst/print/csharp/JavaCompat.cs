@@ -5506,6 +5506,40 @@ public class JavaArrayList<E> : List<E>
 /// constructor's base call cannot name this; it runs at the first read, after the constructor.
 /// </summary>
 /// <summary>
+/// java.util.EnumSet's factories that a HashSet has no counterpart of (iText sign's ValidatorContexts): of a first
+/// element and an array of the rest, every constant of the enum, those another set has not.
+/// </summary>
+public static class JavaEnumSets
+{
+    public static HashSet<T> Of<T>(T first, params T[] rest)
+    {
+        var set = new HashSet<T> { first };
+        set.UnionWith(rest);
+        return set;
+    }
+
+    /// <summary>A first element C# declares nullable, as Java's may be: Java throws on null.</summary>
+    public static HashSet<T> Of<T>(T? first, params T[] rest) where T : struct =>
+        Of(first ?? throw new NullReferenceException(), rest);
+
+    /// <summary>allOf: an enum's values, or a class's that C# declares for an enum with bodies, its static Values().</summary>
+    public static HashSet<T> AllOf<T>()
+    {
+        if (typeof(T).IsEnum) return new HashSet<T>((T[]) Enum.GetValues(typeof(T)));
+        var values = typeof(T).GetMethod("Values", BindingFlags.Public | BindingFlags.Static, Type.EmptyTypes)
+                     ?? throw new ArgumentException(typeof(T) + " is no enum");
+        return new HashSet<T>((T[]) values.Invoke(null, null)!);
+    }
+
+    public static HashSet<T> ComplementOf<T>(ISet<T> other)
+    {
+        var set = AllOf<T>();
+        set.ExceptWith(other);
+        return set;
+    }
+}
+
+/// <summary>
 /// java.lang.Runtime: the memory figures of the managed heap, and exec, a process of the command and its arguments,
 /// its standard streams redirected (iText commons's SystemUtil).
 /// </summary>

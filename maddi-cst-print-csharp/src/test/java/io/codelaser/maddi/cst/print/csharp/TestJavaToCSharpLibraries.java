@@ -1637,6 +1637,39 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * EnumSet.of a first element and the rest as an array, allOf and complementOf (iText sign's ValidatorContexts):
+     * JavaCompat's JavaEnumSets, HashSets. Java's run and .NET's print the same.
+     */
+    @Test
+    public void enumSets() {
+        String cs = behaves("Contexts", """
+                package org.example.contexts;
+                import java.util.EnumSet;
+                public class Contexts {
+                    enum Kind { OCSP, CRL, CHAIN, TIMESTAMP }
+                    private final EnumSet<Kind> set;
+                    private Contexts(EnumSet<Kind> set) { this.set = set; }
+                    static Contexts of(Kind first, Kind... rest) { return new Contexts(EnumSet.<Kind>of(first, rest)); }
+                    static Contexts all() { return new Contexts(EnumSet.<Kind>allOf(Kind.class)); }
+                    static Contexts complementOf(Contexts other) {
+                        return new Contexts(EnumSet.<Kind>complementOf(other.set));
+                    }
+                    public static void main(String[] args) {
+                        Contexts some = of(Kind.CRL, Kind.TIMESTAMP);
+                        Contexts rest = complementOf(some);
+                        Contexts one = of(Kind.CHAIN);
+                        EnumSet<Kind> pair = EnumSet.of(Kind.OCSP, Kind.CRL);
+                        System.out.println(some.set.size() + " " + all().set.size() + " " + rest.set.size() + " "
+                                           + rest.set.contains(Kind.OCSP) + " " + rest.set.contains(Kind.CRL) + " "
+                                           + one.set.size() + " " + pair.size());
+                    }
+                }
+                """);
+        contains(cs, "JavaEnumSets.Of(first, rest)");
+        contains(cs, "JavaEnumSets.AllOf<Kind>()");
+    }
+
+    /**
      * A PrintWriter over a writer is the writer itself, over a stream a StreamWriter (C#'s TextWriter is abstract;
      * iText kernel's XmlDomWriter); an OutputStreamWriter of a charset's name has JavaCharsets.ForName's encoding,
      * without a byte order mark (XMPSerializerRDF). Java's run and .NET's print the same.
