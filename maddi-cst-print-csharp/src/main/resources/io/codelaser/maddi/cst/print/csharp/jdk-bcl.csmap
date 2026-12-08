@@ -1837,6 +1837,16 @@ member java.nio.file.Files.createTempDirectory/3 -> JavaFiles.CreateTempDirector
 member java.nio.file.Files.copy(Path,Path,CopyOption[]) -> JavaFiles.Copy($*) using Maddi.JavaCompat
 member java.nio.file.Files.delete/1 -> JavaFiles.Delete($1) using Maddi.JavaCompat
 member java.nio.file.Files.deleteIfExists/1 -> JavaFiles.DeleteIfExists($1) using Maddi.JavaCompat
+member java.nio.file.Files.isReadable/1 -> JavaFiles.IsReadable($1) using Maddi.JavaCompat
+member java.nio.file.Files.isWritable/1 -> JavaFiles.IsWritable($1) using Maddi.JavaCompat
+member java.nio.file.Files.size/1 -> JavaFiles.Size($1) using Maddi.JavaCompat
+member java.nio.file.Files.getLastModifiedTime/2 -> JavaFiles.GetLastModifiedTime($1) using Maddi.JavaCompat
+member java.nio.file.Files.probeContentType/1 -> JavaFiles.ProbeContentType($1) using Maddi.JavaCompat
+# a FileTime is its instant; NoSuchFileException is what .NET throws for a missing file
+type java.nio.file.attribute.FileTime -> DateTimeOffset using System
+member java.nio.file.attribute.FileTime.toMillis/0 -> $0.ToUnixTimeMilliseconds()
+member java.nio.file.attribute.FileTime.toInstant/0 -> $0
+type java.nio.file.NoSuchFileException -> FileNotFoundException using System.IO
 
 # ---------------------------------------------------------------- concurrency
 # Futures as tasks, executors as task schedulers, latches and locks.

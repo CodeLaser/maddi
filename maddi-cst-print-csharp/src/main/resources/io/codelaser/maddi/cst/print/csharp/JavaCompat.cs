@@ -7589,6 +7589,52 @@ public enum JavaStandardCopyOption
 /// </summary>
 public static class JavaFiles
 {
+    /// <summary>Files.isReadable: the file or directory exists (and is opened for reading where a file).</summary>
+    public static bool IsReadable(FileInfo path)
+    {
+        if (Directory.Exists(path.FullName)) return true;
+        if (!File.Exists(path.FullName)) return false;
+        try
+        {
+            using var stream = File.Open(path.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Files.isWritable: the file or directory exists and is not read-only.</summary>
+    public static bool IsWritable(FileInfo path)
+    {
+        if (Directory.Exists(path.FullName)) return true;
+        path.Refresh();
+        return path.Exists && !path.IsReadOnly;
+    }
+
+    /// <summary>Files.size: the file's length; a missing one throws, Java's NoSuchFileException.</summary>
+    public static long Size(FileInfo path)
+    {
+        if (Directory.Exists(path.FullName)) return 0;
+        path.Refresh();
+        if (!path.Exists) throw new FileNotFoundException(path.FullName, path.FullName);
+        return path.Length;
+    }
+
+    /// <summary>Files.getLastModifiedTime: a FileTime, the instant; a missing file throws, as Java's.</summary>
+    public static DateTimeOffset GetLastModifiedTime(FileInfo path)
+    {
+        if (!File.Exists(path.FullName) && !Directory.Exists(path.FullName))
+        {
+            throw new FileNotFoundException(path.FullName, path.FullName);
+        }
+        return new DateTimeOffset(File.GetLastWriteTimeUtc(path.FullName), TimeSpan.Zero);
+    }
+
+    /// <summary>Files.probeContentType: the type of the name's extension (URLConnection's table), else null.</summary>
+    public static string? ProbeContentType(FileInfo path) => JavaURLConnection.GuessContentTypeFromName(path.Name);
+
     /// <summary>Files.createTempFile: a new empty file in the temporary directory, prefix, digits, suffix (".tmp" for null).</summary>
     public static FileInfo CreateTempFile(string? prefix, string? suffix) => CreateTempFile(null, prefix, suffix);
 

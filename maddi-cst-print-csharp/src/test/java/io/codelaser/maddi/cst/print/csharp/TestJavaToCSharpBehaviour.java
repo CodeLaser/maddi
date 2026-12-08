@@ -2471,6 +2471,40 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
     }
 
     /**
+     * Files.isReadable, isWritable, size and getLastModifiedTime of a path, File.toPath, and a missing file's
+     * NoSuchFileException (nacos's FileSystemResource, PathResource): the compatibility library's, the exception
+     * .NET's FileNotFoundException. Java's run and .NET's print the same.
+     */
+    @Test
+    public void filesAttributes() {
+        behaves("Attributes", """
+                package org.example.attributes;
+                import java.io.File;
+                import java.io.IOException;
+                import java.nio.file.Files;
+                import java.nio.file.NoSuchFileException;
+                import java.nio.file.Path;
+                public class Attributes {
+                    public static void main(String[] args) throws IOException {
+                        Path p = Files.createTempFile("attr", ".txt");
+                        Files.writeString(p, "hello");
+                        System.out.println(Files.isReadable(p) + " " + Files.isWritable(p) + " " + Files.size(p)
+                            + " " + (Files.getLastModifiedTime(p).toMillis() > 0));
+                        Files.delete(p);
+                        Path missing = new File(p.toString()).toPath();
+                        System.out.println(Files.isReadable(missing) + " " + Files.isWritable(missing));
+                        try {
+                            Files.size(missing);
+                            System.out.println("size");
+                        } catch (NoSuchFileException e) {
+                            System.out.println("missing");
+                        }
+                    }
+                }
+                """);
+    }
+
+    /**
      * A compound assignment to an array's element of a byte, a short or a char with an int that does not fit,
      * {@code bytes[i] |= 255} (iText kernel's PdfType0Font, CCITTFaxDecodeFilter): Java narrows the result, C# accepts
      * the operand narrowed, {@code unchecked((sbyte) 255)}, which for {@code + - * & | ^} gives the same low bits.
