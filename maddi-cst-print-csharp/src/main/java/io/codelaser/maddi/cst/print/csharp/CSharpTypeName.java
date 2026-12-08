@@ -776,7 +776,10 @@ public final class CSharpTypeName {
     private static boolean ambiguousHere(TypeInfo typeInfo) {
         if (!CSharpNames.translated(typeInfo) || typeInfo.isAnonymous()) return false;
         TypeInfo top = CSharpNames.topLevel(typeInfo);
-        if (!CSharpContext.program().ambiguous(CSharpNames.type(top))) return false;
+        // a dependency's type named as one of System's, iText commons's Action beside System.Action (CS0104): the
+        // program's analysis has the module's own types only
+        String name = CSharpNames.type(top);
+        if (!CSharpContext.program().ambiguous(name) && !CSharpProgram.systemTypeName(name)) return false;
         TypeInfo current = CSharpContext.currentType();
         return current == null || !CSharpNames.namespace(current).equals(CSharpNames.namespace(typeInfo));
     }

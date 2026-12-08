@@ -216,6 +216,35 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(cs, "internal sealed class Join");
     }
 
+    /**
+     * A dependency's type named as one of System's, iText commons's Action (a delegate there), used from another
+     * namespace (iText sign's SafeCalling): C# finds Action ambiguous beside System.Action (CS0104), and the program's
+     * analysis knows the module's own types only, so the dependency's type is named in full.
+     */
+    @Test
+    public void dependencyTypeNamedAsSystemType() {
+        compile = false; // the dependency's Action is another file
+        List<TypeInfo> types = parseAll("""
+                package org.example.validation;
+                import org.example.utils.Action;
+                public class SafeCalling {
+                    public static void onLog(Action action, Runnable after) {
+                        action.execute();
+                        after.run();
+                    }
+                }
+                """, """
+                package org.example.utils;
+                public class Action {
+                    public void execute() {
+                    }
+                }
+                """);
+        // the program is the module: SafeCalling alone, Action is its dependency's
+        String cs = translate("DependencyTypeNamedAsSystemType", List.of(types.getFirst()));
+        contains(cs, "OnLog(Org.Example.Utils.Action action, Action after)");
+    }
+
     /** The primary types of several sources, the first's first: a program of more than one file. */
     private List<TypeInfo> parseAll(String first, String... others) {
         java.util.Map<String, String> sources = new java.util.LinkedHashMap<>();

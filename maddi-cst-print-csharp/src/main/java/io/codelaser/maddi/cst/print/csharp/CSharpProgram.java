@@ -941,6 +941,11 @@ public final class CSharpProgram {
         return Set.copyOf(ambiguous);
     }
 
+    /** One of System's types, which a file's {@code using System;} brings into scope beside the program's. */
+    static boolean systemTypeName(String simpleName) {
+        return SYSTEM_TYPES.contains(simpleName);
+    }
+
     /** A type of this simple name is qualified outside its namespace. */
     public boolean ambiguous(String simpleName) {
         return ambiguous.contains(simpleName);
