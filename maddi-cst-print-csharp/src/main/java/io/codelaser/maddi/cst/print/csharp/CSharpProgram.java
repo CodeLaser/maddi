@@ -464,10 +464,10 @@ public final class CSharpProgram {
 
     /**
      * Java's public class may extend a package-private one, {@code public final class Group0Mapping1CollectorBiNode
-     * extends AbstractGroupBiNode}; C#'s base class or interface is at least as accessible as the type (CS0060,
-     * CS0061). The supertypes of a public type that are not public, transitively, are printed public. So are the
-     * types that the signature of its public or protected member names: Java's {@code public XMPMetaImpl(XMPNode tree)}
-     * may take a package-private type, C#'s may not (CS0050–CS0053; iText kernel's XMPMetaImpl, Clipper's OutRec).
+     * extends AbstractGroupBiNode}; C#'s base class, and an interface's base interface, is at least as accessible as
+     * the type (CS0060, CS0061). Those of a public type that are not public, transitively, are printed public. So are
+     * the types that the signature of its public or protected member names: Java's {@code public XMPMetaImpl(XMPNode
+     * tree)} may take a package-private type, C#'s may not (CS0050–CS0053; iText kernel's XMPMetaImpl, Clipper's OutRec).
      */
     private static Set<TypeInfo> exposedBases(List<TypeInfo> all) {
         Set<TypeInfo> exposed = new HashSet<>();
@@ -479,7 +479,9 @@ public final class CSharpProgram {
         while (!todo.isEmpty()) {
             TypeInfo t = todo.pop();
             if (!seen.add(t)) continue;
-            List<ParameterizedType> supers = new ArrayList<>(t.interfacesImplemented());
+            // a class's base class (CS0060), an interface's base interfaces (CS0061); a class's interfaces may be less
+            // accessible than it (Spectre.Console's public SelectionPrompt<T> implements an internal interface)
+            List<ParameterizedType> supers = new ArrayList<>(t.isInterface() ? t.interfacesImplemented() : List.of());
             if (t.parentClass() != null) supers.add(t.parentClass());
             for (ParameterizedType s : supers) {
                 TypeInfo st = s.typeInfo();

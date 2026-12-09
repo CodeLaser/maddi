@@ -267,6 +267,10 @@ public final class CSharpExpressionPrinter {
                     .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST);
         }
         OutputBuilder operand = operand(cast.precedence(), cast.expression(), q);
+        // (SByteEnum) (-123): C# reads (SByteEnum) -123 as a subtraction (CS0075, FluentValidation's EnumValidatorTests)
+        if (unwrap(cast.expression()) instanceof ConstantExpression<?> c && !(c instanceof NullConstant) && negative(c)) {
+            operand = parenthesized(operand);
+        }
         // a method's own type parameter has no T?: the null goes through (T) x! as it does through Java's cast
         boolean asserted = nullable && CSharpNullability.toMethodTypeParameter(cast);
         return b.add(asserted ? CSharpNullability.asserted(cast.expression(), operand) : operand);

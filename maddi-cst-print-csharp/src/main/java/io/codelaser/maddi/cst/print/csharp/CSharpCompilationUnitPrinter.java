@@ -115,17 +115,24 @@ public record CSharpCompilationUnitPrinter(CompilationUnit compilationUnit, bool
         usings.remove("");
 
         OutputBuilder out = new OutputBuilderImpl();
+        // a library type of an assembly referenced under an extern alias, V3::MessagePack.ExtensionHeader: the
+        // library mapping's using is the directive, extern alias V3, which comes before the usings
+        List<String> externAliases = usings.stream().filter(u -> u.startsWith(EXTERN_ALIAS)).toList();
+        usings.removeAll(externAliases);
+        externAliases.forEach(u -> out.add(new TextImpl(u)).add(SymbolEnum.SEMICOLON).add(SpaceEnum.NEWLINE));
         usings.forEach(u -> out.add(CSharpKeyword.USING).add(SpaceEnum.ONE).add(new TextImpl(u))
                 .add(SymbolEnum.SEMICOLON).add(SpaceEnum.NEWLINE));
         usingStatics.forEach(u -> out.add(CSharpKeyword.USING).add(SpaceEnum.ONE).add(KeywordImpl.STATIC)
                 .add(SpaceEnum.ONE).add(new TextImpl(u)).add(SymbolEnum.SEMICOLON).add(SpaceEnum.NEWLINE));
         if (!namespace.isEmpty()) {
-            if (!usings.isEmpty() || !usingStatics.isEmpty()) out.add(SpaceEnum.NEWLINE);
+            if (!usings.isEmpty() || !usingStatics.isEmpty() || !externAliases.isEmpty()) out.add(SpaceEnum.NEWLINE);
             out.add(CSharpKeyword.NAMESPACE).add(SpaceEnum.ONE).add(new TextImpl(namespace)).add(SymbolEnum.SEMICOLON)
                     .add(SpaceEnum.NEWLINE);
         }
         return out.add(types);
     }
+
+    static final String EXTERN_ALIAS = "extern alias ";
 
     private static boolean library(String qualifiedName) {
         return qualifiedName.startsWith("java.") || qualifiedName.startsWith("javax.");

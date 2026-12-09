@@ -734,9 +734,12 @@ public final class CSharpStatementPrinter {
             // a block arm's statements are the section's
             List<Statement> statements = body instanceof Block block
                     ? CstQueries.own(block.statements()) : List.of(body);
+            // the labels first: they declare the pattern variable the statements use, case IMethodSymbol method2
+            // (Jint's ParseContext, where each arm's is called method)
+            List<OutputBuilder> labels = entryLabels(entry, q);
             List<OutputBuilder> lines = new ArrayList<>(statements.stream().map(s -> print(s, q)).toList());
             if (!endsInJump(statements)) lines.add(new OutputBuilderImpl().add(KeywordImpl.BREAK).add(SymbolEnum.SEMICOLON));
-            sections.add(section(entryLabels(entry, q), lines));
+            sections.add(section(labels, lines));
         }
         return switchStatement(sw.expression(), sections, q);
     }
