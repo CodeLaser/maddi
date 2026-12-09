@@ -83,6 +83,14 @@ internal class KotlinReferenceRegistry {
         if (psi != null) targetOf[psi] = info
     }
 
+    // a lambda's declared parameter: every ParameterInfo its declaration became -- a lambda off the null-safe spine is
+    // converted twice (KotlinBodyConverter), so a use is recorded under each, and whichever the tree kept finds it
+    private val lambdaParametersOf = IdentityHashMap<PsiElement, MutableList<Info>>()
+
+    fun lambdaParameter(psi: PsiElement, parameter: Info) {
+        lambdaParametersOf.getOrPut(psi) { ArrayList() } += parameter
+    }
+
     fun defaults(declaration: PsiElement, method: MethodInfo) {
         defaultsOf[declaration] = method
     }
@@ -121,8 +129,9 @@ internal class KotlinReferenceRegistry {
                 val host = hostFor(reference) ?: return@walk
                 val identifier = sourceOf(runtime, reference.getReferencedNameElement(), "-")
                 // a declaration in Java source has no PSI of ours: the Java front end's Info for it
-                val targets = symbols.mapNotNull { symbol ->
-                    declarationPsi(symbol)?.let { targetOf[it] } ?: javaTarget(symbol)
+                val targets = symbols.flatMap { symbol ->
+                    declarationPsi(symbol)?.let { lambdaParametersOf[it] ?: targetOf[it]?.let(::listOf) }
+                        ?: listOfNotNull(javaTarget(symbol))
                 }.distinct()
                 targets.forEach { target -> recorded.getOrPut(host) { ArrayList() } += target to identifier }
                 // a use of a local: recorded on the same host, under every CST variable its declaration became

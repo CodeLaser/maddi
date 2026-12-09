@@ -257,6 +257,10 @@ internal class KotlinBodyConverter(
     // declaration can be recorded under it (KotlinReferenceRegistry.local)
     var localDeclared: (PsiElement, LocalVariable) -> Unit = { _, _ -> }
 
+    // set by KotlinScan: a lambda's explicitly declared parameter, with its declaration, so it gets a source with its
+    // declared name and the uses K2 resolves to it are recorded on the host (KotlinReferenceRegistry.lambdaParameter)
+    var lambdaParameterDeclared: (KtParameter, ParameterInfo) -> Unit = { _, _ -> }
+
     /**
      * Calls bound to an overload NONE of whose parameter types the arguments fit — a guess, kept because
      * some callee is better than none, and counted because the CST cannot show it. ⚠ It is the blind spot
@@ -4952,7 +4956,9 @@ internal class KotlinBodyConverter(
                     ?: functionType?.parameterTypes?.getOrNull(i)?.let { mapType(it, enclosingType) }
                     ?: runtime.objectParameterizedType()
                 // a destructured parameter `(a, b) ->` is ONE parameter on the JVM; its entries become locals below
-                samBuilder.addParameter(p.name ?: if (p.destructuringDeclaration != null) "\$dstr$i" else "p$i", type)
+                val parameterInfo =
+                    samBuilder.addParameter(p.name ?: if (p.destructuringDeclaration != null) "\$dstr$i" else "p$i", type)
+                if (p.destructuringDeclaration == null && p.nameIdentifier != null) lambdaParameterDeclared(p, parameterInfo)
                 outputVariants.add(runtime.lambdaOutputVariantEmpty())
             }
         } else if (functionType != null && functionType.parameterTypes.size == 1) {
