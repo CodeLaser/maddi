@@ -691,8 +691,10 @@ public final class CSharpTypeName {
         if (pt.isBoxedExcludingVoid()) return true;
         TypeInfo typeInfo = pt.typeInfo();
         // a struct or an enum the mapping makes of a JDK type, DateTime of a Date, JavaUnicodeScript of
-        // Character.UnicodeScript: nullable unless the policy has it as the value; before a JDK enum's zero instance
-        if (!CSharpNames.translated(typeInfo)) {
+        // Character.UnicodeScript: nullable unless the policy has it as the value; before a JDK enum's zero instance.
+        // Not a C# front end's own struct, System.TimeSpan, which the BCL mapping names TimeSpan too (Polly's
+        // DelayAsync(TimeSpan delay) printed TimeSpan?, CS1503): its zero instance decides, below
+        if (!CSharpNames.translated(typeInfo) && !(typeInfo.hasZeroInstance() && !typeInfo.typeNature().isEnum())) {
             LibraryMapping.TypeMapping mapped = CSharpContext.libraries().type(typeInfo);
             if (mapped != null && !mapped.ofArgument() && STRUCTS.contains(mapped.name())) {
                 return CSharpContext.program().valueReferences() == CSharpProgram.ValueReferences.NULLABLE;
