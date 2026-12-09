@@ -54,8 +54,8 @@ public class CompilationUnitImpl extends ElementImpl implements CompilationUnit 
     private final List<AnnotationExpression> packageAnnotations;
     private final List<AnnotationExpression> moduleAnnotations;
     // C#: the text the compiler does not see, and a generated file (see the interface); carried by every copy
-    private List<Source> excludedRegions = List.of();
-    private boolean generated;
+    private final List<Source> excludedRegions;
+    private final boolean generated;
 
     public CompilationUnitImpl(SourceSet sourceSet,
                                URI uri,
@@ -79,6 +79,24 @@ public class CompilationUnitImpl extends ElementImpl implements CompilationUnit 
                                List<Comment> trailingComments,
                                List<AnnotationExpression> packageAnnotations,
                                List<AnnotationExpression> moduleAnnotations) {
+        this(sourceSet, uri, comments, source, importStatements, packageName, fingerPrint, trailingComments,
+                packageAnnotations, moduleAnnotations, List.of(), false);
+    }
+
+    public CompilationUnitImpl(SourceSet sourceSet,
+                               URI uri,
+                               List<Comment> comments,
+                               Source source,
+                               List<ImportStatement> importStatements,
+                               String packageName,
+                               FingerPrint fingerPrint,
+                               List<Comment> trailingComments,
+                               List<AnnotationExpression> packageAnnotations,
+                               List<AnnotationExpression> moduleAnnotations,
+                               List<Source> excludedRegions,
+                               boolean generated) {
+        this.excludedRegions = excludedRegions;
+        this.generated = generated;
         this.sourceSet = sourceSet;
         this.packageAnnotations = packageAnnotations;
         this.moduleAnnotations = moduleAnnotations;
@@ -113,11 +131,6 @@ public class CompilationUnitImpl extends ElementImpl implements CompilationUnit 
         return generated;
     }
 
-    private CompilationUnitImpl withMarks(List<Source> excludedRegions, boolean generated) {
-        this.excludedRegions = excludedRegions;
-        this.generated = generated;
-        return this;
-    }
 
     @Override
     public boolean equals(Object o) {
@@ -242,8 +255,8 @@ public class CompilationUnitImpl extends ElementImpl implements CompilationUnit 
      */
     public CompilationUnitImpl rewireWithoutTypes(InfoMapView infoMap) {
         CompilationUnitImpl copy = new CompilationUnitImpl(sourceSet, uri, rewireComments(infoMap),
-                rewireSource(infoMap), importStatements, packageName, fingerPrint.getOrDefaultNull(), trailingComments);
-        copy.withMarks(excludedRegions, generated);
+                rewireSource(infoMap), importStatements, packageName, fingerPrint.getOrDefaultNull(), trailingComments,
+                List.of(), List.of(), excludedRegions, generated);
         if (moduleInfo.isSet()) copy.setModuleInfo(moduleInfo.get());
         return copy;
     }
@@ -344,15 +357,15 @@ public class CompilationUnitImpl extends ElementImpl implements CompilationUnit 
         @Override
         public CompilationUnit build() {
             return new CompilationUnitImpl(sourceSet, uri, comments, source, List.copyOf(importStatements), packageName,
-                    fingerPrint, List.copyOf(trailingComments), packageAnnotations, moduleAnnotations)
-                    .withMarks(excludedRegions, generated);
+                    fingerPrint, List.copyOf(trailingComments), packageAnnotations, moduleAnnotations, excludedRegions,
+                    generated);
         }
     }
 
     @Override
     public CompilationUnit copy() {
         return new CompilationUnitImpl(sourceSet, uri, comments, source, importStatements, packageName,
-                fingerPrint.getOrDefaultNull(), trailingComments, packageAnnotations, moduleAnnotations)
-                .withMarks(excludedRegions, generated);
+                fingerPrint.getOrDefaultNull(), trailingComments, packageAnnotations, moduleAnnotations, excludedRegions,
+                generated);
     }
 }
