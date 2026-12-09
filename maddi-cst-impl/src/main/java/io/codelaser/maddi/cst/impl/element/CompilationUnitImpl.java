@@ -53,6 +53,9 @@ public class CompilationUnitImpl extends ElementImpl implements CompilationUnit 
     // a unit loaded from a class file: its package's and its module's annotations (see the interface)
     private final List<AnnotationExpression> packageAnnotations;
     private final List<AnnotationExpression> moduleAnnotations;
+    // C#: the text the compiler does not see, and a generated file (see the interface); carried by every copy
+    private List<Source> excludedRegions = List.of();
+    private boolean generated;
 
     public CompilationUnitImpl(SourceSet sourceSet,
                                URI uri,
@@ -98,6 +101,22 @@ public class CompilationUnitImpl extends ElementImpl implements CompilationUnit 
     @Override
     public List<AnnotationExpression> moduleAnnotations() {
         return moduleAnnotations;
+    }
+
+    @Override
+    public List<Source> excludedRegions() {
+        return excludedRegions;
+    }
+
+    @Override
+    public boolean generated() {
+        return generated;
+    }
+
+    private CompilationUnitImpl withMarks(List<Source> excludedRegions, boolean generated) {
+        this.excludedRegions = excludedRegions;
+        this.generated = generated;
+        return this;
     }
 
     @Override
@@ -224,6 +243,7 @@ public class CompilationUnitImpl extends ElementImpl implements CompilationUnit 
     public CompilationUnitImpl rewireWithoutTypes(InfoMapView infoMap) {
         CompilationUnitImpl copy = new CompilationUnitImpl(sourceSet, uri, rewireComments(infoMap),
                 rewireSource(infoMap), importStatements, packageName, fingerPrint.getOrDefaultNull(), trailingComments);
+        copy.withMarks(excludedRegions, generated);
         if (moduleInfo.isSet()) copy.setModuleInfo(moduleInfo.get());
         return copy;
     }
@@ -242,6 +262,20 @@ public class CompilationUnitImpl extends ElementImpl implements CompilationUnit 
         private final List<Comment> trailingComments = new ArrayList<>();
         private List<AnnotationExpression> packageAnnotations = List.of();
         private List<AnnotationExpression> moduleAnnotations = List.of();
+        private List<Source> excludedRegions = List.of();
+        private boolean generated;
+
+        @Override
+        public CompilationUnit.Builder setExcludedRegions(List<Source> regions) {
+            this.excludedRegions = List.copyOf(regions);
+            return this;
+        }
+
+        @Override
+        public CompilationUnit.Builder setGenerated(boolean generated) {
+            this.generated = generated;
+            return this;
+        }
 
         @Override
         public CompilationUnit.Builder setPackageAnnotations(List<AnnotationExpression> annotations) {
@@ -310,13 +344,15 @@ public class CompilationUnitImpl extends ElementImpl implements CompilationUnit 
         @Override
         public CompilationUnit build() {
             return new CompilationUnitImpl(sourceSet, uri, comments, source, List.copyOf(importStatements), packageName,
-                    fingerPrint, List.copyOf(trailingComments), packageAnnotations, moduleAnnotations);
+                    fingerPrint, List.copyOf(trailingComments), packageAnnotations, moduleAnnotations)
+                    .withMarks(excludedRegions, generated);
         }
     }
 
     @Override
     public CompilationUnit copy() {
         return new CompilationUnitImpl(sourceSet, uri, comments, source, importStatements, packageName,
-                fingerPrint.getOrDefaultNull(), trailingComments, packageAnnotations, moduleAnnotations);
+                fingerPrint.getOrDefaultNull(), trailingComments, packageAnnotations, moduleAnnotations)
+                .withMarks(excludedRegions, generated);
     }
 }
