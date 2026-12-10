@@ -186,7 +186,7 @@ joda-time it marks, with `dependentReturnValue = true`:
 
 How the list was made: a scan of every public method of joda-time 2.15.0 whose return expression reaches a parameter
 (directly, through a local variable, a cast, a conditional or another method), leaving out return types the hints
-state immutable; 56 hits, each read in the source. The other hits return a new object (`Chronology.get(partial,
+state immutable; 37 methods, each read in the source. The other hits return a new object (`Chronology.get(partial,
 instant)` returns a new `int[]`, the converter lookups return a converter), or `this` (the builders).
 
 Checked by `TestJodaTimeHints`, method `interval`: without the edit the `MutableInterval` passed in comes out
