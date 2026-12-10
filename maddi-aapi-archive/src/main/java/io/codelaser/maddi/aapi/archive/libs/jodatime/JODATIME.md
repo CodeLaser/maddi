@@ -169,6 +169,31 @@ not done.
   serves the mutable classes; and `DateTimeZone`, stated immutable, has three static `@Modified` methods (`setDefault`,
   `setProvider`, `setNameProvider`), which change joda-time's global configuration. Both are what joda-time does.
 
+## Hand edits: arguments a method may return
+
+Analysing joda-time's source, maddi links the result of a method to an argument it returns. The composed hints do not
+carry that link: the hint printer writes `@Independent(dependentReturnValue = true)` only from a value that the
+analysis of source code never fills (maddi-mod#222, `TestReturnedArgumentModified`). A project calling such a method
+and writing into the result would then be computed as leaving its own argument unmodified.
+
+`corpus/scripts/returned-argument-hint-edits.py` (maddi) adds the annotation to the composed hint files. For
+joda-time it marks, with `dependentReturnValue = true`:
+
+| method | what it returns |
+|---|---|
+| `DateTimeUtils.getReadableInterval(interval)` | `interval` itself when it is not null; a `MutableInterval` passed in comes back |
+| `add`, `addWrapField`, `addWrapPartial`, `set(partial, index, int[] values, int)` and `set(partial, index, int[] values, String, Locale)` of `DateTimeField`, `BaseDateTimeField`, `DelegatedDateTimeField`, `UnsupportedDateTimeField`, `ZeroIsMaxDateTimeField` | the `values` array it was given, after writing into it (`UnsupportedDateTimeField` throws instead) |
+
+How the list was made: a scan of every public method of joda-time 2.15.0 whose return expression reaches a parameter
+(directly, through a local variable, a cast, a conditional or another method), leaving out return types the hints
+state immutable; 56 hits, each read in the source. The other hits return a new object (`Chronology.get(partial,
+instant)` returns a new `int[]`, the converter lookups return a converter), or `this` (the builders).
+
+Checked by `TestJodaTimeHints`, method `interval`: without the edit the `MutableInterval` passed in comes out
+unmodified, with it modified. Writing into the returned `int[]` still comes out unmodified, a maddi bug pinned by
+`TestResultOfReturnedArgumentWritten` (maddi-mod#222); it does no harm here, because these methods already state
+`values` as modified.
+
 ## The rules
 
 `corpus/scripts/jodatime-expected-table.py` (maddi) writes the table from the source run; its header lists, for every
@@ -209,7 +234,9 @@ added to `ComposeAnalysisHints` for joda-time. No other library's table has such
    `-Pmaddi.compose.target=io.codelaser.maddi.aapi.archive.libs.jodatime`
    `-Pmaddi.compose.out=<tmp> -Pmaddi.compose.preload=<results>/2.15.0 -Pmaddi.compose.notes=<this file>`,
    then copy the `*.java` here.
-5. `:maddi-aapi-archive:compileJava`, then `:maddi-aapi-parser:compileAnalysisHints`, then
+5. `python3 corpus/scripts/returned-argument-hint-edits.py maddi-aapi-archive/src/main/java/io/codelaser/maddi/aapi/archive/libs`
+   (maddi): the hand edits of §Hand edits.
+6. `:maddi-aapi-archive:compileJava`, then `:maddi-aapi-parser:compileAnalysisHints`, then
    `TestAnalysisHintsCompiler` / `TestAnalysisHintsComposer`, `TestJodaTimeHints` and the Gradle task
    `testJodaTime16` (maddi-modification-analyzer).
 
