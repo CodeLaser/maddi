@@ -113,7 +113,7 @@ public class OrgJodaTimeField {
         //override from org.joda.time.DateTimeField
         @Independent @NotModified
 
-        int[] add(@Independent @NotModified ReadablePartial arg0, int arg1, @Independent @Modified int[] arg2, int arg3) {
+        int[] add(@Independent @NotModified ReadablePartial arg0, int arg1, @Independent(dependentReturnValue = true) @Modified int[] arg2, int arg3) {
             return null;
         }
 
@@ -127,7 +127,7 @@ public class OrgJodaTimeField {
         int[] addWrapField(
             @Independent(hc = true) @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent(hc = true) @Modified int[] arg2,
+            @Independent(dependentReturnValue = true) @Modified int[] arg2,
             int arg3) { return null; }
 
         //override from org.joda.time.DateTimeField
@@ -136,7 +136,7 @@ public class OrgJodaTimeField {
         int[] addWrapPartial(
             @Independent @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent @Modified int[] arg2,
+            @Independent(dependentReturnValue = true) @Modified int[] arg2,
             int arg3) { return null; }
 
         //override from org.joda.time.DateTimeField
@@ -325,14 +325,14 @@ public class OrgJodaTimeField {
         int[] set(
             @Independent @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent @Modified int[] arg2,
+            @Independent(dependentReturnValue = true) @Modified int[] arg2,
             String arg3,
             @Independent @NotModified Locale arg4) { return null; }
 
         //override from org.joda.time.DateTimeField
         @Independent @NotModified
 
-        int[] set(@Independent @NotModified ReadablePartial arg0, int arg1, @Independent @Modified int[] arg2, int arg3) {
+        int[] set(@Independent @NotModified ReadablePartial arg0, int arg1, @Independent(dependentReturnValue = true) @Modified int[] arg2, int arg3) {
             return null;
         }
 
@@ -493,7 +493,7 @@ public class OrgJodaTimeField {
         //override from org.joda.time.DateTimeField
         @Independent @NotModified
 
-        int[] add(@Independent @NotModified ReadablePartial arg0, int arg1, @Independent @Modified int[] arg2, int arg3) {
+        int[] add(@Independent @NotModified ReadablePartial arg0, int arg1, @Independent(dependentReturnValue = true) @Modified int[] arg2, int arg3) {
             return null;
         }
 
@@ -507,7 +507,7 @@ public class OrgJodaTimeField {
         int[] addWrapField(
             @Independent(hc = true) @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent(hc = true) @Modified int[] arg2,
+            @Independent(dependentReturnValue = true) @Modified int[] arg2,
             int arg3) { return null; }
 
         //override from org.joda.time.DateTimeField
@@ -516,7 +516,7 @@ public class OrgJodaTimeField {
         int[] addWrapPartial(
             @Independent @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent @Modified int[] arg2,
+            @Independent(dependentReturnValue = true) @Modified int[] arg2,
             int arg3) { return null; }
 
         //override from org.joda.time.DateTimeField
@@ -709,14 +709,14 @@ public class OrgJodaTimeField {
         int[] set(
             @Independent @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent @Modified int[] arg2,
+            @Independent(dependentReturnValue = true) @Modified int[] arg2,
             String arg3,
             @Independent @NotModified Locale arg4) { return null; }
 
         //override from org.joda.time.DateTimeField
         @Independent @NotModified
 
-        int[] set(@Independent @NotModified ReadablePartial arg0, int arg1, @Independent @Modified int[] arg2, int arg3) {
+        int[] set(@Independent @NotModified ReadablePartial arg0, int arg1, @Independent(dependentReturnValue = true) @Modified int[] arg2, int arg3) {
             return null;
         }
 
@@ -1500,7 +1500,7 @@ public class OrgJodaTimeField {
         int[] add(
             @Independent @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent @NotModified int[] arg2,
+            @Independent(dependentReturnValue = true) @NotModified int[] arg2,
             int arg3) { return null; }
 
         //override from org.joda.time.DateTimeField
@@ -1513,7 +1513,7 @@ public class OrgJodaTimeField {
         int[] addWrapField(
             @Independent @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent @NotModified int[] arg2,
+            @Independent(dependentReturnValue = true) @NotModified int[] arg2,
             int arg3) { return null; }
 
         //override from org.joda.time.DateTimeField
@@ -1522,7 +1522,7 @@ public class OrgJodaTimeField {
         int[] addWrapPartial(
             @Independent @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent @NotModified int[] arg2,
+            @Independent(dependentReturnValue = true) @NotModified int[] arg2,
             int arg3) { return null; }
 
         //override from org.joda.time.DateTimeField
@@ -1720,7 +1720,7 @@ public class OrgJodaTimeField {
         int[] set(
             @Independent @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent @NotModified int[] arg2,
+            @Independent(dependentReturnValue = true) @NotModified int[] arg2,
             String arg3,
             @Independent @NotModified Locale arg4) { return null; }
 
@@ -1730,7 +1730,7 @@ public class OrgJodaTimeField {
         int[] set(
             @Independent @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent @NotModified int[] arg2,
+            @Independent(dependentReturnValue = true) @NotModified int[] arg2,
             int arg3) { return null; }
 
         //override from java.lang.Object, org.joda.time.DateTimeField
@@ -1858,7 +1858,7 @@ public class OrgJodaTimeField {
         int[] addWrapField(
             @Independent(hc = true) @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent(hc = true) @Modified int[] arg2,
+            @Independent(dependentReturnValue = true) @Modified int[] arg2,
             int arg3) { return null; }
 
         //override from org.joda.time.DateTimeField, org.joda.time.field.BaseDateTimeField, org.joda.time.field.DecoratedDateTimeField

@@ -497,7 +497,7 @@ public class OrgJodaTime {
         @NotModified long add(long arg0, int arg1) { return 0L; }
         @NotModified long add(long arg0, long arg1) { return 0L; }
         @Independent @NotModified
-        int[] add(@Independent @NotModified ReadablePartial arg0, int arg1, @Independent @Modified int[] arg2, int arg3) {
+        int[] add(@Independent @NotModified ReadablePartial arg0, int arg1, @Independent(dependentReturnValue = true) @Modified int[] arg2, int arg3) {
             return null;
         }
         @NotModified long addWrapField(long arg0, int arg1) { return 0L; }
@@ -505,14 +505,14 @@ public class OrgJodaTime {
         int[] addWrapField(
             @Independent(hc = true) @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent(hc = true) @Modified int[] arg2,
+            @Independent(dependentReturnValue = true) @Modified int[] arg2,
             int arg3) { return null; }
 
         @Independent @NotModified
         int[] addWrapPartial(
             @Independent @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent @Modified int[] arg2,
+            @Independent(dependentReturnValue = true) @Modified int[] arg2,
             int arg3) { return null; }
         @NotModified int get(long arg0) { return 0; }
         @NotModified String getAsShortText(int arg0, @Independent @NotModified Locale arg1) { return null; }
@@ -581,12 +581,12 @@ public class OrgJodaTime {
         int[] set(
             @Independent @NotModified ReadablePartial arg0,
             int arg1,
-            @Independent @Modified int[] arg2,
+            @Independent(dependentReturnValue = true) @Modified int[] arg2,
             String arg3,
             @Independent @NotModified Locale arg4) { return null; }
 
         @Independent @NotModified
-        int[] set(@Independent @NotModified ReadablePartial arg0, int arg1, @Independent @Modified int[] arg2, int arg3) {
+        int[] set(@Independent @NotModified ReadablePartial arg0, int arg1, @Independent(dependentReturnValue = true) @Modified int[] arg2, int arg3) {
             return null;
         }
         @NotModified long setExtended(long arg0, int arg1) { return 0L; }
@@ -682,7 +682,7 @@ public class OrgJodaTime {
         static PeriodType getPeriodType(@Independent @NotModified PeriodType arg0) { return null; }
 
         @UnmodifiableView @Independent @NotModified
-        static ReadableInterval getReadableInterval(@Independent @NotModified ReadableInterval arg0) { return null; }
+        static ReadableInterval getReadableInterval(@Independent(dependentReturnValue = true) @NotModified ReadableInterval arg0) { return null; }
 
         @Independent @NotModified
         static DateTimeZone getZone(@Independent @NotModified DateTimeZone arg0) { return null; }
