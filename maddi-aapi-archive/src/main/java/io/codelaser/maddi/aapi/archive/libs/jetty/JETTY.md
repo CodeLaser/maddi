@@ -60,6 +60,30 @@ method stated modifying because other implementations write.
 
 `TestJettyHints` (maddi-mod) analyses a project calling jetty through the corrections.
 
+## Hand edits: arguments a method may return
+
+Analysing jetty's source, maddi links the result of a method to an argument it returns. The composed hints do not
+carry that link: the hint printer writes `@Independent(dependentReturnValue = true)` only from a value that the
+analysis of source code never fills (maddi-mod#222, `TestReturnedArgumentModified`). A project calling such a method
+and writing into the result would then be computed as leaving its own argument unmodified.
+
+`corpus/scripts/returned-argument-hint-edits.py` (maddi) adds the annotation to the composed hint files. For jetty:
+
+| method | annotation on the parameter | what it returns |
+|---|---|---|
+| `Request.getRequest(HttpServletRequest request)` (static) | `dependentReturnValue = true` | `request` itself when it is a `Request` |
+| `Ordering.order(List<Resource> jars)`, and its implementations `AbsoluteOrdering` and `RelativeOrdering` | `hcReturnValue = true`, replacing `absent = true` | a new list holding the `Resource` objects of `jars`; `RelativeOrdering` also keeps them in its own lists, not `jars` itself |
+
+How the list was made: a scan of every public method of jetty-server and jetty-webapp whose return expression reaches
+a parameter (directly, through a local variable, a cast, a conditional or another method), leaving out return types
+the hints state immutable; 14 methods, each read in the source. The others return a new object (a cookie, a session, a
+`File`, an input stream), or look up a map with the argument as key. `HashSessionManager.restoreSession(is, session)`
+returns `session`, but has no hint: its parameter type `HashedSession` is not public.
+
+Checked by `TestJettyHints`, method `handled`: `Request.getRequest(r).setHandled(true)` modifies `r`; without the
+edit it comes out unmodified. Writing into an element of the list `order` returns still comes out unmodified, a maddi
+bug pinned by `TestResultOfReturnedArgumentWritten` (maddi-mod#222).
+
 ## Regenerating
 
 1. Source: `git clone --depth 1 --branch jetty-7.3.0.v20110203 https://github.com/jetty/jetty.project.git
@@ -74,7 +98,9 @@ method stated modifying because other implementations write.
    `-Pmaddi.compose.target=io.codelaser.maddi.aapi.archive.libs.jetty`
    `-Pmaddi.compose.out=<tmp> -Pmaddi.compose.preload=<results>/7.3.0 -Pmaddi.compose.notes=<table>`,
    then copy the `*.java` here.
-5. `:maddi-aapi-parser:compileAnalysisHints`, then `TestJettyHints` (maddi-modification-analyzer).
+5. `python3 corpus/scripts/returned-argument-hint-edits.py maddi-aapi-archive/src/main/java/io/codelaser/maddi/aapi/archive/libs`
+   (maddi): the hand edits of §Hand edits.
+6. `:maddi-aapi-parser:compileAnalysisHints`, then `TestJettyHints` (maddi-modification-analyzer).
 
 Registries: `compileOnly` of jetty-webapp (without its servlet 2.5 API: javax.servlet-api 4.0.1 holds its types) and
 jetty-jmx in `maddi-aapi-archive`, on the class path through the existing `--add-reads` (jetty 7 jars name no module);

@@ -635,7 +635,7 @@
  {"name": "MgetRemotePort(47)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"immutableMethod":3,"independentMethod":2,"nonModifyingMethod":1,"nullabilityMethod":"N"}},
  {"name": "MgetRemoteUser(48)", "data":{"annotatedApi":1,"defaultsAnalyzer":1,"immutableMethod":3,"independentMethod":2,"nonModifyingMethod":0,"unmodifiableViewMethod":1}},
  {"name": "MgetRequest(49,javax.servlet.http.HttpServletRequest)", "data":{"annotatedApi":1,"defaultsAnalyzer":1,"independentMethod":2,"nonModifyingMethod":1}, "sub":
-  {"name": "Prequest(0)", "data":{"annotatedApi":1,"independentParameter":2,"unmodifiedParameter":1}}},
+  {"name": "Prequest(0)", "data":{"annotatedApi":1,"independentParameter":[0,{"-1":0}],"unmodifiedParameter":1}}},
  {"name": "MgetRequestDispatcher(50,java.lang.String)", "data":{"annotatedApi":1,"defaultsAnalyzer":1,"independentMethod":2,"nonModifyingMethod":1,"staticSideEffectsMethod":1}, "sub":
   {"name": "Ppath(0)", "data":{"annotatedApi":1,"immutableParameter":3,"independentParameter":2,"unmodifiedParameter":1}}},
  {"name": "MgetRequestURI(51)", "data":{"annotatedApi":1,"defaultsAnalyzer":1,"immutableMethod":3,"independentMethod":2,"nonModifyingMethod":0,"unmodifiableViewMethod":1}},

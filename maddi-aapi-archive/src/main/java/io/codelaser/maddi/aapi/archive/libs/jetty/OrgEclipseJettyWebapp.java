@@ -373,7 +373,7 @@ public class OrgEclipseJettyWebapp {
 
             //override from org.eclipse.jetty.webapp.Ordering
             @Independent(absent = true) @NotModified
-            List<Resource> order(@Independent(absent = true) @NotModified List<Resource> jars) { return null; }
+            List<Resource> order(@Independent(hcReturnValue = true) @NotModified List<Resource> jars) { return null; }
         }
 
         //static class RelativeOrdering implements Ordering
@@ -393,12 +393,12 @@ public class OrgEclipseJettyWebapp {
 
             //override from org.eclipse.jetty.webapp.Ordering
             @Independent(absent = true) @Modified
-            List<Resource> order(@Independent(absent = true) @NotModified List<Resource> jars) { return null; }
+            List<Resource> order(@Independent(hcReturnValue = true) @NotModified List<Resource> jars) { return null; }
         }
         @NotModified boolean hasOther() { return false; }
         @NotModified boolean isAbsolute() { return false; }
         @Independent(absent = true) @Modified
-        List<Resource> order(@Independent(absent = true) @NotModified List<Resource> arg0) { return null; }
+        List<Resource> order(@Independent(hcReturnValue = true) @NotModified List<Resource> arg0) { return null; }
     }
 
     //public class OverrideDescriptor extends WebDescriptor

@@ -1006,7 +1006,7 @@ public class OrgEclipseJettyServer {
         String getRemoteUser() { return null; }
 
         @Independent @NotModified
-        static Request getRequest(@Independent @NotModified HttpServletRequest request) { return null; }
+        static Request getRequest(@Independent(dependentReturnValue = true) @NotModified HttpServletRequest request) { return null; }
 
         //override from javax.servlet.ServletRequest
         @StaticSideEffects @Independent @NotModified

@@ -262,7 +262,7 @@
   {"name": "MhasOther(2)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"getSetField":["F_hasOther(1)",false,false],"immutableMethod":3,"independentMethod":2,"nonModifyingMethod":1,"nullabilityMethod":"N"}},
   {"name": "MisAbsolute(3)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"immutableMethod":3,"independentMethod":2,"nonModifyingMethod":1,"nullabilityMethod":"N"}},
   {"name": "Morder(4,java.util.List)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"nonModifyingMethod":1}, "sub":
-   {"name": "Pjars(0)", "data":{"annotatedApi":1,"containerParameter":1,"unmodifiedParameter":1}}}]},
+   {"name": "Pjars(0)", "data":{"annotatedApi":1,"containerParameter":1,"independentParameter":[1,{"-1":1}],"unmodifiedParameter":1}}}]},
  {"name": "SRelativeOrdering(1)", "data":{"annotatedApi":1,"defaultsAnalyzer":1}, "subs":[
   {"name": "C<init>(0,org.eclipse.jetty.webapp.MetaData)", "data":{"annotatedApi":1,"containerMethod":-1,"defaultsAnalyzer":1,"immutableMethod":2,"independentMethod":2,"nonModifyingMethod":0}, "sub":
    {"name": "PmetaData(0)", "data":{"annotatedApi":1,"unmodifiedParameter":0}}},
@@ -275,11 +275,11 @@
   {"name": "MhasOther(4)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"immutableMethod":3,"independentMethod":2,"nonModifyingMethod":1,"nullabilityMethod":"N"}},
   {"name": "MisAbsolute(7)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"immutableMethod":3,"independentMethod":2,"nonModifyingMethod":1,"nullabilityMethod":"N"}},
   {"name": "Morder(10,java.util.List)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"nonModifyingMethod":0}, "sub":
-   {"name": "Pjars(0)", "data":{"annotatedApi":1,"containerParameter":1,"unmodifiedParameter":1}}}]},
+   {"name": "Pjars(0)", "data":{"annotatedApi":1,"containerParameter":1,"independentParameter":[1,{"-1":1}],"unmodifiedParameter":1}}}]},
  {"name": "MhasOther(0)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"immutableMethod":3,"independentMethod":2,"nonModifyingMethod":1,"nullabilityMethod":"N"}},
  {"name": "MisAbsolute(1)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"immutableMethod":3,"independentMethod":2,"nonModifyingMethod":1,"nullabilityMethod":"N"}},
  {"name": "Morder(2,java.util.List)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"nonModifyingMethod":0}, "sub":
-  {"name": "Parg0(0)", "data":{"annotatedApi":1,"containerParameter":1,"unmodifiedParameter":1}}}]},
+  {"name": "Parg0(0)", "data":{"annotatedApi":1,"containerParameter":1,"independentParameter":[1,{"-1":1}],"unmodifiedParameter":1}}}]},
 
 {"name": "Torg.eclipse.jetty.webapp.OverrideDescriptor", "data":{"annotatedApi":1,"containerType":1,"defaultsAnalyzer":1}, "sub":
  {"name": "C<init>(0,org.eclipse.jetty.util.resource.Resource)", "data":{"annotatedApi":1,"containerMethod":-1,"defaultsAnalyzer":1,"immutableMethod":2,"independentMethod":2,"nonModifyingMethod":0}, "sub":
