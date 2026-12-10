@@ -176,7 +176,7 @@ carry that link: the hint printer writes `@Independent(dependentReturnValue = tr
 analysis of source code never fills (maddi-mod#222, `TestReturnedArgumentModified`). A project calling such a method
 and writing into the result would then be computed as leaving its own argument unmodified.
 
-`corpus/scripts/returned-argument-hint-edits.py` (maddi) adds the annotation to the composed hint files. For
+`corpus/scripts/independence-hint-edits.py` (maddi) adds the annotation to the composed hint files. For
 joda-time it marks, with `dependentReturnValue = true`:
 
 | method | what it returns |
@@ -234,7 +234,7 @@ added to `ComposeAnalysisHints` for joda-time. No other library's table has such
    `-Pmaddi.compose.target=io.codelaser.maddi.aapi.archive.libs.jodatime`
    `-Pmaddi.compose.out=<tmp> -Pmaddi.compose.preload=<results>/2.15.0 -Pmaddi.compose.notes=<this file>`,
    then copy the `*.java` here.
-5. `python3 corpus/scripts/returned-argument-hint-edits.py maddi-aapi-archive/src/main/java/io/codelaser/maddi/aapi/archive/libs`
+5. `python3 corpus/scripts/independence-hint-edits.py maddi-aapi-archive/src/main/java/io/codelaser/maddi/aapi/archive/libs`
    (maddi): the hand edits of §Hand edits.
 6. `:maddi-aapi-archive:compileJava`, then `:maddi-aapi-parser:compileAnalysisHints`, then
    `TestAnalysisHintsCompiler` / `TestAnalysisHintsComposer`, `TestJodaTimeHints` and the Gradle task

@@ -1,26 +1,29 @@
 #!/usr/bin/env python3
 """
-Hand edits of composed library hints: parameters that a method may return.
+Hand edits of composed library hints: the independence of a parameter, where the composed hint is wrong.
 
-maddi links a method's result to an argument it returns when it analyses the source, but the hints composed from
-that analysis do not say so: the hint printer writes @Independent(dependentReturnValue = true) only from a value
-that the analysis of source code never fills (maddi-mod#222, TestReturnedArgumentModified). A project analysed
-against such a hint computes `c.getList("k", l).add("x")` as leaving `l` unmodified.
+1. Parameters that a method may return. maddi links a method's result to an argument it returns when it analyses
+   the source, but the hints composed from that analysis do not say so: the hint printer writes
+   @Independent(dependentReturnValue = true) only from a value that the analysis of source code never fills
+   (maddi-mod#222, TestReturnedArgumentModified). A project analysed against such a hint computes
+   `c.getList("k", l).add("x")` as leaving `l` unmodified.
+     dependentReturnValue = true  the method may return the argument itself, or a view that writes into it;
+     hcReturnValue = true         the method may return objects that are part of the argument (nodes of a tree,
+                                  elements of a list), in a new container.
+   Found by a scan of the library's public methods whose return expression reaches a parameter (directly, through
+   a local variable, a cast, a conditional or another method), each hit read in the source.
+2. Parameters whose elements the receiver keeps, where maddi computes the parameter fully independent of the
+   receiver (maddi-mod#222, TestCopiedListElementsShared):
+     hc = true                    the receiver keeps objects that are part of the argument, not the argument.
 
-This script puts the annotation on the parameters listed in T, in the composed *.java hint files:
-  dependentReturnValue = true  the method may return the argument itself, or a view that writes into it;
-  hcReturnValue = true         the method may return objects that are part of the argument (nodes of a tree,
-                               elements of a list), in a new container.
-Each entry was found by a scan of the library's public methods whose return expression reaches a parameter
-(directly, through a local variable, a cast, a conditional or another method), and then read in the source; the
-library's .md lists them with the reason.
+The library's .md lists every entry with the reason.
 
-usage: returned-argument-hint-edits.py <maddi-aapi-archive/src/main/java/io/codelaser/maddi/aapi/archive/libs>
+usage: independence-hint-edits.py <maddi-aapi-archive/src/main/java/io/codelaser/maddi/aapi/archive/libs>
 Run it after copying freshly composed hints, before compileAnalysisHints. It prints every change, changes nothing
 twice, and prints NO MATCH for an entry that matches no method in a library folder that exists.
 """
 import re,sys,glob,os
-D,H='dependentReturnValue','hcReturnValue'
+D,H,HC='dependentReturnValue','hcReturnValue','hc'
 P=['boolean','byte','short','int','long','float','double']
 O=['BigInteger','BigDecimal','URL','Date','Calendar','Locale','Color']
 T=[]  # (dir, return-type or None, method, param types, index, attr)
