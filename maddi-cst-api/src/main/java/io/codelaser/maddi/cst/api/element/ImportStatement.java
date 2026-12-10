@@ -47,6 +47,16 @@ public interface ImportStatement extends Element {
         return null;
     }
 
+    /**
+     * The compiler's verdict on this import: {@code TRUE} when it reports it unnecessary (C#: Roslyn's CS8019, or a
+     * CS0105 duplicate), {@code FALSE} when it does not, {@code null} when the front end does not ask the compiler
+     * (Java, Kotlin). A consumer that removes imports trusts only {@code TRUE}: a C# using is needed by names the file
+     * never spells (an extension method, a foreach's GetEnumerator, an await's GetAwaiter).
+     */
+    default Boolean unused() {
+        return null;
+    }
+
     /** Returns {@code true} if this is a wildcard import (the import string ends with {@code .*}). */
     default boolean isStar() {
         return importString().endsWith(".*");
@@ -63,6 +73,12 @@ public interface ImportStatement extends Element {
         /** Kotlin's {@code as D}; leave unset for Java. */
         @Fluent
         Builder setAlias(String alias);
+
+        /** The compiler's verdict, {@link #unused()}; leave unset when the front end does not ask it. */
+        @Fluent
+        default Builder setUnused(Boolean unused) {
+            throw new UnsupportedOperationException();
+        }
 
         ImportStatement build();
     }
