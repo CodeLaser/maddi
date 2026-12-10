@@ -188,7 +188,7 @@
   {"name": "Pannotations(0)", "data":{"annotatedApi":1,"containerParameter":1,"unmodifiedParameter":1}}},
  {"name": "MaddDiscoveredAnnotations(3,org.eclipse.jetty.util.resource.Resource,java.util.List)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"immutableMethod":-1,"independentMethod":2,"nonModifyingMethod":0}, "subs":[
   {"name": "Presource(0)", "data":{"annotatedApi":1,"unmodifiedParameter":1}},
-  {"name": "Pannotations(1)", "data":{"annotatedApi":1,"containerParameter":1,"independentParameter":2,"unmodifiedParameter":1}}]},
+  {"name": "Pannotations(1)", "data":{"annotatedApi":1,"containerParameter":1,"independentParameter":1,"unmodifiedParameter":1}}]},
  {"name": "MaddFragment(4,org.eclipse.jetty.util.resource.Resource,org.eclipse.jetty.util.resource.Resource)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"immutableMethod":-1,"independentMethod":2,"nonModifyingMethod":0,"staticSideEffectsMethod":1}, "subs":[
   {"name": "PjarResource(0)", "data":{"annotatedApi":1,"unmodifiedParameter":1}},
   {"name": "PxmlResource(1)", "data":{"annotatedApi":1,"unmodifiedParameter":1}}]},

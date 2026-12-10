@@ -50,6 +50,8 @@ for m in ['add','addWrapField','addWrapPartial','set']:
 T.append((jt,'int[]','set',('ReadablePartial','int','int[]','String','Locale'),2,D))
 je='jetty'
 T+=[(je,None,'getRequest',('HttpServletRequest',),0,D),(je,None,'order',('List<Resource>',),0,H)]
+# 2. the receiver keeps a copy of the list, so the elements: _webFragmentAnnotations.put(resource, new ArrayList(annotations))
+T+=[(je,None,'addDiscoveredAnnotations',('Resource','List<DiscoveredAnnotation>'),1,HC)]
 
 PARAM=re.compile(r'^(?P<ann>(?:@\w+(?:\([^)]*\))?\s+)*)(?P<type>[\w.$<>?, \[\]]+?)\s+(?P<name>\w+)$',re.S)
 DECL=re.compile(r'(?P<ret>[\w.$<>\[\] ]+?)\s+(?P<name>\w+)\(\s*(?P<params>[^(){};]*(?:\([^)]*\)[^(){};]*)*)\)\s*\{')

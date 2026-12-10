@@ -60,14 +60,14 @@ method stated modifying because other implementations write.
 
 `TestJettyHints` (maddi-mod) analyses a project calling jetty through the corrections.
 
-## Hand edits: arguments a method may return
+## Hand edits: independence of parameters
 
 Analysing jetty's source, maddi links the result of a method to an argument it returns. The composed hints do not
 carry that link: the hint printer writes `@Independent(dependentReturnValue = true)` only from a value that the
 analysis of source code never fills (maddi-mod#222, `TestReturnedArgumentModified`). A project calling such a method
 and writing into the result would then be computed as leaving its own argument unmodified.
 
-`corpus/scripts/returned-argument-hint-edits.py` (maddi) adds the annotation to the composed hint files. For jetty:
+`corpus/scripts/independence-hint-edits.py` (maddi) adds the annotation to the composed hint files. For jetty:
 
 | method | annotation on the parameter | what it returns |
 |---|---|---|
@@ -84,6 +84,14 @@ Checked by `TestJettyHints`, method `handled`: `Request.getRequest(r).setHandled
 edit it comes out unmodified. Writing into an element of the list `order` returns still comes out unmodified, a maddi
 bug pinned by `TestResultOfReturnedArgumentWritten` (maddi-mod#222).
 
+A second kind of edit: `MetaData.addDiscoveredAnnotations(Resource resource, List<DiscoveredAnnotation> annotations)`
+does `_webFragmentAnnotations.put(resource, new ArrayList<DiscoveredAnnotation>(annotations))`. The receiver keeps
+the `DiscoveredAnnotation` objects of the caller's list, so `annotations` is stated `@Independent(hc = true)` instead
+of the computed `@Independent`. maddi computes "independent" for a copy put into a map (maddi-mod#222,
+`TestCopiedListElementsShared`); a copy assigned to a field, or `addAll` into a field's list, it computes right. A
+scan of jetty-server, jetty-webapp, commons-configuration and joda-time for an argument copied into a new collection
+found this case only.
+
 ## Regenerating
 
 1. Source: `git clone --depth 1 --branch jetty-7.3.0.v20110203 https://github.com/jetty/jetty.project.git
@@ -98,7 +106,7 @@ bug pinned by `TestResultOfReturnedArgumentWritten` (maddi-mod#222).
    `-Pmaddi.compose.target=io.codelaser.maddi.aapi.archive.libs.jetty`
    `-Pmaddi.compose.out=<tmp> -Pmaddi.compose.preload=<results>/7.3.0 -Pmaddi.compose.notes=<table>`,
    then copy the `*.java` here.
-5. `python3 corpus/scripts/returned-argument-hint-edits.py maddi-aapi-archive/src/main/java/io/codelaser/maddi/aapi/archive/libs`
+5. `python3 corpus/scripts/independence-hint-edits.py maddi-aapi-archive/src/main/java/io/codelaser/maddi/aapi/archive/libs`
    (maddi): the hand edits of §Hand edits.
 6. `:maddi-aapi-parser:compileAnalysisHints`, then `TestJettyHints` (maddi-modification-analyzer).
 

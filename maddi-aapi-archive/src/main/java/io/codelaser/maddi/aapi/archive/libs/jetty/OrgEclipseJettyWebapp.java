@@ -278,7 +278,7 @@ public class OrgEclipseJettyWebapp {
         @Modified
         void addDiscoveredAnnotations(
             @Independent(absent = true) @NotModified Resource resource,
-            @Independent @NotModified List<DiscoveredAnnotation> annotations) { }
+            @Independent(hc = true) @NotModified List<DiscoveredAnnotation> annotations) { }
 
         @StaticSideEffects @Modified
         void addFragment(
