@@ -48,6 +48,7 @@ module io.codelaser.maddi.aapi.archive {
     requires static kotlinx.serialization.json;
     requires static kotlinx.datetime;
     requires static org.joda.time; // libs/jodatime
+    // libs/jetty: jetty 7 names no module either; on the class path, read through the same --add-reads
 
     exports io.codelaser.maddi.aapi.archive.jdk;
     exports io.codelaser.maddi.aapi.archive.libs.log;

@@ -62,11 +62,15 @@ dependencies {
     compileOnly("org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1-0.6.x-compat")
     // and for the joda-time hints (libs/jodatime, in libs.jar): composed from 2.15.0, they serve 1.6 too (JODATIME.md)
     compileOnly("joda-time:joda-time:2.15.0")
+    // and for the jetty hints (libs/jetty, in libs.jar): jetty-server and jetty-webapp 7.3.0, with the jetty modules
+    // they name; their servlet 2.5 API is left out, javax.servlet-api 4.0.1 above holds every type it has
+    compileOnly("org.eclipse.jetty:jetty-webapp:7.3.0.v20110203") { exclude(group = "javax.servlet", module = "servlet-api") }
+    compileOnly("org.eclipse.jetty:jetty-jmx:7.3.0.v20110203") // optional in jetty: its *.jmx MBeans extend ObjectMBean
     implementation("org.junit.jupiter:junit-jupiter-api")
     implementation("ch.qos.logback:logback-classic")
 }
 
-// libs/servlet's javax hints (CodeLaser/maddi-mod#56): javax.servlet-api 4.0.1 has neither a module-info nor an
+// libs/servlet's javax hints (CodeLaser/maddi-mod#56) and libs/jetty: javax.servlet-api 4.0.1 and jetty 7 have neither a module-info nor an
 // Automatic-Module-Name, so Gradle leaves it on the class path, which a named module does not read by default
 tasks.named<JavaCompile>("compileJava") {
     options.compilerArgs.addAll(listOf("--add-reads", "io.codelaser.maddi.aapi.archive=ALL-UNNAMED"))
