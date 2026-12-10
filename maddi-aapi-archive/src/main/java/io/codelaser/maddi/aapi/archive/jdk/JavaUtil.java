@@ -4817,9 +4817,13 @@ public class JavaUtil {
         @NotModified @Nullable java.lang.String getDisplayName(int p0, int p1, @NotNull java.util.Locale p2) { return null; }
         @NotModified @Nullable java.util.Map<java.lang.String, java.lang.Integer> getDisplayNames(int p0, int p1, @NotNull java.util.Locale p2) { return null; }
         static java.util.Calendar getInstance(@NotNull java.util.Locale p0) { return null; }
-        static java.util.Calendar getInstance(@NotNull java.util.TimeZone p0) { return null; }
-        static java.util.Calendar getInstance(@NotNull java.util.TimeZone p0, @NotNull java.util.Locale p1) { return null; }
-        @Modified void setTime(@NotNull java.util.Date p0) { }
+        // the zone is stored in the new calendar and only read (every path of createCalendar, JDK 27); not
+        // @Independent: getTimeZone() returns that very object
+        static java.util.Calendar getInstance(@NotNull @NotModified java.util.TimeZone p0) { return null; }
+        static java.util.Calendar getInstance(@NotNull @NotModified java.util.TimeZone p0, @NotNull java.util.Locale p1) { return null; }
+        // setTimeInMillis(date.getTime()): the date is only read (getTime() may normalize its internal fields after a
+        // deprecated setter, which every public method of Date does before reading them)
+        @Modified void setTime(@NotNull @NotModified java.util.Date p0) { }
         @Modified void setTimeZone(@NotNull java.util.TimeZone p0) { }
 
         //public java.util.Calendar.Builder (shadow created for its nullability, generated)
