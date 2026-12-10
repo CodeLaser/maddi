@@ -47,6 +47,7 @@ module io.codelaser.maddi.aapi.archive {
     requires static kotlinx.serialization.core;
     requires static kotlinx.serialization.json;
     requires static kotlinx.datetime;
+    requires static org.joda.time; // libs/jodatime
 
     exports io.codelaser.maddi.aapi.archive.jdk;
     exports io.codelaser.maddi.aapi.archive.libs.log;

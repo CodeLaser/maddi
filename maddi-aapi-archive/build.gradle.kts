@@ -60,6 +60,8 @@ dependencies {
     compileOnly("org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.11.0")
     compileOnly("org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.11.0")
     compileOnly("org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1-0.6.x-compat")
+    // and for the joda-time hints (libs/jodatime, in libs.jar): composed from 2.15.0, they serve 1.6 too (JODATIME.md)
+    compileOnly("joda-time:joda-time:2.15.0")
     implementation("org.junit.jupiter:junit-jupiter-api")
     implementation("ch.qos.logback:logback-classic")
 }
