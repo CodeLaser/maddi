@@ -243,6 +243,47 @@ class MemberTest : KotlinScanTestBase() {
     }
 
     @Test
+    fun writtenTypesKeyedByThemselves() {
+        // each written type keyed BY ITSELF to its whole text, arguments included; a `?` left outside
+        val c = KotlinScan(runtime, sourceSet).parse(
+            "W.kt",
+            "open class Box<A, B>\n" +
+                "class X\n" +
+                "class Y\n" +
+                "class W : Box<X, Y>() {\n" +           // Box<X, Y> at 11..19
+                "    val f: Box<X, Y?>? = null\n" +      // Box<X, Y?> at 12..21, Y at 19
+                "    fun m(p: Box<X, Y>, q: X?): Box<Y, X> {\n" + // p's 14..22, q's X at 28, return 33..41
+                "        val l: Box<X, Y> = p\n" +       // 16..24
+                "        return Box()\n" +
+                "    }\n" +
+                "}\n"
+        ).associateBy { it.simpleName() }.getValue("W")
+
+        fun span(ds: DetailedSources, key: Any): String {
+            val s = ds.detail(key) ?: error("no span for $key")
+            return "${s.beginLine()}:${s.beginPos()}..${s.endLine()}:${s.endPos()}"
+        }
+
+        val m = c.findUniqueMethod("m", 2)
+        val p = m.parameters()[0]
+        assertEquals("6:14..6:22", span(p.source().detailedSources(), p.parameterizedType()))
+        val q = m.parameters()[1]
+        assertEquals("6:28..6:28", span(q.source().detailedSources(), q.parameterizedType()))
+        assertEquals("6:33..6:41", span(m.source().detailedSources(), m.returnType()))
+        // an argument, by itself: Y in Box<X, Y>
+        assertEquals("6:21..6:21", span(p.source().detailedSources(), p.parameterizedType().parameters()[1]))
+
+        val f = c.getFieldByName("f", true)
+        assertEquals("5:12..5:21", span(f.source().detailedSources(), f.type()))
+        assertEquals("5:19..5:19", span(f.source().detailedSources(), f.type().parameters()[1]))
+
+        val local = m.methodBody().statements().first() as io.codelaser.maddi.cst.api.statement.LocalVariableCreation
+        assertEquals("7:16..7:24", span(local.source().detailedSources(), local.localVariable().parameterizedType()))
+
+        assertEquals("4:11..4:19", span(c.source().detailedSources(), c.parentClass()))
+    }
+
+    @Test
     fun forwardConstructorReference() {
         // a method body that constructs a type declared LATER in the file (member structures for all types
         // are registered before any body is converted)

@@ -1159,11 +1159,18 @@ internal class KotlinTypeMapper(
     }
 
     /** Set type nature and supertypes (parent class + interfaces) from the resolved class symbol. */
-    internal fun KaSession.applyHierarchy(builder: TypeInfo.Builder, owner: TypeInfo, classSymbol: KaClassSymbol) {
+    /**
+     * Sets [owner]'s supertypes, modality and visibility on [builder]. Returns each supertype set, by its class: the
+     * very instances the type will hold, which its declaration's source keys the written supertypes by (identity).
+     */
+    internal fun KaSession.applyHierarchy(builder: TypeInfo.Builder, owner: TypeInfo,
+                                          classSymbol: KaClassSymbol): Map<TypeInfo, ParameterizedType> {
         var parentClass: ParameterizedType? = null
+        val set = HashMap<TypeInfo, ParameterizedType>()
         classSymbol.superTypes.forEach { superType ->
             val pt = mapType(superType, owner)
             if (pt.isJavaLangObject) return@forEach // implicit Any/Object supertype
+            pt.typeInfo()?.let { set[it] = pt }
             val superKind = (superType as? KaClassType)?.symbol?.let { (it as? KaClassSymbol)?.classKind }
             if (superKind == KaClassKind.INTERFACE) builder.addInterfaceImplemented(pt) else parentClass = pt
         }
@@ -1195,6 +1202,7 @@ internal class KotlinTypeMapper(
             KaSymbolVisibility.PUBLIC -> builder.addTypeModifier(runtime.typeModifierPublic())
             else -> {}
         }
+        return set
     }
 
     private fun natureFor(kind: KaClassKind): TypeNature = when (kind) {

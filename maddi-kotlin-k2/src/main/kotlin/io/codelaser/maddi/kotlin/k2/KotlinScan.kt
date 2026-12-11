@@ -843,7 +843,7 @@ class KotlinScan(
     private fun KaSession.prepareType(declaration: KtClassOrObject, typeInfo: TypeInfo) {
         val classSymbol = declaration.symbol as KaNamedClassSymbol
         // hierarchy first, so method bodies can resolve inherited callees via parentClass/interfaces
-        applyHierarchy(typeInfo.builder(), typeInfo, classSymbol)
+        val hierarchy = applyHierarchy(typeInfo.builder(), typeInfo, classSymbol)
         annotate(typeInfo.builder(), classSymbol, typeInfo)
         typeInfo.builder().computeAccess() // eventual type access, needed before members' computeAccess()
         // ...and before its companion's, which a class nested in the companion needs in ITS prepareType, next
@@ -851,7 +851,11 @@ class KotlinScan(
         // declaration source (nature is set now): name keyed by simpleName(), keyword by typeNature(), and
         // each supertype reference keyed by its TypeInfo (the `: Base(), Iface` clause) -- mirroring Java
         val superTypeDetails = declaration.superTypeListEntries.mapNotNull { entry ->
-            entry.typeReference?.let { reference -> mapType(reference.type, typeInfo) to reference }
+            // the instance the type holds, when it is one of its supertypes: a written type is keyed by itself
+            entry.typeReference?.let { reference ->
+                val mapped = mapType(reference.type, typeInfo)
+                (mapped.typeInfo()?.let { hierarchy[it] } ?: mapped) to reference
+            }
         }
         typeInfo.builder().setSource(declarationSource(declaration) {
             putPsi(runtime, typeInfo.simpleName(), declaration.nameIdentifier)
