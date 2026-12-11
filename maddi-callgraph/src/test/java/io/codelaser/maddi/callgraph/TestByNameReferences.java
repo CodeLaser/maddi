@@ -36,6 +36,7 @@ import org.intellij.lang.annotations.Language;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.codelaser.maddi.cst.api.expression.MethodCall;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.Info;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
@@ -349,6 +350,75 @@ public class TestByNameReferences extends CommonTest {
             }
         }
         assertTrue(compared > 20, "expected a graph worth comparing, compared " + compared + " edges");
+    }
+
+    /**
+     * A .NET by-name sink ({@code Type.GetType}, {@code Activator.CreateInstance}) takes the type's .NET spelling:
+     * assembly-qualified, {@code +} for nesting, {@code `n} for a generic arity, generic arguments in brackets. It
+     * resolves to the type that spelling denotes, and the row keeps the literal as written. The fixture is Java; the
+     * C# front end names {@code Box`1} {@code Box_1}.
+     */
+    @DisplayName("a .NET spelling resolves to the type it denotes, and the row keeps the literal")
+    @Test
+    public void dotNetSpelling() throws IOException {
+        String nested = "a.b.Target+Nested, MyAssembly, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null";
+        String generic = "a.b.Box`1[[System.Int32, System.Private.CoreLib]], MyAssembly";
+        ParseResult parseResult = parse(Map.of("a.b.Registry", REGISTRY, "a.b.Target", TARGET,
+                "a.b.Box_1", """
+                        package a.b;
+                        public class Box_1<T> { }
+                        """,
+                "a.b.DotNet", """
+                        package a.b;
+                        public class DotNet {
+                            public Object nested() { return Registry.field("%s", "deep"); }
+                            public Object generic() { return Registry.type("%s"); }
+                            public Object absent() { return Registry.type("a.b.Absent+Inner, MyAssembly"); }
+                        }
+                        """.formatted(nested, generic)));
+        ComputeCallGraph ccg = compute(parseResult, SINKS);
+        Map<String, ByNameReference> rows = ccg.byNameReferences().stream()
+                .collect(Collectors.toMap(r -> r.from().simpleName(), r -> r));
+        assertEquals(2, rows.size(), () -> rows.toString());
+
+        TypeInfo nestedType = parseResult.findType("a.b.Target.Nested");
+        assertSame(nestedType, rows.get("nested").targetType());
+        assertSame(nestedType.getFieldByName("deep", true), rows.get("nested").targetMember());
+        assertEquals(nested, rows.get("nested").binaryName(), "the literal as written, for a rename to rewrite");
+        assertNotNull(rows.get("nested").siteSource());
+        assertSame(parseResult.findType("a.b.Box_1"), rows.get("generic").targetType());
+        assertEquals(generic, rows.get("generic").binaryName());
+
+        assertEquals("a.b.Absent+Inner, MyAssembly", ccg.byNameDanglings().getFirst().binaryName(),
+                "a dangling .NET literal is recorded as written too");
+        assertEquals(1, ccg.byNameDanglings().size());
+    }
+
+    /**
+     * A lowering may copy a call: the C# front end's {@code x ?? y} and {@code x?.m()}, the Kotlin front end's
+     * expressions off the null-safe spine. The walk then meets one sink call twice, at the same site, and one call
+     * must stay one row, one dangling, one unreadable call. Java has no such lowering, so the second visit is made
+     * by hand, after the walk.
+     */
+    @DisplayName("a call walked twice, as a copying lowering does, is one row")
+    @Test
+    public void aCopiedCallIsOneRow() throws IOException {
+        ParseResult parseResult = parse();
+        ComputeCallGraph ccg = compute(parseResult, SINKS);
+        int references = ccg.byNameReferences().size();
+        int danglings = ccg.byNameDanglings().size();
+        int unresolved = ccg.unresolvedSinkCalls();
+        TypeInfo holder = parseResult.findType("a.b.Holder");
+        for (String name : List.of("literal", "viaConstant", "notInTheParse", "concatenated")) {
+            MethodInfo method = holder.findUniqueMethod(name, name.equals("concatenated") ? 1 : 0);
+            method.methodBody().visit(e -> {
+                if (e instanceof MethodCall mc) ccg.doByNameSinks(method, mc.methodInfo(), mc.parameterExpressions());
+                return true;
+            });
+        }
+        assertEquals(references, ccg.byNameReferences().size());
+        assertEquals(danglings, ccg.byNameDanglings().size());
+        assertEquals(unresolved, ccg.unresolvedSinkCalls());
     }
 
     @DisplayName("⭐ a CALL sink resolves a METHOD, even when a field of that name shadows it")
