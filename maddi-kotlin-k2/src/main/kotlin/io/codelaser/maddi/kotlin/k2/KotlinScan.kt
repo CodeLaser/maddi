@@ -671,6 +671,7 @@ class KotlinScan(
         // A reference recorded at an import's NAME is not the same thing: it gives the simple name's position, which
         // is enough to RENAME the imported declaration and not enough to say what the line imports, where it is, or
         // to move it to another package.
+        val unused = KotlinUnusedImports.verdicts(ktFile)
         for (directive in ktFile.importDirectives) {
             val fqName = directive.importedFqName ?: continue // a broken import names nothing
             // `import a.b.*` has `a.b` as its fqName; spell the star out, as Java's importString does
@@ -683,6 +684,7 @@ class KotlinScan(
                     // companion member alike, and nothing in the syntax distinguishes them
                     .setIsStatic(false)
                     .setAlias(directive.aliasName)
+                    .setUnused(unused[directive])
                     .build()
             )
         }
