@@ -1,0 +1,28 @@
+[
+{"format": "maddi-analysis-results", "version": 2},
+
+{"name": "Torg.apache.commons.configuration.tree.xpath.ConfigurationNodePointerFactory", "data":{"annotatedApi":1,"defaultsAnalyzer":1,"immutableType":1,"independentType":2}, "subs":[
+ {"name": "FCONFIGURATION_NODE_POINTER_FACTORY_ORDER(0)", "data":{"annotatedApi":1,"finalField":1,"immutableField":3,"independentField":2,"nullabilityField":"N","unmodifiedField":1}},
+ {"name": "C<init>(0)", "data":{"annotatedApi":1,"containerMethod":-1,"defaultsAnalyzer":1,"immutableMethod":2,"independentMethod":2,"nonModifyingMethod":0}},
+ {"name": "McreateNodePointer(0,org.apache.commons.jxpath.ri.QName,java.lang.Object,java.util.Locale)", "data":{"annotatedApi":1,"defaultsAnalyzer":1,"independentMethod":2,"nonModifyingMethod":1}, "subs":[
+  {"name": "Pname(0)", "data":{"annotatedApi":1,"independentParameter":2,"unmodifiedParameter":1}},
+  {"name": "Pbean(1)", "data":{"annotatedApi":1,"containerParameter":1,"immutableParameter":2,"independentParameter":[0,{"-1":0}],"unmodifiedParameter":0}},
+  {"name": "Plocale(2)", "data":{"annotatedApi":1,"containerParameter":1,"immutableParameter":3,"independentParameter":2,"unmodifiedParameter":1}}]},
+ {"name": "McreateNodePointer(1,org.apache.commons.jxpath.ri.model.NodePointer,org.apache.commons.jxpath.ri.QName,java.lang.Object)", "data":{"annotatedApi":1,"defaultsAnalyzer":1,"independentMethod":2,"nonModifyingMethod":1}, "subs":[
+  {"name": "Pparent(0)", "data":{"annotatedApi":1,"independentParameter":2,"unmodifiedParameter":1}},
+  {"name": "Pname(1)", "data":{"annotatedApi":1,"independentParameter":2,"unmodifiedParameter":1}},
+  {"name": "Pbean(2)", "data":{"annotatedApi":1,"containerParameter":1,"immutableParameter":2,"independentParameter":[0,{"-1":0}],"unmodifiedParameter":0}}]},
+ {"name": "MgetOrder(2)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"immutableMethod":3,"independentMethod":2,"nonModifyingMethod":1,"nullabilityMethod":"N"}}]},
+
+{"name": "Torg.apache.commons.configuration.tree.xpath.XPathExpressionEngine", "data":{"annotatedApi":1,"defaultsAnalyzer":1,"immutableType":2,"independentType":2}, "subs":[
+ {"name": "C<init>(0)", "data":{"annotatedApi":1,"containerMethod":-1,"defaultsAnalyzer":1,"immutableMethod":2,"independentMethod":2,"nonModifyingMethod":0}},
+ {"name": "MnodeKey(3,org.apache.commons.configuration.tree.ConfigurationNode,java.lang.String)", "data":{"annotatedApi":1,"defaultsAnalyzer":1,"immutableMethod":3,"independentMethod":2,"nonModifyingMethod":1,"unmodifiableViewMethod":1}, "subs":[
+  {"name": "Pnode(0)", "data":{"annotatedApi":1,"immutableParameter":1,"independentParameter":2,"unmodifiedParameter":1}},
+  {"name": "PparentKey(1)", "data":{"annotatedApi":1,"immutableParameter":3,"independentParameter":2,"unmodifiedParameter":1}}]},
+ {"name": "MprepareAdd(4,org.apache.commons.configuration.tree.ConfigurationNode,java.lang.String)", "data":{"annotatedApi":1,"defaultsAnalyzer":1,"independentMethod":2,"nonModifyingMethod":1}, "subs":[
+  {"name": "Proot(0)", "data":{"annotatedApi":1,"immutableParameter":1,"independentParameter":[1,{"-1":1}],"unmodifiedParameter":1}},
+  {"name": "Pkey(1)", "data":{"annotatedApi":1,"immutableParameter":3,"independentParameter":2,"unmodifiedParameter":1}}]},
+ {"name": "Mquery(5,org.apache.commons.configuration.tree.ConfigurationNode,java.lang.String)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"independentMethod":2,"nonModifyingMethod":1}, "subs":[
+  {"name": "Proot(0)", "data":{"annotatedApi":1,"immutableParameter":1,"independentParameter":[1,{"-1":1}],"unmodifiedParameter":1}},
+  {"name": "Pkey(1)", "data":{"annotatedApi":1,"immutableParameter":3,"independentParameter":2,"unmodifiedParameter":1}}]}]}
+]
