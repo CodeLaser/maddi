@@ -133,6 +133,13 @@ public class ComputeCallGraph {
     private final List<ByNameReference> byNameReferences = new ArrayList<>();
     private final List<ByNameDangling> byNameDanglings = new ArrayList<>();
     private int unresolvedSinkCalls;
+    // the sink calls already read, by where their name argument is written: a lowering that copies a call (C#'s
+    // `x ?? y` and `x?.m()`, a Kotlin expression off the null-safe spine) walks one call twice, and one call is one
+    // row, one dangling or one unreadable call
+    private final Set<SinkSite> sinkSites = new HashSet<>();
+
+    private record SinkSite(Info from, ByNameSink sink, int beginLine, int beginPos, int endLine, int endPos) {
+    }
 
     /**
      * Turn on by-name recognition: every call to one of {@code sinks} whose class argument reads as a binary name
@@ -499,7 +506,8 @@ public class ComputeCallGraph {
     order for that reason.
      --------------------------------------------------------------------------------------------------------- */
 
-    private void doByNameSinks(Info from, MethodInfo called, List<Expression> arguments) {
+    // package-private for a test: a copied call is read once
+    void doByNameSinks(Info from, MethodInfo called, List<Expression> arguments) {
         if (byNameSinks.isEmpty() || called == null) return;
         TypeInfo declaring = called.typeInfo();
         if (declaring == null) return;
@@ -508,6 +516,12 @@ public class ComputeCallGraph {
         for (ByNameSink sink : byNameSinks) {
             if (!sink.matches(declaringFqn, declaringSimple, called.name(), called.parameters().size())) continue;
             if (sink.classArgument() >= arguments.size()) continue; // a varargs call with fewer arguments written
+            Source argumentSource = arguments.get(sink.classArgument()).source();
+            if (argumentSource != null && argumentSource.beginLine() > 0
+                && !sinkSites.add(new SinkSite(from, sink, argumentSource.beginLine(), argumentSource.beginPos(),
+                    argumentSource.endLine(), argumentSource.endPos()))) {
+                continue; // a copy of a call already read
+            }
             Literal name = literalOf(arguments.get(sink.classArgument()));
             if (name == null) {
                 // the sink WAS called; we simply cannot read the name. Counted, never guessed at.

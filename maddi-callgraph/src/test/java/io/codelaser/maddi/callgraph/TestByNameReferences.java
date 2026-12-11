@@ -36,6 +36,7 @@ import org.intellij.lang.annotations.Language;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.codelaser.maddi.cst.api.expression.MethodCall;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.Info;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
@@ -391,6 +392,33 @@ public class TestByNameReferences extends CommonTest {
         assertEquals("a.b.Absent+Inner, MyAssembly", ccg.byNameDanglings().getFirst().binaryName(),
                 "a dangling .NET literal is recorded as written too");
         assertEquals(1, ccg.byNameDanglings().size());
+    }
+
+    /**
+     * A lowering may copy a call: the C# front end's {@code x ?? y} and {@code x?.m()}, the Kotlin front end's
+     * expressions off the null-safe spine. The walk then meets one sink call twice, at the same site, and one call
+     * must stay one row, one dangling, one unreadable call. Java has no such lowering, so the second visit is made
+     * by hand, after the walk.
+     */
+    @DisplayName("a call walked twice, as a copying lowering does, is one row")
+    @Test
+    public void aCopiedCallIsOneRow() throws IOException {
+        ParseResult parseResult = parse();
+        ComputeCallGraph ccg = compute(parseResult, SINKS);
+        int references = ccg.byNameReferences().size();
+        int danglings = ccg.byNameDanglings().size();
+        int unresolved = ccg.unresolvedSinkCalls();
+        TypeInfo holder = parseResult.findType("a.b.Holder");
+        for (String name : List.of("literal", "viaConstant", "notInTheParse", "concatenated")) {
+            MethodInfo method = holder.findUniqueMethod(name, name.equals("concatenated") ? 1 : 0);
+            method.methodBody().visit(e -> {
+                if (e instanceof MethodCall mc) ccg.doByNameSinks(method, mc.methodInfo(), mc.parameterExpressions());
+                return true;
+            });
+        }
+        assertEquals(references, ccg.byNameReferences().size());
+        assertEquals(danglings, ccg.byNameDanglings().size());
+        assertEquals(unresolved, ccg.unresolvedSinkCalls());
     }
 
     @DisplayName("⭐ a CALL sink resolves a METHOD, even when a field of that name shadows it")
