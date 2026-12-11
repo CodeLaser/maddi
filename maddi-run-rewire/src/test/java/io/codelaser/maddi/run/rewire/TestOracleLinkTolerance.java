@@ -60,6 +60,23 @@ public class TestOracleLinkTolerance {
                 List.of(METHOD_WARM.replace(",\"nonModifyingMethod\":1", ""))));
     }
 
+    /* maddi-mod #224: the causes per variable are keyed by the summary's variables, which #158 respells */
+    @Test
+    public void causesNextToAMethodLinksDifferenceAreTolerated() {
+        String causes = ",\"variableCauses\":[[[\"F\",[\"T\",\"Fx(0)\"]],[\"T\",\"Madd(0)\"]]]";
+        String cold = METHOD_COLD.replace("\"nonModifyingMethod\":1", "\"nonModifyingMethod\":1" + causes);
+        String warm = METHOD_WARM.replace("\"nonModifyingMethod\":1",
+                "\"nonModifyingMethod\":1" + causes.replace("Fx(0)", "Fy(1)"));
+        assertTrue(RunRewireTests.differsOnlyInLinkSummaries(List.of(cold), List.of(warm)));
+        // the same methodLinks: a difference in the causes alone fails
+        String warmSameLinks = METHOD_COLD.replace("\"nonModifyingMethod\":1",
+                "\"nonModifyingMethod\":1" + causes.replace("Madd(0)", "Mput(1)"));
+        assertFalse(RunRewireTests.differsOnlyInLinkSummaries(List.of(cold), List.of(warmSameLinks)));
+        // and a verdict next to both still fails
+        assertFalse(RunRewireTests.differsOnlyInLinkSummaries(List.of(cold),
+                List.of(warm.replace("\"nonModifyingMethod\":1", "\"nonModifyingMethod\":0"))));
+    }
+
     @Test
     public void aMissingOrExtraElementStillFails() {
         assertFalse(RunRewireTests.differsOnlyInLinkSummaries(List.of(METHOD_COLD, FIELD_COLD), List.of(METHOD_WARM)));
