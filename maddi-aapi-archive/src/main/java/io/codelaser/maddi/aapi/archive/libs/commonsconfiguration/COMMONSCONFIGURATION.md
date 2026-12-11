@@ -105,8 +105,11 @@ How it was checked: `TestCommonsConfigurationHints`, method `list`: `myList` com
 unmodified without it. Three other shapes stay unmodified even with the edit, because of maddi bugs pinned in
 maddi-mod#222 (`TestResultOfReturnedArgumentWritten`): writing into an element of a returned array
 (`config.getIntArray("k", myArray)[0] = 1`), and writing into a node from the list `query` returns. The third,
-`PropertyConverter.toDate(myObject, "yyyy").setTime(0)`, comes out unmodified because the parameter is declared
-`Object`; it is not pinned on its own, because no hint outside commons-configuration has that shape.
+`PropertyConverter.toDate(myDate, "yyyy").setTime(0)` and the same with `toCalendar`, comes out unmodified whether the
+caller declares the argument `Object` or `Date`; `DataConfiguration.getDate(key, myDate).setTime(0)`, with the same
+annotation, comes out modified. Pinned by a failing test in maddi-mod (`TestHintReturnedObjectArgumentWritten`, in the
+pull request that registers these hints). Which difference causes it is not known yet: `toDate` is static and its
+parameter is declared `Object`, `getDate` is neither, and no hint separates the two.
 
 The second kind of edit the script makes, a parameter whose elements the receiver keeps in a copy (see JETTY.md),
 has no case in commons-configuration: no public method copies an argument into a new collection held by the
