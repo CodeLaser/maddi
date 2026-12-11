@@ -34,6 +34,7 @@ import io.codelaser.maddi.graph.G;
 import io.codelaser.maddi.inspection.api.byname.ByNameDangling;
 import io.codelaser.maddi.inspection.api.byname.ByNameReference;
 import io.codelaser.maddi.inspection.api.byname.ByNameSink;
+import io.codelaser.maddi.inspection.api.byname.DotNetTypeName;
 import io.codelaser.maddi.inspection.api.parser.ParseResult;
 
 /**
@@ -141,7 +142,7 @@ public class CallGraphContributions {
     /* every binary name resolves to the same type objects, in the same order; a dangling name still to none */
     private static boolean sameResolutions(Map<String, List<TypeInfo>> resolutions, ParseResult parseResult) {
         for (Map.Entry<String, List<TypeInfo>> e : resolutions.entrySet()) {
-            List<TypeInfo> now = parseResult.typeByBinaryName(e.getKey());
+            List<TypeInfo> now = parseResult.typeByBinaryName(DotNetTypeName.binaryName(e.getKey()));
             List<TypeInfo> then = e.getValue();
             if (now.size() != then.size()) return false;
             for (int i = 0; i < now.size(); i++) if (now.get(i) != then.get(i)) return false;
@@ -188,7 +189,7 @@ public class CallGraphContributions {
 
     private List<TypeInfo> resolve(String binaryName) {
         return List.copyOf(Objects.requireNonNull(byNameParseResult, "by-name rows without a parse result")
-                .typeByBinaryName(binaryName));
+                .typeByBinaryName(DotNetTypeName.binaryName(binaryName)));
     }
 
     private static void addOwner(Set<TypeInfo> targets, Info info, TypeInfo primaryType) {

@@ -53,6 +53,7 @@ import io.codelaser.maddi.graph.ImmutableGraph;
 import io.codelaser.maddi.inspection.api.byname.ByNameDangling;
 import io.codelaser.maddi.inspection.api.byname.ByNameReference;
 import io.codelaser.maddi.inspection.api.byname.ByNameSink;
+import io.codelaser.maddi.inspection.api.byname.DotNetTypeName;
 import io.codelaser.maddi.inspection.api.parser.ParseResult;
 
 /*
@@ -515,7 +516,9 @@ public class ComputeCallGraph {
             }
             Literal member = sink.memberArgument() >= 0 && sink.memberArgument() < arguments.size()
                     ? literalOf(arguments.get(sink.memberArgument())) : null;
-            List<TypeInfo> targets = byNameParseResult.typeByBinaryName(name.value);
+            // a .NET literal (`Ns.Outer+Inner, MyAssembly`, `Ns.Box`1[[...]]`) is looked up by the binary name it
+            // denotes; the row keeps the literal as written, and its source
+            List<TypeInfo> targets = byNameParseResult.typeByBinaryName(DotNetTypeName.binaryName(name.value));
             if (targets.isEmpty()) {
                 // The name is readable and names nothing here: a JDK class, a type in another project, a typo --
                 // or a binding whose target was just deleted or renamed. RECORDED, not skipped: a broken binding
