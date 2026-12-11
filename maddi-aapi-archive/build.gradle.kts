@@ -66,11 +66,15 @@ dependencies {
     // they name; their servlet 2.5 API is left out, javax.servlet-api 4.0.1 above holds every type it has
     compileOnly("org.eclipse.jetty:jetty-webapp:7.3.0.v20110203") { exclude(group = "javax.servlet", module = "servlet-api") }
     compileOnly("org.eclipse.jetty:jetty-jmx:7.3.0.v20110203") // optional in jetty: its *.jmx MBeans extend ObjectMBean
+    // and for the commons-configuration hints (libs/commonsconfiguration, in libs.jar): 1.4, with the commons jars it
+    // declares; its servlet 2.4 API is left out, javax.servlet-api 4.0.1 above holds every type it has
+    compileOnly("commons-configuration:commons-configuration:1.4") { exclude(group = "javax.servlet", module = "servlet-api") }
     implementation("org.junit.jupiter:junit-jupiter-api")
     implementation("ch.qos.logback:logback-classic")
 }
 
-// libs/servlet's javax hints (CodeLaser/maddi-mod#56) and libs/jetty: javax.servlet-api 4.0.1 and jetty 7 have neither a module-info nor an
+// libs/servlet's javax hints (CodeLaser/maddi-mod#56), libs/jetty and libs/commonsconfiguration: javax.servlet-api 4.0.1, jetty 7 and the
+// commons 1.x/2.x/3.x jars have neither a module-info nor an
 // Automatic-Module-Name, so Gradle leaves it on the class path, which a named module does not read by default
 tasks.named<JavaCompile>("compileJava") {
     options.compilerArgs.addAll(listOf("--add-reads", "io.codelaser.maddi.aapi.archive=ALL-UNNAMED"))
