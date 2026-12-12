@@ -19,6 +19,7 @@ package io.codelaser.maddi.cst.api.info;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import io.codelaser.maddi.cst.api.element.Comment;
 import io.codelaser.maddi.cst.api.element.CompilationUnit;
@@ -42,6 +43,15 @@ public interface ImportComputer {
     }
 
     void add(TypeInfo typeInfo);
+
+    /**
+     * The types handed to {@link #add(TypeInfo)}, less those marked {@link #doNotImport(TypeInfo)}. A printer of
+     * another language, which derives its own imports from what it prints, brings these into scope too: the
+     * caller names them in text it splices in (the C# printer's {@code using}s).
+     */
+    default Set<TypeInfo> added() {
+        return Set.of();
+    }
 
     /**
      * Emit {@code import static <importString>;} whether or not anything in the CST asks for it.
