@@ -19,6 +19,7 @@ package io.codelaser.maddi.cst.print.csharp;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -41,7 +42,9 @@ import io.codelaser.maddi.cst.print.translate.PrintMessage;
  *   <li>a nested type of another file, {@code a.b.C.D}, and a static import, {@code import static a.b.C.m}, need
  *   {@code using static A.B.C;}, which brings C's static members and nested types into scope;</li>
  *   <li>the BCL namespaces the printed code needs ({@code System.Diagnostics} for {@code Debug.Assert}, …) come
- *   along.</li>
+ *   along;</li>
+ *   <li>a type handed to {@link ImportComputer#add}, which the caller names in text it splices in, comes in scope
+ *   as if the printed code named it.</li>
  * </ul>
  * A library package keeps its Java name until the BCL mapping takes it over. Comments are not printed: the CST's
  * comments are Java's.
@@ -89,6 +92,11 @@ public record CSharpCompilationUnitPrinter(CompilationUnit compilationUnit, bool
                 if (!hoisted.isEmpty()) types.add(SpaceEnum.NEWLINE).add(hoisted).add(SpaceEnum.NEWLINE);
             }
         }
+        // a type the caller names in text it splices in (ImportComputer.add): named here as the printer would name
+        // it, so that it comes in scope by the same rules, a using, a using static for a nested type, nothing for a
+        // type of this namespace or one C# has built in, nothing when its simple name is ambiguous here
+        importComputer.added().stream().sorted(Comparator.comparing(TypeInfo::fullyQualifiedName))
+                .forEach(t -> CSharpTypeName.name(t, importData.insideType()));
 
         String namespace = CSharpNames.namespace(compilationUnit.packageName(), !compilationUnit.externalLibrary());
         Set<String> usings = new TreeSet<>(CSharpContext.usings());
