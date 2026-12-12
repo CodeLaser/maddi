@@ -67,15 +67,11 @@ public record CSharpCompilationUnitPrinter(CompilationUnit compilationUnit, bool
 
     /** As {@link #print}, with the {@link PrintMessage}s of this file, in the order they were printed. */
     public Result printWithMessages(ImportComputer importComputer, Qualification qualification) {
-        CSharpContext.reset();
-        try {
-            CSharpContext.program(program);
+        return CSharpContext.scoped(program, () -> {
             CSharpContext.privateReachedFromOutside(CSharpAccess.reachedFromOutside(compilationUnit));
             OutputBuilder output = printFile(importComputer, qualification);
             return new Result(output, CSharpContext.messages());
-        } finally {
-            CSharpContext.reset();
-        }
+        });
     }
 
     private OutputBuilder printFile(ImportComputer importComputer, Qualification qualification) {

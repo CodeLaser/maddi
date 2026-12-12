@@ -359,6 +359,7 @@ public final class CSharpTypeName {
 
     /** The C# type reference, no leading or trailing space. */
     public static String of(ParameterizedType pt, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> of(pt, q));
         return of(pt, q, false);
     }
 
@@ -462,6 +463,7 @@ public final class CSharpTypeName {
      * with instanceof is its value type (null is not an instance of anything, in either language).
      */
     public static String pattern(ParameterizedType pt, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> pattern(pt, q));
         LibraryMapping.CodeMapping pattern = CSharpContext.libraries().pattern(pt, null);
         if (pattern != null) {
             if (pattern.namespace() != null) CSharpContext.using(pattern.namespace());
@@ -797,6 +799,7 @@ public final class CSharpTypeName {
      * {@code Outer.Inner}, or with the namespace. Each type segment is named by {@link CSharpNames#type}.
      */
     public static String name(TypeInfo typeInfo, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> name(typeInfo, q));
         String mapped = MAPPED.get(typeInfo.fullyQualifiedName());
         if (mapped != null) return mapped;
         LibraryMapping.TypeMapping bcl = CSharpContext.libraries().type(typeInfo);
@@ -958,6 +961,7 @@ public final class CSharpTypeName {
 
     /** A type argument: a boxed type is its value type, {@code List<int>}. */
     public static String argument(ParameterizedType pt, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> argument(pt, q));
         String printed = of(pt, q, true);
         // a front end's struct or enum whose use is Nullable<S> (maddi#239): S? as a type argument too, ValueTask<S?>
         // a box whose use is NULLABLE: a front end's int? (maddi#239), and a Java type argument the analysis or an

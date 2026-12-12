@@ -97,6 +97,7 @@ public final class CSharpExpressionPrinter {
      * then have its idiomatic form ({@code map[k] = v} for {@code map.put(k, v)}, see {@link CSharpBcl}).
      */
     public static OutputBuilder printStatement(Expression e, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> printStatement(e, q));
         if (e instanceof MethodCall mc) {
             OutputBuilder call = methodCall(mc, q, true);
             // s.length(); is s.Length, which is no statement in C# (CS0201): a discard keeps the evaluation, and its
@@ -142,6 +143,7 @@ public final class CSharpExpressionPrinter {
     }
 
     public static OutputBuilder print(Expression e, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> print(e, q));
         return switch (e) {
             case ConstructorCall cc -> constructorCall(cc, q);
             // &x, a pointer to a variable, in an unsafe context (maddi#239)
