@@ -84,6 +84,10 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
     public OutputBuilder print(CompilationUnitPrinter.ImportData importData, boolean doTypeDeclaration,
                                MethodPrinterFactory methodPrinterFactory, FieldPrinterFactory fieldPrinterFactory,
                                EnclosedTypePrinterFactory enclosedTypePrinterFactory) {
+        if (!CSharpContext.printing()) {
+            return CSharpContext.scoped(CSharpProgram.NONE, () -> print(importData, doTypeDeclaration,
+                    methodPrinterFactory, fieldPrinterFactory, enclosedTypePrinterFactory));
+        }
         CSharpContext.pushType(typeInfo);
         try {
             if (CSharpAttributes.isAttribute(typeInfo)) {
@@ -523,9 +527,11 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
 
     /**
      * A record's {@code toString} as Java's: {@code Point[x=1, y=2]}, not C#'s {@code Point { X = 1, Y = 2 }}; the
-     * components converted as String.valueOf does. None where the record declares its own.
+     * components converted as String.valueOf does. None where the record declares its own, nor in a C# program
+     * ({@link CSharpProgram.Origin#CSHARP}): its record has C#'s.
      */
     private List<OutputBuilder> recordToString(List<FieldInfo> components) {
+        if (CSharpContext.program().origin() == CSharpProgram.Origin.CSHARP) return List.of();
         boolean own = typeInfo.methods().stream().anyMatch(m -> !m.isStatic() && !m.isSynthetic()
                 && "toString".equals(m.name()) && m.parameters().isEmpty());
         if (own) return List.of();

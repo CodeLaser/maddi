@@ -78,6 +78,7 @@ public final class CSharpStatementPrinter {
     }
 
     public static OutputBuilder print(Statement s, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> print(s, q));
         // the statement whose nullability facts hold where it starts (CSharpNullability)
         CSharpContext.pushStatement(s);
         try {

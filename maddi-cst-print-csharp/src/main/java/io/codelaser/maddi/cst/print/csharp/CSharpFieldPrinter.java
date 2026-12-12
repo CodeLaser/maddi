@@ -39,6 +39,9 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
 
     @Override
     public OutputBuilder print(Qualification q, boolean asParameterInRecordDeclaration) {
+        if (!CSharpContext.printing()) {
+            return CSharpContext.scoped(CSharpProgram.NONE, () -> print(q, asParameterInRecordDeclaration));
+        }
         String type = CSharpValueNulls.declared(CSharpValueNulls.nullable(fieldInfo), fieldInfo.type(),
                 CSharpTypeName.declared(fieldInfo.type(), CSharpContext.program().readOnly(fieldInfo),
                         CSharpContext.program().facts().nullable(fieldInfo), q));

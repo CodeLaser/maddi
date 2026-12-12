@@ -59,6 +59,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
 
     @Override
     public OutputBuilder print(Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> print(q));
         CSharpContext.pushMethod(methodInfo);
         CSharpContext.enterScope(Set.of()); // the parameters'
         try {

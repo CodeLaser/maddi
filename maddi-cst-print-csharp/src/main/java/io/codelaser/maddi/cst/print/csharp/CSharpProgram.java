@@ -154,14 +154,27 @@ public final class CSharpProgram {
     }
 
     /**
+     * What the program is. JAVA: Java code translated to C#, which keeps Java's semantics where C#'s differ (a record's
+     * {@code toString}, {@code Point[x=1, y=2]}). CSHARP: a C# program a C# front end read, printed back (a fragment of
+     * it, as simplification's part extraction prints its new methods and records): C#'s own semantics, nothing of
+     * Java's added (a record keeps C#'s ToString), and a class or record stays what the program declares it (no
+     * {@link CSharpStructs}).
+     */
+    public enum Origin {
+        JAVA,
+        CSHARP,
+    }
+
+    /**
      * How the program is printed. {@code libraries}: what the libraries the program uses are in C#, see
      * {@link CSharpLibraries}; {@code facts}: what the analysis knows about the program, see {@link CSharpFacts};
      * {@code bytes}: what Java's {@code byte} is, see {@link Bytes}; {@code interfaceNames}, see {@link InterfaceNames};
-     * {@code enumConstants}, see {@link EnumConstants}; {@code valueReferences}, see {@link ValueReferences}.
+     * {@code enumConstants}, see {@link EnumConstants}; {@code valueReferences}, see {@link ValueReferences};
+     * {@code origin}, see {@link Origin}.
      */
     public record Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance, CSharpLibraries libraries,
                          Accessors accessors, CSharpFacts facts, Bytes bytes, InterfaceNames interfaceNames,
-                         EnumConstants enumConstants, ValueReferences valueReferences) {
+                         EnumConstants enumConstants, ValueReferences valueReferences, Origin origin) {
         public static final Policy DEFAULT = new Policy(FunctionalInterfaces.DELEGATE_WHERE_POSSIBLE,
                 Inheritance.CLOSED_WORLD, CSharpLibraries.DEFAULT, Accessors.PROPERTIES, CSharpFacts.STORED);
 
@@ -173,7 +186,7 @@ public final class CSharpProgram {
         public Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance, CSharpLibraries libraries,
                       Accessors accessors, CSharpFacts facts, Bytes bytes) {
             this(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, InterfaceNames.PREFIXED,
-                    EnumConstants.PASCAL, ValueReferences.NULLABLE);
+                    EnumConstants.PASCAL, ValueReferences.NULLABLE, Origin.JAVA);
         }
 
         @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
@@ -184,42 +197,47 @@ public final class CSharpProgram {
         @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
         public Policy withLibraries(CSharpLibraries libraries) {
             return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
-                    enumConstants, valueReferences);
+                    enumConstants, valueReferences, origin);
         }
 
         public Policy withAccessors(Accessors accessors) {
             return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
-                    enumConstants, valueReferences);
+                    enumConstants, valueReferences, origin);
         }
 
         public Policy withInheritance(Inheritance inheritance) {
             return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
-                    enumConstants, valueReferences);
+                    enumConstants, valueReferences, origin);
         }
 
         public Policy withFacts(CSharpFacts facts) {
             return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
-                    enumConstants, valueReferences);
+                    enumConstants, valueReferences, origin);
         }
 
         public Policy withBytes(Bytes bytes) {
             return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
-                    enumConstants, valueReferences);
+                    enumConstants, valueReferences, origin);
         }
 
         public Policy withInterfaceNames(InterfaceNames interfaceNames) {
             return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
-                    enumConstants, valueReferences);
+                    enumConstants, valueReferences, origin);
         }
 
         public Policy withEnumConstants(EnumConstants enumConstants) {
             return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
-                    enumConstants, valueReferences);
+                    enumConstants, valueReferences, origin);
         }
 
         public Policy withValueReferences(ValueReferences valueReferences) {
             return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
-                    enumConstants, valueReferences);
+                    enumConstants, valueReferences, origin);
+        }
+
+        public Policy withOrigin(Origin origin) {
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants, valueReferences, origin);
         }
     }
 
@@ -246,6 +264,7 @@ public final class CSharpProgram {
     private final InterfaceNames interfaceNames;
     private final EnumConstants enumConstants;
     private final ValueReferences valueReferences;
+    private final Origin origin;
     private final CSharpReadOnly.Analysis readOnly;
     private final Map<TypeInfo, List<MethodInfo>> referencedAs;
     private final Set<MethodInfo> erasedGenerics;
@@ -277,6 +296,7 @@ public final class CSharpProgram {
         InterfaceNames interfaceNames = InterfaceNames.PREFIXED;
         EnumConstants enumConstants = EnumConstants.PASCAL;
         ValueReferences valueReferences = ValueReferences.NULLABLE;
+        Origin origin = Origin.JAVA;
         CSharpReadOnly.Analysis readOnly = CSharpReadOnly.Analysis.NONE;
         Map<TypeInfo, List<MethodInfo>> referencedAs = Map.of();
         Set<MethodInfo> erasedGenerics = Set.of();
@@ -318,6 +338,7 @@ public final class CSharpProgram {
         interfaceNames = b.interfaceNames;
         enumConstants = b.enumConstants;
         valueReferences = b.valueReferences;
+        origin = b.origin;
         readOnly = b.readOnly;
         referencedAs = b.referencedAs;
         erasedGenerics = b.erasedGenerics;
@@ -336,9 +357,9 @@ public final class CSharpProgram {
 
     /** The facts about the program of {@code primaryTypes}: the translated code, all of it. */
     public static CSharpProgram analyze(Collection<TypeInfo> primaryTypes, Policy policy) {
-        // what the policy's mappings exclude is no program type, as the printing will have it (CSharpNames.translated)
-        CSharpProgram previous = CSharpContext.program();
-        try {
+        // what the policy's mappings exclude is no program type, as the printing will have it (CSharpNames.translated).
+        // A print of its own: the analyses ask the printers' names in the program as far as it is known (analyzeTranslated)
+        return CSharpContext.scoped(NONE, () -> {
             Builder builder = new Builder();
             builder.inheritance = policy.inheritance();
             builder.libraries = policy.libraries();
@@ -347,12 +368,11 @@ public final class CSharpProgram {
             builder.interfaceNames = policy.interfaceNames();
             builder.enumConstants = policy.enumConstants();
             builder.valueReferences = policy.valueReferences();
+            builder.origin = policy.origin();
             builder.declaredProperties = policy.accessors() != Accessors.METHODS;
             return analyzeTranslated(primaryTypes.stream().filter(t -> !policy.libraries().excludes(t)).toList(),
                     primaryTypes.stream().filter(t -> policy.libraries().excludes(t)).toList(), policy, builder);
-        } finally {
-            CSharpContext.program(previous);
-        }
+        });
     }
 
     /**
@@ -452,9 +472,10 @@ public final class CSharpProgram {
         CSharpContext.program(b.build());
         Set<MethodInfo> erased = b.erasedGenerics;
         b.wildcardUses = CSharpWildcardInterfaces.wildcarded(all, erased::contains);
-        // which classes are structs: what is open, a bound, a delegate or self-bounded is known now
+        // which classes are structs: what is open, a bound, a delegate or self-bounded is known now. Not in a C# program:
+        // its classes and records are what it declares them (a record class made a struct would be copied, not shared)
         CSharpContext.program(b.build());
-        b.structs = CSharpStructs.analyze(primaryTypes, all);
+        b.structs = b.origin == Origin.CSHARP ? Set.of() : CSharpStructs.analyze(primaryTypes, all);
         return b.build();
     }
 
@@ -641,6 +662,11 @@ public final class CSharpProgram {
     /** What a reference to a C# enum or a mapped struct is: {@link ValueReferences}. */
     public ValueReferences valueReferences() {
         return valueReferences;
+    }
+
+    /** What the program is, translated Java or C# source: {@link Origin}. */
+    public Origin origin() {
+        return origin;
     }
 
     /** What a translated enum constant is called: {@link EnumConstants}. */

@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 
 import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
@@ -46,8 +47,8 @@ import io.codelaser.maddi.cst.print.translate.PrintMessage;
 import io.codelaser.maddi.cst.print.translate.TranslationState;
 
 /**
- * The state of one file's printing, shared by the printers: they are created through the cst-api factories, whose
- * signatures carry no context. One per thread; {@link CSharpCompilationUnitPrinter} resets it per file. What every
+ * The state of one print, a file's or a fragment's, shared by the printers: they are created through the cst-api
+ * factories, whose signatures carry no context. One per thread and print ({@link #scoped}). What every
  * Java-to-X printer keeps (the types, methods, statements and calls being printed, the referenced types, the
  * messages) is a {@link TranslationState}.
  */
@@ -82,6 +83,8 @@ final class CSharpContext {
         Expression nullConditional;
         /** In an accessor of a property with a backing field: that field, which C# 14 calls {@code field}. */
         FieldInfo fieldKeyword;
+        /** A print is in progress in this state ({@link #scoped}). */
+        boolean printing;
     }
 
     /** Print {@code backing} as C#'s {@code field} (in its property's accessors); null: none. Returns the previous. */
@@ -154,14 +157,37 @@ final class CSharpContext {
                          Map<String, NullableState> states, Set<String> declared, Set<String> inner) {
     }
 
+    /*
+     The state of the print in progress on this thread; a state that is not 'printing' is the one outside any print,
+     which nothing prints in: a printer's entry point called there opens a print of its own (printing(), scoped).
+     */
     private static final ThreadLocal<State> STATE = ThreadLocal.withInitial(State::new);
 
     private CSharpContext() {
     }
 
-    /** A new file: no types, no messages, no usings. */
-    static void reset() {
-        STATE.set(new State());
+    /** Whether a print is in progress on this thread: a file's, or one a printer's entry point opened. */
+    static boolean printing() {
+        return STATE.get().printing;
+    }
+
+    /**
+     * {@code print} as one print of its own, under {@code program}: a fresh state (no locals, types, messages or usings
+     * of an earlier print), which ends with it; the state of a print in progress, if any, is back afterwards. Every
+     * printer's entry point that is called outside a print opens one, so that one print's names do not leak into the
+     * next ({@code sum2} for a parameter {@code sum}, because a statement printed earlier declared a local {@code sum}).
+     */
+    static <T> T scoped(CSharpProgram program, Supplier<T> print) {
+        State previous = STATE.get();
+        State state = new State();
+        state.program = program;
+        state.printing = true;
+        STATE.set(state);
+        try {
+            return print.get();
+        } finally {
+            STATE.set(previous);
+        }
     }
 
     static void hoisted(CSharpAnonymous.Hoisted hoisted) {
