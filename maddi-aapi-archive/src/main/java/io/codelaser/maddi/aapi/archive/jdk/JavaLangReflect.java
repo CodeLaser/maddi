@@ -282,8 +282,8 @@ public class JavaLangReflect {
     //public java.lang.reflect.InvocationTargetException (shadow created for its nullability, generated)
     class InvocationTargetException$ {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
-        InvocationTargetException$(@Nullable java.lang.Throwable p0) { }
-        InvocationTargetException$(@Nullable java.lang.Throwable p0, @Nullable java.lang.String p1) { }
+        InvocationTargetException$(@NotModified @Nullable java.lang.Throwable p0) { }
+        InvocationTargetException$(@NotModified @Nullable java.lang.Throwable p0, @Nullable java.lang.String p1) { }
         @Nullable java.lang.Throwable getCause() { return null; }
         @NotModified @Nullable java.lang.Throwable getTargetException() { return null; }
     }

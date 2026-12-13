@@ -842,7 +842,7 @@ public class JavaTime {
     class DateTimeException$ {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         DateTimeException$(@Nullable java.lang.String p0) { }
-        DateTimeException$(@Nullable java.lang.String p0, @Nullable java.lang.Throwable p1) { }
+        DateTimeException$(@Nullable java.lang.String p0, @NotModified @Nullable java.lang.Throwable p1) { }
     }
 
     //public java.time.InstantSource (shadow created for its nullability, generated)

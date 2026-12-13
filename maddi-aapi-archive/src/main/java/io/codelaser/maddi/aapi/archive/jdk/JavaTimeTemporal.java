@@ -205,7 +205,7 @@ public class JavaTimeTemporal {
     class UnsupportedTemporalTypeException$ {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         UnsupportedTemporalTypeException$(@Nullable java.lang.String p0) { }
-        UnsupportedTemporalTypeException$(@Nullable java.lang.String p0, @Nullable java.lang.Throwable p1) { }
+        UnsupportedTemporalTypeException$(@Nullable java.lang.String p0, @NotModified @Nullable java.lang.Throwable p1) { }
     }
 
     //public java.time.temporal.WeekFields (shadow created for its nullability, generated)

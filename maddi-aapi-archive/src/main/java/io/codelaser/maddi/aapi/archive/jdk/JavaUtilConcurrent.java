@@ -1405,8 +1405,8 @@ public class JavaUtilConcurrent {
     class ExecutionException$ {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         ExecutionException$(@Nullable java.lang.String p0) { }
-        ExecutionException$(@Nullable java.lang.String p0, @Nullable java.lang.Throwable p1) { }
-        ExecutionException$(@Nullable java.lang.Throwable p0) { }
+        ExecutionException$(@Nullable java.lang.String p0, @NotModified @Nullable java.lang.Throwable p1) { }
+        ExecutionException$(@NotModified @Nullable java.lang.Throwable p0) { }
     }
 
     //public java.util.concurrent.ExecutorCompletionService (shadow created for its nullability, generated)

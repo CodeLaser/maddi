@@ -570,8 +570,8 @@ public class JavaNet {
     class SocketException$ {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         SocketException$(@Nullable java.lang.String p0) { }
-        SocketException$(@Nullable java.lang.String p0, @Nullable java.lang.Throwable p1) { }
-        SocketException$(@Nullable java.lang.Throwable p0) { }
+        SocketException$(@Nullable java.lang.String p0, @NotModified @Nullable java.lang.Throwable p1) { }
+        SocketException$(@NotModified @Nullable java.lang.Throwable p0) { }
     }
 
     //public java.net.SocketTimeoutException (shadow created for its nullability, generated)

@@ -152,8 +152,8 @@ public class JavaSecurity {
     class GeneralSecurityException$ {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         GeneralSecurityException$(@Nullable java.lang.String p0) { }
-        GeneralSecurityException$(@Nullable java.lang.String p0, @Nullable java.lang.Throwable p1) { }
-        GeneralSecurityException$(@Nullable java.lang.Throwable p0) { }
+        GeneralSecurityException$(@Nullable java.lang.String p0, @NotModified @Nullable java.lang.Throwable p1) { }
+        GeneralSecurityException$(@NotModified @Nullable java.lang.Throwable p0) { }
     }
 
     //public java.security.Key (shadow created for its nullability, generated)

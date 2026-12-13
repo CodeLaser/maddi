@@ -83,7 +83,7 @@ public class JavaLangAnnotation {
     class AnnotationFormatError$ {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         AnnotationFormatError$(@Nullable java.lang.String p0) { }
-        AnnotationFormatError$(@Nullable java.lang.String p0, @Nullable java.lang.Throwable p1) { }
-        AnnotationFormatError$(@Nullable java.lang.Throwable p0) { }
+        AnnotationFormatError$(@Nullable java.lang.String p0, @NotModified @Nullable java.lang.Throwable p1) { }
+        AnnotationFormatError$(@NotModified @Nullable java.lang.Throwable p0) { }
     }
 }
