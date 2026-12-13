@@ -253,6 +253,7 @@ public final class CSharpProgram {
     private final Map<String, String> namespaceSegments;
     private final Set<String> ambiguous;
     private final Set<TypeInfo> prefixedHoisted;
+    private final Set<TypeInfo> companionNameTaken;
     private final Map<MethodInfo, Integer> typeTokens;
     private final CSharpLibraries libraries;
     private final Map<FieldInfo, CSharpProperties.Property> properties;
@@ -287,6 +288,7 @@ public final class CSharpProgram {
         Map<String, String> namespaceSegments = Map.of();
         Set<String> ambiguous = Set.of();
         Set<TypeInfo> prefixedHoisted = Set.of();
+        Set<TypeInfo> companionNameTaken = Set.of();
         Map<MethodInfo, Integer> typeTokens = Map.of();
         CSharpLibraries libraries = CSharpLibraries.DEFAULT;
         CSharpProperties.Analysis properties = CSharpProperties.Analysis.NONE;
@@ -322,6 +324,7 @@ public final class CSharpProgram {
         namespaceSegments = b.namespaceSegments;
         ambiguous = b.ambiguous;
         prefixedHoisted = b.prefixedHoisted;
+        companionNameTaken = b.companionNameTaken;
         typeTokens = b.typeTokens;
         libraries = b.libraries;
         properties = b.properties.fields();
@@ -418,6 +421,7 @@ public final class CSharpProgram {
         b.namespaceSegments = namespaceSegments(primaryTypes, all, policy.libraries());
         b.ambiguous = ambiguous(primaryTypes, policy.libraries(), policy.interfaceNames(), b.namespaceSegments);
         b.prefixedHoisted = prefixedHoisted(all);
+        b.companionNameTaken = companionNameTaken(all);
         b.typeTokens = typeTokens(index);
         b.delegates = delegates;
         b.variance = CSharpVariance.analyze(all, delegates);
@@ -951,6 +955,36 @@ public final class CSharpProgram {
         byName.values().stream().filter(ts -> ts.size() > 1)
                 .forEach(ts -> ts.stream().filter(CSharpNames::hoisted).forEach(prefixed::add));
         return Set.copyOf(prefixed);
+    }
+
+    /*
+     Generic types beside a non-generic type of their C# name, which C# tells apart by arity: a C# front end's
+     ResiliencePipeline_1, renamed ResiliencePipeline, beside Polly's ResiliencePipeline. The companion class would be
+     a second declaration of that name (CS0101, CodeLaser/csharp#11).
+     */
+    private static Set<TypeInfo> companionNameTaken(List<TypeInfo> all) {
+        Set<String> nonGeneric = new HashSet<>();
+        for (TypeInfo t : all) {
+            if (!t.isAnonymous() && t.typeParameters().isEmpty()) nonGeneric.add(scopedName(t));
+        }
+        Set<TypeInfo> taken = new HashSet<>();
+        for (TypeInfo t : all) {
+            if (!t.isAnonymous() && !t.typeParameters().isEmpty() && nonGeneric.contains(scopedName(t))) taken.add(t);
+        }
+        return Set.copyOf(taken);
+    }
+
+    // a type's name where it is declared: in its enclosing type, or in its package when at namespace level (hoisted)
+    private static String scopedName(TypeInfo t) {
+        TypeInfo enclosing = CstQueries.enclosing(t);
+        String scope = enclosing != null && !CSharpNames.hoisted(t) ? enclosing.fullyQualifiedName() : t.packageName();
+        String renamed = CSharpNames.translated(t) ? CSharpContext.libraries().renamed(t) : null;
+        return scope + "|" + (renamed != null ? renamed : t.simpleName());
+    }
+
+    /** A generic type beside a non-generic type of its C# name: it has no companion class ({@link #companionNameTaken(List)}). */
+    public boolean companionNameTaken(TypeInfo typeInfo) {
+        return companionNameTaken.contains(typeInfo);
     }
 
     /** A hoisted type whose name is prefixed with its enclosing types' names, which keeps it unique. */

@@ -322,7 +322,8 @@ public final class CSharpNames {
      * C# reaches a generic class's static members through a constructed type, {@code Response<T>.From(x)}, Java
      * through the class, {@code Response.from(x)}; and Java's static members never use the type's parameters. A
      * static member whose code declares an anonymous or local class stays (that class would be nested in the
-     * generic type).
+     * generic type). None when all its static members stay, nor beside a non-generic type of its name, which C# tells
+     * apart by arity ({@link CSharpProgram#companionNameTaken(TypeInfo)}).
      */
     static boolean hasCompanion(TypeInfo t) {
         if (t.typeParameters().isEmpty()) return false;
@@ -338,7 +339,7 @@ public final class CSharpNames {
     private static boolean computeHasCompanion(TypeInfo t) {
         if (t.typeParameters().isEmpty() || !translated(t) || t.isAnonymous() || t.enclosingMethod() != null
             || t.typeNature().isAnnotation() || CSharpAttributes.isAttribute(t)
-            || CSharpContext.program().delegate(t)) return false;
+            || CSharpContext.program().delegate(t) || CSharpContext.program().companionNameTaken(t)) return false;
         List<MethodInfo> statics = t.methods().stream()
                 .filter(m -> (m.isStatic() || m.isStaticInitializer()) && !m.isSynthetic()).toList();
         List<FieldInfo> staticFields = t.fields().stream().filter(f -> f.isStatic() && !f.isSynthetic()).toList();
@@ -355,7 +356,10 @@ public final class CSharpNames {
                 return !declaresType[0];
             });
         }
-        return !declaresType[0];
+        if (declaresType[0]) return false;
+        // not when every one of them stays in the generic type: the companion would be empty
+        Set<Object> staying = staying(t);
+        return !staying.containsAll(statics) || !staying.containsAll(staticFields);
     }
 
     /** A static member that C# declares in its type's companion class. */

@@ -664,7 +664,8 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     /**
      * A generic type renamed to the name of a non-generic one beside it (a C# front end's {@code Holder_1} for
      * {@code Holder<T>}, next to a static {@code Holder}, as Polly's {@code ResiliencePipeline}): C# tells the two
-     * apart by arity, so both keep the name, declared and used (CodeLaser/csharp#11).
+     * apart by arity, so both keep the name, declared and used, and the generic one's static member stays in it, without
+     * a companion class of that name (CodeLaser/csharp#11).
      */
     @Test
     public void renamedToNameOfOtherArity() throws java.io.IOException {
@@ -692,6 +693,8 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
                     public Holder_1(T t) { this.t = t; }
                     public T get() { return t; }
                     public Holder_1<T> self() { return Holder.of(t); }
+                    public int size() { return twice(1); }
+                    private static int twice(int i) { return 2 * i; }
                 }
                 """);
         String user = translate("ArityUser", types);
@@ -710,6 +713,9 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
         contains(generic, "public Holder<T> Self() => Holder.Of(Get);");
         contains(user, "Use(Holder<string> h)");
         contains(user, "Holder<string> Plain() => Holder.Of(\"x\");");
+        // its static member stays in it: a companion class would be a second Holder (CS0101, Polly's PredicateBuilder)
+        contains(generic, "private static int Twice(int i)");
+        assertFalse(generic.contains("static class Holder"), generic);
     }
 
     /**
