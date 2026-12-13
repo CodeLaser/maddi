@@ -48,6 +48,10 @@ the end.
   - A *static* method mutating a parameter does not have a receiver to modify: the parameter is marked
     modified instead.
   - **All non-trivial constructors are modifying** (they assign fields).
+  - A parameter stored in a field of an object that one of the type's own fields holds (`this.box = new Box(a)`)
+    is modified only when that own field's content is, not whenever the inner field (`Box.lines`) is modified by
+    its own type's methods (CodeLaser/maddi-mod#241, gate `NOSTOREDHOLDER`); a holder in a local was already
+    judged at its call (#218).
   - Field property `unmodified` is **content-only**: it says the field's *content* is never modified;
     field *assignment* is tracked separately via effective finality (rule 0 below).
   - **Structural (shallow) twins** (2026-10-10, CodeLaser/maddi-mod#25): `STRUCTURALLY_NON_MODIFYING_METHOD`,
