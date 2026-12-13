@@ -19,6 +19,7 @@ package io.codelaser.maddi.inspection.api.frontend;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import io.codelaser.maddi.cst.api.element.SourceSet;
@@ -72,11 +73,22 @@ public interface SourceFrontEnd {
      * @param primaryTypes the source set's top-level types, to be analysed
      * @param problems     what the user should know: the result is partial when there are any
      * @param partial      some of the source set is missing from the types, or stands in for what it does not say
+     * @param printMapping how maddi's printer for the source language spells the built types as the source does, where
+     *                     the types' names differ from it (a C# front end builds {@code List`1} as {@code List_1}): the
+     *                     text of that printer's mapping file, a {@code .csmap} for C#; empty when there is none. The
+     *                     host hands it to whoever prints the types back into the source language
+     *                     (CodeLaser/csharp#11).
      */
-    record Result(List<TypeInfo> primaryTypes, List<String> problems, boolean partial) {
+    record Result(List<TypeInfo> primaryTypes, List<String> problems, boolean partial, String printMapping) {
         public Result {
             primaryTypes = List.copyOf(primaryTypes);
             problems = List.copyOf(problems);
+            Objects.requireNonNull(printMapping);
+        }
+
+        /** A result without a print mapping. */
+        public Result(List<TypeInfo> primaryTypes, List<String> problems, boolean partial) {
+            this(primaryTypes, problems, partial, "");
         }
     }
 }

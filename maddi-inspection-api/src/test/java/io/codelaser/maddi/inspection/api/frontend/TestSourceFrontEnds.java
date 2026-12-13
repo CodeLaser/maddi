@@ -83,6 +83,13 @@ public class TestSourceFrontEnds {
     }
 
     @Test
+    public void printMapping() {
+        assertEquals("", new SourceFrontEnd.Result(List.of(), List.of(), false).printMapping());
+        String csmap = "rename Coverage.Box_1 -> Box\n";
+        assertEquals(csmap, new SourceFrontEnd.Result(List.of(), List.of(), false, csmap).printMapping());
+    }
+
+    @Test
     public void missingDirectory(@TempDir Path dir) {
         SourceFrontEnds frontEnds = SourceFrontEnds.load(dir.resolve("absent"));
         assertTrue(frontEnds.loaded().isEmpty());

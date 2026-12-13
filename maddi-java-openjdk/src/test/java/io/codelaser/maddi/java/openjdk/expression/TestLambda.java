@@ -335,4 +335,38 @@ public class TestLambda extends CommonTest {
         } else fail();
     }
 
+
+    /*
+     A lambda's implicit parameter whose inferred type names a type variable of a method other than the enclosing ones:
+     emptyMap()'s T1 reaches k and v through the inference of unzip (vavr's AbstractMapTest.shouldUnzipNil). Up to
+     JDK 26 javac synthesizes a type tree for k and v, and that tree's T1 is on no element stack; JDK 27 has no tree.
+     */
+    @Language("java")
+    private static final String INPUT_UNZIP = """
+            import java.util.function.BiFunction;
+            abstract class C {
+                interface Pair<A, B> { }
+                interface Seq<E> { }
+                interface M<K, V> {
+                    <T1, T2> Pair<Seq<T1>, Seq<T2>> unzip(BiFunction<? super K, ? super V, Pair<? extends T1, ? extends T2>> f);
+                }
+                static <A, B> Pair<A, B> of(A a, B b) { return null; }
+                abstract <T1 extends Comparable<? super T1>, T2> M<T1, T2> emptyMap();
+                void shouldUnzipNil() {
+                    emptyMap().unzip((k, v) -> of(of(k, v), of(k, v)));
+                }
+            }
+            """;
+
+    @Test
+    public void implicitParameterOfAnotherMethodsTypeVariable() {
+        TypeInfo typeInfo = scan("C", INPUT_UNZIP);
+        MethodInfo method = typeInfo.findUniqueMethod("shouldUnzipNil", 0);
+        assertEquals(1, method.methodBody().statements().size());
+        if (method.methodBody().statements().getFirst().expression() instanceof MethodCall mc
+            && mc.parameterExpressions().getFirst() instanceof Lambda lambda) {
+            assertEquals(2, lambda.methodInfo().parameters().size());
+            assertEquals("k", lambda.methodInfo().parameters().getFirst().name());
+        } else fail();
+    }
 }
