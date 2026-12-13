@@ -28,6 +28,9 @@ import java.util.List;
  *                        (road-to-immutability §055), and feed it into the fixpoint
  * @param closedWorld     with {@code ownership}: the sources are an application, no code outside them calls their
  *                        public methods, so a parameter every caller hands over may be owned
+ * @param testImplementationsCount an implementation in a test source set counts toward the union of implementations
+ *                        of a main method; true by default, false (command line {@code --no-test-implementations})
+ *                        leaves test implementations out of it
  */
 public record GeneralConfiguration(boolean incrementalAnalysis,
                                    String analysisResultsDir,
@@ -41,7 +44,8 @@ public record GeneralConfiguration(boolean incrementalAnalysis,
                                    String translate,
                                    String translateOutput,
                                    boolean ownership,
-                                   boolean closedWorld) {
+                                   boolean closedWorld,
+                                   boolean testImplementationsCount) {
 
     public static class Builder {
         private boolean incrementalAnalysis;
@@ -57,6 +61,7 @@ public record GeneralConfiguration(boolean incrementalAnalysis,
         private String translateOutput;
         private boolean ownership;
         private boolean closedWorld;
+        private boolean testImplementationsCount = true;
 
         public Builder setIncrementalAnalysis(boolean incrementalAnalysis) {
             this.incrementalAnalysis = incrementalAnalysis;
@@ -128,10 +133,15 @@ public record GeneralConfiguration(boolean incrementalAnalysis,
             return this;
         }
 
+        public Builder setTestImplementationsCount(boolean testImplementationsCount) {
+            this.testImplementationsCount = testImplementationsCount;
+            return this;
+        }
+
         public GeneralConfiguration build() {
             return new GeneralConfiguration(incrementalAnalysis, analysisResultsDir, List.copyOf(analysisSteps),
                     List.copyOf(debugTargets), quiet, parallel, jdkInternals, warnNearMisses, skipKotlinSources,
-                    translate, translateOutput, ownership, closedWorld);
+                    translate, translateOutput, ownership, closedWorld, testImplementationsCount);
         }
     }
 }

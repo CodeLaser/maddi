@@ -46,6 +46,11 @@ package io.codelaser.maddi.analysis.api;
  *                          switches it on with its environment gate {@code OWNERSHIP})
  * @param ownershipClosedWorld the analysed code is an application: no code outside it calls its public methods, so a
  *                          parameter every caller hands over may be owned; null: an open world, as a library is
+ * @param testImplementationsCount an implementation in a test source set counts toward the union of implementations
+ *                          of a main method, as any other implementation does; false leaves test implementations out
+ *                          of it. An option of the same kind as {@code ownershipClosedWorld}; null keeps the
+ *                          analyzer's default, which is true (maddi-mod {@code PrepAnalyzer.Options
+ *                          .testImplementationsCount})
  */
 public record ModificationOptions(Integer maxIterations,
                                   Boolean stopWhenCycleDetectedAndNoImprovements,
@@ -60,7 +65,20 @@ public record ModificationOptions(Integer maxIterations,
                                   Boolean nullability,
                                   Boolean culprits,
                                   Boolean ownership,
-                                  Boolean ownershipClosedWorld) {
+                                  Boolean ownershipClosedWorld,
+                                  Boolean testImplementationsCount) {
+
+    /** Test implementations at the analyzer's default. */
+    public ModificationOptions(Integer maxIterations, Boolean stopWhenCycleDetectedAndNoImprovements,
+                               Boolean trackObjectCreations, Boolean modificationViaReachability,
+                               Boolean faultTolerant, Boolean warnNearMisses, boolean environmentGates,
+                               boolean storeFingerprints, Boolean staticSideEffects, Boolean eventualCluster,
+                               Boolean nullability, Boolean culprits, Boolean ownership,
+                               Boolean ownershipClosedWorld) {
+        this(maxIterations, stopWhenCycleDetectedAndNoImprovements, trackObjectCreations,
+                modificationViaReachability, faultTolerant, warnNearMisses, environmentGates, storeFingerprints,
+                staticSideEffects, eventualCluster, nullability, culprits, ownership, ownershipClosedWorld, null);
+    }
 
     /** Without the ownership pass. */
     public ModificationOptions(Integer maxIterations, Boolean stopWhenCycleDetectedAndNoImprovements,
@@ -107,18 +125,28 @@ public record ModificationOptions(Integer maxIterations,
     public ModificationOptions withNullability(boolean nullability) {
         return new ModificationOptions(maxIterations, stopWhenCycleDetectedAndNoImprovements, trackObjectCreations,
                 modificationViaReachability, faultTolerant, warnNearMisses, environmentGates, storeFingerprints,
-                staticSideEffects, eventualCluster, nullability, culprits, ownership, ownershipClosedWorld);
+                staticSideEffects, eventualCluster, nullability, culprits, ownership, ownershipClosedWorld,
+                testImplementationsCount);
     }
 
     public ModificationOptions withCulprits(boolean culprits) {
         return new ModificationOptions(maxIterations, stopWhenCycleDetectedAndNoImprovements, trackObjectCreations,
                 modificationViaReachability, faultTolerant, warnNearMisses, environmentGates, storeFingerprints,
-                staticSideEffects, eventualCluster, nullability, culprits, ownership, ownershipClosedWorld);
+                staticSideEffects, eventualCluster, nullability, culprits, ownership, ownershipClosedWorld,
+                testImplementationsCount);
     }
 
     public ModificationOptions withOwnership(boolean ownership, boolean closedWorld) {
         return new ModificationOptions(maxIterations, stopWhenCycleDetectedAndNoImprovements, trackObjectCreations,
                 modificationViaReachability, faultTolerant, warnNearMisses, environmentGates, storeFingerprints,
-                staticSideEffects, eventualCluster, nullability, culprits, ownership, closedWorld);
+                staticSideEffects, eventualCluster, nullability, culprits, ownership, closedWorld,
+                testImplementationsCount);
+    }
+
+    public ModificationOptions withTestImplementationsCount(boolean testImplementationsCount) {
+        return new ModificationOptions(maxIterations, stopWhenCycleDetectedAndNoImprovements, trackObjectCreations,
+                modificationViaReachability, faultTolerant, warnNearMisses, environmentGates, storeFingerprints,
+                staticSideEffects, eventualCluster, nullability, culprits, ownership, ownershipClosedWorld,
+                testImplementationsCount);
     }
 }

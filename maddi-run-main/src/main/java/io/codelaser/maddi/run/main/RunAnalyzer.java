@@ -221,7 +221,8 @@ public class RunAnalyzer implements Runnable {
                     false, // no environment gates
                     true) // store the analysis fingerprints
                     .withOwnership(configuration.generalConfiguration().ownership(),
-                            configuration.generalConfiguration().closedWorld());
+                            configuration.generalConfiguration().closedWorld())
+                    .withTestImplementationsCount(configuration.generalConfiguration().testImplementationsCount());
             ModificationOutcome modificationOutcome;
             try {
                 // no call graph: this driver has always analyzed the order without worklist narrowing

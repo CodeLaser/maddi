@@ -397,7 +397,8 @@ public class RunAnalyzer implements Runnable {
                     .withNullability(configuration.generalConfiguration().translate() != null)
                     // @Fresh/@Borrowed/@Owned; the OWNERSHIP and OWNERSHIP_WORLD environment gates still apply too
                     .withOwnership(configuration.generalConfiguration().ownership(),
-                            configuration.generalConfiguration().closedWorld());
+                            configuration.generalConfiguration().closedWorld())
+                    .withTestImplementationsCount(configuration.generalConfiguration().testImplementationsCount());
             ModificationOutcome modificationOutcome;
             try {
                 modificationOutcome = engine().modification(new ModificationRequest(javaInspector, order,
