@@ -29,6 +29,7 @@ import org.apache.commons.cli.ParseException;
 import org.junit.jupiter.api.Test;
 
 import io.codelaser.maddi.analysis.api.ModificationOptions;
+import io.codelaser.maddi.analysis.api.PrepRequest;
 import io.codelaser.maddi.run.config.GeneralConfiguration;
 
 /**
@@ -70,5 +71,15 @@ public class TestTestImplementationsOption {
         assertEquals(Boolean.FALSE, off.testImplementationsCount());
         assertEquals(Boolean.TRUE, off.ownershipClosedWorld());
         assertEquals(Boolean.FALSE, off.withNullability(true).withCulprits(true).testImplementationsCount());
+    }
+
+    @Test
+    public void prepRequest() {
+        assertNull(new PrepRequest(null, java.util.Set.of(), java.util.List.of(), _ -> false, false, null)
+                .testImplementationsCount(), "the 6-argument constructor keeps the default");
+        assertNull(new PrepRequest(null, java.util.Set.of(), java.util.List.of(), _ -> false, false, null, null)
+                .testImplementationsCount(), "the 7-argument constructor keeps the default");
+        assertEquals(Boolean.FALSE, new PrepRequest(null, java.util.Set.of(), java.util.List.of(), _ -> false, false,
+                null, null, false).testImplementationsCount());
     }
 }

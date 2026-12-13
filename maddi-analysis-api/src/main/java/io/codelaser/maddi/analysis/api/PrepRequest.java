@@ -32,6 +32,10 @@ import io.codelaser.maddi.cst.api.runtime.Runtime;
  *                               earlier prep of the same inspector, reused where it still holds and updated
  *                               ({@link CallGraphContributions}); pass the same {@code externalsToAccept} object
  *                               each time, another one clears it.
+ * @param testImplementationsCount an implementation in a test source set counts toward the union of implementations
+ *                               of a main method (the prep step's IMPLEMENTATIONS); false leaves it out. null keeps
+ *                               the prep analyzer's default, true. The same switch as
+ *                               {@link ModificationOptions#testImplementationsCount()}, here because prep runs first.
  */
 public record PrepRequest(Runtime runtime,
                           Set<TypeInfo> primaryTypes,
@@ -39,7 +43,19 @@ public record PrepRequest(Runtime runtime,
                           Predicate<TypeInfo> externalsToAccept,
                           boolean parallel,
                           Boolean faultTolerant,
-                          CallGraphContributions callGraphContributions) {
+                          CallGraphContributions callGraphContributions,
+                          Boolean testImplementationsCount) {
+
+    public PrepRequest(Runtime runtime,
+                       Set<TypeInfo> primaryTypes,
+                       Collection<ModuleInfo> moduleInfos,
+                       Predicate<TypeInfo> externalsToAccept,
+                       boolean parallel,
+                       Boolean faultTolerant,
+                       CallGraphContributions callGraphContributions) {
+        this(runtime, primaryTypes, moduleInfos, externalsToAccept, parallel, faultTolerant, callGraphContributions,
+                null);
+    }
 
     public PrepRequest(Runtime runtime,
                        Set<TypeInfo> primaryTypes,
@@ -47,6 +63,6 @@ public record PrepRequest(Runtime runtime,
                        Predicate<TypeInfo> externalsToAccept,
                        boolean parallel,
                        Boolean faultTolerant) {
-        this(runtime, primaryTypes, moduleInfos, externalsToAccept, parallel, faultTolerant, null);
+        this(runtime, primaryTypes, moduleInfos, externalsToAccept, parallel, faultTolerant, null, null);
     }
 }

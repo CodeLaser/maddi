@@ -188,7 +188,7 @@ public class RunAnalyzer implements Runnable {
             // the prep analyzer's default options (not fault-tolerant), as always in this driver
             ccg = engine().prep(new PrepRequest(javaInspector.runtime(), Set.copyOf(parseResult.primaryTypes()),
                     parseResult.sourceSetToModuleInfoMap().values(), externalsToAccept, parseOptions.parallel(),
-                    null)).callGraph();
+                    null, null, configuration.generalConfiguration().testImplementationsCount())).callGraph();
             assert ccg.graph().vertices().stream()
                     .noneMatch(v -> v.t() instanceof TypeInfo typeInfo
                                     && AnalysisHintsShadows.isAnalysisHintsShadow(typeInfo))
