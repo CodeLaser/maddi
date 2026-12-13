@@ -662,6 +662,57 @@ public class TestJavaToCSharpLibraries extends CommonJavaToCSharp {
     }
 
     /**
+     * A generic type renamed to the name of a non-generic one beside it (a C# front end's {@code Holder_1} for
+     * {@code Holder<T>}, next to a static {@code Holder}, as Polly's {@code ResiliencePipeline}): C# tells the two
+     * apart by arity, so both keep the name, declared and used (CodeLaser/csharp#11).
+     */
+    @Test
+    public void renamedToNameOfOtherArity() throws java.io.IOException {
+        compile = false; // each file names the others: Roslyn checks the three together, below
+        policy = CSharpProgram.Policy.DEFAULT.withLibraries(CSharpLibraries.DEFAULT.withFirst(CSharpMappingFile.parse("""
+                mapping example:arity
+                rename com.example.box.Holder_1 -> Holder
+                """, "arity.csmap")));
+        List<TypeInfo> types = parseAll("""
+                package com.example.box;
+                public class User {
+                    static String use(Holder_1<String> h) { return h.self().get(); }
+                    static Holder_1<String> plain() { return Holder.of("x"); }
+                }
+                """, """
+                package com.example.box;
+                public class Holder {
+                    private Holder() { }
+                    public static <T> Holder_1<T> of(T t) { return new Holder_1<>(t); }
+                }
+                """, """
+                package com.example.box;
+                public class Holder_1<T> {
+                    private final T t;
+                    public Holder_1(T t) { this.t = t; }
+                    public T get() { return t; }
+                    public Holder_1<T> self() { return Holder.of(t); }
+                }
+                """);
+        String user = translate("ArityUser", types);
+        String plain = translate("ArityPlain", List.of(types.get(1), types.get(0), types.get(2)));
+        String generic = translate("ArityGeneric", List.of(types.get(2), types.get(0), types.get(1)));
+        String together = "namespace Com.Example.Box;\n" + java.util.stream.Stream.of(user, plain, generic)
+                .map(cs -> cs.replace("namespace Com.Example.Box;\n", "")).collect(java.util.stream.Collectors.joining("\n"));
+        java.nio.file.Path file = java.nio.file.Files.createDirectories(java.nio.file.Path.of("build/csharp-samples"))
+                .resolve("renamedToNameOfOtherArity-Together.cs");
+        java.nio.file.Files.writeString(file, together);
+        List<CSharpCheck.Diagnostic> errors = CSharpCheck.instance().check(file, policy).stream()
+                .filter(d -> !"N".equals(d.kind())).toList();
+        assertTrue(errors.isEmpty(), () -> errors + "\n--- in ---\n" + together);
+        contains(plain, "static class Holder {");
+        contains(generic, "class Holder<T> {");
+        contains(generic, "public Holder<T> Self() => Holder.Of(Get);");
+        contains(user, "Use(Holder<string> h)");
+        contains(user, "Holder<string> Plain() => Holder.Of(\"x\");");
+    }
+
+    /**
      * A method that keeps some of its parameters (sharpen's mapMethodParametersOrder), declared and called with them;
      * a field left out (removeField), with its assignments.
      */
