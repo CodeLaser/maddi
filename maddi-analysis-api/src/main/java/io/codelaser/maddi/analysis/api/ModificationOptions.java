@@ -51,6 +51,11 @@ package io.codelaser.maddi.analysis.api;
  *                          of it. An option of the same kind as {@code ownershipClosedWorld}; null keeps the
  *                          analyzer's default, which is true (maddi-mod {@code PrepAnalyzer.Options
  *                          .testImplementationsCount})
+ * @param maxReachabilityRounds the number of MODREACH re-derivation rounds, each of which grants the fixpoint
+ *                          another {@code maxIterations} passes; null (or 0) keeps the analyzer's default, maddi-mod's
+ *                          {@code IteratingAnalyzerImpl.MODREACH_MAX_ROUNDS} (env {@code MODREACH_ROUNDS}, 10), as
+ *                          before this option. A run cut short by this cap or by {@code maxIterations} is finished
+ *                          pessimistically (maddi-mod docs/design/pessimistic-finish.md)
  */
 public record ModificationOptions(Integer maxIterations,
                                   Boolean stopWhenCycleDetectedAndNoImprovements,
@@ -66,7 +71,21 @@ public record ModificationOptions(Integer maxIterations,
                                   Boolean culprits,
                                   Boolean ownership,
                                   Boolean ownershipClosedWorld,
-                                  Boolean testImplementationsCount) {
+                                  Boolean testImplementationsCount,
+                                  Integer maxReachabilityRounds) {
+
+    /** The reachability round cap at the analyzer's default. */
+    public ModificationOptions(Integer maxIterations, Boolean stopWhenCycleDetectedAndNoImprovements,
+                               Boolean trackObjectCreations, Boolean modificationViaReachability,
+                               Boolean faultTolerant, Boolean warnNearMisses, boolean environmentGates,
+                               boolean storeFingerprints, Boolean staticSideEffects, Boolean eventualCluster,
+                               Boolean nullability, Boolean culprits, Boolean ownership,
+                               Boolean ownershipClosedWorld, Boolean testImplementationsCount) {
+        this(maxIterations, stopWhenCycleDetectedAndNoImprovements, trackObjectCreations,
+                modificationViaReachability, faultTolerant, warnNearMisses, environmentGates, storeFingerprints,
+                staticSideEffects, eventualCluster, nullability, culprits, ownership, ownershipClosedWorld,
+                testImplementationsCount, null);
+    }
 
     /** Test implementations at the analyzer's default. */
     public ModificationOptions(Integer maxIterations, Boolean stopWhenCycleDetectedAndNoImprovements,
@@ -126,27 +145,34 @@ public record ModificationOptions(Integer maxIterations,
         return new ModificationOptions(maxIterations, stopWhenCycleDetectedAndNoImprovements, trackObjectCreations,
                 modificationViaReachability, faultTolerant, warnNearMisses, environmentGates, storeFingerprints,
                 staticSideEffects, eventualCluster, nullability, culprits, ownership, ownershipClosedWorld,
-                testImplementationsCount);
+                testImplementationsCount, maxReachabilityRounds);
     }
 
     public ModificationOptions withCulprits(boolean culprits) {
         return new ModificationOptions(maxIterations, stopWhenCycleDetectedAndNoImprovements, trackObjectCreations,
                 modificationViaReachability, faultTolerant, warnNearMisses, environmentGates, storeFingerprints,
                 staticSideEffects, eventualCluster, nullability, culprits, ownership, ownershipClosedWorld,
-                testImplementationsCount);
+                testImplementationsCount, maxReachabilityRounds);
     }
 
     public ModificationOptions withOwnership(boolean ownership, boolean closedWorld) {
         return new ModificationOptions(maxIterations, stopWhenCycleDetectedAndNoImprovements, trackObjectCreations,
                 modificationViaReachability, faultTolerant, warnNearMisses, environmentGates, storeFingerprints,
                 staticSideEffects, eventualCluster, nullability, culprits, ownership, closedWorld,
-                testImplementationsCount);
+                testImplementationsCount, maxReachabilityRounds);
     }
 
     public ModificationOptions withTestImplementationsCount(boolean testImplementationsCount) {
         return new ModificationOptions(maxIterations, stopWhenCycleDetectedAndNoImprovements, trackObjectCreations,
                 modificationViaReachability, faultTolerant, warnNearMisses, environmentGates, storeFingerprints,
                 staticSideEffects, eventualCluster, nullability, culprits, ownership, ownershipClosedWorld,
-                testImplementationsCount);
+                testImplementationsCount, maxReachabilityRounds);
+    }
+
+    public ModificationOptions withMaxReachabilityRounds(Integer maxReachabilityRounds) {
+        return new ModificationOptions(maxIterations, stopWhenCycleDetectedAndNoImprovements, trackObjectCreations,
+                modificationViaReachability, faultTolerant, warnNearMisses, environmentGates, storeFingerprints,
+                staticSideEffects, eventualCluster, nullability, culprits, ownership, ownershipClosedWorld,
+                testImplementationsCount, maxReachabilityRounds);
     }
 }
