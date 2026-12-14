@@ -705,6 +705,11 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
 
             newExceptionTypes.forEach(builder::addExceptionType);
             builder.setReturnType(tReturnType);
+            // as the type's: the copy of '@Override public String toString()' was 'public String toString()'.
+            // TestTranslateKeepsMethodAnnotations
+            builder.addAnnotations(annotations().stream()
+                    .map(ae -> (AnnotationExpression) ae.translate(translationMap))
+                    .toList());
             builder.commit();
             if (!translationMap.isClearAnalysis()) {
                 methodInfo.analysis().setAll(analysis());

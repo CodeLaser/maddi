@@ -1239,6 +1239,15 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         b.setParentClass(parentClass());
         b.setSource(source());
         b.setSynthetic(isSynthetic());
+        // the copy names a lambda or anonymous class added to it later after those it has ($0, $1, ...): started at 0,
+        // it was a second $0, equal by name to the first. TestTranslateKeepsAnonymousTypeCount
+        b.setAnonymousTypes(anonymousTypes());
+        // the copy kept no comment: a local record lost the comment in front of it. TestTranslateKeepsLocalRecord
+        b.addComments(translationMap == null ? comments()
+                : comments().stream().map(c -> c.translate(translationMap)).toList());
+        // the Javadoc as it is: translated, a link to this type translated the type again, and that its Javadoc
+        // again, without end; a rewire completes its links. TestTranslateKeepsSelfLinkingJavaDoc
+        b.setJavaDoc(javaDoc());
         interfacesImplemented().forEach(b::addInterfaceImplemented);
         typeModifiers().forEach(b::addTypeModifier);
         return typeInfo;
