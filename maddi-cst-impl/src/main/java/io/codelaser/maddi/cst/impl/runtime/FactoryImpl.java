@@ -1020,6 +1020,11 @@ public class FactoryImpl extends PredefinedImpl implements Factory {
     }
 
     @Override
+    public FixedStatement.Builder newFixedBuilder() {
+        return new FixedStatementImpl.Builder();
+    }
+
+    @Override
     public OutputElement newText(String text) {
         return new TextImpl(text);
     }
@@ -1139,6 +1144,11 @@ public class FactoryImpl extends PredefinedImpl implements Factory {
     @Override
     public AwaitExpression.Builder newAwaitBuilder() {
         return new AwaitExpressionImpl.Builder();
+    }
+
+    @Override
+    public AddressOf.Builder newAddressOfBuilder() {
+        return new AddressOfImpl.Builder();
     }
 
     @Override

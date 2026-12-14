@@ -64,4 +64,26 @@ class LocalFunctionTest : KotlinScanTestBase() {
         assertTrue(twice.parameterExpressions()[0] is io.codelaser.maddi.cst.api.expression.StringConstant,
             twice.parameterExpressions().toString())
     }
+
+    /** #98: an expression body is converted as any function body is: here an inlined `also` and a jump elvis. */
+    @Test
+    fun anExpressionBodyIsLowered() {
+        val q = KotlinScan(runtime, sourceSet).parse("Q.kt", """
+            class Q {
+                fun f(b: StringBuilder, m: Map<String, StringBuilder>): Int {
+                    fun touch(s: StringBuilder): StringBuilder = s.also { it.append("x") }
+                    fun pick(k: String): StringBuilder = m[k] ?: error("none")
+                    return touch(b).length + pick("a").length
+                }
+            }
+            """.trimIndent() + "\n").first()
+        val census = PlaceholderCensus.of(listOf(q))
+        assertEquals(0, census.total, census.dumpLines().joinToString("\n"))
+        val creations = q.findUniqueMethod("f", 2).methodBody().statements().filterIsInstance<LocalVariableCreation>()
+            .joinToString("\n") { it.localVariable().simpleName() + ": " + it.localVariable().assignmentExpression() }
+        assertEquals("""
+            touch: s->{{s.append("x");}return s;}
+            pick: k->{StringBuilder ${'$'}elvis0=m.get(k);if(${'$'}elvis0==null){throw new IllegalStateException(String.valueOf("none"));}return ${'$'}elvis0;}
+            """.trimIndent(), creations)
+    }
 }

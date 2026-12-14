@@ -55,6 +55,7 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
     private final OverloadedOperator overloadedOperator;
     private final boolean iterator;
     private final boolean async;
+    private final boolean extension;
     private final ParameterInfo.Passing returnPassing;
     private final MethodInfo explicitlyImplements;
     private final Block methodBody;
@@ -79,6 +80,7 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
                                 OverloadedOperator overloadedOperator,
                                 boolean iterator,
                                 boolean async,
+                                boolean extension,
                                 ParameterInfo.Passing returnPassing,
                                 MethodInfo explicitlyImplements,
                                 Block methodBody,
@@ -86,7 +88,7 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
                                 Set<MethodInfo> overrides,
                                 MethodInfo.MissingData missingData) {
         this(inspection, inspection.isSynthetic(), returnType, typeParameters, parameters, methodModifiers,
-                exceptionTypes, operatorType, overloadedOperator, iterator, async, returnPassing, explicitlyImplements, methodBody, fullyQualifiedName, overrides, missingData);
+                exceptionTypes, operatorType, overloadedOperator, iterator, async, extension, returnPassing, explicitlyImplements, methodBody, fullyQualifiedName, overrides, missingData);
     }
 
     private MethodInspectionImpl(Inspection inspection,
@@ -100,6 +102,7 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
                                 OverloadedOperator overloadedOperator,
                                 boolean iterator,
                                 boolean async,
+                                boolean extension,
                                 ParameterInfo.Passing returnPassing,
                                 MethodInfo explicitlyImplements,
                                 Block methodBody,
@@ -113,6 +116,7 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
         this.overloadedOperator = overloadedOperator;
         this.iterator = iterator;
         this.async = async;
+        this.extension = extension;
         this.returnPassing = returnPassing;
         this.explicitlyImplements = explicitlyImplements;
         this.parameters = parameters;
@@ -133,7 +137,7 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
      */
     public MethodInspection withSynthetic(boolean synthetic) {
         return new MethodInspectionImpl(this, synthetic, returnType, typeParameters, parameters,
-                methodModifiers, exceptionTypes, operatorType, overloadedOperator, iterator, async, returnPassing, explicitlyImplements, methodBody, fullyQualifiedName, overrides,
+                methodModifiers, exceptionTypes, operatorType, overloadedOperator, iterator, async, extension, returnPassing, explicitlyImplements, methodBody, fullyQualifiedName, overrides,
                 missingData);
     }
 
@@ -195,6 +199,11 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
     }
 
     @Override
+    public boolean isExtension() {
+        return extension;
+    }
+
+    @Override
     public ParameterInfo.Passing returnPassing() {
         return returnPassing;
     }
@@ -230,6 +239,7 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
         private OverloadedOperator overloadedOperator;
         private boolean iterator;
         private boolean async;
+        private boolean extension;
         private ParameterInfo.Passing returnPassing = ParameterInfo.Passing.VALUE;
         private MethodInfo explicitlyImplements;
         private Block methodBody;
@@ -430,7 +440,7 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
             if (!fullyQualifiedName.isSet()) commitParameters();
             MethodInspection mi = new MethodInspectionImpl(this, returnType, List.copyOf(typeParameters),
                     List.copyOf(parameters), Set.copyOf(methodModifiers), List.copyOf(exceptionTypes),
-                    operatorType, overloadedOperator, iterator, async, returnPassing, explicitlyImplements, methodBody, fullyQualifiedName.get(), inNameOrder(overrides),
+                    operatorType, overloadedOperator, iterator, async, extension, returnPassing, explicitlyImplements, methodBody, fullyQualifiedName.get(), inNameOrder(overrides),
                     missingData);
             methodInfo.commit(mi);
         }
@@ -523,6 +533,17 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
         @Override
         public boolean isAsync() {
             return async;
+        }
+
+        @Override
+        public boolean isExtension() {
+            return extension;
+        }
+
+        @Fluent
+        public Builder setExtension(boolean extension) {
+            this.extension = extension;
+            return this;
         }
 
         @Override

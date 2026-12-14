@@ -209,6 +209,7 @@ class KotlinScan(
         bodyConverter.defaultsOf = { references.defaultsOf(it) }
         bodyConverter.copyDefaultsOf = { references.copyDefaultsOf(it) }
         bodyConverter.localDeclared = { psi, variable -> references.local(psi, variable) }
+        bodyConverter.lambdaParameterDeclared = { psi, parameterInfo -> lambdaParameter(parameterInfo, psi) }
     }
 
     // Where each member names a project declaration (see KotlinReferenceRegistry). A project scan shares one
@@ -670,6 +671,7 @@ class KotlinScan(
         // A reference recorded at an import's NAME is not the same thing: it gives the simple name's position, which
         // is enough to RENAME the imported declaration and not enough to say what the line imports, where it is, or
         // to move it to another package.
+        val unused = KotlinUnusedImports.verdicts(ktFile)
         for (directive in ktFile.importDirectives) {
             val fqName = directive.importedFqName ?: continue // a broken import names nothing
             // `import a.b.*` has `a.b` as its fqName; spell the star out, as Java's importString does
@@ -682,6 +684,7 @@ class KotlinScan(
                     // companion member alike, and nothing in the syntax distinguishes them
                     .setIsStatic(false)
                     .setAlias(directive.aliasName)
+                    .setUnused(unused[directive])
                     .build()
             )
         }
@@ -842,7 +845,7 @@ class KotlinScan(
     private fun KaSession.prepareType(declaration: KtClassOrObject, typeInfo: TypeInfo) {
         val classSymbol = declaration.symbol as KaNamedClassSymbol
         // hierarchy first, so method bodies can resolve inherited callees via parentClass/interfaces
-        applyHierarchy(typeInfo.builder(), typeInfo, classSymbol)
+        val hierarchy = applyHierarchy(typeInfo.builder(), typeInfo, classSymbol)
         annotate(typeInfo.builder(), classSymbol, typeInfo)
         typeInfo.builder().computeAccess() // eventual type access, needed before members' computeAccess()
         // ...and before its companion's, which a class nested in the companion needs in ITS prepareType, next
@@ -850,7 +853,11 @@ class KotlinScan(
         // declaration source (nature is set now): name keyed by simpleName(), keyword by typeNature(), and
         // each supertype reference keyed by its TypeInfo (the `: Base(), Iface` clause) -- mirroring Java
         val superTypeDetails = declaration.superTypeListEntries.mapNotNull { entry ->
-            entry.typeReference?.let { reference -> mapType(reference.type, typeInfo) to reference }
+            // the instance the type holds, when it is one of its supertypes: a written type is keyed by itself
+            entry.typeReference?.let { reference ->
+                val mapped = mapType(reference.type, typeInfo)
+                (mapped.typeInfo()?.let { hierarchy[it] } ?: mapped) to reference
+            }
         }
         typeInfo.builder().setSource(declarationSource(declaration) {
             putPsi(runtime, typeInfo.simpleName(), declaration.nameIdentifier)
@@ -2731,6 +2738,19 @@ class KotlinScan(
             psi?.defaultValue?.let { put(DetailedSources.DEFAULT_VALUE, sourceOf(runtime, it, "-")) }
         })
         if (psi != null && !psi.hasValOrVar()) references.target(psi, parameterInfo)
+    }
+
+    /**
+     * A lambda's explicitly declared parameter: its declaration source (its name keyed by `parameterInfo.name()`, its
+     * type reference if written), and the parameter as a target of the references to it, recorded on the member the
+     * lambda is written in. The implicit `it` and a destructured parameter have no declaration of their own.
+     */
+    private fun lambdaParameter(parameterInfo: ParameterInfo, psi: KtParameter) {
+        parameterInfo.builder().setSource(declarationSource(psi) {
+            putPsi(runtime, parameterInfo.name(), psi.nameIdentifier)
+            putTypeReference(runtime, parameterInfo.parameterizedType(), psi.typeReference)
+        })
+        references.lambdaParameter(psi, parameterInfo)
     }
 
     /**

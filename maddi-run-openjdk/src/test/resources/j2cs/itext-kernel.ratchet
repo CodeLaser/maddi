@@ -1,0 +1,58 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=kernel/main: itext-core's kernel module printed as C# by
+# maddi-cst-print-csharp and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc), commons and io
+# translated and compiled with it, not counted. Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and
+# errors, higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better value here in the
+# commit that earns it.
+#
+# 2026-12-06, first record (CodeLaser/maddi#245): the default translation, none of iText's sharpen configuration.
+# 438 of 558 files compile; 658 errors; unmapped uses 470.
+# 2026-12-06, java.util.Stack mapped (push, pop, peek): 444 compile, errors 622, unmapped uses 434.
+# 2026-12-06, java.lang.ref.WeakReference mapped: 447 compile, errors 610, unmapped uses 425.
+# 2026-12-06, f325179df: SecureRandom, MessageFormat, Collections.min/max, Stack's clone and Vector members,
+# NavigableSet.pollFirst/pollLast, charset names, parseInt/parseLong with a radix: 460 compile, errors 574,
+# unmapped uses 398.
+# 2026-12-07, 9135548c7: a program type named as System's (HashCode) qualified, IntStream.reduce: 462 compile,
+# errors 572, unmapped uses 397.
+# 2026-12-07, 7044a33c2: Reader's close() as Close() and read(char[], int, int), an override's getter of a written
+# field computed: 463 compile, errors 569, unmapped uses 395.
+# 2026-12-07, d000e426b: the boxing constructors (new Integer(int), ...) as the value: 464 compile, errors 568.
+# 2026-12-07, 960fd7c80: an int constant where a char is expected cast (XMPUtilsImpl): 465 compile, errors 567.
+# 2026-12-07, 7574abf4e: the DOM's NamedNodeMap (XmlAttributeCollection's item and getLength, 19), StringTokenizer,
+# Character.UnicodeScript: 466 compile, errors 542, unmapped uses 365.
+# 2026-12-07, 2f0d74a90: 467 compile, errors 540, unmapped uses 363; likely the Charset and Appendable rows.
+# 2026-12-07, 38fc0c25c: compilingFiles 467 -> 473, errors 540 -> 501: likely the String constructors of bytes, a
+# static method called through this, Pattern.split and Charset.newDecoder (e7aca441a..38fc0c25c).
+# 2026-12-07, a4cd3c014: Stack JavaCompat's JavaStack, a List: errors 500.
+# 2026-12-07, fcba60374: compilingFiles 473 -> 485, unmappedJdkUses 363 -> 361, errors 500 -> 420: likely the Java stream bases (JavaInputStream, JavaOutputStream, Filter, Buffered), array reads -1 at the end, ByteBuffer,
+# EOFException, readers that mark.
+# 2026-12-07, 2b7bd39f5: compilingFiles 485 -> 491, unmappedJdkUses 361 -> 244, errors 420 -> 295: likely Date, Calendar and TimeZone as JavaCompat's (PdfDate, XMP).
+# 2026-12-07, fc6691455: compilingFiles 491 -> 501, unmappedJdkUses 244 -> 186, errors 295 -> 237: likely JavaCompat's Date, Calendar and TimeZone (PdfDate, XMP dates), MessageDigest, Deflater.
+# 2026-12-08, ed7a0e30c: compilingFiles 501 -> 516, unmappedJdkUses 186 -> 146, errors 237 -> 181: likely JavaCompat's java.security
+# (certificates, keys, GeneralSecurityException).
+# 2026-12-08, 7063e75a6: compilingFiles 516 -> 519, unmappedJdkUses 146 -> 103, errors 181 -> 150: likely JavaCompat's javax.crypto
+# (AES Cipher, SecretKeySpec, IvParameterSpec, KeyGenerator, AlgorithmParameters).
+# 2026-12-08, ca89c9047: compilingFiles 519 -> 525, unmappedJdkUses 103 -> 71, errors 150 -> 111: likely JavaCompat's SAX over XmlReader
+# and DOM's short node types, DocumentType, ProcessingInstruction, isEqualNode, setAttributeNS.
+# 2026-12-08, 87f224854: compilingFiles 525 -> 526, errors 111 -> 84: likely the capture of
+# Point<? extends Number> with Point's own constraints (Clipper's ArePointsClose, DistanceFromLineSqrd).
+# 2026-12-08, d6b5562a7: compilingFiles 526 -> 538, unmappedJdkUses 71 -> 52, errors 84 -> 45: likely GetTypeValue (kernel's PdfObject),
+# Java's ByteArrayOutputStream, DecimalFormat.applyPattern, Character/signum/Modifier/FileFilter, FileChannel.
+# 2026-12-08, 023f802b7: compilingFiles 538 -> 543, unmappedJdkUses 52 -> 12, errors 45 -> 33: likely java.util.logging's
+# Logger and Level (Clipper), [MethodImpl] on a synchronized property's get, a byte array element's |= 255, Encoding.Latin1 in
+# full beside an Encoding property (64c965d37, 9877bb33b, 657c49576, 023f802b7), not bisected.
+# 2026-12-08, f6468abb5: compilingFiles 543 -> 551, errors 33 -> 10: likely JavaCollection for AbstractCollection
+# (PdfDictionaryValues), PrintWriter and OutputStreamWriter by charset name (XmlDomWriter, XMPSerializerRDF), public
+# signatures' types made public (XMPNode, Clipper's OutRec), GetValueOrDefault's import (PdfStructIdTree); not bisected.
+# 2026-12-08, 919b31fc5: compilingFiles 551 -> 552, errors 10 -> 9: likely PdfName's constant Encoding hiding
+# System.Text.Encoding, named in full (d994e5316); not bisected.
+# 2026-12-08, 22b077bb2: compilingFiles 552 -> 554, errors 9 -> 7: likely MetaFont's Encoding from the rule's namespace and
+# PdfDictionary's entrySet view; not bisected.
+# 2026-12-08, 1c53b70c0: errors 7 -> 5: likely a library enum into a bounded type parameter (STRUCTS) and a method named as a
+# nested type; not bisected.
+types	560
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	558
+compilingFiles	554
+unmappedJdkUses	12
+errors	5

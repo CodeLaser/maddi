@@ -19,6 +19,7 @@ package io.codelaser.maddi.cst.print.csharp;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -27,6 +28,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -94,6 +97,7 @@ public final class CSharpExpressionPrinter {
      * then have its idiomatic form ({@code map[k] = v} for {@code map.put(k, v)}, see {@link CSharpBcl}).
      */
     public static OutputBuilder printStatement(Expression e, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> printStatement(e, q));
         if (e instanceof MethodCall mc) {
             OutputBuilder call = methodCall(mc, q, true);
             // s.length(); is s.Length, which is no statement in C# (CS0201): a discard keeps the evaluation, and its
@@ -139,8 +143,12 @@ public final class CSharpExpressionPrinter {
     }
 
     public static OutputBuilder print(Expression e, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> print(e, q));
         return switch (e) {
             case ConstructorCall cc -> constructorCall(cc, q);
+            // &x, a pointer to a variable, in an unsafe context (maddi#239)
+            case AddressOf ao -> new OutputBuilderImpl().add(text("&")).add(SpaceEnum.NONE)
+                    .add(operand(ao.precedence(), ao.expression(), q));
             // await e, in an async method (maddi#239)
             case AwaitExpression ae -> new OutputBuilderImpl().add(text("await")).add(SpaceEnum.ONE)
                     .add(operand(ae.precedence(), ae.expression(), q));
@@ -194,7 +202,7 @@ public final class CSharpExpressionPrinter {
             case IntConstant ic -> text(Integer.toString(ic.constant()));
             case LongConstant lc -> text(lc.constant() + "L");
             case ShortConstant sc -> text(Short.toString(sc.constant()));
-            case ByteConstant bc -> text(Byte.toString(bc.constant()));
+            case ByteConstant bc -> text(Integer.toString(CSharpTypeName.byteValue(bc.constant())));
             case DoubleConstant dc -> text(doubleLiteral(dc.constant()));
             case FloatConstant fc -> text(floatLiteral(fc.constant()));
             case CommaExpression ce -> ce.expressions().stream().map(x -> print(x, q))
@@ -261,6 +269,10 @@ public final class CSharpExpressionPrinter {
                     .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST);
         }
         OutputBuilder operand = operand(cast.precedence(), cast.expression(), q);
+        // (SByteEnum) (-123): C# reads (SByteEnum) -123 as a subtraction (CS0075, FluentValidation's EnumValidatorTests)
+        if (unwrap(cast.expression()) instanceof ConstantExpression<?> c && !(c instanceof NullConstant) && negative(c)) {
+            operand = parenthesized(operand);
+        }
         // a method's own type parameter has no T?: the null goes through (T) x! as it does through Java's cast
         boolean asserted = nullable && CSharpNullability.toMethodTypeParameter(cast);
         return b.add(asserted ? CSharpNullability.asserted(cast.expression(), operand) : operand);
@@ -495,14 +507,21 @@ public final class CSharpExpressionPrinter {
         return "this";
     }
 
+    /** The leading type name of a mapping's value, {@code Encoding} of {@code Encoding.Latin1}. */
+    private static final Pattern LEADING_TYPE = Pattern.compile("([A-Z][A-Za-z0-9_]*)\\.");
+
     private static OutputBuilder fieldReference(FieldReference fr, Qualification q) {
         FieldInfo field = fr.fieldInfo();
         if (CSharpContext.isFieldKeyword(field)) return text("field");
         if (!CSharpNames.translated(field.owner())) {
             LibraryMapping.CodeMapping mapped = CSharpContext.libraries().field(field);
             if (mapped != null) {
-                if (mapped.namespace() != null) CSharpContext.using(mapped.namespace());
-                return text(mapped.value());
+                if (mapped.namespace() == null) return text(mapped.value());
+                CSharpContext.using(mapped.namespace());
+                // Encoding.Latin1 in a class with a property Encoding: the member's, so the type in full (CS1061)
+                Matcher type = LEADING_TYPE.matcher(mapped.value());
+                return text(type.lookingAt() && CSharpTypeName.memberHides(type.group(1))
+                        ? "global::" + mapped.namespace() + "." + mapped.value() : mapped.value());
             }
             CSharpContext.message(CSharpPrintCode.UNMAPPED_JDK, fr.scope() != null ? fr.scope() : null,
                     field.owner().fullyQualifiedName() + "." + field.name());
@@ -580,7 +599,9 @@ public final class CSharpExpressionPrinter {
                     return new LibraryMapping.Rule("Enum.Parse<" + self + ">($1)", null, List.of("System"));
                 }
             }
-            return null;
+            // a method a mapping removes, whose calls a member rule writes (sharpen's removeMethod with mapMethod:
+            // PdfSoundAnnotation.correctWavFile is JavaUtil.CorrectWavFile)
+            return CSharpContext.libraries().removes(method) ? CSharpContext.rule(mc) : null;
         }
         return CSharpContext.rule(mc);
     }
@@ -649,7 +670,20 @@ public final class CSharpExpressionPrinter {
         };
     }
 
-    private static OutputBuilder methodCall(MethodCall mc, Qualification q, boolean statement) {
+    // the call whose arguments are being printed: its type arguments, for a null argument's cast (nullPicksOverload)
+    private static final ThreadLocal<MethodCall> CALL = new ThreadLocal<>();
+
+    static OutputBuilder methodCall(MethodCall mc, Qualification q, boolean statement) {
+        MethodCall outer = CALL.get();
+        CALL.set(mc);
+        try {
+            return methodCall0(mc, q, statement);
+        } finally {
+            CALL.set(outer);
+        }
+    }
+
+    private static OutputBuilder methodCall0(MethodCall mc, Qualification q, boolean statement) {
         // isTerminated(b, score) of a Score<?>: score.Open_(new IsTerminatedOpener_(this, b))
         CSharpCallOpeners.Site opener = CSharpCallOpeners.site(mc);
         if (opener != null) return CSharpCallOpeners.call(opener, q);
@@ -697,7 +731,48 @@ public final class CSharpExpressionPrinter {
         PropertyInfo declared = CSharpContext.program().declaredProperty(mc.methodInfo());
         if (declared != null) return declaredAccess(mc, declared, q);
         if (operatorCall(mc.methodInfo())) return operatorCall(mc, q);
+        OutputBuilder extension = extensionCall(mc, q);
+        if (extension != null) return extension;
         return member(mc, qualifier(mc, q), q);
+    }
+
+    /**
+     * {@code builder.Register(x)}: an extension method's call as it was written (EXTENSION_CALL, maddi#239), its first
+     * argument the receiver, without naming the static class, which another namespace in scope may name too. Null
+     * for any other call, and where a type token or a mapped parameter order rearranges the arguments.
+     */
+    /**
+     * An extension of an enum or a struct: its receiver parameter may print nullable ({@code this NewLine? n}), which a
+     * static call converts its argument to and a receiver does not (CS1929). Such a call stays static.
+     */
+    private static boolean valueReceiver(MethodInfo method) {
+        TypeInfo receiver = method.parameters().getFirst().parameterizedType().typeInfo();
+        return receiver != null && method.parameters().getFirst().parameterizedType().arrays() == 0
+               && (receiver.typeNature().isEnum() || receiver.hasZeroInstance());
+    }
+
+    private static OutputBuilder extensionCall(MethodCall mc, Qualification q) {
+        MethodInfo method = mc.methodInfo();
+        List<Expression> args = written(mc, mc.parameterExpressions());
+        if (!marked(mc, DetailedSources.EXTENSION_CALL) || !method.isStatic() || !method.isExtension() || args.isEmpty()
+            || !(mc.object() instanceof TypeExpression) || CSharpContext.program().typeToken(method) >= 0
+            || CSharpContext.libraries().parameterOrder(method) != null || valueReceiver(method)) {
+            return null;
+        }
+        unmapped(method, mc);
+        // the static class unnamed, its namespace still in scope: C# finds the extension through it
+        LibraryMapping.TypeMapping mapped = CSharpContext.libraries().type(method.typeInfo());
+        if (mapped != null) {
+            if (mapped.namespace() != null) CSharpContext.using(mapped.namespace());
+        } else {
+            CSharpContext.referenced(method.typeInfo());
+        }
+        OutputBuilder b = new OutputBuilderImpl().add(receiver(args.getFirst(), q)).add(SymbolEnum.DOT)
+                .add(text(CSharpNames.method(method) + typeArguments(mc, q)));
+        if (args.size() == 1) return b.add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
+        return b.add(IntStream.range(1, args.size()).mapToObj(i -> argument(args.get(i), method, i, q))
+                .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
+                        SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator())));
     }
 
     /**
@@ -736,7 +811,9 @@ public final class CSharpExpressionPrinter {
         if (op.isConversion()) {
             // an implicit conversion too: the cast states what Java's call did, whatever C# would infer
             return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS)
-                    .add(text(CSharpTypeName.of(mc.methodInfo().returnType(), q)))
+                    // the call's type, Func<Args<string>, bool>, not the operator's Func<Args<TResult>, bool> (maddi#239)
+                    .add(text(CSharpTypeName.of(mc.concreteReturnType() != null ? mc.concreteReturnType()
+                            : mc.methodInfo().returnType(), q)))
                     .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(receiver(args.getFirst(), q));
         }
         if (op.isUnary()) {
@@ -812,13 +889,15 @@ public final class CSharpExpressionPrinter {
                 : object instanceof TypeExpression te ? text(typeScope(te, mc.methodInfo(), q))
                 : mc.methodInfo().isStatic() ? receiver(object, q) : CSharpNullability.dereferenced(object, q);
         List<Expression> parameterExpressions = mc.parameterExpressions();
-        List<Supplier<OutputBuilder>> args = IntStream.range(0, parameterExpressions.size())
+        // a method that keeps some of its parameters (a parameters line): its template's $n count the kept ones
+        int[] order = order(mc.methodInfo(), parameterExpressions.size());
+        List<Supplier<OutputBuilder>> args = Arrays.stream(order)
                 .mapToObj(i -> (Supplier<OutputBuilder>) () -> templateArgument(mc, i,
                         parameterExpressions.get(i), q)).toList();
-        List<Supplier<OutputBuilder>> operands = mc.parameterExpressions().stream()
-                .map(a -> (Supplier<OutputBuilder>) () -> templateOperand(a, q)).toList();
+        List<Supplier<OutputBuilder>> operands = Arrays.stream(order)
+                .mapToObj(i -> (Supplier<OutputBuilder>) () -> templateOperand(parameterExpressions.get(i), q)).toList();
         return new CSharpTemplate(receiver, args, operands, mc, mc.concreteReturnType(),
-                object == null ? null : object.parameterizedType(), q).render(rule.template(statement));
+                object == null ? null : object.parameterizedType(), q).render(rule.template(statement), rule.namespaces());
     }
 
     /**
@@ -857,6 +936,12 @@ public final class CSharpExpressionPrinter {
      */
     private static String typeScope(TypeExpression te, Object member, Qualification q) {
         ParameterizedType pt = te.parameterizedType();
+        // a static member of the generic type the code is in, which a front end names without arguments (maddi#239):
+        // the type with its own parameters, PredicateBuilder<TResult>.CreatePredicate
+        if (pt.parameters().isEmpty() && pt.arrays() == 0 && pt.typeInfo() != null && !pt.typeInfo().typeParameters().isEmpty()
+            && !CSharpNames.inCompanion(member) && within(pt.typeInfo())) {
+            return CSharpTypeName.inExpression(pt.typeInfo().asParameterizedType(), q);
+        }
         // a member of the generic type's companion, which has no type parameters: its name
         return pt.parameters().isEmpty() || pt.arrays() > 0 || CSharpNames.inCompanion(member)
                 ? CSharpTypeName.nameInExpression(pt.typeInfo(), q) : CSharpTypeName.inExpression(pt, q);
@@ -866,6 +951,14 @@ public final class CSharpExpressionPrinter {
      * What comes before the member a call names, with its dot: the enclosing instance ({@code outer.}), the receiver,
      * {@code base.}, the type of a static member out of scope; nothing for an implicit {@code this}.
      */
+    // the type being printed is typeInfo or one nested in it
+    private static boolean within(TypeInfo typeInfo) {
+        for (TypeInfo t = CSharpContext.currentType(); t != null; t = t.enclosingType()) {
+            if (t == typeInfo) return true;
+        }
+        return false;
+    }
+
     private static OutputBuilder qualifier(MethodCall mc, Qualification q) {
         OutputBuilder b = new OutputBuilderImpl();
         Expression object = mc.object();
@@ -878,7 +971,14 @@ public final class CSharpExpressionPrinter {
             // a method of the enclosing instance, in an inner class
             b.add(text(CSharpInner.pathTo(method.typeInfo()))).add(SymbolEnum.DOT);
         } else if (object instanceof VariableExpression ve && ve.variable() instanceof This t) {
-            if (t.writeSuper() || !mc.objectIsImplicit()) b.add(text(thisOrBase(t))).add(SymbolEnum.DOT);
+            if (method.isStatic()) {
+                // this.<T>create(), a static method through this, which C# calls by its type only
+                if (!inScope(method.typeInfo(), CSharpNames.inCompanion(method))) {
+                    b.add(text(CSharpTypeName.nameInExpression(method.typeInfo(), q))).add(SymbolEnum.DOT);
+                }
+            } else if (t.writeSuper() || !mc.objectIsImplicit()) {
+                b.add(text(thisOrBase(t))).add(SymbolEnum.DOT);
+            }
         } else if (object instanceof TypeExpression te) {
             if (!mc.objectIsImplicit() || method.isStatic() && !inScope(method.typeInfo(), CSharpNames.inCompanion(method))) {
                 b.add(text(typeScope(te, method, q))).add(SymbolEnum.DOT);
@@ -917,10 +1017,47 @@ public final class CSharpExpressionPrinter {
     /** A call's type arguments: a dropped type token's, Java's explicit ones, or those C# cannot infer. */
     private static String typeArguments(MethodCall mc, Qualification q) {
         String tokenArgument = typeTokenArgument(mc, q);
-        return tokenArgument != null ? tokenArgument
-                : CSharpContext.program().erasedGeneric(mc.methodInfo()) ? ""
-                : mc.typeArguments().isEmpty() ? inferredTypeArguments(mc, q) : mc.typeArguments().stream()
-                .map(t -> CSharpTypeName.argument(t, q)).collect(Collectors.joining(", ", "<", ">"));
+        if (tokenArgument != null) return tokenArgument;
+        // Select<int, (anonymous)>: C# infers what it cannot name
+        if (mc.typeArguments().stream().anyMatch(CSharpTypeName::mentionsAnonymous)) return "";
+        if (CSharpContext.program().erasedGeneric(mc.methodInfo())) return "";
+        // this.<OverflowPropertyValue>getProperty(…) into a variable a null reaches: GetProperty<OverflowPropertyValue?>,
+        // whose (T) of a null is null, not an exception (CSharpValueNulls)
+        boolean nullable = CSharpValueNulls.nullableTypeArgument(mc);
+        if (mc.typeArguments().isEmpty()) {
+            String inferred = inferredTypeArguments(mc, q);
+            return nullable && !inferred.isEmpty() && mc.methodInfo().typeParameters().size() == 1
+                    ? inferred.substring(0, inferred.length() - 1) + "?>" : inferred;
+        }
+        TypeParameter result = mc.methodInfo().returnType().typeParameter();
+        List<TypeParameter> typeParameters = mc.methodInfo().typeParameters();
+        List<String> printed = new ArrayList<>();
+        for (int k = 0; k < mc.typeArguments().size(); k++) {
+            String argument = CSharpTypeName.argument(mc.typeArguments().get(k), q);
+            boolean ofResult = nullable && k < typeParameters.size() && typeParameters.get(k).equals(result);
+            boolean ofLambda = k < typeParameters.size() && lambdaYieldsBox(mc, typeParameters.get(k));
+            printed.add((ofResult || ofLambda) && !argument.endsWith("?") ? argument + "?" : argument);
+        }
+        return "<" + String.join(", ", printed) + ">";
+    }
+
+    /**
+     * this.<Boolean>getParametersValueFor(…, p -> p.getContinueAfterFailure()) of a Function<P, T> parameter: the
+     * lambda's Boolean is C#'s bool?, which a Func<P, bool> does not take (CS1662); GetParametersValueFor<bool?>
+     * keeps its null, as Java's T does.
+     */
+    private static boolean lambdaYieldsBox(MethodCall mc, TypeParameter typeParameter) {
+        List<ParameterInfo> parameters = mc.methodInfo().parameters();
+        for (int i = 0; i < mc.parameterExpressions().size() && i < parameters.size(); i++) {
+            if (!(unwrap(mc.parameterExpressions().get(i)) instanceof Lambda lambda)) continue;
+            ParameterizedType declared = parameters.get(i).parameterizedType();
+            if (declared.parameters().isEmpty() || !typeParameter.equals(declared.parameters().getLast().typeParameter())) continue;
+            Expression value = CstQueries.returnedValue(CstQueries.own(lambda.methodInfo().methodBody().statements()));
+            if (value != null && unwrap(value).parameterizedType().isBoxedExcludingVoid() && unboxed(unwrap(value))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1147,7 +1284,7 @@ public final class CSharpExpressionPrinter {
     /** The arguments of a call; a type token's index is shifted out, and the others keep their parameter's type. */
     private static OutputBuilder argumentsWithoutTypeToken(MethodCall mc, Qualification q) {
         int token = CSharpContext.program().typeToken(mc.methodInfo());
-        if (token < 0) return arguments(mc.parameterExpressions(), mc.methodInfo(), q);
+        if (token < 0) return arguments(written(mc, mc.parameterExpressions()), mc.methodInfo(), q);
         List<Expression> args = withoutTypeToken(mc);
         if (args.isEmpty()) return new OutputBuilderImpl().add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
         return IntStream.range(0, args.size())
@@ -1171,13 +1308,27 @@ public final class CSharpExpressionPrinter {
                     .add(CSharpTemplate.NULL_CONDITIONAL).add(text("ToString")).add(SymbolEnum.OPEN_CLOSE_PARENTHESIS)
                     .add(SymbolEnum.COMMA).add(print(cause, q)).add(SymbolEnum.RIGHT_PARENTHESIS);
         }
-        return IntStream.range(0, args.size()).mapToObj(i -> argument(args.get(i), method, i, q)).collect(OutputBuilderImpl.joining(SymbolEnum.COMMA,
+        int[] order = order(method, args.size());
+        if (order.length == 0) return new OutputBuilderImpl().add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
+        return Arrays.stream(order).mapToObj(i -> argument(args.get(i), method, i, q)).collect(OutputBuilderImpl.joining(SymbolEnum.COMMA,
                 SymbolEnum.LEFT_PARENTHESIS, SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator()));
+    }
+
+    /**
+     * The indexes of a call's {@code n} arguments in C#'s order: those of the parameters a mapping keeps
+     * ({@link LibraryMapping#parameterOrder}), else all. Not for a variable number of arguments.
+     */
+    static int[] order(MethodInfo method, int n) {
+        int[] order = method == null ? null : CSharpContext.libraries().parameterOrder(method);
+        if (order == null || n != method.parameters().size() || Arrays.stream(order).anyMatch(i -> i >= n)) {
+            return IntStream.range(0, n).toArray();
+        }
+        return order;
     }
 
     /** {@code (first, args…)}: an inner class's enclosing instance, then the arguments. */
     static OutputBuilder argumentsAfter(OutputBuilder first, List<Expression> args, MethodInfo method, Qualification q) {
-        return Stream.concat(Stream.of(first), IntStream.range(0, args.size()).mapToObj(i -> argument(args.get(i), method, i, q)))
+        return Stream.concat(Stream.of(first), Arrays.stream(order(method, args.size())).mapToObj(i -> argument(args.get(i), method, i, q)))
                 .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
                         SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator()));
     }
@@ -1210,6 +1361,14 @@ public final class CSharpExpressionPrinter {
                && bo.rhs() instanceof NullConstant;
     }
 
+    /** The arguments as the C# source wrote them: without those it left to their defaults (DEFAULT_ARGUMENTS). */
+    static List<Expression> written(Expression call, List<Expression> args) {
+        Source source = call.source();
+        if (source == null || source.detailedSources() == null) return args;
+        int defaulted = source.detailedSources().details(DetailedSources.DEFAULT_ARGUMENTS).size();
+        return defaulted == 0 ? args : args.subList(0, Math.max(0, args.size() - defaulted));
+    }
+
     private static boolean marked(Expression e, Object marker) {
         Source source = e.source();
         return source != null && source.detailedSources() != null && source.detailedSources().detail(marker) != null;
@@ -1230,12 +1389,38 @@ public final class CSharpExpressionPrinter {
         return inCall(cc, () -> constructorCallInCall(cc, type, q));
     }
 
+    /** {@code new { n = n, twice = n * 2 }}: an anonymous type's creation, its constructor's parameters its properties. */
+    private static OutputBuilder anonymousTypeCreation(ConstructorCall cc, Qualification q) {
+        List<ParameterInfo> parameters = cc.constructor().parameters();
+        List<Expression> args = cc.parameterExpressions();
+        if (args.isEmpty()) return new OutputBuilderImpl().add(text("new { }"));
+        OutputBuilder b = new OutputBuilderImpl().add(text("new")).add(SpaceEnum.ONE).add(SymbolEnum.LEFT_BRACE);
+        for (int i = 0; i < args.size() && i < parameters.size(); i++) {
+            if (i > 0) b.add(SymbolEnum.COMMA);
+            b.add(SpaceEnum.ONE).add(text(CSharpNames.name(parameters.get(i).name()))).add(SymbolEnum.assignment("="))
+                    .add(print(args.get(i), q));
+        }
+        return b.add(SpaceEnum.ONE).add(SymbolEnum.RIGHT_BRACE);
+    }
+
     private static OutputBuilder constructorCallInCall(ConstructorCall cc, ParameterizedType type, Qualification q) {
         // a struct's copy, new T(x): x, which C# copies itself (maddi#239)
         if (structCopy(cc)) return print(cc.parameterExpressions().getFirst(), q);
         if (cc.anonymousClass() != null) return anonymousCreation(cc, type, q);
+        if (cc.constructor() != null && CSharpTypeName.anonymous(cc.constructor().typeInfo())) {
+            return anonymousTypeCreation(cc, q);
+        }
         if (type.arrays() > 0) return arrayCreation(cc, type, q);
+        if (CSharpTypeName.multiRank(type) > 0) {
+            OutputBuilder multi = multiArrayCreation(cc, type, q);
+            if (multi != null) return multi;
+        }
         // new T(a) { X = x }: a front end's object initializer, a call of a synthetic constructor (maddi#239)
+        // x with { P = v }: the same, its constructor's first statement the copy constructor's call (maddi#239)
+        if (cc.constructor() != null && marked(cc, DetailedSources.WITH) && CSharpInitializers.isWith(cc.constructor())) {
+            OutputBuilder with = CSharpInitializers.printWith(cc, q);
+            if (with != null) return with;
+        }
         if (cc.constructor() != null && CSharpInitializers.is(cc.constructor())) {
             OutputBuilder initialized = CSharpInitializers.print(cc, type, q);
             if (initialized != null) return initialized;
@@ -1266,7 +1451,8 @@ public final class CSharpExpressionPrinter {
                             cc.constructor(), i, q)).toList();
             List<Supplier<OutputBuilder>> operands = parameterExpressions.stream()
                     .map(a -> (Supplier<OutputBuilder>) () -> receiver(a, q)).toList();
-            return new CSharpTemplate(() -> text("this"), args, operands, null, type, null, q).render(rule.template(false));
+            return new CSharpTemplate(() -> text("this"), args, operands, null, type, null, q)
+                    .render(rule.template(false), rule.namespaces());
         }
         ParameterizedType resolved = created(cc, type);
         String comparer = naturalComparer(cc, resolved, q);
@@ -1283,7 +1469,7 @@ public final class CSharpExpressionPrinter {
                             SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.defaultGuideGenerator())));
         }
         return new OutputBuilderImpl().add(KeywordImpl.NEW).add(SpaceEnum.ONE)
-                .add(text(CSharpTypeName.created(resolved, q))).add(arguments(cc.parameterExpressions(), cc.constructor(), q));
+                .add(text(CSharpTypeName.created(resolved, q))).add(arguments(written(cc, cc.parameterExpressions()), cc.constructor(), q));
     }
 
     /** The JDK's sorted collections that C# creates with a comparer argument last: SortedDictionary, SortedSet. */
@@ -1381,9 +1567,10 @@ public final class CSharpExpressionPrinter {
         if (dimensions.size() > 1) {
             CSharpContext.message(CSharpPrintCode.MULTI_DIMENSIONAL_ARRAY, cc, CSharpContext.describe(cc));
         }
-        // new int[n][] is C#'s jagged array creation, as Java's
-        OutputBuilder b = new OutputBuilderImpl().add(KeywordImpl.NEW).add(SpaceEnum.ONE)
-                .add(text(CSharpTypeName.element(type.copyWithoutArrays(), q)));
+        // new int[n][] is C#'s jagged array creation, as Java's; an element type's own rank specifiers come after the
+        // array's: new int[n][,] is an array of int[,] (CSharpTypeName.arrayParts)
+        CSharpTypeName.ArrayParts parts = CSharpTypeName.arrayParts(type, q);
+        OutputBuilder b = new OutputBuilderImpl().add(KeywordImpl.NEW).add(SpaceEnum.ONE).add(text(parts.element()));
         for (int i = 0; i < type.arrays(); i++) {
             if (i < dimensions.size()) {
                 b.add(SymbolEnum.LEFT_BRACKET).add(print(dimensions.get(i), q)).add(SymbolEnum.RIGHT_BRACKET);
@@ -1391,7 +1578,49 @@ public final class CSharpExpressionPrinter {
                 b.add(SymbolEnum.OPEN_CLOSE_BRACKETS);
             }
         }
+        parts.specifiers().stream().skip(type.arrays()).forEach(sp -> b.add(text(sp)));
         return b;
+    }
+
+    /**
+     * A multidimensional array's creation, a constructor of the C# front end's CompilerGenerated.Array2&lt;T&gt;
+     * (CSharpTypeName.multiRank): of its lengths, {@code new int[2, 3]}; of its rows, a jagged array,
+     * {@code new int[,] { { 1, 2 }, { 3, 4 } }}. Null for another constructor.
+     */
+    private static OutputBuilder multiArrayCreation(ConstructorCall cc, ParameterizedType type, Qualification q) {
+        int rank = CSharpTypeName.multiRank(type);
+        List<Expression> args = cc.parameterExpressions();
+        CSharpTypeName.ArrayParts parts = CSharpTypeName.arrayParts(type, q);
+        if (args.size() == rank && args.stream().allMatch(a -> a.parameterizedType().isPrimitiveExcludingVoid())) {
+            OutputBuilder b = new OutputBuilderImpl().add(KeywordImpl.NEW).add(SpaceEnum.ONE).add(text(parts.element()))
+                    .add(args.stream().map(a -> print(a, q)).collect(OutputBuilderImpl.joining(SymbolEnum.COMMA,
+                            SymbolEnum.LEFT_BRACKET, SymbolEnum.RIGHT_BRACKET, GuideImpl.defaultGuideGenerator())));
+            parts.specifiers().stream().skip(1).forEach(sp -> b.add(text(sp)));
+            return b;
+        }
+        if (args.size() == 1) {
+            OutputBuilder rows = rows(args.getFirst(), rank, q);
+            if (rows != null) {
+                return new OutputBuilderImpl().add(KeywordImpl.NEW).add(SpaceEnum.ONE).add(text(CSharpTypeName.of(type, q)))
+                        .add(SpaceEnum.ONE).add(rows);
+            }
+        }
+        return null;
+    }
+
+    /** The rows of a multidimensional array, a jagged array's initializer of {@code depth} levels, as nested braces. */
+    private static OutputBuilder rows(Expression e, int depth, Qualification q) {
+        if (!(e instanceof ConstructorCall row) || row.arrayInitializer() == null) return null;
+        if (depth == 1) return arrayInitializer(row.arrayInitializer(), row.parameterizedType(), q);
+        List<OutputBuilder> inner = new ArrayList<>();
+        for (Expression x : row.arrayInitializer().expressions()) {
+            OutputBuilder r = rows(x, depth - 1, q);
+            if (r == null) return null;
+            inner.add(r);
+        }
+        if (inner.isEmpty()) return new OutputBuilderImpl().add(SymbolEnum.LEFT_BRACE).add(SymbolEnum.RIGHT_BRACE);
+        return inner.stream().collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_BRACE,
+                SymbolEnum.RIGHT_BRACE, GuideImpl.defaultGuideGenerator()));
     }
 
     /** The creation's type, its diamond resolved, remembered for its arguments' own diamonds. */
@@ -1559,9 +1788,90 @@ public final class CSharpExpressionPrinter {
         return converted(value, target, q, true);
     }
 
-    /** {@code (uint) c}, {@code (ulong) c} of an int or long constant: the unsigned literal of its bits. */
+    /** A Java List printed as C#'s IList, where the covariant {@code List<? extends T>}, IReadOnlyList, is expected. */
+    private static boolean iListToReadOnly(Expression inner, ParameterizedType target) {
+        if (inner instanceof NullConstant || target.arrays() != 0 || target.typeInfo() == null
+            || !Set.of("java.util.List", "java.util.Collection").contains(target.typeInfo().fullyQualifiedName())
+            || target.parameters().size() != 1
+            || target.parameters().getFirst().wildcard() == null || !target.parameters().getFirst().wildcard().isExtends()) {
+            return false;
+        }
+        ParameterizedType from = inner.parameterizedType();
+        if (from == null || from.arrays() != 0 || from.typeInfo() == null
+            || !"java.util.List".equals(from.typeInfo().fullyQualifiedName())
+            || from.parameters().stream().anyMatch(a -> a.wildcard() != null)) {
+            return false;
+        }
+        LibraryMapping.TypeMapping list = CSharpContext.libraries().type(from.typeInfo());
+        return list != null && "IList".equals(list.name());
+    }
+
+    /** An int constant where a char is expected: {@code (char) 65535}; null otherwise. */
+    private static OutputBuilder charFromIntConstant(Expression value, ParameterizedType target) {
+        if (target.arrays() != 0 || target.typeInfo() == null || !target.typeInfo().isChar()) return null;
+        Expression inner = unwrap(value);
+        if (inner instanceof CharConstant || inner instanceof Cast) return null;
+        ParameterizedType type = inner.parameterizedType();
+        if (type == null || type.arrays() != 0 || type.typeInfo() == null || type.typeInfo().isChar()) return null;
+        Number n = CSharpConstants.value(value);
+        if (!(n instanceof Integer || n instanceof Short || n instanceof Byte)) return null;
+        int i = n.intValue();
+        if (i < 0 || i > Character.MAX_VALUE) return null;
+        return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text("char"))
+                .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(text(Integer.toString(i)));
+    }
+
+    /**
+     * A char constant where a byte or a short is expected: cast, {@code (sbyte) 'P'}, and unchecked where its value
+     * does not fit C#'s type (Java narrows only a constant that fits Java's). Null otherwise.
+     */
+    private static OutputBuilder narrowedCharConstant(Expression inner, ParameterizedType target, Qualification q) {
+        if (!(inner instanceof CharConstant cc) || target.arrays() != 0 || target.typeInfo() == null) return null;
+        TypeInfo t = target.typeInfo();
+        boolean isByte = t.isByte() || "java.lang.Byte".equals(t.fullyQualifiedName());
+        boolean isShort = t.isShort() || "java.lang.Short".equals(t.fullyQualifiedName());
+        if (!isByte && !isShort) return null;
+        int v = cc.constant();
+        String type = isByte ? CSharpTypeName.byteName() : "short";
+        OutputBuilder cast = new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(type))
+                .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(print(inner, q));
+        boolean fits = isByte ? CSharpTypeName.fitsByte(v) : v <= Short.MAX_VALUE;
+        return fits ? cast : unchecked(cast);
+    }
+
+    /**
+     * Under {@link CSharpProgram.Bytes#UNSIGNED}, a negative constant of Java's byte range where a {@code byte} is
+     * expected: the literal of its bits, {@code -1} is {@code 255}. Null otherwise.
+     */
+    private static String unsignedByteConstant(Expression value, ParameterizedType target) {
+        if (!CSharpTypeName.unsignedBytes() || target.arrays() != 0 || target.typeInfo() == null) return null;
+        TypeInfo t = target.typeInfo();
+        if (!t.isByte() && !"java.lang.Byte".equals(t.fullyQualifiedName())) return null;
+        Expression inner = unwrap(value);
+        if (inner instanceof Cast || inner instanceof CharConstant) return null;
+        Number n = CSharpConstants.value(value);
+        if (!(n instanceof Integer || n instanceof Short || n instanceof Byte)) return null;
+        int i = n.intValue();
+        return i < 0 && i >= Byte.MIN_VALUE ? Integer.toString(i & 0xFF) : null;
+    }
+
+    /**
+     * {@code (uint) c}, {@code (ulong) c} of an int or long constant: the unsigned literal of its bits; {@code (decimal) c}
+     * of a numeric constant: the decimal literal, 0.5m (maddi#239).
+     */
     private static String unsignedLiteral(Cast cast) {
         TypeInfo t = cast.parameterizedType().arrays() == 0 ? cast.parameterizedType().typeInfo() : null;
+        if (t != null && t.isDecimal()) {
+            return switch (unwrap(cast.expression())) {
+                case IntConstant ic -> ic.constant() + "m";
+                case LongConstant lc -> lc.constant() + "m";
+                // as it was written, when the front end says (its scale: 0.30m is no 0.3m)
+                case DoubleConstant dc when dc.sourceSpelling() != null -> dc.sourceSpelling() + "m";
+                case DoubleConstant dc when Double.isFinite(dc.constant()) ->
+                        java.math.BigDecimal.valueOf(dc.constant()).toPlainString() + "m";
+                default -> null;
+            };
+        }
         if (t == null || !t.isUnsigned()) return null;
         return switch (unwrap(cast.expression())) {
             case IntConstant ic when "uint".equals(t.simpleName()) -> Integer.toUnsignedString(ic.constant()) + "u";
@@ -1589,6 +1899,20 @@ public final class CSharpExpressionPrinter {
         // 2147483648, which C# types uint
         String unsigned = unsignedConstant(inner, target);
         if (unsigned != null) return text(unsigned);
+        // Java narrows a constant int that fits its byte implicitly, byte b = -1; C#'s unsigned byte takes its bits,
+        // 255 (CSharpProgram.Bytes.UNSIGNED)
+        String bits = unsignedByteConstant(value, target);
+        if (bits != null) return text(bits);
+        // byte[] magic = {'P', 'N', 'G'}: Java narrows a char constant that fits implicitly, C# converts a char to
+        // no byte nor short without a cast
+        OutputBuilder narrowedChar = narrowedCharConstant(inner, target, q);
+        if (narrowedChar != null) return narrowedChar;
+        // char c = 0, sc[p] = 0xFFFF: Java narrows an int constant that fits a char implicitly, C# narrows none to char
+        OutputBuilder charFromInt = charFromIntConstant(value, target);
+        if (charFromInt != null) return charFromInt;
+        // an enum's or a struct's value that a null may reach, X?, where X is expected: cast, which throws on a null
+        // as Java's use would (CSharpValueNulls)
+        if (CSharpValueNulls.unboxes(inner, target)) return unboxCast(CSharpTypeName.of(target, q), value, q);
         if (inner instanceof InlineConditional ic && nullSafe(ic) == null && !coalescing(ic)
             && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target))) {
             // the branches: C#'s conditional takes its type from them; a?.b and a ?? b as written
@@ -1642,11 +1966,12 @@ public final class CSharpExpressionPrinter {
             }
             return cast.add(receiver(value, q));
         }
-        // Map.keySet where a Set is expected: .Keys is an ICollection, the compatibility library's view a set
-        if (keySetAsSet(inner, target)) {
+        // Map.keySet where a Set is expected: .Keys is an ICollection, the compatibility library's view a set; and
+        // Map.entrySet, which is the dictionary itself, the entries' view (a ConcurrentWeakMap's entrySet() => map)
+        if (mapViewAsSet(inner, target, "keySet") || mapViewAsSet(inner, target, "entrySet")) {
             CSharpContext.using(CSharpCompat.NAMESPACE);
             return new OutputBuilderImpl().add(receiver(((MethodCall) inner).object(), q)).add(SymbolEnum.DOT)
-                    .add(text("KeySet()"));
+                    .add(text("keySet".equals(((MethodCall) inner).methodInfo().name()) ? "KeySet()" : "EntrySet()"));
         }
         // Java's raw cast into a parameterized target, (Map) weights for a Map<Constraint, SimpleScore>: unchecked in
         // Java, C#'s cast to the target, (IDictionary<IConstraint, SimpleScore>) weights, not IDictionary<object, object>
@@ -1705,8 +2030,10 @@ public final class CSharpExpressionPrinter {
             || !CSharpNames.translated(from.typeInfo()) || !CSharpTypeName.libraryDelegate(target.typeInfo())) {
             return null;
         }
-        // Comparator declares equals(Object) abstract too
-        MethodInfo sam = target.typeInfo().isFunctionalInterface() ? target.typeInfo().singleAbstractMethod() : null;
+        // Comparator declares equals(Object) abstract too; a library interface no lambda of the program targets
+        // (java.io.FileFilter) has no CST functional-interface facts: its one abstract method
+        MethodInfo sam = target.typeInfo().isFunctionalInterface() ? target.typeInfo().singleAbstractMethod()
+                : CstSupertypes.singleAbstractMethod(target.typeInfo());
         if (sam == null) return null;
         return CstQueries.classChain(from.typeInfo()).stream().flatMap(t -> t.methods().stream())
                 .filter(m -> !m.isStatic() && m.overrides().contains(sam)).findFirst().orElse(null);
@@ -1879,9 +2206,12 @@ public final class CSharpExpressionPrinter {
                && writable(target, List.of()) && ownTypeParameters(target);
     }
 
-    /** {@code m.keySet()} where a Set, C#'s ISet, is expected; a map whose C# type has its own Keys, not a read-only one. */
-    private static boolean keySetAsSet(Expression inner, ParameterizedType target) {
-        if (!(inner instanceof MethodCall mc) || mc.object() == null || !"keySet".equals(mc.methodInfo().name())
+    /**
+     * {@code m.keySet()} or {@code m.entrySet()} ({@code view}) where a Set, C#'s ISet, is expected; a map whose C#
+     * type has its own Keys, not a read-only one.
+     */
+    private static boolean mapViewAsSet(Expression inner, ParameterizedType target, String view) {
+        if (!(inner instanceof MethodCall mc) || mc.object() == null || !view.equals(mc.methodInfo().name())
             || !mc.methodInfo().parameters().isEmpty() || target.arrays() != 0 || target.typeInfo() == null) {
             return false;
         }
@@ -1991,8 +2321,40 @@ public final class CSharpExpressionPrinter {
                                         && !t.equals(m.parameters().get(i).parameterizedType()));
     }
 
+    /*
+     A parameter's type as the call has it (maddi#239): Execute<string>(null, c) of Execute<TResult>(Func<C, TResult>, C)
+     casts the null to Func<C, string>; the method's type parameters from the call's arguments, the type's from the
+     receiver. Unchanged without the call or where they are not known.
+     */
+    private static ParameterizedType callSubstituted(MethodInfo method, ParameterizedType t) {
+        MethodCall mc = CALL.get();
+        if (mc == null || mc.methodInfo() != method) return t;
+        Map<TypeParameter, ParameterizedType> map = new HashMap<>();
+        List<ParameterizedType> typeArguments = mc.typeArguments();
+        if (typeArguments != null && typeArguments.size() == method.typeParameters().size()) {
+            for (int k = 0; k < typeArguments.size(); k++) map.put(method.typeParameters().get(k), typeArguments.get(k));
+        }
+        Expression object = mc.object();
+        ParameterizedType owner = object == null ? null : object.parameterizedType();
+        if (owner != null && owner.typeInfo() == method.typeInfo()
+            && owner.parameters().size() == method.typeInfo().typeParameters().size()) {
+            for (int k = 0; k < owner.parameters().size(); k++) {
+                map.put(method.typeInfo().typeParameters().get(k), owner.parameters().get(k));
+            }
+        }
+        return map.isEmpty() ? t : CstSupertypes.substituteDroppingWildcards(t, map);
+    }
+
     /** The {@code i}-th argument of a call of {@code method}: converted to its parameter's type, asserted when null may not go there. */
     private static OutputBuilder argument(Expression value, MethodInfo method, int i, Qualification q) {
+        // query -> maxResults into a Function<Query, Integer>: C#'s Func<Query, int>, whose result is unboxed (returned)
+        if (method != null && unwrap(value) instanceof Lambda lambda && i < method.parameters().size()
+            && !method.parameters().get(i).isVarArgs()
+            && !CstQueries.mentionsTypeParameter(method.parameters().get(i).parameterizedType())
+            && lambda.abstractFunctionalTypeInfo() != null) {
+            MethodInfo sam = CstSupertypes.singleAbstractMethod(lambda.abstractFunctionalTypeInfo());
+            if (sam != null && sam.returnType().isTypeParameter()) CSharpContext.fixedDelegate(lambda.methodInfo());
+        }
         // ref x, out x: the variable itself, unconverted (maddi#239); an in argument needs no keyword
         ParameterInfo.Passing passing = method != null && i < method.parameters().size()
                 ? method.parameters().get(i).passing() : ParameterInfo.Passing.VALUE;
@@ -2015,7 +2377,7 @@ public final class CSharpExpressionPrinter {
         // pipeline): a front end that fills in a default, or drops a cast of null, leaves a bare null, which both take
         // (CS0121); the parameter's type picks the one called
         if (method != null && unwrap(value) instanceof NullConstant && nullPicksOverload(method, i)) {
-            ParameterizedType t = method.parameters().get(i).parameterizedType();
+            ParameterizedType t = callSubstituted(method, method.parameters().get(i).parameterizedType());
             String type = CSharpContext.program().facts().nullabilityAnalysed()
                     ? CSharpTypeName.declared(t, false, NullableState.NULLABLE, q) : CSharpTypeName.of(t, q);
             return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(type))
@@ -2028,8 +2390,25 @@ public final class CSharpExpressionPrinter {
         ParameterizedType target = argumentTarget(value, method, i);
         // a constructor's T created as a struct, new Range<DateOnly>(from): the value type, as a type argument is
         ParameterizedType declared = parameterType(method, i);
+        // an enum's X? into a type parameter that is X for this call (a TwoWayHashMap<CheckBoxType, string>'s
+        // GetByKey(K)): cast, as C# has no flow typing of Nullable<X> (CSharpValueNulls)
+        if (declared != null && declared.isTypeParameter() && declared.arrays() == 0) {
+            ParameterizedType concrete = callSubstituted(method, declared);
+            if (concrete != null && !concrete.isTypeParameter() && CSharpValueNulls.unboxes(unwrap(value), concrete)) {
+                return CSharpNullability.intoParameter(value, method, i,
+                        unboxCast(CSharpTypeName.of(concrete, q), value, q));
+            }
+        }
         if (declared != null && declared.isTypeParameter() && declared.arrays() == 0 && target != null
             && !target.isTypeParameter() && CSharpTypeName.valueReference(target) && unboxed(unwrap(value))) {
+            return CSharpNullability.intoParameter(value, method, i,
+                    unboxCast(CSharpTypeName.argument(unwrap(value).parameterizedType(), q), value, q));
+        }
+        // throwIfNull(T extends Enum<T>) of an enum's X?: Nullable<X> meets no bound of T, where T : Enum (CS0312;
+        // iText layout's TextRenderer), the value type does
+        if (declared != null && declared.isTypeParameter() && declared.arrays() == 0
+            && declared.typeParameter().typeBounds().stream().anyMatch(b -> !b.isJavaLangObject())
+            && unboxed(unwrap(value)) && !unwrap(value).parameterizedType().isBoxedExcludingVoid()) {
             return CSharpNullability.intoParameter(value, method, i,
                     unboxCast(CSharpTypeName.argument(unwrap(value).parameterizedType(), q), value, q));
         }
@@ -2041,7 +2420,24 @@ public final class CSharpExpressionPrinter {
             return CSharpNullability.intoParameter(value, method, i,
                     adapted(mr.parameterizedType(), methodReference(mr, inferred, q), q));
         }
+        // a List that is C#'s IList (lists=ilist) where a program method's List<? extends T> is expected, C#'s
+        // IReadOnlyList<T> (or Collection<? extends T>, IReadOnlyCollection<T>): IList is none, the list it is may be;
+        // AsReadOnlyList() gives it as one, covariant. Not a
+        // library method's: its rule may pass the argument on as its result (Collections.unmodifiableList)
+        if (target != null && method != null && CSharpNames.translated(method.typeInfo())
+            && iListToReadOnly(unwrap(value), target)) {
+            Expression inner = unwrap(value);
+            CSharpContext.using(CSharpCompat.NAMESPACE);
+            OutputBuilder list = inner instanceof VariableExpression || inner instanceof MethodCall ? print(inner, q)
+                    : new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(print(inner, q))
+                    .add(SymbolEnum.RIGHT_PARENTHESIS);
+            return CSharpNullability.intoParameter(value, method, i,
+                    list.add(SymbolEnum.DOT).add(text("AsReadOnlyList()")));
+        }
         boolean captured = method != null && i < method.parameters().size() && CSharpWildcards.capturedParameter(method, i);
+        if (method != null && i < method.parameters().size()) {
+            target = CSharpValueNulls.target(target, CSharpValueNulls.nullable(method.parameters().get(i)));
+        }
         return CSharpNullability.intoParameter(value, method, i, converted(value, target, q, !captured));
     }
 
@@ -2138,6 +2534,13 @@ public final class CSharpExpressionPrinter {
         if (type != null && !type.isTypeParameter() && CSharpTypeName.valueReference(type) && unboxedValue(value)) {
             return unboxCast(CSharpTypeName.argument(inner.parameterizedType(), q), value, q);
         }
+        // an X? (an enum's, an Integer's int?) as the element of a collection factory, Collections.singletonList(k)
+        // a List<X>'s, whose type argument is the value type itself (iText sign's KeyUsageExtension, CS1950): cast
+        if (type != null && type.isTypeParameter() && type.typeParameter().isMethodTypeParameter() && method.isStatic()
+            && COLLECTION_FACTORIES.contains(method.typeInfo().fullyQualifiedName()) && type.arrays() == 0
+            && unboxed(inner)) {
+            return unboxCast(CSharpTypeName.argument(inner.parameterizedType(), q), value, q);
+        }
         // the method's own type parameter is whatever the template makes of it: Objects.requireNonNullElse(i, 0) is
         // i ?? 0, of the int? itself
         if (type != null && type.isTypeParameter() && type.typeParameter().isMethodTypeParameter() && unboxed(inner)) {
@@ -2151,9 +2554,19 @@ public final class CSharpExpressionPrinter {
         }
         // the library type's own T as the receiver has it: reduce(NONE, …) of a Stream<DefaultBiJoiner<A, B>> and a raw NONE
         ParameterizedType seen = asReceiverHasIt(mc, type);
+        // an enum's X? into a library collection of X (a List<WellTaggedPdfConformance>'s add, after a null check):
+        // cast, as C# has no flow typing of Nullable<X> (CSharpValueNulls)
+        if (seen != null && CSharpValueNulls.unboxes(inner, seen)) {
+            return CSharpNullability.intoParameter(value, method, i, elementOrKey,
+                    unboxCast(CSharpTypeName.of(seen, q), value, q));
+        }
         if (seen != null && (rawIntoGeneric(inner, seen) || wildcardIntoGeneric(inner, seen))) type = seen;
         return CSharpNullability.intoParameter(value, method, i, elementOrKey, converted(value, type, q));
     }
+
+    /** The JDK's types whose static methods make a collection of their arguments: the element is not nullable. */
+    private static final Set<String> COLLECTION_FACTORIES = Set.of("java.util.Collections", "java.util.List",
+            "java.util.Set", "java.util.Arrays", "java.util.EnumSet");
 
     /** A type parameter of the called method's type, as the receiver's type has it; null when there is none. */
     private static ParameterizedType asReceiverHasIt(MethodCall mc, ParameterizedType type) {
@@ -2178,8 +2591,10 @@ public final class CSharpExpressionPrinter {
                || erasedDiamond(inner, target) != null || rawResultTarget(inner, target) != null
                || CSharpErasures.adapted(inner, target) != null
                || constantLambda(inner, target) != null || implementation(inner, target) != null
-               || covariantArray(inner, target) || rawCastInto(inner, target) || keySetAsSet(inner, target)
+               || covariantArray(inner, target) || rawCastInto(inner, target)
+               || mapViewAsSet(inner, target, "keySet") || mapViewAsSet(inner, target, "entrySet")
                || wildcardIntoGeneric(inner, target) || rawIntoGeneric(inner, target)
+               || charFromIntConstant(value, target) != null || CSharpValueNulls.unboxes(inner, target)
                || inner instanceof InlineConditional ic
                   && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target));
     }
@@ -2354,10 +2769,20 @@ public final class CSharpExpressionPrinter {
         // a lambda's result is its delegate's type argument, an override of T Get()'s the class's: the value type.
         // An override's boxed value too, int GetKey() => (int) key! of an Integer key (CS0266 without the cast)
         if (method != null && (unboxedValue(value) && method.typeInfo().isAnonymous()
-                               || CSharpMethodPrinter.plainResult(method) && unboxed(unwrap(value)))) {
+                               || CSharpMethodPrinter.plainResult(method) && unboxed(unwrap(value))
+                               || CSharpContext.isFixedDelegate(method) && unboxed(unwrap(value)))) {
             return unboxCast(CSharpTypeName.argument(value.parameterizedType(), q), value, q);
         }
-        return CSharpNullability.intoReturn(value, converted(value, method == null ? null : method.returnType(), q));
+        // an async method's value is its task's result: return default of a Task<R> is R's (maddi#239)
+        if (method != null && method.isAsync() && value instanceof NullConstant) {
+            ParameterizedType task = method.returnType();
+            if (task.arrays() == 0 && task.parameters().size() == 1 && task.parameters().getFirst().isTypeParameter()
+                && task.parameters().getFirst().arrays() == 0) {
+                return text("default");
+            }
+        }
+        return CSharpNullability.intoReturn(value, converted(value, method == null ? null
+                : CSharpValueNulls.target(method.returnType(), CSharpValueNulls.nullable(method)), q));
     }
 
     /**
@@ -2442,6 +2867,8 @@ public final class CSharpExpressionPrinter {
             CSharpContext.message(CSharpPrintCode.UNMAPPED_JDK, null, type.typeInfo().fullyQualifiedName() + ".class");
             return "object";
         }
+        // C#'s typeof(List<string>), as written: the constructed type (maddi#239)
+        if (CSharpContext.csharpSource() && !type.parameters().isEmpty()) return CSharpTypeName.of(type, q);
         if (type.arrays() == 0 && type.typeInfo() != null && !type.typeInfo().typeParameters().isEmpty()) {
             return CSharpTypeName.name(type.typeInfo(), q) + "<" + ",".repeat(type.typeInfo().typeParameters().size() - 1) + ">";
         }
@@ -2562,7 +2989,7 @@ public final class CSharpExpressionPrinter {
         return lambda(lambda.methodInfo(), () -> params.size() == 1 && !typed && !byReference
                 ? CSharpContext.declare(params.getFirst().name())
                 : params.stream().map(p -> CSharpMethodPrinter.passing(p) + (typed ? asDelegateHasIt(functional, p.index(), p.parameterizedType(),
-                                                    CSharpTypeName.of(p.parameterizedType(), q)) + " " : "")
+                                                    typedParameter(functional, p, q)) + " " : "")
                                            + CSharpContext.declare(p.name()))
                         .collect(Collectors.joining(", ", "(", ")")), true, q);
     }
@@ -2578,6 +3005,8 @@ public final class CSharpExpressionPrinter {
         CSharpContext.pushMethod(method);
         CSharpContext.enterScope(Set.of()); // the parameters'
         try {
+            // async x => …: a front end's async lambda (maddi#239)
+            if (method.isAsync()) b.add(text("async")).add(SpaceEnum.ONE);
             b.add(text(parameters.get())).add(SymbolEnum.binaryOperator("=>"));
             List<Statement> statements = CstQueries.own(method.methodBody().statements());
             Expression returnedValue = CstQueries.returnedValue(statements);
@@ -2627,6 +3056,18 @@ public final class CSharpExpressionPrinter {
     }
 
     /** {@code type}, a lambda's typed parameter {@code i}, {@code T?} where the delegate's parameter is nullable. */
+    /**
+     * A lambda's typed parameter: as its functional interface has it, a type argument where the interface's method
+     * takes a type variable ({@code (Integer i) -> …} for a {@code Function<Integer, R>} is {@code (int i) => …}, as
+     * {@code Func<int, R>} takes it, not {@code int?}).
+     */
+    private static String typedParameter(TypeInfo functional, ParameterInfo p, Qualification q) {
+        MethodInfo sam = functional == null ? null : functional.singleAbstractMethod();
+        boolean variable = sam != null && p.index() < sam.parameters().size()
+                           && sam.parameters().get(p.index()).parameterizedType().isTypeParameter();
+        return variable ? CSharpTypeName.argument(p.parameterizedType(), q) : CSharpTypeName.of(p.parameterizedType(), q);
+    }
+
     private static String asDelegateHasIt(TypeInfo functional, int i, ParameterizedType pt, String type) {
         if (functional == null || !CSharpContext.program().delegate(functional)) return type;
         MethodInfo sam = CSharpProgram.invoked(functional);
@@ -2684,6 +3125,18 @@ public final class CSharpExpressionPrinter {
             if (resultType != null) created = "(" + CSharpTypeName.of(resultType, q) + ") " + created;
             return text(parameterList + " => " + created);
         }
+        if (!method.isStatic() && !CSharpNames.translated(method.typeInfo()) && scope.parameterizedType() != null) {
+            // NameFactory::get of an interface of the program that extends Supplier: the interface's own Get(), as a
+            // call has it (librarySingleAbstractMethodCall), not the delegate's invocation (CS0149)
+            MethodInfo sam = CSharpNames.librarySingleAbstractMethod(scope.parameterizedType().typeInfo());
+            if (sam != null && sam.name().equals(method.name()) && sam.typeInfo().equals(method.typeInfo())
+                && sam.parameters().size() == method.parameters().size()) {
+                String own = CSharpNames.pascal(method.name());
+                if (!unboundReceiver) return new OutputBuilderImpl().add(receiver(scope, q)).add(SymbolEnum.DOT).add(text(own));
+                return text(parameterList + " => " + parameters.getFirst() + "." + own + "("
+                            + String.join(", ", parameters.subList(1, parameters.size())) + ")");
+            }
+        }
         LibraryMapping.Rule rule = CSharpNames.translated(method.typeInfo()) ? null
                 : CSharpContext.libraries().call(method, null);
         if (rule != null) {
@@ -2696,7 +3149,7 @@ public final class CSharpExpressionPrinter {
             List<Supplier<OutputBuilder>> args = parameters.subList(unbound ? 1 : 0, parameters.size())
                     .stream().map(p -> (Supplier<OutputBuilder>) () -> text(p)).toList();
             OutputBuilder body = new CSharpTemplate(receiver, args, args, null, mr.concreteReturnType(),
-                    scope.parameterizedType(), q).render(rule.template(false));
+                    scope.parameterizedType(), q).render(rule.template(false), rule.namespaces());
             if (rule.nullableResult() && CSharpContext.program().facts().nullabilityAnalysed()) {
                 // a result C# declares nullable where Java's is not, Class::getName's p0.FullName, as a call has it
                 body = (rule.template(false).contains(" ") ? parenthesized(body) : body).add(CSharpNullability.NULL_FORGIVING);
@@ -2705,6 +3158,13 @@ public final class CSharpExpressionPrinter {
         }
         unmapped(method, mr);
         String name = CSharpNames.method(method) + methodGroupTypeArguments(mr, q);
+        if (untypedDelegate(mr) && !unboundReceiver) {
+            // to System.Delegate, MapPut("/cancel", OrdersApi.CancelOrderAsync): only a method group has a natural
+            // type there, and minimal APIs read its parameters' attributes, which a lambda would drop
+            return scope instanceof TypeExpression te
+                    ? text(CSharpTypeName.nameInExpression(te.parameterizedType().typeInfo(), q) + "." + name)
+                    : new OutputBuilderImpl().add(receiver(scope, q)).add(SymbolEnum.DOT).add(text(name));
+        }
         // a result the analysis has nullable goes to a delegate whose result is not (CS8621): a method group takes no
         // !, a lambda does, where its receiver is evaluated once anyway, a type or this
         boolean forgiven = !method.isVoid() && CSharpContext.program().facts().nullabilityAnalysed()
@@ -2739,6 +3199,13 @@ public final class CSharpExpressionPrinter {
             return lambda.add(receiver(scope, q)).add(SymbolEnum.DOT).add(text(name + arguments));
         }
         return new OutputBuilderImpl().add(receiver(scope, q)).add(SymbolEnum.DOT).add(text(name));
+    }
+
+    /** A method reference to a type that is no functional interface: C#'s System.Delegate, as the export has it. */
+    private static boolean untypedDelegate(MethodReference mr) {
+        TypeInfo target = mr.parameterizedType() == null ? null : mr.parameterizedType().typeInfo();
+        return target != null && !target.isFunctionalInterface() && target.singleAbstractMethod() == null
+               && !CSharpContext.program().delegate(target);
     }
 
     /** The property C# has for a method, as {@link #member} prints a call of it: a record's component, a getter's. */
@@ -2863,7 +3330,8 @@ public final class CSharpExpressionPrinter {
             OutputBuilder value = unboxCast(CSharpTypeName.argument(a.value().parameterizedType(), q), a.value(), q);
             return new OutputBuilderImpl().add(target).add(SymbolEnum.assignment(operator)).add(value);
         }
-        ParameterizedType targetType = a.variableTarget().parameterizedType();
+        ParameterizedType targetType = CSharpValueNulls.target(a.variableTarget().parameterizedType(),
+                a.assignmentOperator() == null && CSharpValueNulls.nullable(a.variableTarget()));
         OutputBuilder value = "+=".equals(operator) && targetType != null && targetType.isJavaLangString()
                               && targetType.arrays() == 0 ? stringOperand(a.precedence(), a.value(), q)
                 : converts(a.value(), targetType) ? converted(a.value(), targetType, q) : operand(a.precedence(), a.value(), q);
@@ -2874,7 +3342,9 @@ public final class CSharpExpressionPrinter {
     /**
      * {@code c += 2} of a char, a byte or a short: Java's compound assignment narrows its result implicitly, C#'s does
      * not convert an int to a char (CS0266), nor a non-constant int to a byte or a short. Of a plain variable, which
-     * may be read twice: {@code c = (char) (c + 2)}. Null otherwise.
+     * may be read twice: {@code c = (char) (c + 2)}. Of another, an array's element, with an operator whose narrowed
+     * result depends on the operands' low bits only ({@code + - * & | ^}): the operand narrowed,
+     * {@code a[i] |= unchecked((sbyte) 255)} (iText kernel's PdfType0Font, CS0031). Null otherwise.
      */
     private static OutputBuilder narrowingCompound(Assignment a, String operator, Qualification q) {
         if (a.assignmentOperator() == null || !operator.endsWith("=") || operator.length() < 2) return null;
@@ -2883,13 +3353,20 @@ public final class CSharpExpressionPrinter {
         if (target != 'C' && target != 'B' && target != 'S') return null;
         boolean fits = target != 'C' && value != 'J' && value != 'F' && value != 'D'
                        && CSharpConstants.value(a.value()) instanceof Integer i
-                       && (target == 'B' ? i >= Byte.MIN_VALUE && i <= Byte.MAX_VALUE : i >= Short.MIN_VALUE && i <= Short.MAX_VALUE);
-        if (fits || !(a.variableTarget() instanceof LocalVariable || a.variableTarget() instanceof ParameterInfo
-                      || a.variableTarget() instanceof FieldReference fr && (fr.fieldInfo().isStatic() || CstQueries.onThis(fr)))) {
-            return null;
-        }
-        String type = target == 'C' ? "char" : target == 'B' ? "sbyte" : "short";
+                       && (target == 'B' ? CSharpTypeName.fitsByte(i) : i >= Short.MIN_VALUE && i <= Short.MAX_VALUE);
+        if (fits) return null;
+        String type = target == 'C' ? "char" : target == 'B' ? CSharpTypeName.byteName() : "short";
         String op = operator.substring(0, operator.length() - 1);
+        if (!(a.variableTarget() instanceof LocalVariable || a.variableTarget() instanceof ParameterInfo
+              || a.variableTarget() instanceof FieldReference fr && (fr.fieldInfo().isStatic() || CstQueries.onThis(fr)))) {
+            if (!LOW_BITS_OPERATORS.contains(op) || value == 'J' || value == 'F' || value == 'D') return null;
+            OutputBuilder cast = new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(type))
+                    .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST)
+                    .add(atomic(unwrap(a.value())) || unwrap(a.value()) instanceof ConstantExpression<?> c && !negative(c)
+                            ? print(a.value(), q) : parenthesized(print(a.value(), q)));
+            return new OutputBuilderImpl().add(variable(a.variableTarget(), q)).add(SymbolEnum.assignment(operator))
+                    .add(CSharpConstants.value(a.value()) != null ? unchecked(cast) : cast);
+        }
         return new OutputBuilderImpl().add(variable(a.variableTarget(), q)).add(SymbolEnum.assignment("="))
                 .add(SymbolEnum.LEFT_PARENTHESIS).add(text(type)).add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST)
                 .add(SymbolEnum.LEFT_PARENTHESIS).add(variable(a.variableTarget(), q))
@@ -2898,12 +3375,18 @@ public final class CSharpExpressionPrinter {
                 .add(SymbolEnum.RIGHT_PARENTHESIS);
     }
 
-    /** {@code value} is a C# value type (a primitive, an enum C# declares as an enum), {@code other} an Object. */
+    /** The operators whose result, narrowed, depends on the low bits of their operands only. */
+    private static final Set<String> LOW_BITS_OPERATORS = Set.of("+", "-", "*", "&", "|", "^");
+
+    /**
+     * {@code value} is a C# value type (a primitive, an enum C# declares as an enum, an X? of a value reference: a
+     * LocalDateTime's DateTime?, an Integer's int?), {@code other} an Object.
+     */
     private static boolean valueAndObject(Expression value, Expression other) {
         ParameterizedType v = value.parameterizedType();
         ParameterizedType o = other.parameterizedType();
         if (v == null || o == null || v.arrays() > 0 || !o.isJavaLangObject() || o.arrays() > 0) return false;
-        return v.isPrimitiveExcludingVoid() || v.typeInfo() != null && v.typeInfo().typeNature().isEnum()
+        return v.isPrimitiveExcludingVoid() || CSharpTypeName.valueReference(v) || v.typeInfo() != null && v.typeInfo().typeNature().isEnum()
                                                && CSharpNames.translated(v.typeInfo()) && CSharpNames.simpleEnum(v.typeInfo());
     }
 
@@ -2921,35 +3404,45 @@ public final class CSharpExpressionPrinter {
 
     private static OutputBuilder plainBinaryOperator(BinaryOperator bo, Qualification q) {
         String op = bo.operator().name();
-        if (("==".equals(op) || "!=".equals(op)) && (valueAndObject(bo.lhs(), bo.rhs()) || valueAndObject(bo.rhs(), bo.lhs()))) {
+        boolean csharp = CSharpContext.csharpSource(); // C#'s own ==, +: as written
+        if (!csharp && ("==".equals(op) || "!=".equals(op)) && (valueAndObject(bo.lhs(), bo.rhs()) || valueAndObject(bo.rhs(), bo.lhs()))) {
             // Java compares a boxed enum or number with an Object by reference; C# cannot compare a value type with
             // an object: by value
             OutputBuilder call = new OutputBuilderImpl().add(text("object.Equals"))
                     .add(arguments(List.of(bo.lhs(), bo.rhs()), q));
             return "==".equals(op) ? call : new OutputBuilderImpl().add(SymbolEnum.UNARY_BOOLEAN_NOT).add(call);
         }
-        if (("==".equals(op) || "!=".equals(op)) && referenceIdentity(bo.lhs(), bo.rhs())) {
+        if (!csharp && ("==".equals(op) || "!=".equals(op)) && referenceIdentity(bo.lhs(), bo.rhs())) {
             // Java's == on two Strings compares references, C#'s compares contents; C# has no == on a type parameter
             OutputBuilder call = new OutputBuilderImpl().add(text("object.ReferenceEquals"))
                     .add(arguments(List.of(bo.lhs(), bo.rhs()), q));
             return "==".equals(op) ? call
                     : new OutputBuilderImpl().add(SymbolEnum.UNARY_BOOLEAN_NOT).add(call);
         }
-        if ("+".equals(op) && bo.parameterizedType() != null && bo.parameterizedType().isJavaLangString()
+        if (!csharp && "+".equals(op) && bo.parameterizedType() != null && bo.parameterizedType().isJavaLangString()
             && bo.parameterizedType().arrays() == 0) {
             // Java's string conversion of each operand, String.valueOf, where C#'s ToString differs
             return new OutputBuilderImpl().add(stringOperand(bo.precedence(), bo.lhs(), q))
-                    .add(SymbolEnum.binaryOperator(op)).add(stringOperand(bo.precedence(), bo.rhs(), q));
+                    .add(SymbolEnum.binaryOperator(op)).add(rightOperand(bo, stringOperand(bo.precedence(), bo.rhs(), q)));
         }
         if (!"==".equals(op) && !"!=".equals(op) && bo.parameterizedType() != null
             && bo.parameterizedType().isPrimitiveExcludingVoid()) {
             // Java unboxes an Integer operand; C# lifts the operation to int?
             return new OutputBuilderImpl().add(unboxedOperand(bo.precedence(), bo.lhs(), q))
-                    .add(SymbolEnum.binaryOperator(op)).add(unboxedOperand(bo.precedence(), bo.rhs(), q));
+                    .add(SymbolEnum.binaryOperator(op)).add(rightOperand(bo, unboxedOperand(bo.precedence(), bo.rhs(), q)));
         }
         return new OutputBuilderImpl().add(operand(bo.precedence(), bo.lhs(), q))
                 .add(SymbolEnum.binaryOperator(op))
-                .add(operand(bo.precedence(), bo.rhs(), q));
+                .add(rightOperand(bo, operand(bo.precedence(), bo.rhs(), q)));
+    }
+
+    /*
+     a - (b + c): the operators group to the left, so a right operand of the same precedence keeps its parentheses,
+     which a front end without parentheses nodes (C#'s, lowering a -= b + c) leaves implicit
+     */
+    private static OutputBuilder rightOperand(BinaryOperator bo, OutputBuilder printed) {
+        if (!io.codelaser.maddi.cst.impl.expression.BinaryOperatorImpl.rightNeedsParentheses(bo)) return printed;
+        return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(printed).add(SymbolEnum.RIGHT_PARENTHESIS);
     }
 
     /**
@@ -2959,6 +3452,7 @@ public final class CSharpExpressionPrinter {
      * value that may be null ({@code null}, not the empty string); a String that may be null is {@code (s ?? "null")}.
      */
     static OutputBuilder stringOperand(Precedence precedence, Expression e, Qualification q) {
+        if (CSharpContext.csharpSource()) return operand(precedence, e, q); // C#'s conversion, as written (maddi#239)
         Expression x = unwrap(e);
         ParameterizedType t = x.parameterizedType();
         if (x instanceof NullConstant) return text("\"null\"");
@@ -2973,6 +3467,7 @@ public final class CSharpExpressionPrinter {
 
     /** {@code x.toString()} of a value whose C# {@code ToString} is not Java's ({@link #javaStringConversion}). */
     static boolean javaToString(MethodCall mc) {
+        if (CSharpContext.csharpSource()) return false; // C#'s x.ToString() is C#'s (maddi#239)
         MethodInfo m = mc.methodInfo();
         Expression object = mc.object();
         return "toString".equals(m.name()) && m.parameters().isEmpty() && !m.isStatic() && object != null
@@ -3048,9 +3543,9 @@ public final class CSharpExpressionPrinter {
         if (ti != null && (ti.isChar() || ti.isByte() || ti.isShort()) && branchType != null && branchType.arrays() == 0
             && branchType.typeInfo() != null && branchType.typeInfo().isInt()
             && unwrap(branch) instanceof ConstantExpression<?> c && c.constant() instanceof Integer i
-            && (ti.isChar() ? i >= 0 && i <= Character.MAX_VALUE : ti.isByte() ? i >= Byte.MIN_VALUE && i <= Byte.MAX_VALUE
+            && (ti.isChar() ? i >= 0 && i <= Character.MAX_VALUE : ti.isByte() ? CSharpTypeName.fitsByte(i)
                 : i >= Short.MIN_VALUE && i <= Short.MAX_VALUE)) {
-            String to = ti.isChar() ? "char" : ti.isByte() ? "sbyte" : "short";
+            String to = ti.isChar() ? "char" : ti.isByte() ? CSharpTypeName.byteName() : "short";
             return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(to))
                     .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(operand(ic.precedence(), branch, q));
         }

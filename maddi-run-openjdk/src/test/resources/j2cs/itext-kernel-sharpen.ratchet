@@ -1,0 +1,52 @@
+# TestJavaToCSharpItext.sharpen with J2CS_ITEXT_MAIN=kernel/main: itext-core's kernel module printed as C# by
+# maddi-cst-print-csharp with what iText's own translation knows (ItextSharpen: its namespaces, the files
+# sharpenConfiguration.xml leaves out, itext-dotnet's hand-written C# compiled with the translation and not counted,
+# the src/sharpenconfig directives), commons and io translated with it, judged by Roslyn as the netstandard2.0 build.
+# Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and errors, higher for syntaxCleanFiles and
+# compilingFiles; `types` must not move. Write a better value here in the commit that earns it.
+#
+# 2026-12-06, first record (CodeLaser/maddi#245), against itext-dotnet 139067fdb: 47 of the 560 types left out; 440
+# of the 512 printed files compile; errors 321 (the default translation: 658); unmapped uses 202 (470). The largest
+# groups: MessageDigest as HashAlgorithm without its update/digest/reset (48), the Clipper library (32), Stack's
+# push/pop/peek (about 20), WeakReference (12), IExternalDecryptionProcess (11). Iterators: 2 errors only, where a
+# hand-written IEnumerator (PdfArrayDirectIterator, ActualTextIterator) meets maddi's IJavaIterator.
+# 2026-12-06, every module's sharpenconfig, as sharpen applies them (sign's MessageDigest is IMessageDigest), a JDK
+# type sharpen gives iText's counterpart keeps it (not a utility class: Collections), java.util.Stack: 446 compile,
+# errors 244, unmapped uses 118.
+# 2026-12-06, ClipperLib found through sharpen's namespace; rename (IAsn1Encodable); interface names as declared;
+# a left-out file's second class; mapMethodParametersOrder and removeField; WeakReference: 460 compile, errors 100,
+# unmapped uses 87.
+# 2026-12-06, f325179df: a static mapMemberToInvocationsChain (MessageDigest.getInstance), mapMethod renames of
+# translated methods, ?receiverSubtype (iText's ByteArrayOutputStream, Stack's Vector members), a mapType target
+# nested in a left-out type (FileUtil.IFileFilter), SecureRandom, MessageFormat, charset names: 494 compile, errors 33,
+# unmapped uses 61.
+# 2026-12-07, 9135548c7: HashCode qualified (System's too), IntStream.reduce, File.getParentFile, Calendar as
+# DateTime, removeMethod of one overload (DeviceRgb's AWT constructor) or with a mapMethod (correctWavFile is
+# JavaUtil.CorrectWavFile): 500 compile, errors 20, unmapped uses 52.
+# 2026-12-07, 7044a33c2: left-out clipper types found in itext-dotnet's Clipper.cs (PolyNode, ClipperOffset), Path
+# and Paths as sharpen's List types, nested types' directives (LongPoint.getX is X), Reader's close() as Close(),
+# ByteArrayOutputStream as sharpen's MemoryStream, an override's getter of a written field computed: 506 compile,
+# errors 5, unmapped uses 45.
+# 2026-12-07, 85eeb4de6: the boxing constructors as the value, LinkedHashMap.get (iText's LinkedDictionary) as
+# JavaCollections.Get: 508 compile, errors 3. Left: itext-dotnet's hand-written IEnumerator iterators
+# (PdfArrayDirectIterator, ActualTextIterator) where maddi has IJavaIterator (2), PdfDictionaryEntrySet an ICollection
+# where maddi's Set is an ISet (1).
+# 2026-12-07, 171d7a832: syntaxCleanFiles 512 -> 511 recorded late: one file fewer printed, likely since d30e61d59 (a type
+# left out with the clipper files it is declared beside), not a syntax error. With sharpen's conventions
+# (Inheritance.OPEN, Accessors.METHODS, EnumConstants.AS_DECLARED) 508 compile, errors 3 held; the API against
+# itext-dotnet's: 6397 members same, 140 missing, 149 extra, 141 of another type (List for IList, ISet for ICollection,
+# nullable enums), 38 modifiers.
+# 2026-12-07, 7ca87d13d: sharpen's collections too (lists=ilist, sets=icollection, EnumReferences.VALUE): Set as
+# ICollection is PdfDictionaryEntrySet's type, 509 compile, errors 2 (the IEnumerator iterators, PdfArrayDirectIterator
+# and ActualTextIterator, left). The API against itext-dotnet's: 6649 members same, 24 missing, 33 extra, 5 of
+# another type.
+# 2026-12-07, 80100c4dc: Java's Iterator as IEnumerator (iterators=ienumerator), as sharpen has it, which iText's
+# hand-written iterators are (ActualTextIterator, PdfArrayDirectIterator): every file compiles, 511, errors 0.
+# The API against itext-dotnet's: 6654 members same, 21 missing, 29 extra.
+types	560
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	511
+compilingFiles	511
+unmappedJdkUses	45
+errors	0

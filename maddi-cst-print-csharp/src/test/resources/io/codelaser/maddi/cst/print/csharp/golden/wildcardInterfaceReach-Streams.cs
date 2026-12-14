@@ -32,9 +32,11 @@ internal sealed class Streams {
         public override int GetHashCode() => HashCode.Combine(parent, Arity);
         int IMap.Arity => Arity;
         IBase IMap.parent => parent;
+        int IMap.Same(IMap other) => Same(other);
     }
     internal interface IMap : IBase {
         internal int Arity { get; }
         internal IBase parent { get; }
+        internal int Same(IMap other);
     }
 }

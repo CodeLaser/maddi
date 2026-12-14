@@ -8,7 +8,7 @@ public sealed class Lifecycles {
     internal static readonly Key<ITuple>[] KEYS = { };
     internal static int Counted(IBox box) => box.Count();
     internal static int Sized<T>(Box<T> box) => box.Count();
-    internal static int Sized(Named named) => 0;
+    internal static int Sized(Named named2) => 0;
     internal static int Total(List<IBox> boxes) {
         int sum = 0;
         foreach (var box in boxes) { sum += Counted(box); }

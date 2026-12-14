@@ -50,11 +50,40 @@ import io.codelaser.maddi.cst.print.translate.CstQueries;
  * @param operands   {@code @1}, {@code @2}, …: the arguments as operands
  * @param call       the call, for {@code $1.2} (an argument of an argument); null for a method reference
  * @param returnType {@code {R}}, {@code {R0}}, … and {@code {R0.1}}, a type argument of a type argument
- * @param receiverType {@code {T0}}, …: the type arguments of the receiver's type
+ * @param receiverType {@code {T0}}, …: the type arguments of the receiver's type; {@code {M}} is the call's own type
+ *                     arguments, {@code <int>}, or nothing; {@code {B}} is C#'s type of Java's byte, {@code sbyte} or,
+ *                     under {@link CSharpProgram.Bytes#UNSIGNED}, {@code byte}
  */
 record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuilder>> arguments,
                       List<Supplier<OutputBuilder>> operands, MethodCall call, ParameterizedType returnType,
                       ParameterizedType receiverType, Qualification q) {
+
+    /** The namespaces of the rule being rendered, where a type the template names is ({@link #qualified}). */
+    private static final ThreadLocal<List<String>> NAMESPACES = ThreadLocal.withInitial(List::of);
+
+    /** As {@link #render(String)}, of a rule whose types are in {@code namespaces}. */
+    OutputBuilder render(String template, List<String> namespaces) {
+        List<String> before = NAMESPACES.get();
+        NAMESPACES.set(namespaces);
+        try {
+            return render(template);
+        } finally {
+            NAMESPACES.set(before);
+        }
+    }
+
+    /**
+     * {@code word}, a type the template names before a dot, in full where a member of the class hides it: Array.Copy
+     * with a property Array, Encoding.UTF8 with a property Encoding (CS0176, CS1061). A System type's namespace is
+     * System, another's the rule's one namespace besides System and the compatibility library's; else as it is.
+     */
+    private static String qualified(String word) {
+        if (!Character.isUpperCase(word.charAt(0)) || !CSharpTypeName.memberHides(word)) return word;
+        if (CSharpProgram.systemTypeName(word)) return "global::System." + word;
+        List<String> candidates = NAMESPACES.get().stream()
+                .filter(n -> !"System".equals(n) && !CSharpCompat.NAMESPACE.equals(n)).toList();
+        return candidates.size() == 1 ? "global::" + candidates.getFirst() + "." + word : word;
+    }
 
     OutputBuilder render(String template) {
         OutputBuilder b = new OutputBuilderImpl();
@@ -95,6 +124,16 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
                     if (c == '$' && index > 0 && call != null && index <= call.parameterExpressions().size()
                         && j + 1 < template.length() && template.charAt(j) == '.'
                         && Character.isLetter(template.charAt(j + 1))
+                        && CSharpContext.takeNullConditional(call.parameterExpressions().get(index - 1))) {
+                        // a holder's member, $1.Substring($2), of a?.b's a (maddi#239): a?.Substring(1)
+                        b.add(CSharpExpressionPrinter.receiver(call.parameterExpressions().get(index - 1), q))
+                                .add(CSharpNullability.NULL_CONDITIONAL_MARK);
+                        i = j;
+                        continue;
+                    }
+                    if (c == '$' && index > 0 && call != null && index <= call.parameterExpressions().size()
+                        && j + 1 < template.length() && template.charAt(j) == '.'
+                        && Character.isLetter(template.charAt(j + 1))
                         && !CSharpExpressionPrinter.templateReceiverAtom(call.parameterExpressions().get(index - 1))) {
                         // $1.ToString(): the argument as a receiver, (weight + 1).ToString(), as $0 is
                         b.add(SymbolEnum.LEFT_PARENTHESIS).add(arguments.get(index - 1).get())
@@ -125,6 +164,20 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
                     i = j;
                     continue;
                 }
+            }
+            if (template.startsWith("{B}", i)) {
+                literal.append(CSharpTypeName.byteName());
+                i += 3;
+                continue;
+            }
+            if (template.startsWith("{M}", i)) {
+                // {M}: the call's own type arguments, <int> of FromException<int>(e), or nothing (maddi#239)
+                if (call != null && call.typeArguments() != null && !call.typeArguments().isEmpty()) {
+                    literal.append(call.typeArguments().stream().map(t -> CSharpTypeName.argument(t, q))
+                            .collect(java.util.stream.Collectors.joining(", ", "<", ">")));
+                }
+                i += 3;
+                continue;
             }
             if (c == '{' && i + 2 < template.length() && (template.charAt(i + 1) == 'R' || template.charAt(i + 1) == 'T')) {
                 int close = template.indexOf('}', i);
@@ -284,6 +337,8 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
         ParameterizedType t = token.charAt(0) == 'R' ? returnType : receiverType;
         if (t == null) return "object";
         if (token.length() == 1) return CSharpTypeName.of(t, q);
+        // {RE}: the element of the array the call returns, toArray(new X509Certificate[0])'s
+        if ("RE".equals(token)) return t.arrays() > 0 ? CSharpTypeName.argument(t.copyWithOneFewerArrays(), q) : "object";
         // {R0.1}: the second type argument of the first type argument
         for (String index : token.substring(1).split("\\.")) {
             int i = Integer.parseInt(index);
@@ -297,8 +352,11 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
     private static final Symbol RANGE = new SymbolEnum("..", SpaceEnum.NONE, SpaceEnum.NONE, null);
     /** An initializer's closing brace: a space before it, also after a call's parenthesis, {@code { F(x) }}. */
     private static final Symbol CLOSE_BRACE = new SymbolEnum("}", SpaceEnum.ONE, SpaceEnum.NONE, null);
-    /** {@code {R}}, {@code {T1}}, {@code {R0.1}}: the call's return or receiver type, or one of its arguments. */
-    private static final Pattern TYPE_TOKEN = Pattern.compile("[RT](\\d+(\\.\\d+)*)?");
+    /**
+     * {@code {R}}, {@code {T1}}, {@code {R0.1}}: the call's return or receiver type, or one of its arguments;
+     * {@code {RE}} the element of the array it returns.
+     */
+    private static final Pattern TYPE_TOKEN = Pattern.compile("[RT](\\d+(\\.\\d+)*)?|RE");
     private static final Pattern NOT_IN_NAME = Pattern.compile("[^A-Za-z0-9_]");
     private static final Pattern ACCESSOR_PREFIX = Pattern.compile("^(get|is)(?=[A-Z])");
 
@@ -349,6 +407,10 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
                     end++;
                 }
                 String word = text.substring(i, end);
+                // Array.Copy in a class with a property Array: the member's, so the type in full
+                if (end < text.length() && text.charAt(end) == '.' && (i == 0 || text.charAt(i - 1) != '.')) {
+                    word = qualified(word);
+                }
                 b.add(OPERATORS.contains(word) ? SymbolEnum.binaryOperator(word) : new TextImpl(word));
                 i = end;
                 continue;
@@ -453,6 +515,24 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
      * True for a template whose result is an atom; false for one with an operator outside brackets, a cast or a prefix
      * operator ({@code -@0}), whose result needs parentheses as a receiver or operand.
      */
+    /** A template's leading type: {@code StringUtil} of {@code StringUtil.Split($0, $1)}, of {@code new Regex($1)}. */
+    private static final Pattern LEADING_TYPE = Pattern.compile("^(new\\s+)?([A-Z]\\w*)\\s*([.<(])");
+
+    /**
+     * The template, its leading type qualified with the rule's namespace where C# would find that name ambiguous: the
+     * program or another mapping has a type of that name ({@code iText.Commons.Utils.StringUtil.Split} beside jsoup's
+     * StringUtil, CS0104).
+     */
+    static String qualifiedLead(String template, List<String> namespaces) {
+        if (template == null || namespaces.isEmpty()) return template;
+        java.util.regex.Matcher m = LEADING_TYPE.matcher(template);
+        if (!m.find() || "(".equals(m.group(3)) && m.group(1) == null) return template;
+        String name = m.group(2);
+        CSharpProgram program = CSharpContext.program();
+        if (!program.ambiguous(name) && !program.libraries().ambiguous(name)) return template;
+        return template.substring(0, m.start(2)) + namespaces.getFirst() + "." + template.substring(m.start(2));
+    }
+
     static boolean atomic(String template) {
         // an object creation, new FileInfo($1): C# takes new X(…).Member as the member of the creation
         if (template.startsWith("new ") && template.length() > 4 && Character.isLetter(template.charAt(4))

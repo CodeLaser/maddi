@@ -136,7 +136,12 @@ final class CSharpAttributes {
      */
     static boolean onProperty(AnnotationExpression ae) {
         TypeInfo type = ae.typeInfo();
-        if (!isAttribute(type)) return true;
+        // a front end's library attribute: where its own AttributeUsage allows it (maddi#239); [MethodImpl] stays on get
+        if (!isAttribute(type)) {
+            String libraryUsage = CSharpNames.translated(type) ? null : usage(type);
+            return libraryUsage == null || libraryUsage.contains("AttributeTargets.Property")
+                   || libraryUsage.contains("AttributeTargets.All");
+        }
         String usage = usage(type);
         return usage == null || usage.contains("AttributeTargets.Property") || usage.contains("AttributeTargets.All");
     }
@@ -159,6 +164,18 @@ final class CSharpAttributes {
     /** {@code @Target({METHOD, FIELD})}: the attribute's targets; null without a @Target. */
     private static String usage(TypeInfo annotation) {
         for (AnnotationExpression ae : annotation.annotations()) {
+            // a C# attribute's own [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)] (maddi#239)
+            if ("System.AttributeUsageAttribute".equals(ae.typeInfo().fullyQualifiedName()) && !ae.keyValuePairs().isEmpty()) {
+                Set<String> targets = new LinkedHashSet<>();
+                ae.keyValuePairs().getFirst().value().visit(e -> {
+                    if (e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr
+                        && "System.AttributeTargets".equals(fr.fieldInfo().owner().fullyQualifiedName())) {
+                        targets.add("AttributeTargets." + fr.fieldInfo().name());
+                    }
+                    return true;
+                });
+                return targets.isEmpty() ? null : String.join(" | ", targets);
+            }
             if (!"java.lang.annotation.Target".equals(ae.typeInfo().fullyQualifiedName())) continue;
             Set<String> targets = new LinkedHashSet<>();
             for (Expression v : elements(ae, "value")) {
@@ -197,6 +214,50 @@ final class CSharpAttributes {
         return out;
     }
 
+    /*
+     The use of an attribute class of C# source, a class deriving from System.Attribute (maddi#239), as it was
+     written: its constructor's arguments, then its properties', [HandledBy(typeof(Handler<>), Order = 1)].
+     */
+    private static OutputBuilder sourceAttribute(AnnotationExpression ae, Qualification q) {
+        String name = CSharpTypeName.name(ae.typeInfo(), q);
+        if (name.endsWith("Attribute")) name = name.substring(0, name.length() - "Attribute".length());
+        // a generic attribute, [ProducesResponseType<ProblemDetails>(400)]
+        if (!ae.typeArguments().isEmpty()) {
+            name += ae.typeArguments().stream().map(a -> CSharpTypeName.of(a, q))
+                    .collect(java.util.stream.Collectors.joining(", ", "<", ">"));
+        }
+        OutputBuilder b = new OutputBuilderImpl().add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(name));
+        if (!ae.keyValuePairs().isEmpty()) {
+            b.add(SymbolEnum.LEFT_PARENTHESIS);
+            boolean first = true;
+            List<AnnotationExpression.KV> ordered = new ArrayList<>(ae.keyValuePairs());
+            ordered.sort(Comparator.comparing(kv -> !kv.keyIsDefault())); // stable: the positional ones in order
+            for (AnnotationExpression.KV kv : ordered) {
+                if (!first) b.add(SymbolEnum.COMMA);
+                first = false;
+                if (!kv.keyIsDefault()) {
+                    b.add(new TextImpl(CSharpNames.pascal(kv.key()))).add(SymbolEnum.assignment("="));
+                }
+                b.add(CSharpExpressionPrinter.print(kv.value(), q));
+            }
+            b.add(SymbolEnum.RIGHT_PARENTHESIS);
+        }
+        return b.add(SymbolEnum.RIGHT_BRACKET);
+    }
+
+    /**
+     * A library's generic attribute, its mapping's {@code ProducesResponseType(400)}: the use's type arguments after
+     * the name, {@code ProducesResponseType<ProblemDetails>(400)} (eShop's Catalog.API); a template naming its own as is.
+     */
+    private static String withTypeArguments(String attribute, AnnotationExpression ae, Qualification q) {
+        if (ae.typeArguments().isEmpty()) return attribute;
+        int open = attribute.indexOf('(');
+        String name = open < 0 ? attribute : attribute.substring(0, open);
+        if (name.contains("<")) return attribute;
+        return name + ae.typeArguments().stream().map(a -> CSharpTypeName.of(a, q))
+                .collect(java.util.stream.Collectors.joining(", ", "<", ">")) + (open < 0 ? "" : attribute.substring(open));
+    }
+
     private static OutputBuilder use(AnnotationExpression ae, LibraryMapping.Target target, Qualification q) {
         TypeInfo type = ae.typeInfo();
         if ("java.lang.Deprecated".equals(type.fullyQualifiedName())) {
@@ -212,11 +273,12 @@ final class CSharpAttributes {
             OutputBuilder b = new OutputBuilderImpl();
             for (int i = 0; i < mapped.attributes().size(); i++) {
                 if (i > 0) b.add(SpaceEnum.ONE);
-                b.add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(mapped.attributes().get(i))).add(SymbolEnum.RIGHT_BRACKET);
+                b.add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(withTypeArguments(mapped.attributes().get(i), ae, q)))
+                        .add(SymbolEnum.RIGHT_BRACKET);
             }
             return b;
         }
-        if (!isAttribute(type)) return null;
+        if (!type.typeNature().isAnnotation()) return sourceAttribute(ae, q);
         String name = CSharpTypeName.name(type, q);
         if (name.endsWith("Attribute")) name = name.substring(0, name.length() - "Attribute".length());
         OutputBuilder b = new OutputBuilderImpl().add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(name));

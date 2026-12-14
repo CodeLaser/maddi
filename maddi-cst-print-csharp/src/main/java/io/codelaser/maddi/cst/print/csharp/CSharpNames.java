@@ -29,12 +29,17 @@ import java.util.stream.Collectors;
 
 import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
+import io.codelaser.maddi.cst.api.expression.Expression;
+import io.codelaser.maddi.cst.api.expression.MethodCall;
+import io.codelaser.maddi.cst.api.expression.MethodReference;
+import io.codelaser.maddi.cst.api.expression.VariableExpression;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.PropertyInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.statement.LocalTypeDeclaration;
+import io.codelaser.maddi.cst.api.variable.FieldReference;
 import io.codelaser.maddi.cst.print.translate.CstQueries;
 import io.codelaser.maddi.cst.print.translate.CstSupertypes;
 
@@ -85,6 +90,8 @@ public final class CSharpNames {
         if (packageName == null || packageName.isEmpty()) return "";
         if (!translated) return packageName;
         CSharpProgram program = CSharpContext.program();
+        String mapped = program.libraries().namespace(packageName);
+        if (mapped != null) return mapped;
         return Arrays.stream(packageName.split("\\.")).map(CSharpNames::pascal).map(program::namespaceSegment)
                 .collect(Collectors.joining("."));
     }
@@ -99,10 +106,15 @@ public final class CSharpNames {
         CSharpAnonymous.Hoisted hoisted = typeInfo.isAnonymous() ? CSharpContext.hoisted(typeInfo) : null;
         if (hoisted != null) return hoisted.name();
         String simple = typeInfo.simpleName();
+        if (translated(typeInfo)) {
+            String renamed = CSharpContext.libraries().renamed(typeInfo);
+            if (renamed != null) return renamed;
+        }
         // an attribute class's name ends in Attribute: [Tool] uses ToolAttribute
         if (CSharpAttributes.isAttribute(typeInfo)) return name(simple.endsWith("Attribute") ? simple : simple + "Attribute");
         // a delegate is named as a class
         if (translated(typeInfo) && typeInfo.typeNature().isInterface() && !typeInfo.typeNature().isAnnotation()
+            && CSharpContext.program().interfaceNames() == CSharpProgram.InterfaceNames.PREFIXED
             && !CSharpContext.program().delegate(typeInfo)
             && !(simple.length() > 1 && simple.charAt(0) == 'I' && Character.isUpperCase(simple.charAt(1)))) {
             String prefixed = "I" + simple;
@@ -178,7 +190,11 @@ public final class CSharpNames {
             if (n == 0 && "hashCode".equals(javaName)) return "GetHashCode";
             if (n == 1 && "equals".equals(javaName)) return "Equals";
         }
-        if (!translated(methodInfo.typeInfo())) return name(javaName);
+        if (!translated(methodInfo.typeInfo())) {
+            // a library overload renamed for its erasure, ShouldNotBeNull$1: its own name again (a mapping's rename)
+            String renamed = CSharpContext.libraries().renamed(methodInfo);
+            return renamed != null ? renamed : name(javaName);
+        }
         // an anonymous class's name is the file's, as hoisted (CSharpAnonymous)
         if (methodInfo.typeInfo().isAnonymous()) return translatedMethod(methodInfo);
         Map<MethodInfo, String> cache = CSharpContext.memo().methodNames;
@@ -193,6 +209,8 @@ public final class CSharpNames {
     /** The name of a method of the program, which is not one of Object's. */
     private static String translatedMethod(MethodInfo methodInfo) {
         String javaName = methodInfo.name();
+        String renamed = CSharpContext.libraries().renamed(methodInfo);
+        if (renamed != null) return renamed;
         String bcl = CSharpContext.libraries().overrideName(methodInfo);
         if (bcl != null) return bcl;
         // an override is named as what it overrides, which may have kept its Java name
@@ -201,13 +219,20 @@ public final class CSharpNames {
         }
         String pascal = pascal(javaName);
         TypeInfo owner = methodInfo.typeInfo();
+        if ("GetType".equals(pascal) && methodInfo.parameters().isEmpty()) {
+            // object's GetType(), which getClass() is, would be hidden (iText's PdfObject.getType(), a byte)
+            return "GetTypeValue";
+        }
         if (pascal.equals(type(owner)) && !pascal.equals(javaName)) {
             // C# has no member named as its type: Metadata.metadata(k, v) is Metadata.Of(k, v)
             return methodInfo.isStatic() ? "Of" : pascal + "Value";
         }
-        if (owner.subTypes().stream().anyMatch(st -> !hoisted(st) && pascal.equals(type(st)))
-            && owner.fields().stream().anyMatch(f -> javaName.equals(field(f)))) {
-            // nested type Result, field result: Result result() is ResultValue()
+        if (!methodInfo.isStatic() && !pascal.equals(javaName) && owner.subTypes().stream()
+                .anyMatch(st -> !CSharpContext.libraries().hoists(st) && pascal.equals(type(st)))) {
+            // nested type Result: an instance method Result result() is ResultValue(), not result(), which a field
+            // result of the type or of an implementation would clash with (langchain4j's GuardrailResult,
+            // OutputGuardrailResult); also where Result is printed beside its generic type, as GuardrailResult<GR>'s.
+            // A type a mapping hoists leaves the method its Java name (sharpen's Document.outputSettings())
             return pascal + "Value";
         }
         if (pascal.equals(javaName) || pascal.equals(type(owner))
@@ -215,10 +240,13 @@ public final class CSharpNames {
             || owner.subTypes().stream().anyMatch(st -> pascal.equals(type(st)))) {
             return name(javaName);
         }
-        return pascal;
+        return name(pascal);
     }
 
-    /** The name of a field: PascalCase for an enum constant or a record component, else the Java name. */
+    /**
+     * The name of a field: PascalCase for an enum constant (unless the policy keeps Java's,
+     * {@link CSharpProgram.EnumConstants}) or a record component, else the Java name.
+     */
     public static String field(FieldInfo fieldInfo) {
         CSharpProperties.Property property = CSharpContext.program().property(fieldInfo);
         if (property != null) return property.name();
@@ -229,6 +257,9 @@ public final class CSharpNames {
         if (!translated(owner)) return name(fieldInfo.name());
         String renamed = null;
         if (isEnumConstant(fieldInfo)) {
+            if (CSharpContext.program().enumConstants() == CSharpProgram.EnumConstants.AS_DECLARED) {
+                return name(fieldInfo.name());
+            }
             renamed = pascalFromConstant(fieldInfo.name());
         } else if (owner.typeNature().isRecord() && !fieldInfo.isStatic()) {
             renamed = pascal(fieldInfo.name());
@@ -275,14 +306,15 @@ public final class CSharpNames {
     /**
      * A static nested type of a generic type. C# makes a nested type generic in its enclosing types' parameters,
      * {@code Outer<E>.Inner}, which Java's static nested type is not: it is printed beside its primary type, in the
-     * namespace, and named without its enclosing types.
+     * namespace, and named without its enclosing types. Or one a mapping hoists ({@code hoist}, sharpen's
+     * {@code mapType} of a nested type to a namespace-level name).
      */
     static boolean hoisted(TypeInfo typeInfo) {
         TypeInfo enclosing = CstQueries.enclosing(typeInfo);
         return enclosing != null && typeInfo.enclosingMethod() == null && translated(typeInfo)
                && (typeInfo.isStatic() || typeInfo.isInterface() || typeInfo.typeNature().isEnum()
                    || typeInfo.typeNature().isRecord())
-               && genericScope(enclosing);
+               && (genericScope(enclosing) || CSharpContext.libraries().hoists(typeInfo));
     }
 
     /**
@@ -290,7 +322,8 @@ public final class CSharpNames {
      * C# reaches a generic class's static members through a constructed type, {@code Response<T>.From(x)}, Java
      * through the class, {@code Response.from(x)}; and Java's static members never use the type's parameters. A
      * static member whose code declares an anonymous or local class stays (that class would be nested in the
-     * generic type).
+     * generic type). None when all its static members stay, nor beside a non-generic type of its name, which C# tells
+     * apart by arity ({@link CSharpProgram#companionNameTaken(TypeInfo)}).
      */
     static boolean hasCompanion(TypeInfo t) {
         if (t.typeParameters().isEmpty()) return false;
@@ -306,7 +339,7 @@ public final class CSharpNames {
     private static boolean computeHasCompanion(TypeInfo t) {
         if (t.typeParameters().isEmpty() || !translated(t) || t.isAnonymous() || t.enclosingMethod() != null
             || t.typeNature().isAnnotation() || CSharpAttributes.isAttribute(t)
-            || CSharpContext.program().delegate(t)) return false;
+            || CSharpContext.program().delegate(t) || CSharpContext.program().companionNameTaken(t)) return false;
         List<MethodInfo> statics = t.methods().stream()
                 .filter(m -> (m.isStatic() || m.isStaticInitializer()) && !m.isSynthetic()).toList();
         List<FieldInfo> staticFields = t.fields().stream().filter(f -> f.isStatic() && !f.isSynthetic()).toList();
@@ -323,18 +356,77 @@ public final class CSharpNames {
                 return !declaresType[0];
             });
         }
-        return !declaresType[0];
+        if (declaresType[0]) return false;
+        // not when every one of them stays in the generic type: the companion would be empty
+        Set<Object> staying = staying(t);
+        return !staying.containsAll(statics) || !staying.containsAll(staticFields);
     }
 
     /** A static member that C# declares in its type's companion class. */
     static boolean inCompanion(Object member) {
         return switch (member) {
             case MethodInfo m -> (m.isStatic() || m.isStaticInitializer()) && (!m.isConstructor() || m.isStaticInitializer())
-                                 && !m.isSynthetic() && hasCompanion(m.typeInfo()) && !perParameterization(m);
+                                 && !m.isSynthetic() && hasCompanion(m.typeInfo()) && !staying(m.typeInfo()).contains(m);
             case FieldInfo f -> f.isStatic() && !f.isSynthetic() && hasCompanion(f.owner())
-                                && !CstQueries.mentionsAny(f.type(), f.owner().typeParameters());
+                                && !staying(f.owner()).contains(f);
             default -> false;
         };
+    }
+
+    /*
+     The static members that stay in their generic type: those whose signature or code names one of its type parameters
+     (C# source's private static MethodInfo GetMethodInfoForAction() => typeof(TRequest)...), and those that use one
+     that stays, which the companion could reach only through a constructed type it has no arguments for.
+     */
+    private static Set<Object> staying(TypeInfo t) {
+        Map<TypeInfo, Set<Object>> cache = CSharpContext.memo().staying;
+        Set<Object> known = cache.get(t);
+        if (known == null) {
+            known = computeStaying(t);
+            cache.put(t, known);
+        }
+        return known;
+    }
+
+    private static Set<Object> computeStaying(TypeInfo t) {
+        List<TypeParameter> own = t.typeParameters();
+        Map<Object, Element> code = new java.util.LinkedHashMap<>();
+        Set<Object> stay = new HashSet<>();
+        for (MethodInfo m : t.methods()) {
+            if (!m.isStatic() && !m.isStaticInitializer() || m.isSynthetic()) continue;
+            if (m.methodBody() != null) code.put(m, m.methodBody());
+            if (perParameterization(m)) stay.add(m);
+        }
+        for (FieldInfo f : t.fields()) {
+            if (!f.isStatic() || f.isSynthetic()) continue;
+            if (f.initializer() != null && !f.initializer().isEmpty()) code.put(f, f.initializer());
+            if (CstQueries.mentionsAny(f.type(), own)) stay.add(f);
+        }
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            for (Map.Entry<Object, Element> e : code.entrySet()) {
+                if (!stay.contains(e.getKey()) && uses(e.getValue(), own, stay)) {
+                    stay.add(e.getKey());
+                    changed = true;
+                }
+            }
+        }
+        return Set.copyOf(stay);
+    }
+
+    // code naming one of the type parameters (typeof(T), default(T), a local of T), or a member that stays
+    private static boolean uses(Element code, List<TypeParameter> own, Set<Object> stay) {
+        boolean[] found = {false};
+        code.visit((Element e) -> {
+            if (e instanceof Expression x && CstQueries.mentionsAny(x.parameterizedType(), own)
+                || e instanceof MethodCall mc && stay.contains(mc.methodInfo())
+                || e instanceof MethodReference mr && stay.contains(mr.methodInfo())
+                || e instanceof VariableExpression ve && ve.variable() instanceof FieldReference fr
+                   && stay.contains(fr.fieldInfo())) found[0] = true;
+            return !found[0];
+        });
+        return found[0];
     }
 
     /*

@@ -177,6 +177,10 @@ class Line {
     however, available will be incorrect, and a computeAvailable() call will have to be made afterward.
      */
     public int carryOutSplit(int pos, int indent, boolean doubleSplit) {
+        if (pos < 0 || pos >= stringBuilder.length()) {
+            throw new IllegalStateException("split at " + pos + " beyond the line's " + stringBuilder.length()
+                                            + " characters: " + stringBuilder);
+        }
         char atPos = stringBuilder.charAt(pos);
         if (atPos == '\n') {
             // we don't split at newlines

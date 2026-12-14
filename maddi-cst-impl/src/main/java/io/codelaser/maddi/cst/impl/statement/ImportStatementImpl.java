@@ -40,6 +40,7 @@ public class ImportStatementImpl extends StatementImpl implements ImportStatemen
     private final String importString;
     private final boolean isStatic;
     private final String alias;
+    private final Boolean unused;
 
     public ImportStatementImpl(List<Comment> comments, Source source, String importString, boolean isStatic) {
         this(comments, source, importString, isStatic, null);
@@ -47,20 +48,33 @@ public class ImportStatementImpl extends StatementImpl implements ImportStatemen
 
     public ImportStatementImpl(List<Comment> comments, Source source, String importString, boolean isStatic,
                                String alias) {
+        this(comments, source, importString, isStatic, alias, null);
+    }
+
+    public ImportStatementImpl(List<Comment> comments, Source source, String importString, boolean isStatic,
+                               String alias, Boolean unused) {
         super(comments, source, List.of(), 1, null);
         this.importString = importString;
         this.isStatic = isStatic;
         this.alias = alias;
+        this.unused = unused;
     }
 
     public static class Builder extends ElementImpl.Builder<ImportStatement.Builder> implements ImportStatement.Builder {
         private String importString;
         private boolean isStatic;
         private String alias;
+        private Boolean unused;
 
         @Override
         public ImportStatement build() {
-            return new ImportStatementImpl(comments, source, importString, isStatic, alias);
+            return new ImportStatementImpl(comments, source, importString, isStatic, alias, unused);
+        }
+
+        @Override
+        public Builder setUnused(Boolean unused) {
+            this.unused = unused;
+            return this;
         }
 
         @Override
@@ -110,6 +124,11 @@ public class ImportStatementImpl extends StatementImpl implements ImportStatemen
     }
 
     @Override
+    public Boolean unused() {
+        return unused;
+    }
+
+    @Override
     public void visit(Predicate<Element> predicate) {
         predicate.test(this);
     }
@@ -152,7 +171,7 @@ public class ImportStatementImpl extends StatementImpl implements ImportStatemen
         List<Statement> direct = translationMap.translateStatement(this);
         if (hasBeenTranslated(direct, this)) return direct;
         if (translationMap.isClearAnalysis()) {
-            Statement is = new ImportStatementImpl(comments(), source(), importString, isStatic, alias);
+            Statement is = new ImportStatementImpl(comments(), source(), importString, isStatic, alias, unused);
             return translationMap.postTranslationHandler(this, List.of(is));
         }
         return List.of(this);
@@ -165,7 +184,7 @@ public class ImportStatementImpl extends StatementImpl implements ImportStatemen
 
     @Override
     public Statement withSource(Source newSource) {
-        return new ImportStatementImpl(comments(), newSource, importString, isStatic, alias);
+        return new ImportStatementImpl(comments(), newSource, importString, isStatic, alias, unused);
     }
 
     @Override

@@ -121,12 +121,34 @@ public record GenericsHelperImpl(Runtime runtime) implements GenericsHelper {
                 .collect(Collectors.toList())) + ", so it is not a functional interface.";
     }
 
+    /*
+    The same class twice on a class path (CodeLaser/maddi#246): IntelliJ's util-8.jar carries
+    kotlin.jvm.functions.Function0 as the stdlib does, and the stdlib's TypeInfo came out with the other copy's
+    single abstract method. Its owner is then a TypeInfo of the same name outside the hierarchy, where the walk below
+    found nothing and the caller got a null map (an NPE in Map.copyOf, maddi's own tree, 2026-12-06). The twin's type
+    parameters are its own, so they take the type's arguments by position. NOSAMTWIN switches this off.
+     */
+    private static boolean isTwin(TypeInfo here, TypeInfo methodOwner) {
+        return !NO_SAM_TWIN && here != methodOwner
+               && here.fullyQualifiedName().equals(methodOwner.fullyQualifiedName())
+               && here.typeParameters().size() == methodOwner.typeParameters().size();
+    }
+
+    private static final boolean NO_SAM_TWIN = System.getenv("NOSAMTWIN") != null;
+
     private Map<NamedType, ParameterizedType> makeTypeParameterMap(MethodInfo methodInfo,
                                                                    ParameterizedType here,
                                                                    Set<TypeInfo> visited) {
         if (visited.add(here.typeInfo())) {
             if (here.typeInfo().equals(methodInfo.typeInfo())) {
                 return here.initialTypeParameterMap();
+            }
+            if (isTwin(here.typeInfo(), methodInfo.typeInfo()) && here.parameters().size()
+                                                                == methodInfo.typeInfo().typeParameters().size()) {
+                Map<NamedType, ParameterizedType> twinMap = new HashMap<>();
+                List<TypeParameter> twinTps = methodInfo.typeInfo().typeParameters();
+                for (int i = 0; i < twinTps.size(); i++) twinMap.put(twinTps.get(i), here.parameters().get(i));
+                return twinMap;
             }
             for (ParameterizedType superType : here.typeInfo().interfacesImplemented()) {
                 Map<NamedType, ParameterizedType> map = makeTypeParameterMap(methodInfo, superType, visited);

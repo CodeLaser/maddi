@@ -1,0 +1,44 @@
+name: itext-core
+status: active
+summary: >-
+  iText Community (itext-java), a 21-module Maven reactor, captured whole by the maven-log route.
+  The Java→C# corpus whose answer is known: iText ships its .NET edition, itext/itext-dotnet, as an
+  automated translation of exactly these sources (sharpen, driven by sharpenConfiguration.xml and
+  each module's src/sharpenconfig). CodeLaser/maddi#245.
+
+source:
+  kind: git
+  url: https://github.com/itext/itext-java.git
+  rev: 9f57c252d9018255eaa2723928131698bb1be559
+
+build:
+  # Java 8 sources (maven.compiler.source 1.8), which javac 27 still accepts, with a warning: no
+  # build.jdk. The test sources compile without the `test` profile; that profile only turns the
+  # test runs on (and needs Ghostscript and ImageMagick for the PDF image comparisons).
+  cmd: mvn -B clean install -DskipTests
+  expect: complete
+  provides:
+    - commons/target/classes
+    - io/target/classes
+    - kernel/target/classes
+    - kernel/target/test-classes
+
+config:
+  route: maven-log
+  # test-compile, not install: see timefold-solver.yml, which this entry follows for the same
+  # reason (a whole reactor, each module's siblings as target/classes rather than as ~/.m2 jars).
+  tasks: test-compile
+  # The route's own command with `mvn` for `./mvnw`: itext-java has no Maven wrapper. Keep clean,
+  # -X and -Dstyle.color=never (catalogue.py's _route_cmd says why each matters).
+  cmd: mvn -B -Dstyle.color=never -X clean test-compile
+  baseline: baselines/itext-core.tsv
+  generates: [compile.log, compile.javac.log, inputConfiguration.json]
+
+parse:
+  runner: openjdk
+  test: TestJavaToCSharpItext
+
+tests:
+  # Most tests compare rendered PDFs with Ghostscript and ImageMagick (BUILDING.md):
+  # -DITEXT_GS_EXEC=... -DITEXT_MAGICK_COMPARE_EXEC=...
+  cmd: mvn -B test -P test

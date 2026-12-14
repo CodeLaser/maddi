@@ -92,6 +92,12 @@ public class PredefinedImpl implements Predefined {
             .setURIString(TypeInfoImpl.UNSIGNED_URI)
             .setSourceSet(PREDEFINED_SOURCESET)
             .build();
+
+    /** C#'s decimal's (maddi#239), as the unsigned integers'. */
+    private static final CompilationUnit DECIMAL = new CompilationUnitImpl.Builder()
+            .setURIString(TypeInfoImpl.DECIMAL_URI)
+            .setSourceSet(PREDEFINED_SOURCESET)
+            .build();
     private static final CompilationUnit JAVA_LANG = new CompilationUnitImpl.Builder()
             .setURIString("predefined://java/lang")
             .setSourceSet(PREDEFINED_SOURCESET)
@@ -147,6 +153,8 @@ public class PredefinedImpl implements Predefined {
     private final TypeInfo unsignedShortBox = new TypeInfoImpl(UNSIGNED, "UShort");
     private final TypeInfo unsignedIntBox = new TypeInfoImpl(UNSIGNED, "UInt");
     private final TypeInfo unsignedLongBox = new TypeInfoImpl(UNSIGNED, "ULong");
+    private final TypeInfo decimalTypeInfo = new TypeInfoImpl(DECIMAL, "decimal");
+    private final TypeInfo decimalBox = new TypeInfoImpl(DECIMAL, "Decimal");
 
     private final TypeInfo voidTypeInfo = new TypeInfoImpl(JAVA_PRIMITIVE, "void");
     private final ParameterizedType voidParameterizedType = voidTypeInfo.asSimpleParameterizedType();
@@ -352,6 +360,15 @@ public class PredefinedImpl implements Predefined {
                     .setParentClass(objectParameterizedType)
                     .commit();
         }
+        decimalTypeInfo.builder().setAccess(InspectionImpl.AccessEnum.PUBLIC)
+                .setTypeNature(TypeNatureEnum.PRIMITIVE)
+                .setSource(SourceImpl.forCompiledClass(DECIMAL))
+                .commit();
+        decimalBox.builder().setAccess(InspectionImpl.AccessEnum.PUBLIC)
+                .setSource(SourceImpl.forCompiledClass(DECIMAL))
+                .setTypeNature(TypeNatureEnum.CLASS)
+                .setParentClass(objectParameterizedType)
+                .commit();
         List<TypeInfo> objects = new ArrayList<>();
         for (TypeInfo ti : List.of(stringTypeInfo, objectTypeInfo, classTypeInfo, functionalInterface)) {
             ti.builder().setAccess(InspectionImpl.AccessEnum.PUBLIC)
@@ -397,6 +414,11 @@ public class PredefinedImpl implements Predefined {
     @Override
     public TypeInfo unsignedLongTypeInfo() {
         return unsignedLongTypeInfo;
+    }
+
+    @Override
+    public TypeInfo decimalTypeInfo() {
+        return decimalTypeInfo;
     }
 
     @Override
@@ -575,6 +597,7 @@ public class PredefinedImpl implements Predefined {
         if (typeInfo == unsignedShortTypeInfo) return unsignedShortBox;
         if (typeInfo == unsignedIntTypeInfo) return unsignedIntBox;
         if (typeInfo == unsignedLongTypeInfo) return unsignedLongBox;
+        if (typeInfo == decimalTypeInfo) return decimalBox;
         throw new UnsupportedOperationException();
     }
 
@@ -603,6 +626,7 @@ public class PredefinedImpl implements Predefined {
         if (typeInfo == unsignedShortBox) return unsignedShortTypeInfo;
         if (typeInfo == unsignedIntBox) return unsignedIntTypeInfo;
         if (typeInfo == unsignedLongBox) return unsignedLongTypeInfo;
+        if (typeInfo == decimalBox) return decimalTypeInfo;
         throw new UnsupportedOperationException();
     }
 

@@ -112,6 +112,63 @@ public class JavaUtilConcurrentAtomic {
         @Modified boolean weakCompareAndSetRelease(int expectedValue, int newValue) { return false; }
     }
 
+    //public class AtomicLong extends Number implements Serializable
+    // mutable holder of a long; no method modifies a parameter's content
+    @Container
+    @Independent
+    class AtomicLong$ {
+        @NotModified long get() { return 0L; }
+        @Modified void set(long newValue) { }
+        @Modified void lazySet(long newValue) { }
+        @Modified long getAndSet(long newValue) { return 0L; }
+        @Modified boolean compareAndSet(long expectedValue, long newValue) { return false; }
+        @Modified boolean weakCompareAndSet(long expectedValue, long newValue) { return false; }
+        @Modified boolean weakCompareAndSetPlain(long expectedValue, long newValue) { return false; }
+        @Modified long getAndIncrement() { return 0L; }
+        @Modified long getAndDecrement() { return 0L; }
+        @Modified long getAndAdd(long delta) { return 0L; }
+        //frequency 1
+        @Modified long incrementAndGet() { return 0L; }
+        @Modified long decrementAndGet() { return 0L; }
+        //frequency 1
+        @Modified long addAndGet(long delta) { return 0L; }
+        @Modified long getAndUpdate(/*@IgnoreModifications[T]*/ LongUnaryOperator updateFunction) { return 0L; }
+        @Modified long updateAndGet(/*@IgnoreModifications[T]*/ LongUnaryOperator updateFunction) { return 0L; }
+        @Modified long getAndAccumulate(long x, /*@IgnoreModifications[T]*/ LongBinaryOperator accumulatorFunction) { return 0L; }
+        @Modified long accumulateAndGet(long x, /*@IgnoreModifications[T]*/ LongBinaryOperator accumulatorFunction) { return 0L; }
+        //override from java.lang.Object
+        //@NotModified[H] @NotNull[H]
+        public String toString() { return null; }
+
+        //override from java.lang.Number
+        //@NotModified[H]
+        @NotModified int intValue() { return 0; }
+
+        //override from java.lang.Number
+        //@NotModified[H]
+        @NotModified long longValue() { return 0L; }
+
+        //override from java.lang.Number
+        //@NotModified[H]
+        @NotModified float floatValue() { return 0.0F; }
+
+        //override from java.lang.Number
+        //@NotModified[H]
+        @NotModified double doubleValue() { return 0.0; }
+        @NotModified long getPlain() { return 0L; }
+        @Modified void setPlain(long newValue) { }
+        @NotModified long getOpaque() { return 0L; }
+        @Modified void setOpaque(long newValue) { }
+        @NotModified long getAcquire() { return 0L; }
+        @Modified void setRelease(long newValue) { }
+        @Modified long compareAndExchange(long expectedValue, long newValue) { return 0L; }
+        @Modified long compareAndExchangeAcquire(long expectedValue, long newValue) { return 0L; }
+        @Modified long compareAndExchangeRelease(long expectedValue, long newValue) { return 0L; }
+        @Modified boolean weakCompareAndSetVolatile(long expectedValue, long newValue) { return false; }
+        @Modified boolean weakCompareAndSetAcquire(long expectedValue, long newValue) { return false; }
+        @Modified boolean weakCompareAndSetRelease(long expectedValue, long newValue) { return false; }
+    }
+
     //public class AtomicReference implements Serializable
     // mutable holder of one hidden-content element V; transfers V in/out but never modifies it
     @Container

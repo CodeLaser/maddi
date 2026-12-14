@@ -1,0 +1,41 @@
+# TestJavaToCSharpItext.sharpen with J2CS_ITEXT_MAIN=io/main: itext-core's io module printed as C# by
+# maddi-cst-print-csharp with what iText's own translation knows (ItextSharpen: its namespaces, the files
+# sharpenConfiguration.xml leaves out, itext-dotnet's hand-written C# compiled with the translation and not counted),
+# judged by Roslyn. Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and errors, higher for
+# syntaxCleanFiles and compilingFiles; `types` must not move. Write a better value here in the commit that earns it.
+#
+# 2026-12-05, first record (CodeLaser/maddi#245), against itext-dotnet 139067fdb, commons translated with it: 31 of the
+# 225 types left out; 140 of the 194 printed files compile; errors 219 (the default translation: 389); unmapped uses
+# 128 (272). The work list: java.util.StringTokenizer, Properties, FilterOutputStream and EOFException, which sharpen
+# maps to itext-dotnet's own (iText.Commons.Utils.StringTokenizer, ...) and this mapping does not yet.
+#
+# 2026-12-06, the src/sharpenconfig directives (SharpenDirectives) and Java's byte as C#'s byte (Bytes.UNSIGNED,
+# sharpen's mapByteToSbyte(false)): 141 compile, errors 124, unmapped uses 29. The directives alone made it 131 /
+# 200: calls into the hand-written C# resolved, which takes byte[] where the translation gave sbyte[].
+# 2026-12-06, char constants narrowed to byte and ByteArrayInputStream's reads: errors 123.
+# 2026-12-06, a library type whose name is ambiguous written with its namespace (System.IO.IOException, the two
+# ByteArrayOutputStreams): no CS0104 left; 153 compile, errors 79.
+# 2026-12-06, maddi's own mapping for the JDK types it has a BCL type or rules for (Collections), a stream's close()
+# as Close(), write(int) of its operand: 177 compile, errors 37.
+# 2026-12-06, io and commons one program (a call of commons' accessor is its property: Tuple2.Second,
+# ProcessInfo.ExitCode), mapMethod on a left-out iText type, getMessage() as Message, JDK rows: 184 compile,
+# errors 19, unmapped uses 19.
+# 2026-12-06, RandomAccessFile as a FileStream, ignoreSuperInterface (DataInput), File as sharpen's FileInfo,
+# StringBuilder.getChars: 185 compile, errors 15, unmapped uses 9.
+# 2026-12-06, a JDK method maddi maps keeps maddi's rule unless it returns a compatibility type (Arrays.asList a
+# List, Pattern.matcher iText's Matcher), InflaterInputStream: 189 compile, errors 10, unmapped uses 8.
+# 2026-12-06, the bases of an exposed nested type public (CFFFont.Item), a typed lambda's parameter as the type
+# argument, removeMethod (readUTF): 192 compile, errors 5. Left: the AWT overloads sharpen compiles under
+# !NETSTANDARD2_0 only (4), ActualTextIterator, itext-dotnet's IEnumerator where maddi has IJavaIterator (1).
+# 2026-12-06, addIfPreprocessorDirectiveCondition: the AWT overloads under #if !NETSTANDARD2_0, judged as itext-dotnet's
+# netstandard2.0 build (-define:NETSTANDARD2_0): 193 compile, errors 1, unmapped uses 6. Left: ActualTextIterator.
+# 2026-12-07, 80100c4dc: Java's Iterator as IEnumerator (iterators=ienumerator), as sharpen has it, which iText's
+# hand-written iterators are (ActualTextIterator): every file compiles, 194, errors 0.
+# The API against itext-dotnet's: 2930 members same, 3 missing, 4 extra.
+types	225
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	194
+compilingFiles	194
+unmappedJdkUses	6
+errors	0

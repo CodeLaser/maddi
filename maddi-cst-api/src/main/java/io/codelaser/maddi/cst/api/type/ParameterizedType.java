@@ -95,6 +95,35 @@ public interface ParameterizedType {
 
     int arrays();
 
+    /**
+     * The pointer levels of an unmanaged pointer type (CodeLaser/maddi#239), required to represent C#'s unsafe code:
+     * {@code int*} is {@code int} with one, {@code void**} is {@code void} with two. The pointers apply to the type
+     * before its arrays: {@code int*[]} is an array of {@code int*}, its component type one pointer and no arrays.
+     * A pointer is no reference type and no array; {@code p[i]}, {@code *p} ({@code p[0]}) and {@code p->f} are
+     * elements of it, as of an array ({@code DependentVariable}). Java and Kotlin have no pointers: their types have
+     * none.
+     */
+    default int pointers() {
+        return 0;
+    }
+
+    /** This type with {@code pointers} pointer levels, before its arrays (see {@link #pointers()}). */
+    default ParameterizedType withPointers(int pointers) {
+        if (pointers == pointers()) return this;
+        throw new UnsupportedOperationException("pointer types are not supported by " + getClass());
+    }
+
+    /** A pointer, not an array of pointers: {@code int*}, not {@code int*[]}. */
+    default boolean isPointer() {
+        return pointers() > 0 && arrays() == 0;
+    }
+
+    /** What a pointer points at: {@code int} of {@code int*}, {@code int*} of {@code int**}. */
+    default ParameterizedType pointee() {
+        if (!isPointer()) throw new UnsupportedOperationException("not a pointer: " + this);
+        return withPointers(pointers() - 1);
+    }
+
     // initially implemented to ensure that a NULL type doesn't overwrite a valid type, see Lambda_17
     ParameterizedType bestDefined(ParameterizedType other);
     // the different components

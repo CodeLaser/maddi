@@ -59,6 +59,13 @@ public class ImportComputerImpl implements ImportComputer {
     }
 
     @Override
+    public Set<TypeInfo> added() {
+        Set<TypeInfo> added = new HashSet<>(extra);
+        added.removeAll(doNotImport);
+        return Set.copyOf(added);
+    }
+
+    @Override
     public void addStaticImport(String importString) {
         extraStaticImports.add(importString);
     }

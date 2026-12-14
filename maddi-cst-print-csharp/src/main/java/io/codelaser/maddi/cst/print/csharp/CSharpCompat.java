@@ -33,14 +33,24 @@ public final class CSharpCompat {
 
     /** The name of the library's file, beside the translated ones. */
     public static final String FILE_NAME = "JavaCompat.cs";
+    /** The symbol that makes the library's {@code JavaByte} C#'s {@code byte}: {@link CSharpProgram.Bytes#UNSIGNED}. */
+    public static final String UNSIGNED_BYTES = "MADDI_UNSIGNED_BYTES";
 
     private CSharpCompat() {
     }
 
+    /** Java's Character.UnicodeScript, with Unicode's script runs: a file of its own (JavaUnicodeScriptTable). */
+    public static final String UNICODE_SCRIPT_FILE_NAME = "JavaUnicodeScript.cs";
+
     /** The library's C# source. */
     public static String source() {
-        try (InputStream in = CSharpCompat.class.getResourceAsStream(FILE_NAME)) {
-            if (in == null) throw new IllegalStateException("no " + FILE_NAME + " beside " + CSharpCompat.class);
+        return source(FILE_NAME);
+    }
+
+    /** One of the library's C# sources. */
+    public static String source(String fileName) {
+        try (InputStream in = CSharpCompat.class.getResourceAsStream(fileName)) {
+            if (in == null) throw new IllegalStateException("no " + fileName + " beside " + CSharpCompat.class);
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

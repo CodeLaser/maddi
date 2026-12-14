@@ -1016,6 +1016,34 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         contains(cs, "public static T Max<T>(T a, T b) where T : IComparable<T> => a.CompareTo(b) >= 0 ? a : b;");
     }
 
+    /**
+     * A class of static members whose private constructor makes its own instances (iText's EncodeHintType): a class,
+     * not a static one; a char constant from an int literal is a const, which a switch's case takes.
+     */
+    @Test
+    public void selfInstancesAndCharConstants() {
+        String cs = translate("Hints", """
+                package org.example.hints;
+                public final class Hints {
+                    public static final Hints ERROR_CORRECTION = new Hints();
+                    public static final Hints CHARACTER_SET = new Hints();
+                    public static final char START_A = (char) 103;
+                    public static final char START_B = (char) 104;
+                    private Hints() { }
+                    public static int code(char c) {
+                        switch (c) {
+                            case START_A: return 1;
+                            case START_B: return 2;
+                            default: return 0;
+                        }
+                    }
+                }
+                """);
+        contains(cs, "public sealed class Hints {");
+        contains(cs, "public const char START_A = (char) 103;");
+        contains(cs, "case START_A:");
+    }
+
     @Language("java")
     private static final String RECORD = """
             package org.example.geo;
@@ -1123,6 +1151,30 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         contains(cs, "private int Peek(Outer o) => o.secret + unused;");
         contains(cs, "internal Key<IConvertible> Raw() => null;");
         contains(cs, "protected internal override void M() { }");
+    }
+
+    @Language("java")
+    private static final String LIBRARY_OVERRIDE = """
+            package org.example.libraryoverride;
+            import java.util.AbstractList;
+            class Window extends AbstractList<String> {
+                @Override public String get(int i) { return "x"; }
+                @Override public int size() { return 1; }
+                @Override protected void removeRange(int from, int to) { }
+            }
+            """;
+
+    /**
+     * A protected override of a library class's method is protected: C# overrides a member of another assembly so,
+     * its protected internal too (CS0507), where a source class's protected is protected internal. The modifier
+     * only: AbstractList's get and size have no virtual counterpart in JavaArrayList, so Roslyn is not asked;
+     * removeRange is JavaArrayList's RemoveRangeTo; the C# front end's corpus overrides Collection&lt;T&gt;.InsertItem so.
+     */
+    @Test
+    public void libraryOverride() {
+        String cs = csharp(LIBRARY_OVERRIDE);
+        contains(cs, "protected override void RemoveRangeTo(int from, int to) { }");
+        contains(cs, "public override string Get(int i)");
     }
 
     @Language("java")
@@ -1413,6 +1465,47 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
     }
 
     @Language("java")
+    private static final String EXPOSED_BASE = """
+            package org.example.fonts;
+            public class Font {
+                protected static abstract class Item { int offset; }
+                protected static final class RangeItem extends Item { }
+                public RangeItem range() { return new RangeItem(); }
+            }
+            """;
+
+    /** A nested type a public method exposes is public, and so is its base class (CS0060). */
+    @Test
+    public void exposedBase() {
+        String cs = translate("Font", EXPOSED_BASE);
+        contains(cs, "public sealed class RangeItem : Item { }");
+        contains(cs, "public abstract class Item {");
+    }
+
+    @Language("java")
+    private static final String TYPED_LAMBDA = """
+            package org.example.fonts;
+            import java.util.Set;
+            import java.util.stream.Collectors;
+            public class Gids {
+                static int gid(int code) { return code + 1; }
+                public static Set<Integer> map(Set<Integer> codes) {
+                    return codes.stream().map((Integer i) -> {
+                        if (i < 0) return i;
+                        return gid(i);
+                    }).collect(Collectors.toSet());
+                }
+            }
+            """;
+
+    /** A typed lambda's parameter of a type variable is the type argument: Func<int, int>'s (int i), not int?. */
+    @Test
+    public void typedLambdaOfTypeVariable() {
+        String cs = translate("Gids", TYPED_LAMBDA);
+        contains(cs, "Select((int i) => {");
+    }
+
+    @Language("java")
     private static final String SUPPLIERS = """
             package org.example.supply;
             import java.util.ArrayList;
@@ -1527,6 +1620,26 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
                 static String nameOf(Tool tool) { return tool.name(); }
             }
             """;
+
+    /**
+     * A @Deprecated field whose @Deprecated getter makes it a property (iText layout's BackgroundImage
+     * linearGradientBuilder): one [Obsolete], C# allows no second (CS0579).
+     */
+    @Test
+    public void deprecatedFieldAndGetter() {
+        String cs = translate("Background", """
+                package a;
+                public class Background {
+                    @Deprecated
+                    protected String builder;
+                    public Background(String builder) { this.builder = builder; }
+                    @Deprecated
+                    public String getBuilder() { return builder; }
+                }
+                """);
+        contains(cs, "Builder { get; }");
+        assertEquals(1, cs.split("\\[Obsolete\\]", -1).length - 1, cs);
+    }
 
     /**
      * An annotation type is an attribute class with properties and their defaults; a use is an attribute, its value
@@ -1974,6 +2087,35 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         contains(cs, "public bool IsAdult() => Age >= 18;");
         contains(cs, "p.Name = \"Ann\";");
         contains(cs, "return p.Name + (p.IsAdult() ? \"\" : \" (\" + p.Age + \")\");");
+    }
+
+    /**
+     * An override of a getter whose field is written outside the constructors is computed, the field kept: the
+     * private set of a field-backed property is no accessor an override may add (CS0546).
+     */
+    @Test
+    public void overriddenGetterOfWrittenField() {
+        String cs = translate("Props", """
+                package org.example.overriddenprops;
+                public abstract class Props {
+                    public String getRole() { return null; }
+                    public byte[] getId() { return null; }
+                    public Props setId(byte[] id) { return this; }
+                    public static class Plain extends Props {
+                        private final String name;
+                        private byte[] elemId;
+                        public Plain(String name) { this.name = name; }
+                        @Override public String getRole() { return name; }
+                        @Override public byte[] getId() { return elemId; }
+                        @Override public Props setId(byte[] id) { this.elemId = id; return this; }
+                    }
+                    static String describe(Props p) { return p.getRole() + p.getId().length; }
+                }
+                """);
+        contains(cs, "public override sbyte[] Id => elemId;");
+        contains(cs, "public virtual sbyte[] Id => null;");
+        // a field not written outside the constructors: the property in its place, as before
+        contains(cs, "public override string Role { get; }");
     }
 
     @Language("java")
@@ -3693,7 +3835,7 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         contains(cs, "IFactory.ITemplate Create(IFactory.IInput @in) => null;");
         contains(cs, "static IFactory Make(IFactory.ITemplate t)");
         // a member type of a generic interface is hoisted beside it: its simple name, not IResult.Kind (CS0426)
-        contains(cs, "public Kind? kind() => Kind.Pass;");
+        contains(cs, "public Kind? KindValue() => Kind.Pass;");
     }
 
     /** maddi#237: an unnamed variable is named ":" in the CST; no printer may write that. */
@@ -3765,5 +3907,35 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         contains(cs, "goto loop_1_break;");
         contains(cs, "goto loop_1_continue;");
         assertFalse(cs.contains("$"), cs);
+    }
+
+    /**
+     * An expression-bodied method whose condition is split over lines, the ternary after it split again (iText sign's
+     * QualificationValidationData.getQualificationConclusion): the formatter's split points follow the first split.
+     */
+    @Test
+    public void expressionBodySplitTwice() {
+        String cs = behaves("expressionBodySplitTwice", """
+                package org.example.split;
+                public class Validation {
+                    enum QualificationConclusion { NOT_CATCHING, INCOHERENT, NOT_APPLICABLE, ESIG_WITH_QC_AND_QSCD }
+                    static class QualificationValidationData {
+                        QualificationConclusion qualificationConclusion;
+                        public QualificationConclusion getQualificationConclusion() {
+                            return qualificationConclusion == null
+                                   || qualificationConclusion == QualificationConclusion.NOT_CATCHING
+                                   || qualificationConclusion == QualificationConclusion.INCOHERENT
+                                   ? QualificationConclusion.NOT_APPLICABLE : qualificationConclusion;
+                        }
+                    }
+                    public static void main(String[] args) {
+                        QualificationValidationData d = new QualificationValidationData();
+                        System.out.println(d.getQualificationConclusion() == QualificationConclusion.NOT_APPLICABLE);
+                        d.qualificationConclusion = QualificationConclusion.ESIG_WITH_QC_AND_QSCD;
+                        System.out.println(d.getQualificationConclusion() == QualificationConclusion.ESIG_WITH_QC_AND_QSCD);
+                    }
+                }
+                """);
+        contains(cs, "QualificationConclusion.NotApplicable :");
     }
 }

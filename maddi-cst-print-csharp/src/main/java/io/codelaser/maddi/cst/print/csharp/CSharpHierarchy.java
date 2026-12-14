@@ -208,8 +208,11 @@ final class CSharpHierarchy {
         interfaces.forEach((iface, i) -> {
             // a library interface too that the compatibility library declares with Java's members in PascalCase,
             // Iterator's IJavaIterator: SelectionIterator<S> leaves HasNext() and Next() to its subclasses
-            if (!CSharpNames.translated(iface) && !compatInterface(iface)) return;
+            // and a library interface's method the mapping renames where a class overrides it, Closeable's close() as
+            // IDisposable's Dispose(): RootElement leaves it to Document
+            boolean library = !CSharpNames.translated(iface) && !compatInterface(iface);
             for (MethodInfo m : iface.methods()) {
+                if (library && CSharpContext.libraries().overrideNameOf(m) == null) continue;
                 if (declaredAbove.contains(m)) continue;
                 if (m.isStatic() || !m.isAbstract() || !m.typeParameters().isEmpty() || m.isSynthetic()
                     || CSharpWildcards.mayCapture(m)) continue;

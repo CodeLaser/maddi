@@ -115,7 +115,9 @@ public class TestBlockPrinter1 {
         assertEquals(expect, output.string());
         assertTrue(output.hasBeenSplit());
         assertEquals(50, output.endPos());
-        assertEquals("{3={83=SINGLE_NEWLINE}, 4={85=SINGLE_NEWLINE}}", output.splitInfo().map().toString());
+        // the split points of the line after the newline at 36 stay where they are: 67 = space after `List;`, 83 =
+        // space after ), 85 = space after {
+        assertEquals("{3={67=SINGLE_NEWLINE, 83=SINGLE_NEWLINE}, 4={85=SINGLE_NEWLINE}}", output.splitInfo().map().toString());
     }
 
 

@@ -17,6 +17,7 @@
 
 package io.codelaser.maddi.inspection.api.parser;
 
+import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.variable.FieldReference;
 import io.codelaser.maddi.cst.api.variable.LocalVariable;
@@ -31,6 +32,18 @@ public interface VariableContext {
     void add(ParameterInfo variable);
 
     void add(LocalVariable variable);
+
+    /**
+     * Adds a local that {@code owner} declares, and returns it as declared: with a shadow index
+     * ({@link LocalVariable#shadowIndex()}) one more than that of the visible local of ANOTHER method whose name it
+     * takes, as a local or anonymous class's method may ({@code final List<String> env = ..; new Launcher() { ..
+     * for (String env : envs) .. }}); unchanged otherwise. Within one method Java allows no hiding, and a local
+     * declared again by its own method (a re-parse) hides nothing. Use the returned local from here on.
+     */
+    default LocalVariable declare(LocalVariable variable, MethodInfo owner) {
+        add(variable);
+        return variable;
+    }
 
     VariableContext newEmpty();
 

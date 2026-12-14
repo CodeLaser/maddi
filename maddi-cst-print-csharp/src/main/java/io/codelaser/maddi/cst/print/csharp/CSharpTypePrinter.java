@@ -18,6 +18,7 @@
 package io.codelaser.maddi.cst.print.csharp;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,7 @@ import io.codelaser.maddi.cst.api.output.Qualification;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.type.NullableState;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
+import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.impl.info.CompilationUnitPrinterImpl;
 import io.codelaser.maddi.cst.impl.output.*;
 import io.codelaser.maddi.cst.print.translate.CstQueries;
@@ -53,6 +55,13 @@ import io.codelaser.maddi.cst.print.translate.CstSupertypes;
  * </ul>
  */
 public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implements TypePrinter {
+
+    /** Java's stream classes and the compatibility library's bases of their subclasses, where Java's byte is sbyte. */
+    private static final Map<String, String> STREAM_BASES = Map.of(
+            "java.io.InputStream", "JavaInputStream",
+            "java.io.OutputStream", "JavaOutputStream",
+            "java.io.BufferedInputStream", "JavaBufferedInputStream");
+
 
     @Override
     public List<TypeModifier> minimalModifiers(TypeInfo typeInfo) {
@@ -75,6 +84,10 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
     public OutputBuilder print(CompilationUnitPrinter.ImportData importData, boolean doTypeDeclaration,
                                MethodPrinterFactory methodPrinterFactory, FieldPrinterFactory fieldPrinterFactory,
                                EnclosedTypePrinterFactory enclosedTypePrinterFactory) {
+        if (!CSharpContext.printing()) {
+            return CSharpContext.scoped(CSharpProgram.NONE, () -> print(importData, doTypeDeclaration,
+                    methodPrinterFactory, fieldPrinterFactory, enclosedTypePrinterFactory));
+        }
         CSharpContext.pushType(typeInfo);
         try {
             if (CSharpAttributes.isAttribute(typeInfo)) {
@@ -118,6 +131,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         }
     }
 
+    private boolean csharpRecord() {
+        var source = typeInfo.source();
+        return source != null && source.detailedSources() != null
+               && source.detailedSources().detail(io.codelaser.maddi.cst.api.element.DetailedSources.RECORD) != null;
+    }
+
     private OutputBuilder printType(CompilationUnitPrinter.ImportData importData, boolean doTypeDeclaration,
                                     MethodPrinterFactory methodPrinterFactory, FieldPrinterFactory fieldPrinterFactory,
                                     EnclosedTypePrinterFactory enclosedTypePrinterFactory) {
@@ -151,9 +170,17 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 out.add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(attribute)).add(SymbolEnum.RIGHT_BRACKET)
                         .add(SpaceEnum.NEWLINE);
             }
+            // an inline array (maddi#239): its element count, unless an attribute of its own says it
+            if (typeInfo.inlineArrayLength() > 0 && typeInfo.annotations().stream()
+                    .noneMatch(a -> a.typeInfo() != null && a.typeInfo().simpleName().startsWith("InlineArray"))) {
+                out.add(SymbolEnum.LEFT_BRACKET).add(new TextImpl("System.Runtime.CompilerServices.InlineArray("
+                        + typeInfo.inlineArrayLength() + ")")).add(SymbolEnum.RIGHT_BRACKET).add(SpaceEnum.NEWLINE);
+            }
             StringBuilder modifiers = new StringBuilder();
             String access = typeAccess();
             if (access != null) modifiers.append(access).append(' ');
+            // pointers in its members (maddi#239): the unsafe context C# requires
+            if (CSharpUnsafe.unsafe(typeInfo)) modifiers.append("unsafe ");
             boolean struct = CSharpContext.program().struct(typeInfo);
             if (struct) {
                 if (CSharpContext.program().readOnlyStruct(typeInfo)) modifiers.append("readonly ");
@@ -166,8 +193,10 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                                             && !CSharpContext.program().boundsTypeParameter(typeInfo)) {
                 modifiers.append("sealed ");
             }
-            String keyword = typeInfo.isInterface() ? "interface" : struct ? (record ? "record struct" : "struct")
-                    : record ? "record" : "class";
+            // a C# record as written (DetailedSources.RECORD, maddi#239): its value equality is the compiler's
+            boolean written = csharpRecord();
+            String keyword = typeInfo.isInterface() ? "interface" : struct ? (record || written ? "record struct" : "struct")
+                    : record || written ? "record" : "class";
             List<TypeParameter> declaredTypeParameters = self != null ? self.typeParameters() : typeInfo.typeParameters();
             String typeParameters = typeInfo.isInterface() && self == null
                     ? CSharpNames.declaredTypeParameters(declaredTypeParameters)
@@ -189,7 +218,10 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                         .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
                                 SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.generatorForParameterDeclaration()))));
             }
-            List<String> supers = new ArrayList<>(superTypes(q));
+            // C# resolves the base list outside the type: its own nested types qualified, IntegrationTest<Test.Initializer>
+            List<String> supers = new ArrayList<>(CSharpTypeName.inHeader(typeInfo, () -> superTypes(q)));
+            // the record's own IEquatable<T>, which the compiler declares with its Equals(T)
+            if (written) supers.removeIf(st -> st.replace(" ", "").startsWith("IEquatable<" + CSharpNames.type(typeInfo)));
             // the wildcard interface of a self-bounded type (CSharpWildcardInterfaces)
             if (CSharpWildcardInterfaces.has(typeInfo)) supers.add(CSharpWildcardInterfaces.selfReference(typeInfo));
             // Java's enum is Comparable by its ordinal (enumInstances)
@@ -218,14 +250,15 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         }
         typeInfo.fields().stream()
                 .filter(f -> !f.isSynthetic() && !CSharpNames.isEnumConstant(f) && !components.contains(f)
-                             && !CSharpNames.inCompanion(f) && CSharpContext.program().declaredBacking(f) == null)
+                             && !CSharpNames.inCompanion(f) && CSharpContext.program().declaredBacking(f) == null
+                             && !CSharpContext.libraries().removes(f))
                 .forEach(f -> {
                     CSharpProperties.Property property = CSharpContext.program().property(f);
                     members.add(property != null ? CSharpFieldPrinter.property(property, q)
                             : fieldPrinterFactory.create(f, formatter2).print(q, false));
                 });
         // the CST's declared properties, indexers and events, with their accessors (maddi#239)
-        CSharpContext.program().declaredProperties(typeInfo)
+        CSharpContext.program().declaredProperties(typeInfo).stream().filter(p -> !inCompanion(p))
                 .forEach(p -> members.add(CSharpPropertyPrinter.print(p, q)));
         for (LibraryMapping.AddedMember added : additions.members()) {
             OutputBuilder b = new OutputBuilderImpl();
@@ -270,11 +303,13 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 .forEach(lt -> members.add(new CSharpTypePrinter(lt, formatter2).print(importData, true)));
         if (CSharpNames.librarySingleAbstractMethod(typeInfo) != null) members.add(librarySingleAbstractMethod(q));
         members.addAll(enumerable(q));
+        members.addAll(enumerator(q));
         if (record) members.addAll(accessorImplementations(components, q));
         if (record) members.addAll(recordHashCode(components));
         if (record) members.addAll(recordToString(components));
         if (!typeInfo.isInterface()) members.addAll(covariantImplementations(q));
         if (!typeInfo.isInterface()) members.addAll(comparableBridge(q));
+        if (!typeInfo.isInterface()) members.addAll(entryConversion(q));
         if (!typeInfo.isInterface() && typeInfo.isAbstract()) members.addAll(abstractRedeclarations(q));
         if (CSharpWildcardInterfaces.has(typeInfo)) members.addAll(CSharpWildcardInterfaces.bridges(typeInfo, q));
         members.addAll(CSharpErasures.members(typeInfo, q));
@@ -344,12 +379,25 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         if (CSharpNames.hoisted(typeInfo)) {
             // a member of an interface is public, which C# writes as no modifier (null): a functional interface nested
             // in an interface is a public delegate, as the interface's public static methods that take it need (CS0051)
-            TypeInfo enclosing = CstQueries.enclosing(typeInfo);
-            String access = CSharpModifiers.access(typeInfo, enclosing);
-            return "public".equals(access) || access == null && enclosing != null && enclosing.isInterface()
-                   ? "public" : "internal";
+            // and no more than its enclosing types are: Polly's public ExecutionInfo<TResult> of the internal
+            // HedgingExecutionContext<T> is internal beside it (CS0053 with its internal TaskExecution<T>)
+            return publicAsNested(typeInfo) ? "public" : "internal";
         }
         return CSharpModifiers.access(typeInfo, CstQueries.enclosing(typeInfo));
+    }
+
+    /** {@code t} is public, and so is each type it is nested in, as the C# printed of them has it. */
+    private static boolean publicAsNested(TypeInfo t) {
+        for (TypeInfo at = t; at != null; at = CstQueries.enclosing(at)) {
+            if (at.isPrimaryType()) {
+                return at.typeModifiers().stream().anyMatch(TypeModifier::isPublic)
+                       || CSharpContext.program().exposedBase(at);
+            }
+            TypeInfo enclosing = CstQueries.enclosing(at);
+            String access = CSharpModifiers.access(at, enclosing);
+            if (!("public".equals(access) || access == null && enclosing != null && enclosing.isInterface())) return false;
+        }
+        return true;
     }
 
     /** The superclass, unless implicit (Object, Enum, Record), and the interfaces. */
@@ -368,11 +416,32 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 }
                 supers.add("JavaArrayList<" + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
                         .collect(Collectors.joining(", ")) + ">");
-            } else if ("java.util.AbstractSet".equals(parent.typeInfo().fullyQualifiedName())) {
-                // C#'s ISet has no virtual methods: the compatibility library's JavaSet, whose Java methods are
-                // abstract (Iterator, Size) or virtual, and which is an ISet on them
+            } else if ("java.util.AbstractSet".equals(parent.typeInfo().fullyQualifiedName())
+                       || "java.util.AbstractCollection".equals(parent.typeInfo().fullyQualifiedName())) {
+                // C#'s ISet and ICollection have no virtual methods: the compatibility library's JavaSet and
+                // JavaCollection, whose Java methods are abstract (Iterator, Size) or virtual, and which are an ISet
+                // and an ICollection on them
                 CSharpContext.using(CSharpCompat.NAMESPACE);
-                supers.add("JavaSet<" + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
+                String base = parent.typeInfo().simpleName().equals("AbstractSet") ? "JavaSet<" : "JavaCollection<";
+                supers.add(base + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
+                        .collect(Collectors.joining(", ")) + ">");
+            } else if ("java.util.AbstractMap".equals(parent.typeInfo().fullyQualifiedName())) {
+                // C#'s IDictionary has no virtual methods: the compatibility library's JavaMap, whose entries are
+                // abstract (JavaEntrySet, Java's entrySet), its put, get, remove, size... virtual, an IDictionary on them
+                CSharpContext.using(CSharpCompat.NAMESPACE);
+                supers.add("JavaMap<" + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
+                        .collect(Collectors.joining(", ")) + ">");
+            } else if (!CSharpTypeName.unsignedBytes() && STREAM_BASES.containsKey(parent.typeInfo().fullyQualifiedName())) {
+                // C#'s Stream has neither Java's read() nor its write(int) to override, and abstract members Java's
+                // streams have not: the compatibility library's JavaInputStream and JavaOutputStream, whose Java methods
+                // are virtual and which are a Stream on them
+                CSharpContext.using(CSharpCompat.NAMESPACE);
+                supers.add(STREAM_BASES.get(parent.typeInfo().fullyQualifiedName()));
+            } else if ("java.lang.ThreadLocal".equals(parent.typeInfo().fullyQualifiedName())) {
+                // C#'s ThreadLocal has no initialValue() to override: the compatibility library's JavaThreadLocal,
+                // a ThreadLocal whose values start as its virtual InitialValue
+                CSharpContext.using(CSharpCompat.NAMESPACE);
+                supers.add("JavaThreadLocal<" + parent.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
                         .collect(Collectors.joining(", ")) + ">");
             } else if ("java.lang.Number".equals(parent.typeInfo().fullyQualifiedName())) {
                 // a Number is C#'s IConvertible, which has no intValue() to override: the compatibility library's
@@ -385,21 +454,59 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         }
         // a class that implements Set itself: JavaSet, which is the ISet (CSharpBcl.directSet)
         boolean directSet = CSharpBcl.directSet(typeInfo);
+        // and one that implements Map itself: JavaMap, which is the IDictionary (CSharpBcl.directMap)
+        boolean directMap = CSharpBcl.directMap(typeInfo);
         // Java's marker interfaces have no C# counterpart: cloning is MemberwiseClone, serialization is opt-in; a
         // delegate is sealed, and an instance becomes its method group where one is expected (implementationGroup)
         typeInfo.interfacesImplemented().stream()
                 .filter(i -> i.typeInfo() == null || !CSharpBcl.MARKERS.contains(i.typeInfo().fullyQualifiedName())
-                             && !CSharpTypeName.libraryDelegate(i.typeInfo()))
+                             && !CSharpTypeName.libraryDelegate(i.typeInfo())
+                             && !CSharpContext.libraries().ignoresInterface(i.typeInfo()))
+                // Map.Entry is C#'s KeyValuePair, a struct, which no class derives from: entryConversion converts
+                .filter(i -> i.typeInfo() == null || !MAP_ENTRY.equals(i.typeInfo().fullyQualifiedName()))
                 .forEach(i -> {
                     if (directSet && "java.util.Set".equals(i.typeInfo().fullyQualifiedName())) {
                         CSharpContext.using(CSharpCompat.NAMESPACE);
                         supers.addFirst("JavaSet<" + i.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
+                                .collect(Collectors.joining(", ")) + ">");
+                    } else if (directMap && "java.util.Map".equals(i.typeInfo().fullyQualifiedName())) {
+                        CSharpContext.using(CSharpCompat.NAMESPACE);
+                        supers.addFirst("JavaMap<" + i.parameters().stream().map(p -> CSharpTypeName.argument(p, q))
                                 .collect(Collectors.joining(", ")) + ">");
                     } else {
                         supers.add(CSharpTypeName.of(i, q));
                     }
                 });
         return supers;
+    }
+
+    private static final String MAP_ENTRY = "java.util.Map.Entry";
+
+    /**
+     * A class that implements Map.Entry, which is C#'s KeyValuePair, a struct: no base, but an implicit conversion to
+     * the KeyValuePair of its key and value, where an entry is expected. A copy, as every entry of a C# dictionary is:
+     * setValue on it does not reach the class.
+     */
+    private List<OutputBuilder> entryConversion(Qualification q) {
+        ParameterizedType entry = typeInfo.interfacesImplemented().stream()
+                .filter(i -> i.typeInfo() != null && MAP_ENTRY.equals(i.typeInfo().fullyQualifiedName()))
+                .findFirst().orElse(null);
+        if (entry == null) return List.of();
+        MethodInfo getKey = entryMethod("getKey");
+        MethodInfo getValue = entryMethod("getValue");
+        if (getKey == null || getValue == null) return List.of();
+        String pair = CSharpTypeName.of(entry, q);
+        String self = CSharpNames.type(typeInfo) + (typeInfo.typeParameters().isEmpty() ? "" : "<" + typeInfo.typeParameters()
+                .stream().map(CSharpNames::typeParameter).collect(Collectors.joining(", ")) + ">");
+        return List.of(new OutputBuilderImpl().add(new TextImpl("public static implicit operator " + pair + "(" + self
+                + " e) => new(e." + CSharpNames.method(getKey) + "(), e." + CSharpNames.method(getValue) + "());")));
+    }
+
+    /** The class's getKey() or getValue(), its own or a superclass's. */
+    private MethodInfo entryMethod(String name) {
+        return CstQueries.classChain(typeInfo).stream().flatMap(t -> t.methods().stream())
+                .filter(m -> name.equals(m.name()) && m.parameters().isEmpty() && !m.isStatic())
+                .findFirst().orElse(null);
     }
 
     /**
@@ -420,9 +527,11 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
 
     /**
      * A record's {@code toString} as Java's: {@code Point[x=1, y=2]}, not C#'s {@code Point { X = 1, Y = 2 }}; the
-     * components converted as String.valueOf does. None where the record declares its own.
+     * components converted as String.valueOf does. None where the record declares its own, nor in a C# program
+     * ({@link CSharpProgram.Origin#CSHARP}): its record has C#'s.
      */
     private List<OutputBuilder> recordToString(List<FieldInfo> components) {
+        if (CSharpContext.program().origin() == CSharpProgram.Origin.CSHARP) return List.of();
         boolean own = typeInfo.methods().stream().anyMatch(m -> !m.isStatic() && !m.isSynthetic()
                 && "toString".equals(m.name()) && m.parameters().isEmpty());
         if (own) return List.of();
@@ -444,8 +553,9 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
 
     /** {@code HashCode.Combine(a, b)}, nested beyond its eight arguments. */
     private static String combined(List<String> values) {
-        if (values.size() <= 8) return "HashCode.Combine(" + String.join(", ", values) + ")";
-        return "HashCode.Combine(" + combined(values.subList(0, 7)) + ", " + combined(values.subList(7, values.size()))
+        String hashCode = CSharpContext.program().ambiguous("HashCode") ? "System.HashCode" : "HashCode";
+        if (values.size() <= 8) return hashCode + ".Combine(" + String.join(", ", values) + ")";
+        return hashCode + ".Combine(" + combined(values.subList(0, 7)) + ", " + combined(values.subList(7, values.size()))
                + ")";
     }
 
@@ -455,6 +565,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
      */
     private boolean staticClass() {
         if (!typeInfo.typeNature().isClass() || typeInfo.typeNature().isRecord() || typeInfo.isAbstract()) return false;
+        // a type that declares an extension method is a static class: C# has them nowhere else (maddi#239)
+        if (typeInfo.methods().stream().anyMatch(MethodInfo::isExtension)) return true;
         if (typeInfo.parentClass() != null && !typeInfo.parentClass().isJavaLangObject()) return false;
         if (!typeInfo.interfacesImplemented().isEmpty()) return false;
         List<MethodInfo> constructors = typeInfo.constructors().stream().filter(c -> !c.isSynthetic()).toList();
@@ -465,12 +577,14 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         boolean anyMember = false;
         for (FieldInfo f : typeInfo.fields()) {
             if (f.isSynthetic()) continue;
-            if (!f.isStatic()) return false;
+            // its own instances, which the private constructor makes (EncodeHintType.ERROR_CORRECTION): no utility class
+            if (!f.isStatic() || f.type().typeInfo() == typeInfo) return false;
             anyMember = true;
         }
         for (MethodInfo m : typeInfo.methods()) {
             if (m.isSynthetic()) continue;
-            if (!m.isStatic() && !m.isStaticInitializer()) return false;
+            if (!m.isStatic() && !m.isStaticInitializer() || m.returnType().typeInfo() == typeInfo
+                || m.parameters().stream().anyMatch(p -> p.parameterizedType().typeInfo() == typeInfo)) return false;
             anyMember = true;
         }
         return anyMember;
@@ -482,6 +596,13 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         String access = typeAccess();
         OutputBuilder out = new OutputBuilderImpl().add(new TextImpl((access == null ? "" : access + " ") + "enum"))
                 .add(SpaceEnum.ONE).add(new TextImpl(CSharpNames.type(typeInfo))).add(SpaceEnum.ONE);
+        // enum E : byte (maddi#239): a front end's synthetic value constructor takes the underlying type
+        typeInfo.constructors().stream()
+                .filter(c -> c.isSynthetic() && c.parameters().size() == 1)
+                .map(c -> c.parameters().getFirst().parameterizedType())
+                .filter(pt -> pt.isPrimitiveExcludingVoid() && !pt.isInt())
+                .findFirst()
+                .ifPresent(pt -> out.add(SymbolEnum.COLON).add(new TextImpl(CSharpTypeName.of(pt, q))).add(SpaceEnum.ONE));
         List<OutputBuilder> constants = typeInfo.fields().stream().filter(CSharpNames::isEnumConstant)
                 .map(f -> {
                     OutputBuilder c = new OutputBuilderImpl().add(CSharpFieldPrinter.libraryAttributes(f, SpaceEnum.ONE))
@@ -542,7 +663,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         String all = constants.stream().map(CSharpNames::field).collect(Collectors.joining(", "));
         out.add(new OutputBuilderImpl().add(new TextImpl("public static " + self + "[] Values() => new " + self
                                                          + "[] { " + all + " };")));
-        out.add(new OutputBuilderImpl().add(new TextImpl("public static " + self + " ValueOf(string name) => Array.Find(Values(), v => v.Name == name) ?? throw new ArgumentException(name);")));
+        // a constant ARRAY is Array, which hides System's in the enum's code (fernflower's StructTypePathEntry.Kind)
+        boolean hidden = typeInfo.fields().stream().anyMatch(f -> "Array".equals(CSharpNames.field(f)))
+                         || typeInfo.subTypes().stream().anyMatch(st -> "Array".equals(CSharpNames.type(st)));
+        out.add(new OutputBuilderImpl().add(new TextImpl("public static " + self + " ValueOf(string name) => "
+                + (hidden ? "System.Array" : "Array")
+                + ".Find(Values(), v => v.Name == name) ?? throw new ArgumentException(name);")));
         CSharpContext.using("System");
         return out;
     }
@@ -551,6 +677,39 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
      * A class implementing Java's Iterable is C#'s IEnumerable: its GetEnumerator walks its {@code iterator()}, so that
      * foreach and LINQ work on it.
      */
+    /**
+     * A class of the program that implements Java's Iterator where the mapping makes it .NET's IEnumerator
+     * ({@code iterators=ienumerator}, iText's ReversedCharsIterator): the enumerator over its own hasNext() and next(),
+     * as sharpen's hand-written one has it. MoveNext() takes the next element as Current.
+     */
+    private List<OutputBuilder> enumerator(Qualification q) {
+        if (typeInfo.isInterface() || !CSharpNames.translated(typeInfo)) return List.of();
+        ParameterizedType iterator = typeInfo.interfacesImplemented().stream()
+                .filter(i -> i.typeInfo() != null && "java.util.Iterator".equals(i.typeInfo().fullyQualifiedName()))
+                .findFirst().orElse(null);
+        if (iterator == null) return List.of();
+        LibraryMapping.TypeMapping mapping = CSharpContext.libraries().type(iterator.typeInfo());
+        if (mapping == null || !mapping.template().startsWith("IEnumerator")) return List.of();
+        String element = iterator.parameters().isEmpty() ? "object"
+                : CSharpTypeName.argument(iterator.parameters().getFirst(), q);
+        List<MethodInfo> methods = CstQueries.classChain(typeInfo).stream().flatMap(t -> t.methods().stream())
+                .filter(m -> !m.isStatic() && m.parameters().isEmpty()).toList();
+        String hasNext = methods.stream().filter(m -> "hasNext".equals(m.name())).findFirst()
+                .map(CSharpNames::method).orElse("HasNext");
+        String next = methods.stream().filter(m -> "next".equals(m.name())).findFirst()
+                .map(CSharpNames::method).orElse("Next");
+        boolean disposes = methods.stream().anyMatch(m -> "Dispose".equals(CSharpContext.libraries().overrideName(m)));
+        List<OutputBuilder> out = new ArrayList<>();
+        out.add(new OutputBuilderImpl().add(new TextImpl("public " + element + " Current { get; private set; }")));
+        out.add(new OutputBuilderImpl().add(new TextImpl(
+                "object System.Collections.IEnumerator.Current => Current;")));
+        out.add(new OutputBuilderImpl().add(new TextImpl("public bool MoveNext() { if (!" + hasNext
+                + "()) return false; Current = " + next + "(); return true; }")));
+        out.add(new OutputBuilderImpl().add(new TextImpl("public void Reset() => throw new System.NotSupportedException();")));
+        if (!disposes) out.add(new OutputBuilderImpl().add(new TextImpl("public void Dispose() { }")));
+        return out;
+    }
+
     private List<OutputBuilder> enumerable(Qualification q) {
         ParameterizedType iterable = typeInfo.interfacesImplemented().stream()
                 .filter(i -> i.typeInfo() != null && "java.lang.Iterable".equals(i.typeInfo().fullyQualifiedName()))
@@ -603,7 +762,15 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         CSharpContext.using(CSharpCompat.NAMESPACE);
         if (typeInfo.isInterface()) {
             // an interface's implementations are enumerable through its default implementations, over its Iterator()
-            String name = iterator == null ? "Iterator" : CSharpNames.method(iterator);
+            String name = iterator == null ? iterableIterator(iterable) : CSharpNames.method(iterator);
+            // iterators=ienumerator: IEnumerable's own GetEnumerator() is its iterator(), which implementations declare;
+            // the non-generic one is the interface's
+            if ("GetEnumerator".equals(name)) {
+                out.add(new OutputBuilderImpl().add(new TextImpl("System.Collections.IEnumerator System.Collections"
+                                                                 + ".IEnumerable.GetEnumerator() => ((IEnumerable<"
+                                                                 + element + ">) this).GetEnumerator();")));
+                return out;
+            }
             String call = name + "()" + (iterator == null ? "" : CSharpNullability.resultForgiven(iterator));
             if (iterator == null) {
                 out.add(new OutputBuilderImpl().add(new TextImpl("IJavaIterator<" + element + "> Iterator();")));
@@ -615,6 +782,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             return out;
         }
         if (iterator == null && !abstractIterator) return out;
+        // iterators=ienumerator: its iterator() is GetEnumerator itself; IEnumerable's is left
+        if (iterator != null && "GetEnumerator".equals(CSharpNames.method(iterator))) {
+            out.add(new OutputBuilderImpl().add(new TextImpl(
+                    "System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();")));
+            return out;
+        }
         String iteratorCall = iterator == null ? "Iterator()"
                 : CSharpNames.method(iterator) + "()" + CSharpNullability.resultForgiven(iterator);
         out.addAll(List.of(
@@ -623,6 +796,14 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 new OutputBuilderImpl().add(new TextImpl(
                         "System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();"))));
         return out;
+    }
+
+    /** The name implementations give Iterable's iterator(): Iterator, or GetEnumerator under iterators=ienumerator. */
+    private static String iterableIterator(ParameterizedType iterable) {
+        MethodInfo libraryIterator = iterable.typeInfo().methods().stream()
+                .filter(m -> "iterator".equals(m.name()) && m.parameters().isEmpty()).findFirst().orElse(null);
+        String name = libraryIterator == null ? null : CSharpContext.libraries().overrideNameOf(libraryIterator);
+        return name == null ? "Iterator" : name;
     }
 
     /**
@@ -685,11 +866,13 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         // as the parameters (signature): the interface's own method returns string? when the analysis says so
         NullableState resultState = verdictInAdapter(sam, sam.returnType())
                 ? CSharpContext.program().facts().nullable(sam) : NullableState.UNSPECIFIED;
-        String result = CSharpTypeName.withNullable(signature.result(), CSharpTypeName.of(signature.result(), q),
-                resultState);
+        // an enum's or a struct's result that may be null is the interface's X? (CSharpValueNulls), the delegate's too
+        boolean valueNull = !isVoid && CSharpValueNulls.nullable(sam);
+        String result = CSharpValueNulls.declared(valueNull, signature.result(),
+                CSharpTypeName.withNullable(signature.result(), CSharpTypeName.of(signature.result(), q), resultState));
         List<String> delegateArguments = new ArrayList<>(parameterTypes);
-        if (!isVoid) delegateArguments.add(CSharpTypeName.withNullable(signature.result(),
-                CSharpTypeName.argument(signature.result(), q), resultState));
+        if (!isVoid) delegateArguments.add(CSharpValueNulls.declared(valueNull, signature.result(),
+                CSharpTypeName.withNullable(signature.result(), CSharpTypeName.argument(signature.result(), q), resultState)));
         String delegate = (isVoid ? "Action" : "Func")
                           + (delegateArguments.isEmpty() ? "" : "<" + String.join(", ", delegateArguments) + ">");
         String self = CSharpNames.type(typeInfo) + CSharpNames.typeParameters(typeInfo.typeParameters());
@@ -785,6 +968,11 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 .collect(Collectors.joining(", "));
         // a method that is a property is implemented as one; a library's, BiPredicate.test, is the interface's Test
         String property = CSharpContext.program().computedProperty(sam);
+        // a declared property's get accessor (maddi#239), IBlogger<T>'s IList<string> Messages { get; }
+        PropertyInfo declared = property == null ? CSharpContext.program().declaredProperty(sam) : null;
+        if (declared != null && declared.kind() == PropertyInfo.Kind.PROPERTY && declared.roleOf(sam) == PropertyInfo.Role.GET) {
+            property = CSharpNames.name(declared.name());
+        }
         String name = CSharpNames.translated(sam.typeInfo()) ? CSharpNames.method(sam) : CSharpNames.pascal(sam.name());
         String member = property != null ? property : name + "(" + parameters + ")";
         return new Signature(samParameters, samReturn, parameterTypes, names, member);
@@ -826,6 +1014,11 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
      * ({@link CSharpNames#hasCompanion}): {@code public static class Response { public static Response<T> From<T>(T
      * content) => …; }}, which {@code Response.From(x)} calls, as Java does.
      */
+    /** A static property whose accessors C# declares in the type's companion class. */
+    private static boolean inCompanion(PropertyInfo p) {
+        return p.isStatic() && p.accessors().values().stream().anyMatch(CSharpNames::inCompanion);
+    }
+
     private OutputBuilder companion(Qualification q, MethodPrinterFactory methodPrinterFactory,
                                     FieldPrinterFactory fieldPrinterFactory) {
         String access = typeAccess();
@@ -843,8 +1036,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             List<OutputBuilder> members = new ArrayList<>();
             typeInfo.fields().stream().filter(CSharpNames::inCompanion)
                     .forEach(f -> members.add(fieldPrinterFactory.create(f, formatter2).print(q, false)));
+            // a static property, as a property: its accessors are no methods of their own (MessagePack's generated
+            // static ReadOnlySpan<byte> Name0 => ... of a generic formatter)
+            CSharpContext.program().declaredProperties(typeInfo).stream().filter(CSharpTypePrinter::inCompanion)
+                    .forEach(p -> members.add(CSharpPropertyPrinter.print(p, q)));
             Stream.concat(typeInfo.constructors().stream(), typeInfo.methods().stream())
-                    .filter(CSharpNames::inCompanion)
+                    .filter(m -> CSharpNames.inCompanion(m) && CSharpContext.program().declaredProperty(m) == null)
                     .forEach(m -> members.add(methodPrinterFactory.create(typeInfo, m, formatter2).print(q)));
             return members.stream().filter(m -> !m.isEmpty()).toList();
         } finally {
@@ -948,37 +1145,74 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
     private List<OutputBuilder> abstractRedeclarations(Qualification q) {
         List<OutputBuilder> out = new ArrayList<>();
         Set<String> declared = new HashSet<>();
-        for (CSharpHierarchy.LeftAbstract left : CSharpHierarchy.leftAbstract(typeInfo)) {
+        for (CSharpHierarchy.LeftAbstract raw : CSharpHierarchy.leftAbstract(typeInfo)) {
+            CSharpHierarchy.LeftAbstract left = erasedRaw(raw);
             MethodInfo m = left.method();
             String property = CSharpContext.program().computedProperty(m);
             if (property != null) {
                 // the interface's property, left to the subclasses
                 if (declared.add(property)) {
-                    out.add(new OutputBuilderImpl().add(new TextImpl("public abstract "
-                            + CSharpTypeName.of(CstSupertypes.substituteDroppingWildcards(m.returnType(), left.typeArguments()), q) + " " + property
+                    ParameterizedType returned = CstSupertypes.substituteDroppingWildcards(m.returnType(), left.typeArguments());
+                    // an enum's or a struct's result that may be null is the family's X? (CSharpValueNulls)
+                    String type = CSharpValueNulls.declared(CSharpNames.translated(m.typeInfo())
+                                                            && CSharpValueNulls.nullable(m), returned, CSharpTypeName.of(returned, q));
+                    out.add(new OutputBuilderImpl().add(new TextImpl("public abstract " + type + " " + property
                             + " { get; }")));
                 }
                 continue;
             }
             // a compatibility interface's member is Java's name in PascalCase: IJavaIterator's HasNext()
-            String name = CSharpNames.translated(m.typeInfo()) ? CSharpNames.method(m) : CSharpNames.pascal(m.name());
+            // a library interface's is the mapping's override name, Closeable's close() IDisposable's Dispose()
+            String overrideName = CSharpNames.translated(m.typeInfo()) ? null : CSharpContext.libraries().overrideNameOf(m);
+            String name = CSharpNames.translated(m.typeInfo()) ? CSharpNames.method(m)
+                    : overrideName != null ? overrideName : CSharpNames.pascal(m.name());
             // nullable where an override's result is (FamilyFacts): S? Next() of an iterator that may give null
             ParameterizedType returned = CstSupertypes.substituteDroppingWildcards(m.returnType(), left.typeArguments());
             String returnType = CSharpTypeName.withNullable(returned, CSharpTypeName.of(returned, q),
                     CSharpContext.program().facts().nullable(m));
+            // an enum's or a struct's result that may be null is the family's X? (CSharpValueNulls)
+            if (CSharpNames.translated(m.typeInfo())) {
+                returnType = CSharpValueNulls.declared(CSharpValueNulls.nullable(m), returned, returnType);
+            }
             StringBuilder sb = new StringBuilder("public abstract ").append(returnType).append(' ')
                     .append(name).append('(');
             StringBuilder signature = new StringBuilder(name);
             for (int k = 0; k < m.parameters().size(); k++) {
                 if (k > 0) sb.append(", ");
-                String type = CSharpTypeName.of(CstSupertypes.substituteDroppingWildcards(m.parameters().get(k).parameterizedType(),
-                        left.typeArguments()), q);
+                ParameterizedType parameterType = CstSupertypes.substituteDroppingWildcards(
+                        m.parameters().get(k).parameterizedType(), left.typeArguments());
+                // an unbounded parameter of a raw interface: object, as the raw interface is printed
+                String type = rawUnbounded(parameterType, m) ? "object" + "[]".repeat(parameterType.arrays())
+                        : CSharpTypeName.of(parameterType, q);
                 sb.append(type).append(' ').append(CSharpNames.name(m.parameters().get(k).name()));
                 signature.append(',').append(type);
             }
             if (declared.add(signature.toString())) out.add(new OutputBuilderImpl().add(new TextImpl(sb + ");")));
         }
         return out;
+    }
+
+    /**
+     * A method left abstract from an interface the class implements raw, {@code implements RequestCallBack} of a
+     * {@code RequestCallBack<T extends Response>}: C# has the interface as {@code IRequestCallBack<Response>}, so its
+     * type parameters are their erased bounds in the redeclaration too, {@code OnResponse(Response response)}, not
+     * {@code T}, which is not in scope (nacos's AbstractRequestCallBack, CS0246).
+     */
+    private static CSharpHierarchy.LeftAbstract erasedRaw(CSharpHierarchy.LeftAbstract left) {
+        List<TypeParameter> own = left.method().typeInfo().typeParameters();
+        if (own.isEmpty() || own.stream().allMatch(left.typeArguments()::containsKey)) return left;
+        Map<TypeParameter, ParameterizedType> completed = new HashMap<>(left.typeArguments());
+        for (TypeParameter tp : own) {
+            if (completed.containsKey(tp)) continue;
+            ParameterizedType bound = tp.typeBounds().stream().filter(b -> !b.isJavaLangObject()).findFirst().orElse(null);
+            if (bound != null && bound.typeInfo() != null && !bound.isTypeParameter()) completed.put(tp, bound.erased());
+        }
+        return new CSharpHierarchy.LeftAbstract(left.method(), completed);
+    }
+
+    /** A type parameter of the method's interface that no type argument replaced: an unbounded one of a raw interface. */
+    private static boolean rawUnbounded(ParameterizedType t, MethodInfo m) {
+        return t.isTypeParameter() && m.typeInfo().typeParameters().contains(t.typeParameter());
     }
 
     // ---------------------------------------------------------------- helpers

@@ -166,6 +166,8 @@ public class ParameterizedTypePrinter {
             String jlo = qualification == QualificationImpl.DESCRIPTORS ? "java.lang.Object" : "Object";
             outputBuilder.add(new TextImpl(jlo));
         }
+        // C#'s pointer levels (maddi#239), before the arrays: int*[] is an array of int*; the element carries them
+        if (element.pointers() > 0) outputBuilder.add(new TextImpl("*".repeat(element.pointers())));
         if (!withoutArrays) {
             if (varargs) {
                 if (parameterizedType.arrays() == 0) {

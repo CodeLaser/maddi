@@ -92,4 +92,26 @@ public class TestVariableIdentity {
         FieldInfo plain = r.newFieldInfo("§es", false, ints, t);
         assertEquals("§es", plain.variableName());
     }
+
+    private record Owned(int id, String name, String ownerName) implements FieldInfo.NamedIdentity {
+    }
+
+    @DisplayName("an identity that names the owner too gives equal fields of two owners one fully qualified name")
+    @Test
+    public void ownerNamed() {
+        TypeInfo t1 = r.newTypeInfo(r.stringTypeInfo(), "X");
+        TypeInfo t2 = r.newTypeInfo(r.stringTypeInfo(), "Y");
+        ParameterizedType ints = r.intParameterizedType().copyWithArrays(1);
+        Expression x = r.newVariableExpression(r.newLocalVariable("x", t1.asParameterizedType()));
+        FieldInfo f1 = r.newFieldInfo("§k", false, ints, t1);
+        FieldInfo f2 = r.newFieldInfo("§$", false, ints, t2);
+        f1.setIdentity(new Owned(1, "§$", "§<$$>"));
+        f2.setIdentity(new Owned(1, "§$", "§<$$>"));
+        Variable v1 = r.newFieldReference(f1, x, ints);
+        Variable v2 = r.newFieldReference(f2, x, ints);
+        assertEquals(v1, v2);
+        assertEquals("§<$$>.§$#x", v1.fullyQualifiedName());
+        assertEquals(v1.fullyQualifiedName(), v2.fullyQualifiedName());
+        assertEquals(0, v1.compareTo(v2));
+    }
 }

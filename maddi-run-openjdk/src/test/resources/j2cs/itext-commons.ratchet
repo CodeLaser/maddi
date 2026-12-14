@@ -1,0 +1,38 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=commons/main: itext-core's commons module printed as C# by
+# maddi-cst-print-csharp and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc). Lower is better
+# for printerCrashes, syntaxErrors, unmappedJdkUses and errors, higher for syntaxCleanFiles and compilingFiles; `types`
+# must not move. Write a better value here in the commit that earns it.
+#
+# 2026-12-05, first record (CodeLaser/maddi#245): the default translation, none of iText's own sharpen configuration
+# yet. 203 of 243 files compile; 302 errors. The unmapped uses (157 JDK, 87 Jackson) sit mostly in files that iText
+# ports by hand and sharpenConfiguration.xml leaves out (DateTimeUtil, JsonUtil, SystemUtil, ...): java.util.Date,
+# Jackson's pretty printer, java.security, Process.
+# 2026-12-06, an override of getMessage() as the property Message, JDK rows (UTF_16BE, Double.valueOf(String), ...):
+# 204 compile, errors 301.
+# 2026-12-06, RandomAccessFile as a FileStream: errors 299, unmapped uses 243.
+# 2026-12-06, java.lang.ref.WeakReference mapped: 205 compile, errors 297, unmapped uses 241.
+# 2026-12-06, f325179df: SecureRandom, MessageFormat, Collections.min/max, charset names, parseInt/parseLong with a
+# radix: errors 294, unmapped uses 240.
+# 2026-12-07, 2f0d74a90: errors 293, unmapped uses 237; likely the Charset rows (forName, name, CharsetEncoder).
+# 2026-12-07, 38fc0c25c: compilingFiles 205 -> 206, errors 293 -> 276: likely the String constructors of bytes, a
+# static method called through this, Pattern.split and Charset.newDecoder (e7aca441a..38fc0c25c).
+# 2026-12-07, c3529fcef: errors 275, unmapped uses 236; likely java.time's comparisons (isBefore, isAfter).
+# 2026-12-07, 2de088970: unmappedJdkUses 236 -> 235, errors 275 -> 274: likely one of 2de088970's JDK mappings.
+# 2026-12-07, fcba60374: unmappedJdkUses 235 -> 226, errors 274 -> 251: likely the Java stream bases (JavaInputStream, JavaOutputStream, Filter, Buffered), array reads -1 at the end, ByteBuffer,
+# EOFException, readers that mark.
+# 2026-12-07, 2b7bd39f5: compilingFiles 206 -> 218, unmappedJdkUses 226 -> 187, errors 251 -> 189: likely Date, Calendar and TimeZone as JavaCompat's.
+# 2026-12-08, ed7a0e30c: compilingFiles 218 -> 227, unmappedJdkUses 187 -> 167, errors 189 -> 161: likely JavaCompat's java.security
+# (X509Certificate, PrivateKey, Provider).
+# 2026-12-08, d6b5562a7: unmappedJdkUses 167 -> 166, errors 161 -> 158: likely GetTypeValue (kernel's PdfObject),
+# Java's ByteArrayOutputStream, DecimalFormat.applyPattern, Character/signum/Modifier/FileFilter, FileChannel.
+# 2026-12-08, be3456c0a (slowTest gate 48024534550): compilingFiles 227 -> 230, unmappedJdkUses 166 -> 126, errors 158 -> 125:
+# likely JavaCompat's Runtime/Process, Timer/TimerTask, Files, logging and Properties, and Charset.newEncoder (d239b566f..be3456c0a).
+# 2026-12-13, a9738885a (slowTest gate 49081241344): compilingFiles 230 -> 238, unmappedJdkUses 126 -> 96, errors 125 -> 75;
+# not bisected, progress since be3456c0a.
+types	243
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	243
+compilingFiles	238
+unmappedJdkUses	96
+errors	75

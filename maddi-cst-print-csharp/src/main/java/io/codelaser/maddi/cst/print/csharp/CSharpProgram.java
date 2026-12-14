@@ -34,6 +34,7 @@ import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.expression.MethodCall;
 import io.codelaser.maddi.cst.api.expression.VariableExpression;
+import io.codelaser.maddi.cst.api.info.Access;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
@@ -106,18 +107,87 @@ public final class CSharpProgram {
     public enum Accessors {
         PROPERTIES,
         DECLARED,
-        @SuppressWarnings("unused") // kept: the alternative to PROPERTIES; --translate does not expose it yet
         METHODS,
     }
 
     /**
+     * What Java's {@code byte} is in C#. SIGNED: {@code sbyte}, Java's type exactly, -128 to 127. UNSIGNED: C#'s
+     * {@code byte}, 0 to 255, which is what .NET's APIs take ({@code Stream.Read}, {@code Encoding.GetBytes}): the
+     * same bits, so code that does not depend on a byte's sign ({@code b & 0xff}, copies, equality between bytes, I/O)
+     * means what it did, and code that does ({@code b < 0}, the sign extension of {@code int i = b}) does not. A
+     * constant is printed as its bits, {@code (byte) -1} as {@code 255}. sharpen's {@code mapByteToSbyte(false)}, as
+     * iText translates itself (CodeLaser/maddi#245); the printer does not check that the code is sign-neutral.
+     */
+    public enum Bytes {
+        SIGNED,
+        UNSIGNED,
+    }
+
+    /**
+     * What a translated interface is called in C#. PREFIXED: {@code IVisitor} for {@code Visitor}, the .NET convention
+     * (a name that already has the form, {@code IVisitor}, stays). AS_DECLARED: Java's name, as sharpen keeps it
+     * (iText's XMP port has {@code XMPMeta}, which iText's hand-written C# uses).
+     */
+    public enum InterfaceNames {
+        PREFIXED,
+        AS_DECLARED,
+    }
+
+    /**
+     * What a translated enum constant is called. PASCAL: {@code RelativeOnGradient} for {@code RELATIVE_ON_GRADIENT},
+     * the .NET convention. AS_DECLARED: Java's name, as sharpen keeps it (itext-dotnet's API).
+     */
+    public enum EnumConstants {
+        PASCAL,
+        AS_DECLARED,
+    }
+
+    /**
+     * What a reference to a type that C# has as a value type is: a translated enum that is a C# enum, or a JDK type the
+     * BCL mapping makes a struct ({@code Date}'s {@code DateTime}). NULLABLE: {@code OffsetType?}, {@code DateTime?},
+     * as a Java reference may be null. VALUE: the value type itself, as sharpen has it (itext-dotnet's API); Java code
+     * that gives one null does not compile. A boxed primitive ({@code Integer}, {@code int?}) is nullable either way.
+     */
+    public enum ValueReferences {
+        NULLABLE,
+        VALUE,
+    }
+
+    /**
+     * What the program is. JAVA: Java code translated to C#, which keeps Java's semantics where C#'s differ (a record's
+     * {@code toString}, {@code Point[x=1, y=2]}). CSHARP: a C# program a C# front end read, printed back (a fragment of
+     * it, as simplification's part extraction prints its new methods and records): C#'s own semantics, nothing of
+     * Java's added (a record keeps C#'s ToString), and a class or record stays what the program declares it (no
+     * {@link CSharpStructs}).
+     */
+    public enum Origin {
+        JAVA,
+        CSHARP,
+    }
+
+    /**
      * How the program is printed. {@code libraries}: what the libraries the program uses are in C#, see
-     * {@link CSharpLibraries}; {@code facts}: what the analysis knows about the program, see {@link CSharpFacts}.
+     * {@link CSharpLibraries}; {@code facts}: what the analysis knows about the program, see {@link CSharpFacts};
+     * {@code bytes}: what Java's {@code byte} is, see {@link Bytes}; {@code interfaceNames}, see {@link InterfaceNames};
+     * {@code enumConstants}, see {@link EnumConstants}; {@code valueReferences}, see {@link ValueReferences};
+     * {@code origin}, see {@link Origin}.
      */
     public record Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance, CSharpLibraries libraries,
-                         Accessors accessors, CSharpFacts facts) {
+                         Accessors accessors, CSharpFacts facts, Bytes bytes, InterfaceNames interfaceNames,
+                         EnumConstants enumConstants, ValueReferences valueReferences, Origin origin) {
         public static final Policy DEFAULT = new Policy(FunctionalInterfaces.DELEGATE_WHERE_POSSIBLE,
                 Inheritance.CLOSED_WORLD, CSharpLibraries.DEFAULT, Accessors.PROPERTIES, CSharpFacts.STORED);
+
+        public Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance, CSharpLibraries libraries,
+                      Accessors accessors, CSharpFacts facts) {
+            this(functionalInterfaces, inheritance, libraries, accessors, facts, Bytes.SIGNED);
+        }
+
+        public Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance, CSharpLibraries libraries,
+                      Accessors accessors, CSharpFacts facts, Bytes bytes) {
+            this(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, InterfaceNames.PREFIXED,
+                    EnumConstants.PASCAL, ValueReferences.NULLABLE, Origin.JAVA);
+        }
 
         @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
         public Policy(FunctionalInterfaces functionalInterfaces, Inheritance inheritance) {
@@ -126,16 +196,48 @@ public final class CSharpProgram {
 
         @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
         public Policy withLibraries(CSharpLibraries libraries) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants, valueReferences, origin);
         }
 
-        @SuppressWarnings("unused") // kept: the printer's configuration API; --translate does not expose it yet
         public Policy withAccessors(Accessors accessors) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants, valueReferences, origin);
+        }
+
+        public Policy withInheritance(Inheritance inheritance) {
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants, valueReferences, origin);
         }
 
         public Policy withFacts(CSharpFacts facts) {
-            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts);
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants, valueReferences, origin);
+        }
+
+        public Policy withBytes(Bytes bytes) {
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants, valueReferences, origin);
+        }
+
+        public Policy withInterfaceNames(InterfaceNames interfaceNames) {
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants, valueReferences, origin);
+        }
+
+        public Policy withEnumConstants(EnumConstants enumConstants) {
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants, valueReferences, origin);
+        }
+
+        public Policy withValueReferences(ValueReferences valueReferences) {
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants, valueReferences, origin);
+        }
+
+        public Policy withOrigin(Origin origin) {
+            return new Policy(functionalInterfaces, inheritance, libraries, accessors, facts, bytes, interfaceNames,
+                    enumConstants, valueReferences, origin);
         }
     }
 
@@ -151,6 +253,7 @@ public final class CSharpProgram {
     private final Map<String, String> namespaceSegments;
     private final Set<String> ambiguous;
     private final Set<TypeInfo> prefixedHoisted;
+    private final Set<TypeInfo> companionNameTaken;
     private final Map<MethodInfo, Integer> typeTokens;
     private final CSharpLibraries libraries;
     private final Map<FieldInfo, CSharpProperties.Property> properties;
@@ -158,6 +261,11 @@ public final class CSharpProgram {
     private final Map<MethodInfo, CSharpProperties.Property> accessors;
     private final boolean declaredProperties;
     private final CSharpFacts facts;
+    private final Bytes bytes;
+    private final InterfaceNames interfaceNames;
+    private final EnumConstants enumConstants;
+    private final ValueReferences valueReferences;
+    private final Origin origin;
     private final CSharpReadOnly.Analysis readOnly;
     private final Map<TypeInfo, List<MethodInfo>> referencedAs;
     private final Set<MethodInfo> erasedGenerics;
@@ -180,11 +288,17 @@ public final class CSharpProgram {
         Map<String, String> namespaceSegments = Map.of();
         Set<String> ambiguous = Set.of();
         Set<TypeInfo> prefixedHoisted = Set.of();
+        Set<TypeInfo> companionNameTaken = Set.of();
         Map<MethodInfo, Integer> typeTokens = Map.of();
         CSharpLibraries libraries = CSharpLibraries.DEFAULT;
         CSharpProperties.Analysis properties = CSharpProperties.Analysis.NONE;
         boolean declaredProperties = true;
         CSharpFacts facts = CSharpFacts.NONE;
+        Bytes bytes = Bytes.SIGNED;
+        InterfaceNames interfaceNames = InterfaceNames.PREFIXED;
+        EnumConstants enumConstants = EnumConstants.PASCAL;
+        ValueReferences valueReferences = ValueReferences.NULLABLE;
+        Origin origin = Origin.JAVA;
         CSharpReadOnly.Analysis readOnly = CSharpReadOnly.Analysis.NONE;
         Map<TypeInfo, List<MethodInfo>> referencedAs = Map.of();
         Set<MethodInfo> erasedGenerics = Set.of();
@@ -210,6 +324,7 @@ public final class CSharpProgram {
         namespaceSegments = b.namespaceSegments;
         ambiguous = b.ambiguous;
         prefixedHoisted = b.prefixedHoisted;
+        companionNameTaken = b.companionNameTaken;
         typeTokens = b.typeTokens;
         libraries = b.libraries;
         properties = b.properties.fields();
@@ -222,6 +337,11 @@ public final class CSharpProgram {
         this.accessors = Map.copyOf(accessors);
         declaredProperties = b.declaredProperties;
         facts = b.facts;
+        bytes = b.bytes;
+        interfaceNames = b.interfaceNames;
+        enumConstants = b.enumConstants;
+        valueReferences = b.valueReferences;
+        origin = b.origin;
         readOnly = b.readOnly;
         referencedAs = b.referencedAs;
         erasedGenerics = b.erasedGenerics;
@@ -240,26 +360,30 @@ public final class CSharpProgram {
 
     /** The facts about the program of {@code primaryTypes}: the translated code, all of it. */
     public static CSharpProgram analyze(Collection<TypeInfo> primaryTypes, Policy policy) {
-        // what the policy's mappings exclude is no program type, as the printing will have it (CSharpNames.translated)
-        CSharpProgram previous = CSharpContext.program();
-        try {
+        // what the policy's mappings exclude is no program type, as the printing will have it (CSharpNames.translated).
+        // A print of its own: the analyses ask the printers' names in the program as far as it is known (analyzeTranslated)
+        return CSharpContext.scoped(NONE, () -> {
             Builder builder = new Builder();
             builder.inheritance = policy.inheritance();
             builder.libraries = policy.libraries();
             builder.facts = policy.facts();
+            builder.bytes = policy.bytes();
+            builder.interfaceNames = policy.interfaceNames();
+            builder.enumConstants = policy.enumConstants();
+            builder.valueReferences = policy.valueReferences();
+            builder.origin = policy.origin();
             builder.declaredProperties = policy.accessors() != Accessors.METHODS;
-            return analyzeTranslated(primaryTypes.stream().filter(t -> !policy.libraries().excludes(t)).toList(), policy,
-                    builder);
-        } finally {
-            CSharpContext.program(previous);
-        }
+            return analyzeTranslated(primaryTypes.stream().filter(t -> !policy.libraries().excludes(t)).toList(),
+                    primaryTypes.stream().filter(t -> policy.libraries().excludes(t)).toList(), policy, builder);
+        });
     }
 
     /**
      * The analyses, each in the context of the program as far as the ones before have it: C#'s names of the program's
      * types ({@link CSharpNames#type}) depend on its delegates, ambiguous and prefixed hoisted names.
      */
-    private static CSharpProgram analyzeTranslated(Collection<TypeInfo> primaryTypes, Policy policy, Builder b) {
+    private static CSharpProgram analyzeTranslated(Collection<TypeInfo> primaryTypes, Collection<TypeInfo> leftOut,
+                                                   Policy policy, Builder b) {
         CSharpContext.program(b.build());
         List<TypeInfo> all = new ArrayList<>();
         primaryTypes.forEach(t -> all.addAll(CstQueries.allTypes(t)));
@@ -285,14 +409,19 @@ public final class CSharpProgram {
                 if (i.typeInfo() != null) implemented.add(i.typeInfo());
             }
         }
+        // a type the mappings leave out has a counterpart (iText's hand-written BouncyCastleDigest), which implements
+        // its interfaces: an interface it implements is no delegate (IExternalDigest)
+        leftOut.stream().flatMap(t -> CstQueries.allTypes(t).stream()).flatMap(t -> t.interfacesImplemented().stream())
+                .filter(i -> i.typeInfo() != null).forEach(i -> implemented.add(i.typeInfo()));
         candidates.removeAll(implemented);
         // C# constrains a type parameter by an interface, not by a delegate (CS0701)
         candidates.removeAll(bounds);
         Set<TypeInfo> delegates = policy.functionalInterfaces() == FunctionalInterfaces.ADAPTER ? Set.of()
                 : Set.copyOf(candidates);
         b.namespaceSegments = namespaceSegments(primaryTypes, all, policy.libraries());
-        b.ambiguous = ambiguous(primaryTypes, policy.libraries());
+        b.ambiguous = ambiguous(primaryTypes, policy.libraries(), policy.interfaceNames(), b.namespaceSegments);
         b.prefixedHoisted = prefixedHoisted(all);
+        b.companionNameTaken = companionNameTaken(all);
         b.typeTokens = typeTokens(index);
         b.delegates = delegates;
         b.variance = CSharpVariance.analyze(all, delegates);
@@ -317,6 +446,21 @@ public final class CSharpProgram {
             });
             b.properties = new CSharpProperties.Analysis(Map.copyOf(fields), Map.copyOf(computed));
         }
+        // whatever the accessors, a method that overrides a library's property is that property: getMessage() of a
+        // Throwable is Message (a method GetMessage() would override nothing)
+        Map<MethodInfo, String> libraryProperties = new HashMap<>();
+        for (TypeInfo t : all) {
+            for (MethodInfo m : t.methods()) {
+                if (m.isStatic() || !m.parameters().isEmpty() || m.isVoid()) continue;
+                String name = policy.libraries().overrideProperty(m);
+                if (name != null) libraryProperties.put(m, name);
+            }
+        }
+        if (!libraryProperties.isEmpty()) {
+            Map<MethodInfo, String> computed = new HashMap<>(b.properties.computed());
+            computed.putAll(libraryProperties);
+            b.properties = new CSharpProperties.Analysis(b.properties.fields(), Map.copyOf(computed));
+        }
         b.readOnly = CSharpReadOnly.analyze(index, policy.facts(), delegates);
         b.referencedAs = index.referencedAs();
         b.erasedGenerics = erasedGenerics(index);
@@ -332,9 +476,10 @@ public final class CSharpProgram {
         CSharpContext.program(b.build());
         Set<MethodInfo> erased = b.erasedGenerics;
         b.wildcardUses = CSharpWildcardInterfaces.wildcarded(all, erased::contains);
-        // which classes are structs: what is open, a bound, a delegate or self-bounded is known now
+        // which classes are structs: what is open, a bound, a delegate or self-bounded is known now. Not in a C# program:
+        // its classes and records are what it declares them (a record class made a struct would be copied, not shared)
         CSharpContext.program(b.build());
-        b.structs = CSharpStructs.analyze(primaryTypes, all);
+        b.structs = b.origin == Origin.CSHARP ? Set.of() : CSharpStructs.analyze(primaryTypes, all);
         return b.build();
     }
 
@@ -344,8 +489,10 @@ public final class CSharpProgram {
 
     /**
      * Java's public class may extend a package-private one, {@code public final class Group0Mapping1CollectorBiNode
-     * extends AbstractGroupBiNode}; C#'s base class or interface is at least as accessible as the type (CS0060,
-     * CS0061). The supertypes of a public type that are not public, transitively, are printed public.
+     * extends AbstractGroupBiNode}; C#'s base class, and an interface's base interface, is at least as accessible as
+     * the type (CS0060, CS0061). Those of a public type that are not public, transitively, are printed public. So are
+     * the types that the signature of its public or protected member names: Java's {@code public XMPMetaImpl(XMPNode
+     * tree)} may take a package-private type, C#'s may not (CS0050–CS0053; iText kernel's XMPMetaImpl, Clipper's OutRec).
      */
     private static Set<TypeInfo> exposedBases(List<TypeInfo> all) {
         Set<TypeInfo> exposed = new HashSet<>();
@@ -357,17 +504,58 @@ public final class CSharpProgram {
         while (!todo.isEmpty()) {
             TypeInfo t = todo.pop();
             if (!seen.add(t)) continue;
-            List<ParameterizedType> supers = new ArrayList<>(t.interfacesImplemented());
+            // a class's base class (CS0060), an interface's base interfaces (CS0061); a class's interfaces may be less
+            // accessible than it (Spectre.Console's public SelectionPrompt<T> implements an internal interface)
+            List<ParameterizedType> supers = new ArrayList<>(t.isInterface() ? t.interfacesImplemented() : List.of());
             if (t.parentClass() != null) supers.add(t.parentClass());
             for (ParameterizedType s : supers) {
                 TypeInfo st = s.typeInfo();
                 if (st == null || !CSharpNames.translated(st)) continue;
                 // a nested base needs the types it is nested in as visible
-                for (TypeInfo x = st; x != null && !publicThroughout(x); x = CstQueries.enclosing(x)) exposed.add(x);
+                for (TypeInfo x = st; x != null && !publicThroughout(x); x = CstQueries.enclosing(x)) {
+                    exposed.add(x);
+                    todo.push(x);
+                }
                 todo.push(st);
+            }
+            List<TypeInfo> named = new ArrayList<>();
+            for (MethodInfo m : Stream.concat(t.constructors().stream(), t.methods().stream()).toList()) {
+                if (m.isSynthetic() || !outside(m.access(), t)) continue;
+                signatureTypes(m.returnType(), named);
+                m.parameters().forEach(p -> signatureTypes(p.parameterizedType(), named));
+            }
+            for (FieldInfo f : t.fields()) {
+                if (f.isSynthetic()) continue;
+                boolean component = t.typeNature().isRecord() && !f.isStatic();
+                if (component || t.isInterface() || f.modifiers().stream().anyMatch(m -> m.isPublic() || m.isProtected())) {
+                    signatureTypes(f.type(), named);
+                }
+            }
+            for (TypeInfo n : named) {
+                // a type the signature names, as visible as the member, and the types it is nested in
+                for (TypeInfo x = n; x != null && !publicThroughout(x); x = CstQueries.enclosing(x)) {
+                    if (exposed.add(x)) todo.push(x);
+                }
             }
         }
         return Set.copyOf(exposed);
+    }
+
+    /** A member C# sees outside the assembly: public or protected, or any but a private one of an interface. */
+    private static boolean outside(Access access, TypeInfo owner) {
+        if (access == null) return owner.isInterface();
+        return access.isPublic() || access.isProtected() || owner.isInterface() && !access.isPrivate();
+    }
+
+    /** The program's types {@code pt} names, its type arguments' too. */
+    private static void signatureTypes(ParameterizedType pt, List<TypeInfo> named) {
+        if (pt == null) return;
+        TypeInfo t = pt.typeInfo();
+        if (t != null && !pt.isTypeParameter() && CSharpNames.translated(t) && !t.isAnonymous()
+            && t.enclosingMethod() == null) {
+            named.add(t);
+        }
+        pt.parameters().forEach(p -> signatureTypes(p, named));
     }
 
     /** Public, as declared or as a member of an interface, and so is every type it is nested in. */
@@ -470,6 +658,31 @@ public final class CSharpProgram {
         return facts;
     }
 
+    /** What a translated interface is called: {@link InterfaceNames}. */
+    public InterfaceNames interfaceNames() {
+        return interfaceNames;
+    }
+
+    /** What a reference to a C# enum or a mapped struct is: {@link ValueReferences}. */
+    public ValueReferences valueReferences() {
+        return valueReferences;
+    }
+
+    /** What the program is, translated Java or C# source: {@link Origin}. */
+    public Origin origin() {
+        return origin;
+    }
+
+    /** What a translated enum constant is called: {@link EnumConstants}. */
+    public EnumConstants enumConstants() {
+        return enumConstants;
+    }
+
+    /** What Java's {@code byte} is: {@link Bytes}. */
+    public Bytes bytes() {
+        return bytes;
+    }
+
     /** The parameter is a read-only collection in C# ({@link CSharpReadOnly}). */
     boolean readOnly(ParameterInfo parameter) {
         return readOnly.parameters().contains(parameter);
@@ -503,6 +716,33 @@ public final class CSharpProgram {
     /** The program's types, the nested and local ones too. */
     List<TypeInfo> types() {
         return types;
+    }
+
+    /**
+     * Whether a simple name is a namespace where code of {@code current} sits: C# looks it up as a namespace inside
+     * each namespace around it, so in {@code Polly.Utils}, {@code Timeout} is {@code Polly.Timeout}, and the library
+     * type {@code System.Threading.Timeout} is written out (CS0234). The program's namespaces and the one it is in.
+     */
+    boolean namespaceInScope(String name, String current) {
+        Set<String> namespaces = memo.namespaces;
+        if (namespaces == null) {
+            Set<String> all = new HashSet<>();
+            for (TypeInfo t : types) {
+                if (t.packageName() == null) continue;
+                String ns = CSharpNames.namespace(t.packageName(), CSharpNames.translated(t));
+                for (int i = ns.indexOf('.'); i >= 0; i = ns.indexOf('.', i + 1)) all.add(ns.substring(0, i));
+                if (!ns.isEmpty()) all.add(ns);
+            }
+            memo.namespaces = namespaces = Set.copyOf(all);
+        }
+        String prefix = current;
+        while (true) {
+            String candidate = prefix.isEmpty() ? name : prefix + "." + name;
+            if (namespaces.contains(candidate) || current.equals(candidate) || current.startsWith(candidate + ".")) return true;
+            if (prefix.isEmpty()) return false;
+            int dot = prefix.lastIndexOf('.');
+            prefix = dot < 0 ? "" : prefix.substring(0, dot);
+        }
     }
 
     /** The {@code package-info} of {@code packageName}, whose annotations are the package's; null without one. */
@@ -666,14 +906,20 @@ public final class CSharpProgram {
      * files. {@link CSharpContext#memo} has a file's own for {@link #NONE}, which knows no program.
      */
     static final class Memo {
+        /** Where nulls reach C#'s value types ({@link CSharpValueNulls}), computed on first use. */
+        volatile CSharpValueNulls valueNulls;
         /** The self-bounded type parameters of a program type ({@link CSharpWildcardInterfaces#removed}). */
         final Map<TypeInfo, List<TypeParameter>> wildcardInterfaces = new ConcurrentHashMap<>();
         /** Whether an inner class takes its enclosing instance ({@link CSharpInner#withOuter}). */
         final Map<TypeInfo, Boolean> inner = new ConcurrentHashMap<>();
         /** Whether a generic type has a companion class for its static members ({@link CSharpNames#hasCompanion}). */
         final Map<TypeInfo, Boolean> hasCompanion = new ConcurrentHashMap<>();
+        /** The static members of a generic type that stay in it, beside its companion ({@link CSharpNames#inCompanion}). */
+        final Map<TypeInfo, Set<Object>> staying = new ConcurrentHashMap<>();
         /** Whether an enum is a C# enum ({@link CSharpNames#simpleEnum}). */
         final Map<TypeInfo, Boolean> simpleEnum = new ConcurrentHashMap<>();
+        /** The program's namespaces as printed, with their prefixes ({@link CSharpProgram#namespaceInScope}). */
+        volatile Set<String> namespaces;
         /** The interface methods an abstract class redeclares ({@link CSharpHierarchy#leftAbstract}). */
         final Map<TypeInfo, List<CSharpHierarchy.LeftAbstract>> leftAbstract = new ConcurrentHashMap<>();
         /** C#'s names of the methods of named types ({@link CSharpNames#method}). */
@@ -711,31 +957,95 @@ public final class CSharpProgram {
         return Set.copyOf(prefixed);
     }
 
+    /*
+     Generic types beside a non-generic type of their C# name, which C# tells apart by arity: a C# front end's
+     ResiliencePipeline_1, renamed ResiliencePipeline, beside Polly's ResiliencePipeline. The companion class would be
+     a second declaration of that name (CS0101, CodeLaser/csharp#11).
+     */
+    private static Set<TypeInfo> companionNameTaken(List<TypeInfo> all) {
+        Set<String> nonGeneric = new HashSet<>();
+        for (TypeInfo t : all) {
+            if (!t.isAnonymous() && t.typeParameters().isEmpty()) nonGeneric.add(scopedName(t));
+        }
+        Set<TypeInfo> taken = new HashSet<>();
+        for (TypeInfo t : all) {
+            if (!t.isAnonymous() && !t.typeParameters().isEmpty() && nonGeneric.contains(scopedName(t))) taken.add(t);
+        }
+        return Set.copyOf(taken);
+    }
+
+    // a type's name where it is declared: in its enclosing type, or in its package when at namespace level (hoisted)
+    private static String scopedName(TypeInfo t) {
+        TypeInfo enclosing = CstQueries.enclosing(t);
+        String scope = enclosing != null && !CSharpNames.hoisted(t) ? enclosing.fullyQualifiedName() : t.packageName();
+        String renamed = CSharpNames.translated(t) ? CSharpContext.libraries().renamed(t) : null;
+        return scope + "|" + (renamed != null ? renamed : t.simpleName());
+    }
+
+    /** A generic type beside a non-generic type of its C# name: it has no companion class ({@link #companionNameTaken(List)}). */
+    public boolean companionNameTaken(TypeInfo typeInfo) {
+        return companionNameTaken.contains(typeInfo);
+    }
+
     /** A hoisted type whose name is prefixed with its enclosing types' names, which keeps it unique. */
     public boolean prefixedHoisted(TypeInfo typeInfo) {
         return prefixedHoisted.contains(typeInfo);
     }
 
     /**
-     * The simple names of the program's top-level types that two namespaces declare, or the BCL does: where usings
-     * bring both into scope, C# finds the name ambiguous.
+     * Types of {@code System}, which nearly every file has a using of, that no mapping names but a program may declare
+     * too: iText's {@code HashCode}. The printer writes {@code HashCode.Combine} itself.
      */
-    private static Set<String> ambiguous(Collection<TypeInfo> primaryTypes, CSharpLibraries libraries) {
+    private static final Set<String> SYSTEM_TYPES = Set.of("Action", "Activator", "Array", "Attribute",
+            "BitConverter", "Buffer", "Console", "Convert", "DateTime", "Delegate", "Enum", "Environment", "Func",
+            "GC", "Guid", "HashCode", "Index", "Lazy", "Math", "MathF", "Memory", "Nullable", "Predicate", "Random",
+            "Range", "Span", "TimeSpan", "Tuple", "Type", "Uri", "ValueTuple", "Version");
+
+    /**
+     * The simple names of the program's top-level types that two namespaces declare, or the BCL does: where usings
+     * bring both into scope, C# finds the name ambiguous. Also those that are a segment of a program's namespace, as
+     * the mapping names it or as it follows the package: C# finds a namespace in an enclosing one before a using's
+     * type (langchain4j's internal Exceptions, beside dev.langchain4j.exception's namespace Dev.Langchain4j.Exceptions).
+     */
+    private static Set<String> ambiguous(Collection<TypeInfo> primaryTypes, CSharpLibraries libraries,
+                                         InterfaceNames interfaceNames, Map<String, String> namespaceSegments) {
         Map<String, Set<String>> namespaces = new HashMap<>();
+        Set<String> segments = new HashSet<>();
         for (TypeInfo t : primaryTypes) {
             if (!CSharpNames.translated(t)) continue;
             String simple = t.simpleName();
-            String name = t.isInterface() && !t.typeNature().isAnnotation()
-                          && !(simple.length() > 1 && simple.charAt(0) == 'I' && Character.isUpperCase(simple.charAt(1)))
+            String renamed = libraries.renamed(t);
+            String name = renamed != null ? renamed
+                    : interfaceNames == InterfaceNames.PREFIXED && t.isInterface() && !t.typeNature().isAnnotation()
+                      && !(simple.length() > 1 && simple.charAt(0) == 'I' && Character.isUpperCase(simple.charAt(1)))
                     ? "I" + simple : simple;
             namespaces.computeIfAbsent(name, n -> new HashSet<>()).add(t.packageName());
+            // a namespace the mapping names keeps its segments (sharpen's iText.Layout.Hyphenation), which hide a
+            // type of that name outside it (CS0118)
+            String mapped = t.packageName() == null ? null : libraries.namespace(t.packageName());
+            if (mapped != null) {
+                segments.addAll(List.of(mapped.split("\\.")));
+            } else if (t.packageName() != null) {
+                // as CSharpNames.namespace has it: each segment in Pascal case, renamed where a type has its name
+                for (String segment : t.packageName().split("\\.")) {
+                    String pascal = CSharpNames.pascal(segment);
+                    segments.add(namespaceSegments.getOrDefault(pascal, pascal));
+                }
+            }
         }
         Set<String> bcl = libraries.typeNames();
         Set<String> ambiguous = new HashSet<>();
         namespaces.forEach((name, packages) -> {
-            if (packages.size() > 1 || bcl.contains(name)) ambiguous.add(name);
+            if (packages.size() > 1 || bcl.contains(name) || SYSTEM_TYPES.contains(name) || segments.contains(name)) {
+                ambiguous.add(name);
+            }
         });
         return Set.copyOf(ambiguous);
+    }
+
+    /** One of System's types, which a file's {@code using System;} brings into scope beside the program's. */
+    static boolean systemTypeName(String simpleName) {
+        return SYSTEM_TYPES.contains(simpleName);
     }
 
     /** A type of this simple name is qualified outside its namespace. */
@@ -751,6 +1061,11 @@ public final class CSharpProgram {
         Map<String, String> renamed = new HashMap<>();
         for (TypeInfo t : primaryTypes) {
             if (!CSharpNames.translated(t) || t.packageName() == null) continue;
+            // C#'s own namespaces are C#'s already, and other assemblies name them so (Serilog.Sinks.File)
+            if (t.compilationUnit() != null
+                && t.compilationUnit().language() == io.codelaser.maddi.cst.api.element.CompilationUnit.Language.CSHARP) {
+                continue;
+            }
             for (String segment : t.packageName().split("\\.")) {
                 String pascal = CSharpNames.pascal(segment);
                 if (typeNames.contains(pascal)) renamed.put(pascal, plural(pascal));

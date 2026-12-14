@@ -62,6 +62,15 @@ public interface FieldInfo extends Info {
      */
     interface NamedIdentity {
         String name();
+
+        /**
+         * The name of what the field belongs to, for a variable's fully qualified name, when the field's owner does
+         * not name it: equal fields of two owners (a component of two equal synthetic types) then give variables of
+         * one fully qualified name. Null (the default): the owner's own name.
+         */
+        default String ownerName() {
+            return null;
+        }
     }
 
     /** the name of a variable through this field: its identity's when that names one, else the field's own */

@@ -7,10 +7,21 @@
 # a Spring service's api module, whose wildcards bound concrete types where timefold's bound type parameters. The
 # unmapped uses are mostly third-party libraries no mapping file covers yet (api: 309 com.google, 115 io.grpc, 49
 # of the JDK itself); the errors are their types (CS0246, CS0103) before anything of the translation's own.
+# 2026-12-07, maddi 5a24d8eaf: Pattern.compile with flags, String.regionMatches (1 unmapped use; the rest of the gain
+# likely from the Charset or Appendable rows since 7574abf4e): 242 compile, errors 494, unmapped uses 477.
+# 2026-12-08: compilingFiles 242 -> 243, unmappedJdkUses 477 -> 473, errors 494 -> 488, already at 98481cb53 (slowTest
+# gate 48002522561), so from a C# commit between 5a24d8eaf and 98481cb53, not 87f224854; which one is not known.
+# 2026-12-08, 023f802b7: compilingFiles 243 -> 246, unmappedJdkUses 473 -> 465, errors 488 -> 471, likely java.util.logging
+# and Properties (d239b566f, 64c965d37) and the general fixes up to 023f802b7 (not bisected).
+# 2026-12-08, 22b077bb2: errors 471 -> 470: likely one attribute for a field and its getter (ServiceInfo's JsonIgnore); not bisected.
+# 2026-12-08, 5e457e740: compilingFiles 246 -> 252, unmappedJdkUses 465 -> 441, errors 470 -> 449: likely InetAddress and NetworkInterface, Files'
+# attributes, StringJoiner, Class.getConstructor and Character.toString; not bisected.
+# 2026-12-08, 0b8656c38: compilingFiles 252 -> 255, unmappedJdkUses 441 -> 437, errors 449 -> 444: likely URLEncoder, Serializable, Object.wait(timeout)
+# and the raw interface's abstract redeclarations; not bisected.
 types	274
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	274
-compilingFiles	241
-unmappedJdkUses	478
-errors	495
+compilingFiles	255
+unmappedJdkUses	437
+errors	444

@@ -65,6 +65,9 @@ public class Main {
     public static final String WARN_NEAR_MISSES = "warn-near-misses";
     public static final String OWNERSHIP = "ownership";
     public static final String CLOSED_WORLD = "closed-world";
+    // the configuration key (true/false, default true) and the command-line switch that turns it off
+    public static final String TEST_IMPLEMENTATIONS = "test-implementations";
+    public static final String NO_TEST_IMPLEMENTATIONS = "no-test-implementations";
     public static final String SKIP_KOTLIN_SOURCES = "skip-kotlin-sources";
     public static final String ANALYSIS_STEPS = "analysis-steps";
 
@@ -222,6 +225,8 @@ public class Main {
         options.addOption(null, CLOSED_WORLD, false, "With --" + OWNERSHIP + ": the sources are an application, no code "
                 + "outside them calls their public methods, so a parameter every caller hands over may be @Owned. "
                 + "Off by default: a library's public methods have callers maddi cannot see.");
+        options.addOption(null, NO_TEST_IMPLEMENTATIONS, false, "Leave the implementations in test source sets out "
+                + "of a main method's union of implementations. By default they count, as any other implementation.");
         options.addOption(null, SKIP_KOTLIN_SOURCES, false, "Analyze the Java sources of a project that also "
                 + "holds Kotlin, accepting an incomplete result. Without it, a run that meets a .kt file refuses "
                 + "(exit " + EXIT_KOTLIN_SOURCES + ") rather than skipping it silently.");
@@ -235,6 +240,7 @@ public class Main {
         setBooleanProperty(kvMap, WARN_NEAR_MISSES, builder::setWarnNearMisses);
         setBooleanProperty(kvMap, OWNERSHIP, builder::setOwnership);
         setBooleanProperty(kvMap, CLOSED_WORLD, builder::setClosedWorld);
+        setBooleanProperty(kvMap, TEST_IMPLEMENTATIONS, builder::setTestImplementationsCount);
         setBooleanProperty(kvMap, SKIP_KOTLIN_SOURCES, builder::setSkipKotlinSources);
         setSplitStringProperty(kvMap, COMMA, DEBUG, builder::addDebugTargets);
         setSplitStringProperty(kvMap, COMMA, ANALYSIS_STEPS, builder::addAnalysisSteps);
@@ -251,6 +257,7 @@ public class Main {
         builder.setWarnNearMisses(cmd.hasOption(WARN_NEAR_MISSES));
         builder.setOwnership(cmd.hasOption(OWNERSHIP));
         builder.setClosedWorld(cmd.hasOption(CLOSED_WORLD));
+        builder.setTestImplementationsCount(!cmd.hasOption(NO_TEST_IMPLEMENTATIONS));
         builder.setSkipKotlinSources(cmd.hasOption(SKIP_KOTLIN_SOURCES));
 
         String[] analysisSteps = cmd.getOptionValues(ANALYSIS_STEPS);

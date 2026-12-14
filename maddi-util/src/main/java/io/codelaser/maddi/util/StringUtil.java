@@ -76,7 +76,8 @@ public class StringUtil {
     public static String quote(String s) {
         StringBuilder sb = new StringBuilder(s.length() * 2);
         sb.append('"');
-        for (char c : s.toCharArray()) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
             if ('\n' == c) {
                 sb.append("\\n");
             } else if ('\r' == c) {
@@ -90,6 +91,11 @@ public class StringUtil {
             } else if ('\u00a0' == c) {
                 // the formatter's hard space (Formatter.HARD_SPACE), which it writes as a space
                 sb.append("\\u00a0");
+            } else if (Character.isHighSurrogate(c) && i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))) {
+                sb.append(c).append(s.charAt(++i));
+            } else if (Character.isSurrogate(c)) {
+                // a lone surrogate (C# allows one in a literal), which no file encoding can hold: escaped
+                sb.append(String.format("\\u%04x", (int) c));
             } else {
                 sb.append(c);
             }

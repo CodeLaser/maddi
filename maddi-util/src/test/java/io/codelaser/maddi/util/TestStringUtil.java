@@ -29,4 +29,13 @@ public class TestStringUtil {
         assertEquals("io.codelaser.maddi.sequence", replaceSlashDollar("io/codelaser/maddi$sequence"));
         assertEquals("io.codelaser.maddi.$sequence", replaceSlashDollar("io/codelaser/maddi$$sequence"));
     }
+
+    /** A lone surrogate is escaped, as no file encoding can hold it; a pair is written as it is. */
+    @Test
+    public void quoteSurrogates() {
+        assertEquals("\"a\\ud800b\"", StringUtil.quote("a" + (char) 0xd800 + "b"));
+        assertEquals("\"\\udc00\"", StringUtil.quote(String.valueOf((char) 0xdc00)));
+        String pair = new String(Character.toChars(0x1f600));
+        assertEquals("\"" + pair + "\"", StringUtil.quote(pair));
+    }
 }

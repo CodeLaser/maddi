@@ -377,9 +377,36 @@ final class CSharpWildcardInterfaces {
     }
 
     /**
+     * A parameter of a program type with a wildcard interface whose removed positions only mention a removed type
+     * parameter, {@code impactScore(long matchWeight, ConstraintMatchSupplier<Score_> supplier)}: the wildcard
+     * interface declares it as that type's wildcard interface ({@code IConstraintMatchSupplier}), and the bridge casts
+     * it back, unchecked as Java's call through the raw type is.
+     */
+    private static boolean erasedWildcardParameter(ParameterInfo p, List<TypeParameter> removed) {
+        ParameterizedType pt = p.parameterizedType();
+        TypeInfo pti = pt.typeInfo();
+        if (pt.arrays() != 0 || pt.wildcard() != null || pt.isTypeParameter() || pti == null
+            || !CSharpNames.translated(pti) || !has(pti) || !CstQueries.mentionsAny(pt, removed)
+            || pt.parameters().size() != pti.typeParameters().size()) {
+            return false;
+        }
+        List<TypeParameter> own = removed(pti);
+        for (int i = 0; i < pti.typeParameters().size(); i++) {
+            ParameterizedType a = pt.parameters().get(i);
+            if (!own.contains(pti.typeParameters().get(i)) && CstQueries.mentionsAny(a, removed)) return false;
+        }
+        return true;
+    }
+
+    /** A parameter the bridge casts back: a removed type parameter, or a type erased to its wildcard interface. */
+    private static boolean castBack(ParameterInfo p, List<TypeParameter> removed) {
+        return erasedParameter(p, removed) || erasedWildcardParameter(p, removed);
+    }
+
+    /**
      * A method the wildcard interface may declare: an instance method reachable outside the type, not an override of
      * the program's (the supertype's wildcard interface has it) or of Object's, not a generic method C# prints erased,
-     * with no parameter of a removed type but one that is a removed type parameter ({@link #erasedParameter}).
+     * with no parameter of a removed type but one the bridge casts back ({@link #castBack}).
      */
     private static boolean candidate(TypeInfo t, MethodInfo m, List<TypeParameter> removed) {
         CSharpProgram program = CSharpContext.program();
@@ -396,7 +423,8 @@ final class CSharpWildcardInterfaces {
                                                                      // an interface's redeclaration is ambiguous with
                                                                      // the supertype's on the interface itself (CS0121)
                                                                      || t.isInterface())))
-            || CSharpWildcards.mayCapture(m) || program.typeToken(m) >= 0
+            // a method whose wildcard parameter C# captures is generic; one that prints the wildcard interface is not
+            || !CSharpWildcards.captured(m, null).typeParameters().isEmpty() || program.typeToken(m) >= 0
             // one C# prints erased only where the code calls it through a wildcard (a subtype's too)
             || program.erasedGeneric(m) && (!plainErasure(m) || !program.reachedThroughAnyWildcard(m))
             || CSharpHierarchy.interfaceMethodDefaulted(t, m) != null) {
@@ -411,11 +439,11 @@ final class CSharpWildcardInterfaces {
         CSharpProperties.Property accessor = program.accessorOf(m);
         if (accessor != null && accessor.getter() != m) return false;
         if (m.parameters().stream().anyMatch(p -> p.isVarArgs() || CstQueries.mentionsAny(p.parameterizedType(), removed)
-                                                  && !erasedParameter(p, removed))) {
+                                                  && !castBack(p, removed))) {
             return false;
         }
         // one with an erased parameter only where the code calls it through the wildcard: the cast is the bridge's
-        if (m.parameters().stream().anyMatch(p -> erasedParameter(p, removed))
+        if (m.parameters().stream().anyMatch(p -> castBack(p, removed))
             && !program.reachedThroughWildcard(t).contains(m)) {
             return false;
         }
@@ -544,6 +572,12 @@ final class CSharpWildcardInterfaces {
             if (scope == null) return;
             ParameterizedType pt = scope.parameterizedType();
             TypeInfo t = pt == null ? null : pt.typeInfo();
+            // a raw self-bounded type, Score, is its wildcard interface (isWildcardUse): reached through it too
+            if (t != null && pt.arrays() == 0 && pt.parameters().isEmpty() && !t.typeParameters().isEmpty()
+                && CSharpNames.translated(t) && t.typeParameters().stream().anyMatch(tp -> selfBounded(t, tp))) {
+                reached.computeIfAbsent(t, k -> new HashSet<>()).add(member);
+                return;
+            }
             Set<TypeParameter> tps = t == null ? null : wildcarded.get(t);
             if (tps == null || pt.arrays() > 0 || pt.parameters().size() != t.typeParameters().size()) return;
             // not a captured parameter: with a wildcard interface the parameter is that, not captured
@@ -1119,6 +1153,14 @@ final class CSharpWildcardInterfaces {
                     parameters.add(bound + (maybeNull && !bound.endsWith("?") ? "?" : "") + " " + pn);
                     arguments.add("(" + CSharpNames.typeParameter(p.parameterizedType().typeParameter())
                                   + (maybeNull ? "?" : "") + ") " + pn);
+                    continue;
+                }
+                if (erasedWildcardParameter(p, removed)) {
+                    // its wildcard interface, cast back to the type's own by the bridge
+                    String wildcard = erased(p.parameterizedType(), removed, q);
+                    boolean maybeNull = nullable == NullableState.NULLABLE;
+                    parameters.add(wildcard + (maybeNull ? "?" : "") + " " + pn);
+                    arguments.add("(" + CSharpTypeName.of(p.parameterizedType(), q) + (maybeNull ? "?" : "") + ") " + pn);
                     continue;
                 }
                 // with the nullability the type's own member has, which the bridge passes on (CS8604), read-only as

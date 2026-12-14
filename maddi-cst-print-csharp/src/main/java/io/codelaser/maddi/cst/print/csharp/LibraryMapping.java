@@ -18,6 +18,7 @@
 package io.codelaser.maddi.cst.print.csharp;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -130,8 +131,10 @@ public interface LibraryMapping {
             return new Rule(value, statement, namespaces, true);
         }
 
+        /** The template, its leading type qualified where its name is ambiguous ({@link CSharpTemplate#qualifiedLead}). */
         public String template(boolean asStatement) {
-            return asStatement && statement != null || value == null ? statement : value;
+            return CSharpTemplate.qualifiedLead(asStatement && statement != null || value == null ? statement : value,
+                    namespaces);
         }
 
         /** The value is an atom, which needs no parentheses as an operand or a receiver ({@link CSharpTemplate#atomic}). */
@@ -188,6 +191,83 @@ public interface LibraryMapping {
      */
     default boolean excludes(TypeInfo primaryType) {
         return false;
+    }
+
+    /**
+     * Whether a library interface is left out of the base list of the program's types that implement it, as a
+     * marker interface is ({@code ignore java.io.DataInput}: sharpen's {@code ignoreSuperInterface}). Any mapping's.
+     */
+    default boolean ignoresInterface(TypeInfo libraryInterface) {
+        return false;
+    }
+
+    /**
+     * Whether a method of the program is left out of its type ({@code remove com.example.Reader.readUTF}, every
+     * overload: sharpen's {@code removeMethod}); a call of it is the program's to avoid. Any mapping's.
+     */
+    default boolean removes(MethodInfo method) {
+        return false;
+    }
+
+    /**
+     * The C# name of a type of the program, when this mapping renames it ({@code rename com.example.IASN1Set -> IAsn1Set},
+     * sharpen's {@code mapType} of a translated type); its namespace stays. Null: the type's own. The first mapping's.
+     */
+    default String renamed(TypeInfo typeInfo) {
+        return null;
+    }
+
+    /**
+     * A static nested type of the program that this mapping declares in its namespace, beside its primary type
+     * ({@code hoist com.example.Document.OutputSettings -> OutputSettings}, sharpen's {@code mapType} of a nested type
+     * to a namespace-level name); {@link #renamed(TypeInfo)} gives its name.
+     */
+    default boolean hoists(TypeInfo typeInfo) {
+        return false;
+    }
+
+    /**
+     * The C# name of a method of the program, when this mapping renames it ({@code rename
+     * com.example.Node.getType/0 -> GetNodeType}, sharpen's {@code mapMethod} to a name: a {@code GetType()} would
+     * hide object's); its overrides and calls follow. Null: the usual name. The first mapping's.
+     */
+    default String renamed(MethodInfo method) {
+        return null;
+    }
+
+    /**
+     * The parameters a method of the program keeps, in their C# order, as indexes of the Java parameters
+     * ({@code parameters com.example.Crypto.new(Key,String,Process) -> 1, 2}: the first two, sharpen's
+     * {@code mapMethodParametersOrder}); its declaration and every call follow it. Null: all, as declared. The first
+     * mapping's.
+     */
+    default int[] parameterOrder(MethodInfo method) {
+        return null;
+    }
+
+    /**
+     * Whether a field of the program is left out ({@code remove com.example.Reader.process}, sharpen's
+     * {@code removeField}): not declared, and a statement assigning it is left out too. Any mapping's.
+     */
+    default boolean removes(FieldInfo field) {
+        return false;
+    }
+
+    /**
+     * The preprocessor condition a method of the program is compiled under, {@code !NETSTANDARD2_0}: printed between
+     * {@code #if} and {@code #endif} (sharpen's {@code addIfPreprocessorDirectiveCondition}); null: always. The first
+     * mapping's.
+     */
+    default String condition(MethodInfo method) {
+        return null;
+    }
+
+    /**
+     * The namespace of the program's package {@code packageName}, when this mapping decides it ({@code namespace} in a
+     * {@code .csmap} file); null for the default, the package's segments in PascalCase.
+     */
+    default String namespace(String packageName) {
+        return null;
     }
 
     /** The C# counterpart of {@code typeInfo}, a type of the library. */
@@ -256,8 +336,29 @@ public interface LibraryMapping {
         return null;
     }
 
+    /** As {@link #overrideName}, of the library's method itself: Closeable's close() is Dispose(). */
+    default String overrideNameOf(MethodInfo libraryMethod) {
+        return null;
+    }
+
+    /**
+     * The C# property a translated method is, when it overrides a library method that C# has as a property:
+     * {@code getMessage()} of a {@code Throwable} is {@code public override string Message}.
+     */
+    default String overrideProperty(MethodInfo method) {
+        return null;
+    }
+
     /** The simple names of the C# types the mapping writes, which a type of the program must not hide. Combined. */
     default Set<String> typeNames() {
         return Set.of();
+    }
+
+    /**
+     * The namespaces of the C# types the mapping writes, by simple name: {@code IOException} is {@code System.IO}'s. A
+     * name two namespaces have, here or in another mapping, is written qualified ({@link CSharpLibraries#ambiguous}).
+     */
+    default Map<String, Set<String>> typeNamespaces() {
+        return Map.of();
     }
 }

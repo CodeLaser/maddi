@@ -134,6 +134,8 @@ public class Main {
      * it, else the mixed analysis with the Kotlin front end in its realm.
      */
     public static int run(Configuration configuration) {
+        // as bin/maddi does: the mixed route parses before any RunAnalyzer runs, and logback's default is DEBUG
+        RunAnalyzer.setLogbackRootLevelToInfoIfPresent();
         try {
             InputConfiguration inputConfiguration = configuration.inputConfiguration();
             DetectKotlinSources kotlinSources = DetectKotlinSources.in(inputConfiguration);

@@ -1,0 +1,33 @@
+# source set	primary types -- `catalogue.py baseline <name> --record`
+# recorded 2026-12-06 on laser3, corpus 9f57c252d901, maddi 8b32fc40d298
+barcodes/main	38
+barcodes/test-classes	14
+bouncy-castle-adapter/main	143
+bouncy-castle-connector/main	4
+bouncy-castle-fips-adapter/main	142
+brotli-compressor/main	2
+brotli-compressor/test-classes	2
+commons/main	243
+commons/test-classes	57
+forms/main	101
+forms/test-classes	68
+io/main	225
+io/test-classes	310
+kernel/main	560
+kernel/test-classes	305
+layout/main	271
+layout/test-classes	176
+pdfa/main	15
+pdfa/test-classes	57
+pdftest/main	19
+pdftest/test-classes	6
+pdfua/main	55
+pdfua/test-classes	34
+sign/main	193
+sign/test-classes	174
+styled-xml-parser/main	253
+styled-xml-parser/test-classes	109
+svg/main	91
+svg/test-classes	151
+webp-image-support/main	2
+webp-image-support/test-classes	2

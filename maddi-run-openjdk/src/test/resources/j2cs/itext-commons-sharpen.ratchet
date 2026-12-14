@@ -1,0 +1,27 @@
+# TestJavaToCSharpItext.sharpen with J2CS_ITEXT_MAIN=commons/main: itext-core's commons module printed as C# by
+# maddi-cst-print-csharp with what iText's own translation knows (ItextSharpen: its namespaces, the files
+# sharpenConfiguration.xml leaves out, itext-dotnet's hand-written C# compiled with the translation and not counted),
+# judged by Roslyn. Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and errors, higher for
+# syntaxCleanFiles and compilingFiles; `types` must not move. Write a better value here in the commit that earns it.
+#
+# 2026-12-05, first record (CodeLaser/maddi#245), against itext-dotnet 139067fdb: 76 of the 243 types left out, as
+# sharpen does; 153 of the 167 printed files compile; errors 38 (the default translation: 302); unmapped uses 29 (244).
+# The 108 hand-written files have 86 errors of their own, not counted.
+#
+# 2026-12-06, the src/sharpenconfig directives (SharpenDirectives): 156 compile, errors 22, unmapped uses 18.
+# 2026-12-06, Java's byte as C#'s byte (Bytes.UNSIGNED, sharpen's mapByteToSbyte(false)): errors 20.
+# 2026-12-06, maddi's own mapping for the JDK types it has a BCL type or rules for (Collections), a stream's close()
+# as Close(), write(int) of its operand: 157 compile, errors 17.
+# 2026-12-06, mapMethod on a left-out iText type (from its Java source), getMessage() as Message, Properties'
+# keySet/entrySet as sharpen has them: 159 compile, errors 15.
+# 2026-12-06, WeakReference mapped; translated types sharpen renames (rename): 160 compile, errors 13, unmapped uses 16.
+# 2026-12-07, e1052f5b6: Date is DateTime and a value (ValueReferences.VALUE), as sharpen has it, which iText's
+# hand-written DateTimeUtil takes and gives; DateTimeUtil.getCurrentTimeDate is its GetCurrentUtcTime: every file
+# compiles, 167, errors 0, unmapped uses 9. The API against itext-dotnet's: 415 members same, 8 missing, 8 extra.
+types	243
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	167
+compilingFiles	167
+unmappedJdkUses	9
+errors	0

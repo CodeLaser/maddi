@@ -78,6 +78,7 @@ public final class CSharpStatementPrinter {
     }
 
     public static OutputBuilder print(Statement s, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> print(s, q));
         // the statement whose nullability facts hold where it starts (CSharpNullability)
         CSharpContext.pushStatement(s);
         try {
@@ -119,6 +120,10 @@ public final class CSharpStatementPrinter {
             // only in a switch expression's block arm, which is a lambda: its value is the lambda's
             case YieldStatement ys -> new OutputBuilderImpl().add(KeywordImpl.RETURN).add(SpaceEnum.ONE)
                     .add(CSharpExpressionPrinter.print(ys.expression(), q)).add(SymbolEnum.SEMICOLON);
+            // an assignment of a field a mapping leaves out (remove): left out too
+            case ExpressionAsStatement es when es.expression() instanceof Assignment a
+                                               && a.variableTarget() instanceof FieldReference fr
+                                               && CSharpContext.libraries().removes(fr.fieldInfo()) -> new OutputBuilderImpl();
             case ExpressionAsStatement es -> new OutputBuilderImpl()
                     .add(CSharpExpressionPrinter.printStatement(es.expression(), q)).add(SymbolEnum.SEMICOLON);
             case LocalVariableCreation lvc when discard(lvc) -> new OutputBuilderImpl().add(text("_"))
@@ -146,6 +151,8 @@ public final class CSharpStatementPrinter {
                     ? new OutputBuilderImpl().add(KeywordImpl.CONTINUE).add(SymbolEnum.SEMICOLON)
                     : jump(continueLabel(cs.goToLabel()));
             case EmptyStatement es -> new OutputBuilderImpl().add(SymbolEnum.SEMICOLON);
+            // fixed (int* p = &a[0]) { ... }, in an unsafe context (maddi#239)
+            case FixedStatement fx -> fixedStatement(fx, q);
             case SynchronizedStatement ss -> new OutputBuilderImpl().add(CSharpKeyword.LOCK).add(SpaceEnum.ONE)
                     .add(parenthesized(ss.expression(), q)).add(SpaceEnum.ONE).add(block(ss.block(), q));
             case AssertStatement as -> assertStatement(as, q);
@@ -266,7 +273,10 @@ public final class CSharpStatementPrinter {
             case IN -> "ref readonly ";
             default -> "";
         };
-        b.add(text(ref + (implicitlyTyped(lvc) ? "var" : local(type, q)))).add(SpaceEnum.ONE);
+        // an enum's or a struct's local that a null reaches: X? (CSharpValueNulls), never var, which would be X
+        boolean nullValue = lvc.localVariableStream().anyMatch(CSharpValueNulls::nullable);
+        b.add(text(ref + ((implicitlyTyped(lvc) || CSharpTypeName.mentionsAnonymous(type)) && !nullValue ? "var"
+                : CSharpValueNulls.declared(nullValue, type, local(type, q))))).add(SpaceEnum.ONE);
         return b.add(lvc.localVariableStream().map(v -> {
             OutputBuilder d = new OutputBuilderImpl().add(text(CSharpContext.declare(v.simpleName())));
             CSharpNullability.declared(lvc, v);
@@ -277,7 +287,8 @@ public final class CSharpStatementPrinter {
             }
             if (init != null && !init.isEmpty()) {
                 d.add(SymbolEnum.assignment("=")).add(CSharpNullability.initializer(lvc, v, init,
-                        CSharpExpressionPrinter.initializer(init, v == lv ? type : v.parameterizedType(), q)));
+                        CSharpExpressionPrinter.initializer(init, CSharpValueNulls.target(v == lv ? type
+                                : v.parameterizedType(), nullValue), q)));
             }
             return d;
         }).collect(OutputBuilderImpl.joining(SymbolEnum.COMMA)));
@@ -297,6 +308,12 @@ public final class CSharpStatementPrinter {
             return null;
         }
         ParameterizedType actual = CSharpExpressionPrinter.unwrap(init).parameterizedType();
+        // Iterator iter = new DatasetIterator() of an Iterator<Map.Entry<String, String>> (iText styled-xml-parser's
+        // jsoup Attributes.Dataset): the supertype as the initializer's type has it (CS0029)
+        if (actual != null && actual.arrays() == 0 && declared.arrays() == 0 && actual.typeInfo() != null
+            && !declared.typeInfo().equals(actual.typeInfo())) {
+            actual = CstSupertypes.asSeen(actual, declared.typeInfo());
+        }
         if (actual == null || actual.arrays() != declared.arrays() || !declared.typeInfo().equals(actual.typeInfo())
             || actual.parameters().size() != declared.typeInfo().typeParameters().size()
             || !CSharpExpressionPrinter.writable(actual, List.of())) {
@@ -502,7 +519,7 @@ public final class CSharpStatementPrinter {
         }
     }
 
-    private static boolean implicitlyTyped(LocalVariableCreation lvc) {
+    static boolean implicitlyTyped(LocalVariableCreation lvc) {
         if (!lvc.otherLocalVariables().isEmpty()) return false;
         LocalVariable lv = lvc.localVariable();
         Expression init = lv.assignmentExpression();
@@ -573,6 +590,18 @@ public final class CSharpStatementPrinter {
         String name = CSharpContext.declare(lv.simpleName());
         CSharpNullability.declared(fe, lv);
         return text(type + " " + name);
+    }
+
+    // its pointer variables in scope in its body only, as a for statement's
+    private static OutputBuilder fixedStatement(FixedStatement fx, Qualification q) {
+        CSharpContext.enterScope(Set.of());
+        try {
+            return new OutputBuilderImpl().add(text("fixed")).add(SpaceEnum.ONE).add(SymbolEnum.LEFT_PARENTHESIS)
+                    .add(declaration(fx.declaration(), q)).add(SymbolEnum.RIGHT_PARENTHESIS).add(SpaceEnum.ONE)
+                    .add(block(fx.block(), q));
+        } finally {
+            CSharpContext.exitScope();
+        }
     }
 
     private static OutputBuilder forStatement(ForStatement fs, String continueLabel, Qualification q) {
@@ -706,9 +735,12 @@ public final class CSharpStatementPrinter {
             // a block arm's statements are the section's
             List<Statement> statements = body instanceof Block block
                     ? CstQueries.own(block.statements()) : List.of(body);
+            // the labels first: they declare the pattern variable the statements use, case IMethodSymbol method2
+            // (Jint's ParseContext, where each arm's is called method)
+            List<OutputBuilder> labels = entryLabels(entry, q);
             List<OutputBuilder> lines = new ArrayList<>(statements.stream().map(s -> print(s, q)).toList());
             if (!endsInJump(statements)) lines.add(new OutputBuilderImpl().add(KeywordImpl.BREAK).add(SymbolEnum.SEMICOLON));
-            sections.add(section(entryLabels(entry, q), lines));
+            sections.add(section(labels, lines));
         }
         return switchStatement(sw.expression(), sections, q);
     }

@@ -45,38 +45,51 @@ import io.codelaser.maddi.cst.impl.type.ParameterizedTypeImpl;
 public class AnnotationExpressionImpl extends ExpressionImpl implements AnnotationExpression {
     private final TypeInfo typeInfo;
     private final List<KV> keyValuePairs;
+    private final List<ParameterizedType> typeArguments;
 
     public AnnotationExpressionImpl(List<Comment> comments, Source source, TypeInfo typeInfo, List<KV> keyValuePairs) {
+        this(comments, source, typeInfo, keyValuePairs, List.of());
+    }
+
+    public AnnotationExpressionImpl(List<Comment> comments, Source source, TypeInfo typeInfo, List<KV> keyValuePairs,
+                                    List<ParameterizedType> typeArguments) {
         super(comments, source, 1 + keyValuePairs.stream().mapToInt(kv -> kv.value().complexity()).sum());
         this.typeInfo = Objects.requireNonNull(typeInfo);
         this.keyValuePairs = Objects.requireNonNull(keyValuePairs);
+        this.typeArguments = Objects.requireNonNull(typeArguments);
     }
 
     @Override
     public boolean equals(Object object) {
         if (!(object instanceof AnnotationExpression that)) return false;
-        return Objects.equals(typeInfo, that.typeInfo()) && Objects.equals(keyValuePairs, that.keyValuePairs());
+        return Objects.equals(typeInfo, that.typeInfo()) && Objects.equals(keyValuePairs, that.keyValuePairs())
+               && Objects.equals(typeArguments, that.typeArguments());
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(typeInfo, keyValuePairs);
+        return Objects.hash(typeInfo, keyValuePairs, typeArguments);
     }
 
     @Override
     public AnnotationExpression withKeyValuePair(String key, Expression value) {
         return new AnnotationExpressionImpl(comments(), source(), typeInfo,
-                Stream.concat(Stream.of(new KVI(key, value)), keyValuePairs.stream()).toList());
+                Stream.concat(Stream.of(new KVI(key, value)), keyValuePairs.stream()).toList(), typeArguments);
     }
 
     @Override
     public Expression withSource(Source source) {
-        return new AnnotationExpressionImpl(comments(), source, typeInfo, keyValuePairs);
+        return new AnnotationExpressionImpl(comments(), source, typeInfo, keyValuePairs, typeArguments);
     }
 
     @Override
     public TypeInfo typeInfo() {
         return typeInfo;
+    }
+
+    @Override
+    public List<ParameterizedType> typeArguments() {
+        return typeArguments;
     }
 
     @Override
@@ -169,6 +182,13 @@ public class AnnotationExpressionImpl extends ExpressionImpl implements Annotati
     public static class Builder extends ElementImpl.Builder<AnnotationExpression.Builder> implements AnnotationExpression.Builder {
         private TypeInfo typeInfo;
         private List<KV> keyValuePairs;
+        private List<ParameterizedType> typeArguments = List.of();
+
+        @Override
+        public AnnotationExpression.Builder setTypeArguments(List<ParameterizedType> typeArguments) {
+            this.typeArguments = List.copyOf(typeArguments);
+            return this;
+        }
 
         @Override
         public AnnotationExpression.Builder addKeyValuePair(String key, Expression value) {
@@ -199,7 +219,7 @@ public class AnnotationExpressionImpl extends ExpressionImpl implements Annotati
         @Override
         public AnnotationExpression build() {
             return new AnnotationExpressionImpl(comments, source, typeInfo,
-                    keyValuePairs == null ? List.of() : List.copyOf(keyValuePairs));
+                    keyValuePairs == null ? List.of() : List.copyOf(keyValuePairs), typeArguments);
         }
     }
 
@@ -311,8 +331,11 @@ public class AnnotationExpressionImpl extends ExpressionImpl implements Annotati
         ParameterizedType tpt = translationMap.translateType(pt);
         List<KV> newKv = keyValuePairs.stream()
                 .map(kv -> kv.translate(translationMap)).collect(translationMap.toList(keyValuePairs));
-        if (pt != tpt || newKv != keyValuePairs) {
-            AnnotationExpression result = new AnnotationExpressionImpl(comments(), source(), tpt.typeInfo(), newKv);
+        List<ParameterizedType> newArguments = typeArguments.stream().map(translationMap::translateType)
+                .collect(translationMap.toList(typeArguments));
+        if (pt != tpt || newKv != keyValuePairs || newArguments != typeArguments) {
+            AnnotationExpression result = new AnnotationExpressionImpl(comments(), source(), tpt.typeInfo(), newKv,
+                    newArguments);
             return translationMap.postTranslationHandler(this, result);
         }
         return this;
@@ -323,6 +346,7 @@ public class AnnotationExpressionImpl extends ExpressionImpl implements Annotati
         // once per instance and rewire: an annotation is a DetailedSources key too (InfoMapView#rewired)
         return infoMap.rewired(this, () -> new AnnotationExpressionImpl(rewireComments(infoMap),
                 rewireSource(infoMap), infoMap.typeInfo(typeInfo),
-                keyValuePairs.stream().map(kv -> kv.rewire(infoMap)).toList()));
+                keyValuePairs.stream().map(kv -> kv.rewire(infoMap)).toList(),
+                typeArguments.stream().map(pt -> pt.rewire(infoMap)).toList()));
     }
 }

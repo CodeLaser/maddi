@@ -173,7 +173,7 @@ final class CSharpCheck {
     private List<Path> sources(CSharpProgram.Policy policy, LibraryMapping.Requirements requirements)
             throws IOException {
         String key = requirements.sources().stream().map(LibraryMapping.Source::fileName).sorted().toList()
-                .toString();
+                + " " + policy.bytes();
         List<Path> sources = sourceSets.get(key);
         if (sources == null) {
             Path dir = Path.of("build/csharp-samples/lib-" + sourceSets.size());

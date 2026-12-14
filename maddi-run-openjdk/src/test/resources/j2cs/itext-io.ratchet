@@ -1,0 +1,56 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=io/main: itext-core's io module printed as C# by maddi-cst-print-csharp
+# and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc). Lower is better for printerCrashes,
+# syntaxErrors, unmappedJdkUses and errors, higher for syntaxCleanFiles and compilingFiles; `types` must not move.
+# Write a better value here in the commit that earns it.
+#
+# 2026-12-05, first record (CodeLaser/maddi#245): the default translation, none of iText's sharpen configuration.
+# 115 of 225 files compile; 822 errors. Many of them are commons' types (Commons, StringNormalizer, LazyLogger,
+# FileUtil, MessageFormatUtil, Tuple2, ITextException): io is judged alone, and commons is on the Java class path
+# but not in the C# compilation.
+# 2026-12-05, withUpstream: commons translated and compiled with io, not counted: 152 files compile; errors 822 -> 389.
+# The 221 CS0029 went with the commons errors. What remains: java.io/java.nio/java.net types without a mapping
+# (EOFException, ByteBuffer, StringTokenizer, URLConnection, Inflater), 56 CS0104 ambiguous references, 43 CS0534.
+# 2026-12-06, char constants narrowed to byte and ByteArrayInputStream's reads: errors 388.
+# 2026-12-06, a library type whose name is ambiguous written with its namespace (System.IO.IOException): 165 compile, errors 306.
+# 2026-12-06, a stream's close() as Close(), write(int) of its operand: 166 compile, errors 297.
+# 2026-12-06, getMessage() as Message, JDK rows (UTF_16BE, Double.valueOf(String), Character surrogates,
+# StringBuilder.getChars): 169 compile, errors 287, unmapped uses 265.
+# 2026-12-06, RandomAccessFile as a FileStream, StringBuilder.getChars: 171 compile, errors 284, unmapped uses 254.
+# 2026-12-06, InflaterInputStream as a ZLibStream: 172 compile, errors 281, unmapped uses 252.
+# 2026-12-06, the bases of an exposed nested type public, a typed lambda's parameter as the type argument:
+# 174 compile, errors 277.
+# 2026-12-06, f325179df: the JDK rows of the kernel work (charset names, parseInt with a radix, ...): errors 275.
+# 2026-12-07, 7574abf4e: StringTokenizer as the compatibility library's JavaStringTokenizer (67bd7add0, 74 of the
+# unmapped uses), Character.UnicodeScript: 178 compile, errors 263, unmapped uses 178.
+# 2026-12-07, 2f0d74a90: errors 261, unmapped uses 174; likely the Charset rows (forName, name, CharsetEncoder).
+# 2026-12-07, ca6a21a20: errors 257, unmapped uses 171; likely the Integer.valueOf, Float.valueOf and exception rows.
+# 2026-12-07, 38fc0c25c: compilingFiles 178 -> 184, unmappedJdkUses 171 -> 170, errors 257 -> 231: likely the String
+# constructors of bytes, a static method called through this, Pattern.split and Charset.newDecoder
+# (e7aca441a..38fc0c25c).
+# 2026-12-07, e7227477a: DataOutputStream JavaCompat's: unmapped 169, errors 230.
+# 2026-12-07, 2de088970: compilingFiles 184 -> 185, unmappedJdkUses 169 -> 160, errors 230 -> 221: likely Character's
+# code points, binarySearch and Thread's start and join.
+# 2026-12-07, fcba60374: compilingFiles 185 -> 199, unmappedJdkUses 160 -> 117, errors 221 -> 99: likely the Java stream bases (JavaInputStream, JavaOutputStream, Filter, Buffered), array reads -1 at the end, ByteBuffer,
+# EOFException, readers that mark.
+# 2026-12-07, fc6691455: compilingFiles 199 -> 202, unmappedJdkUses 117 -> 113, errors 99 -> 87: likely JavaCompat's Date, Calendar and TimeZone, MessageDigest, Deflater and DeflaterOutputStream.
+# 2026-12-08, ca89c9047: compilingFiles 202 -> 203, unmappedJdkUses 113 -> 111, errors 87 -> 85: likely JavaCompat's SAX over XmlReader
+# and DOM's short node types, DocumentType, ProcessingInstruction, isEqualNode, setAttributeNS.
+# 2026-12-08, d6b5562a7: compilingFiles 203 -> 210, unmappedJdkUses 111 -> 88, errors 85 -> 62: likely GetTypeValue (kernel's PdfObject),
+# Java's ByteArrayOutputStream, DecimalFormat.applyPattern, Character/signum/Modifier/FileFilter, FileChannel.
+# 2026-12-08, 023f802b7: compilingFiles 210 -> 212, unmappedJdkUses 88 -> 78, errors 62 -> 58: likely java.util.Properties
+# (CjkResourceLoader) and java.util.logging (d239b566f, 64c965d37), not bisected.
+# 2026-12-08, f6468abb5: unmappedJdkUses 78 -> 76, errors 58 -> 56, likely one of the JDK mappings since 023f802b7
+# (not bisected).
+# 2026-12-08, 22b077bb2: unmappedJdkUses 76 -> 75, errors 56 -> 55: likely URI.resolve (UrlUtil); not bisected.
+# 2026-12-08, aef42bd90: compilingFiles 212 -> 220, unmappedJdkUses 75 -> 39, errors 55 -> 21: likely URLConnection and HttpURLConnection,
+# PrivilegedAction, File.toURI, Inflater, toOctalString, DataInput, BufferUnderflowException, getEnumConstants,
+# the anonymous catch variable; not bisected.
+# 2026-12-08, 5e457e740: compilingFiles 220 -> 221, unmappedJdkUses 39 -> 32, errors 21 -> 17: likely CharBuffer, URLConnection's content type guesses
+# and Files' attributes; not bisected.
+types	225
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	225
+compilingFiles	221
+unmappedJdkUses	32
+errors	17

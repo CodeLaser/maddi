@@ -23,6 +23,7 @@ import io.codelaser.maddi.annotation.Fluent;
 import io.codelaser.maddi.annotation.Independent;
 import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.info.InfoMapView;
+import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.translate.TranslationMap;
 
@@ -65,6 +66,14 @@ public interface AnnotationExpression extends Expression {
     TypeInfo typeInfo();
 
     /**
+     * @return the type arguments of a generic attribute, {@code [ProducesResponseType<ProblemDetails>(400)]} (C# 11,
+     * maddi#239); empty for any other.
+     */
+    default List<ParameterizedType> typeArguments() {
+        return List.of();
+    }
+
+    /**
      * @return the {@code key = value} attributes, in order.
      */
     List<KV> keyValuePairs();
@@ -87,6 +96,10 @@ public interface AnnotationExpression extends Expression {
 
         @Fluent
         Builder setTypeInfo(TypeInfo typeInfo);
+
+        /** The type arguments of a generic attribute ({@link AnnotationExpression#typeArguments()}). */
+        @Fluent
+        Builder setTypeArguments(List<ParameterizedType> typeArguments);
 
         AnnotationExpression build();
     }

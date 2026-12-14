@@ -156,8 +156,9 @@ public class TestJavaToCSharpFacts extends CommonJavaToCSharp {
     /**
      * A superclass's method that implements a subclass's interface method is of its override family: the interface's
      * parameter is read-only only when the superclass's is ({@code Scoring.Collect} keeps the {@code ISet} that
-     * {@code Base.Collect} adds to, CS0535 otherwise). A nullable {@code BigInteger} is C#'s struct, without {@code ?}:
-     * {@code BigInteger?} is {@code Nullable<BigInteger>}, which no longer overrides.
+     * {@code Base.Collect} adds to, CS0535 otherwise). A nullable {@code BigInteger}, C#'s struct, is
+     * {@code BigInteger?} in its whole override family ({@link CSharpValueNulls}): {@code Nullable<BigInteger>} on one
+     * side only would no longer override; and its {@code big != null} would always be true.
      */
     @Test
     public void inheritedFamilyAndStructs() {
@@ -183,13 +184,19 @@ public class TestJavaToCSharpFacts extends CommonJavaToCSharp {
                     static final class Score extends Leaf implements Scoring { public int size() { return 0; } }
                     abstract static class Range { abstract boolean contains(BigInteger big); }
                     static final class Big extends Range { boolean contains(BigInteger big) { return big != null; } }
+                    abstract static class Generic<T> { abstract boolean has(T value); }
+                    static final class BigGeneric extends Generic<BigInteger> {
+                        boolean has(BigInteger big) { return big != null; }
+                    }
                 }
                 """);
         contains(cs, "void Collect(ISet<string> set);");
         contains(cs, "public override void Collect(ISet<string> set) { set.Add(\"leaf\"); }");
         assertFalse(cs.contains("IReadOnlySet"), cs);
-        contains(cs, "override bool Contains(BigInteger big)");
-        assertFalse(cs.contains("BigInteger?"), cs);
+        contains(cs, "internal abstract bool Contains(BigInteger? big);");
+        contains(cs, "internal override bool Contains(BigInteger? big) => big != null;");
+        // a generic method's override is of the type argument itself: BigInteger, not BigInteger?
+        contains(cs, "internal override bool Has(BigInteger big)");
     }
 
     /**
@@ -939,6 +946,43 @@ public class TestJavaToCSharpFacts extends CommonJavaToCSharp {
         contains(cs, "into.InsertAll(0, items);");
         contains(cs, "into.PutAll(from);");
         assertTrue(nullableWarnings.isEmpty(), nullableWarnings + "\n" + cs);
+    }
+
+    /**
+     * An unmodified parameter passed to super.addAll in a class that extends ArrayList stays a Collection: the call is
+     * JavaArrayList's virtual AddAll, which takes an ICollection (fernflower's VBStyleCollection.addAllWithKey); the one
+     * only iterated is read-only.
+     */
+    @Test
+    public void readOnlyParameterIntoJavaArrayList() {
+        policy = CSharpProgram.Policy.DEFAULT.withFacts(new CSharpFacts() {
+            @Override
+            public boolean unmodified(ParameterInfo parameter) {
+                return true;
+            }
+        });
+        String cs = translate("Keyed", """
+                package a;
+                import java.util.ArrayList;
+                import java.util.Collection;
+                import java.util.List;
+                class Keyed<E, K> extends ArrayList<E> {
+                    private final List<K> keys = new ArrayList<>();
+                    @Override
+                    public boolean addAll(Collection<? extends E> c) {
+                        for (int i = c.size() - 1; i >= 0; i--) keys.add(null);
+                        return super.addAll(c);
+                    }
+                    void addAllWithKey(Collection<E> elements, Collection<K> keys) {
+                        int index = super.size();
+                        for (K k : keys) index++;
+                        super.addAll(elements);
+                        this.keys.addAll(keys);
+                    }
+                }
+                """);
+        contains(cs, "void AddAllWithKey(ICollection<E> elements, IReadOnlyCollection<K> keys)");
+        contains(cs, "base.AddAll(elements);");
     }
 
     /**

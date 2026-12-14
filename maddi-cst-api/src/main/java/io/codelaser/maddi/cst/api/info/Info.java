@@ -25,6 +25,7 @@ import io.codelaser.maddi.cst.api.element.Comment;
 import io.codelaser.maddi.cst.api.element.CompilationUnit;
 import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.element.JavaDoc;
+import io.codelaser.maddi.cst.api.element.Source;
 import io.codelaser.maddi.cst.api.expression.AnnotationExpression;
 import io.codelaser.maddi.cst.api.translate.TranslationMap;
 
@@ -81,6 +82,27 @@ public interface Info extends Element {
      * Returns the compilation unit that directly or transitively owns this element.
      */
     CompilationUnit compilationUnit();
+
+    /**
+     * The file this element is declared in: the first {@link Source#uri()} from the element outwards (a parameter's
+     * method, a member's type, a nested type's enclosing type), else its compilation unit's URI. For a Java or Kotlin
+     * element that is always its compilation unit's. It differs for a member of a C# partial type declared in another
+     * file than the type's compilation unit; a statement or expression of a body is in its member's file. What shows
+     * an element's position, an IDE or a culprit chain, asks this rather than {@code compilationUnit().uri()}.
+     */
+    default java.net.URI declaredIn() {
+        Source source = source();
+        if (source != null && source.uri() != null) return source.uri();
+        Info outer = switch (this) {
+            case ParameterInfo pi -> pi.methodInfo();
+            case TypeInfo ti -> ti.compilationUnitOrEnclosingType().isRight()
+                    ? ti.compilationUnitOrEnclosingType().getRight() : null;
+            default -> typeInfo();
+        };
+        if (outer != null && outer != this) return outer.declaredIn();
+        CompilationUnit compilationUnit = compilationUnit();
+        return compilationUnit == null ? null : compilationUnit.uri();
+    }
 
     /**
      * This element is declared in a source file that was parsed: the program's own code, which can be edited. False

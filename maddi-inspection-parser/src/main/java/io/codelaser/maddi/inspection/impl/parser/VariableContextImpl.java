@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.variable.FieldReference;
 import io.codelaser.maddi.cst.api.variable.LocalVariable;
@@ -46,6 +47,8 @@ public class VariableContextImpl implements VariableContext {
     private final Map<String, FieldReference> fields;
     private final Map<String, LocalVariable> localVars = new HashMap<>();
     private final Map<String, ParameterInfo> parameters = new HashMap<>();
+    // the method declaring each local of localVars, where known (CodeLaser/maddi#241)
+    private final Map<String, MethodInfo> localOwners = new HashMap<>();
 
     @Override
     public Variable get(String name, boolean complain) {
@@ -83,6 +86,29 @@ public class VariableContextImpl implements VariableContext {
     @Override
     public void add(LocalVariable variable) {
         localVars.put(variable.simpleName(), variable);
+        localOwners.remove(variable.simpleName()); // an owner only through declare()
+    }
+
+    @Override
+    public LocalVariable declare(LocalVariable variable, MethodInfo owner) {
+        LocalVariable declared = variable;
+        if (owner != null && !variable.isUnnamed()) {
+            String name = variable.simpleName();
+            if (get(name, false) instanceof LocalVariable outer) {
+                MethodInfo outerOwner = ownerOf(name);
+                if (outerOwner != null && outerOwner != owner) declared = variable.withShadowIndex(outer.shadowIndex() + 1);
+            }
+        }
+        add(declared);
+        if (owner != null && !variable.isUnnamed()) localOwners.put(variable.simpleName(), owner);
+        return declared;
+    }
+
+    // the method declaring the local that 'name' resolves to, in the order get() resolves; null when not a local's
+    private MethodInfo ownerOf(String name) {
+        if (localVars.containsKey(name)) return localOwners.get(name);
+        if (parameters.containsKey(name) || fields.containsKey(name)) return null;
+        return parentContext instanceof VariableContextImpl parent ? parent.ownerOf(name) : null;
     }
 
     @Override
@@ -93,6 +119,7 @@ public class VariableContextImpl implements VariableContext {
     public void addAll(List<LocalVariable> localVariables) {
         localVariables.forEach(lvr -> {
             localVars.put(lvr.simpleName(), lvr);
+            localOwners.remove(lvr.simpleName());
         });
     }
 

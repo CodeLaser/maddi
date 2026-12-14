@@ -17,7 +17,6 @@
 
 package io.codelaser.maddi.cst.print.kotlin;
 
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -29,6 +28,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import io.codelaser.maddi.cst.api.element.CompilationUnit;
 import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.expression.Assignment;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
@@ -730,8 +730,7 @@ public record KotlinTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
 
     /** Parsed from a {@code .kt} file: printed back in its own shape, not translated from Java's. */
     static boolean fromKotlinSource(TypeInfo typeInfo) {
-        URI uri = typeInfo.compilationUnit().uri();
-        return uri != null && (uri.toString().endsWith(".kt") || uri.toString().endsWith(".kts"));
+        return typeInfo.compilationUnit().language() == CompilationUnit.Language.KOTLIN;
     }
 
     /**

@@ -2,7 +2,7 @@ using Maddi.JavaCompat;
 namespace A;
 public class Bag<T> {
     internal Entry Add(T t) => new Entry(t);
-    internal IJavaIterator<T> cursor() => null;
+    internal IJavaIterator<T> CursorValue() => null;
     internal sealed class Cursor {
         internal Bag<T>.Cursor.Step current;
         internal sealed class Step { }

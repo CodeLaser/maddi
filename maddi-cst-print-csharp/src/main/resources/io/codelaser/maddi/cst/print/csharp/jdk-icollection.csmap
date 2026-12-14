@@ -1,0 +1,12 @@
+# Java's Set as C#'s ICollection, as sharpen has it (itext-dotnet's API): the library option sets=icollection, in
+# front of jdk-bcl.csmap, whose Set is ISet. HashSet and the sorted sets stay what they are. ISet's own members that
+# jdk-bcl.csmap uses are the compatibility library's extensions of ICollection here; add as a value is AddReturning,
+# which asks the set (CSharpBcl).
+mapping jdk:icollection
+
+type java.util.Set -> ICollection using System.Collections.Generic
+
+# UnionWith, ExceptWith, IntersectWith are ISet's
+statement java.util.Set.addAll/1 -> $0.AddAll($1) using Maddi.JavaCompat
+statement java.util.Set.removeAll/1 -> $0.RemoveAllOf($1) using Maddi.JavaCompat
+statement java.util.Set.retainAll/1 -> $0.RetainAll($1) using Maddi.JavaCompat

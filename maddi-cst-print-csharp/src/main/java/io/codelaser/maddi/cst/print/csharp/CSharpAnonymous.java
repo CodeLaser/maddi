@@ -35,6 +35,7 @@ import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.statement.LocalVariableCreation;
+import io.codelaser.maddi.cst.api.statement.TryStatement;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.api.variable.FieldReference;
 import io.codelaser.maddi.cst.api.variable.LocalVariable;
@@ -148,6 +149,9 @@ final class CSharpAnonymous {
     /** Collects the captured locals and parameters; true when the enclosing instance is used. */
     private static boolean captures(TypeInfo anonymous, Map<String, Capture> captures) {
         boolean[] outer = {false};
+        // the names an anonymous class nested in this one declares or takes from this one's code, not from outside
+        Set<String> declaredHere = new HashSet<>();
+        List<TypeInfo> nested = new ArrayList<>();
         // a local of the anonymous class's code is in scope in the method, initializer or field that declares it
         // only: one of the same name elsewhere is a capture
         for (Element element : CstQueries.codeWithSubTypes(anonymous)) {
@@ -160,6 +164,9 @@ final class CSharpAnonymous {
                     lambda.parameters().forEach(p -> insideParameters.add(p.name()));
                 } else if (e instanceof RecordPattern rp && rp.localVariable() != null) {
                     inside.add(rp.localVariable().simpleName());
+                } else if (e instanceof TryStatement.CatchClause cc && cc.catchVariable() != null) {
+                    // catch (Exception e): the clause's own (iText io's BufferCleaner, CS0103 of a captured e)
+                    inside.add(cc.catchVariable().simpleName());
                 }
                 return true;
             });
@@ -181,8 +188,23 @@ final class CSharpAnonymous {
                 } else if (e instanceof MethodCall mc && !mc.methodInfo().isStatic() && mc.objectIsImplicit()
                            && CSharpNames.foreign(mc.methodInfo().typeInfo(), anonymous)) {
                     outer[0] = true;
+                } else if (e instanceof ConstructorCall cc && cc.anonymousClass() != null && cc.anonymousClass() != anonymous) {
+                    nested.add(cc.anonymousClass());
                 }
                 return true;
+            });
+            declaredHere.addAll(inside);
+            declaredHere.addAll(insideParameters);
+        }
+        // an anonymous Iterator in an anonymous Iterable's iterator() (iText sign's SignUtils.getCertificates): what it
+        // captures from outside, the outer one captures too, to pass it on (CS0103 before)
+        anonymous.methods().forEach(m -> m.parameters().forEach(p -> declaredHere.add(p.name())));
+        for (TypeInfo inner : nested) {
+            Map<String, Capture> innerCaptures = new LinkedHashMap<>();
+            // its own use of an enclosing instance may be of this anonymous class's: not propagated
+            captures(inner, innerCaptures);
+            innerCaptures.forEach((name, capture) -> {
+                if (!declaredHere.contains(name)) captures.putIfAbsent(name, capture);
             });
         }
         return outer[0];

@@ -1,0 +1,32 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=layout/main: itext-core's layout module printed as C# by
+# maddi-cst-print-csharp and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc), commons, io and
+# kernel translated and compiled with it, not counted. Lower is better for printerCrashes, syntaxErrors,
+# unmappedJdkUses and errors, higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better
+# value here in the commit that earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at a62267593: the default translation, none of iText's sharpen
+# configuration. 252 of 271 files compile; 176 errors (120 of the names unknown are Character); unmapped uses 116.
+# 2026-12-07, 0750edac3: int constants into char cast, String.getChars, Collections.binarySearch, a mapped namespace's
+# segment as a type name qualified, an abstract Closeable's Dispose(), Enumeration as IJavaEnumeration: 256 compile,
+# errors 150, unmapped uses 111 (Character.UnicodeScript still unmapped).
+# 2026-12-07, 14623bfe6: a null reaching an enum or a struct (CSharpValueNulls), KeyValuePair? of a JavaEntry:
+# 257 compile, errors 148.
+# 2026-12-07, 67bd7add0: Character.UnicodeScript as the compatibility library's JavaUnicodeScript (54bface29), the
+# DOM's NamedNodeMap and StringTokenizer: 265 compile, errors 29, unmapped uses 98. Most of the drop is likely
+# UnicodeScript's (the first record's 120 unknown names were Character). Left: SAX (XMLReader, DefaultHandler,
+# Attributes), CS0535 x9, CS0176 x4.
+# 2026-12-07, a4cd3c014: likely Stack JavaCompat's JavaStack, a List: errors 26.
+# 2026-12-08, ca89c9047: unmappedJdkUses 98 -> 85, errors 26 -> 20: likely JavaCompat's SAX over XmlReader
+# and DOM's short node types, DocumentType, ProcessingInstruction, isEqualNode, setAttributeNS.
+# 2026-12-08, f6468abb5: compilingFiles 265 -> 266, errors 20 -> 8: likely JavaCollection for AbstractCollection
+# (FontSetCollection, 12 of them).
+# 2026-12-08, 22b077bb2: compilingFiles 266 -> 270, errors 8 -> 1: likely nested anonymous captures, Array.Copy hidden by a
+# property, one [Obsolete] for a deprecated field and getter; not bisected.
+# 2026-12-08, 1c53b70c0: compilingFiles 270 -> 271, errors 1 -> 0: likely a method named as a nested type; not bisected.
+types	271
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	271
+compilingFiles	271
+unmappedJdkUses	85
+errors	0

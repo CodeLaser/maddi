@@ -1012,4 +1012,89 @@ public class TestJavaToCSharpBcl extends CommonJavaToCSharp {
         contains(cs, "c.Compare(\"a\", \"bb\")");
         contains(cs, "Func<string> s = new Fixed().Get;");
     }
+
+    private static final String LIBRARY_ENUM = """
+            package com.example;
+            import java.math.RoundingMode;
+            public class Modes {
+                static String name(RoundingMode m) { return m.name(); }
+                static int ordinal(RoundingMode m) { return m.ordinal(); }
+            }
+            """;
+
+    /** A library's enum the mapping names is a C# enum: its name() is ToString(), its ordinal() a cast. */
+    @Test
+    public void libraryEnum() {
+        String cs = translate("Modes", LIBRARY_ENUM);
+        contains(cs, "m.ToString()");
+        contains(cs, "(int) m");
+    }
+
+    /** Collections.binarySearch: found, its index; not found, -(insertion point) - 1, as Java's; with a comparator. */
+    @Test
+    public void binarySearch() {
+        String cs = behaves("binarySearch", """
+                package org.example.bcl;
+                import java.util.ArrayList;
+                import java.util.Collections;
+                import java.util.Comparator;
+                import java.util.List;
+                public class Search {
+                    public static void main(String[] args) {
+                        ArrayList<Integer> numbers = new ArrayList<>(List.of(1, 3, 5, 7));
+                        List<String> words = List.of("c", "b", "a");
+                        System.out.println(Collections.binarySearch(numbers, 5) + " " + Collections.binarySearch(numbers, 4)
+                                           + " " + Collections.binarySearch(numbers, 9) + " " + Collections.binarySearch(numbers, 0)
+                                           + " " + Collections.binarySearch(words, "b", Comparator.reverseOrder()));
+                    }
+                }
+                """);
+        contains(cs, "JavaCollections.BinarySearch(numbers, 5)");
+    }
+
+    /**
+     * An abstract class that implements Closeable and leaves close() to its subclasses (iText's RootElement): C# makes
+     * it declare IDisposable's Dispose() abstract, which the subclass's overrides.
+     */
+    @Test
+    public void abstractCloseable() {
+        String cs = translate("AbstractCloseable", """
+                package com.example;
+                import java.io.Closeable;
+                public class Roots {
+                    public abstract static class Root implements Closeable {
+                        int pages;
+                    }
+                    public static class Doc extends Root {
+                        boolean closed;
+                        @Override public void close() { closed = true; }
+                    }
+                }
+                """);
+        contains(cs, "public abstract void Dispose();");
+        contains(cs, "public override void Dispose()");
+    }
+
+    /** A class of the program that implements Enumeration, raw as iText's TernaryTreeIterator: IJavaEnumeration. */
+    @Test
+    public void ownEnumeration() {
+        String cs = behaves("ownEnumeration", """
+                package org.example.bcl;
+                import java.util.Enumeration;
+                public class Countdown implements Enumeration {
+                    private int n;
+                    public Countdown(int n) { this.n = n; }
+                    @Override public boolean hasMoreElements() { return n > 0; }
+                    @Override public Object nextElement() { return n--; }
+                    static Enumeration of(int n) { return new Countdown(n); }
+                    public static void main(String[] args) {
+                        Enumeration e = of(3);
+                        StringBuilder sb = new StringBuilder();
+                        while (e.hasMoreElements()) sb.append(e.nextElement()).append(' ');
+                        System.out.println(sb);
+                    }
+                }
+                """);
+        contains(cs, "public sealed class Countdown : IJavaEnumeration<object> {");
+    }
 }

@@ -109,6 +109,25 @@ public class TestOneEntryPoint {
     }
 
     /**
+     * The same log level as {@code bin/maddi}: INFO. The Java route lowers logback's root level in RunAnalyzer, but
+     * the mixed route parses before any RunAnalyzer runs, so a mixed run logged at logback's default, DEBUG: every
+     * scanned call of the whole project, gigabytes on a large one (2026-12-06, maddi's own tree).
+     */
+    @Test
+    public void theMixedRouteLogsAtInfo(@TempDir Path tmp) throws Exception {
+        org.slf4j.Logger root = org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        setRootLevel(root, "DEBUG"); // another test in this JVM may already have lowered it through the Java CLI
+        assertTrue(root.isDebugEnabled());
+        Main.execute(concat(kotlinProject(tmp), "--analysis-steps", "prep"));
+        assertFalse(root.isDebugEnabled(), "the mixed route must log at INFO, as bin/maddi does");
+    }
+
+    private static void setRootLevel(org.slf4j.Logger root, String levelName) throws ReflectiveOperationException {
+        Class<?> level = Class.forName("ch.qos.logback.classic.Level");
+        root.getClass().getMethod("setLevel", level).invoke(root, level.getField(levelName).get(null));
+    }
+
+    /**
      * A configuration written from a compile log declares its build files on this CLI too: the globs of
      * {@code --build-files}, hashed, else "none". This driver once wrote {@code inputConfiguration()} directly,
      * so it parsed {@code --build-files} and wrote no {@code buildFiles} key at all.

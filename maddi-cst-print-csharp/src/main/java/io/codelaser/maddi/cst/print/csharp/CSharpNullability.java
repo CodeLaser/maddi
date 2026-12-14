@@ -236,6 +236,12 @@ final class CSharpNullability {
                     .add(CSharpExpressionPrinter.unboxCast(CSharpTypeName.argument(e.parameterizedType(), q), e, q))
                     .add(SymbolEnum.RIGHT_PARENTHESIS);
         }
+        // likewise an enum's or a struct's X? that a null reaches (CSharpValueNulls): ((Script) first).ToString()
+        if (CSharpValueNulls.candidate(e.parameterizedType()) && CSharpValueNulls.read(e)) {
+            return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS)
+                    .add(CSharpExpressionPrinter.unboxCast(CSharpTypeName.of(e.parameterizedType(), q), e, q))
+                    .add(SymbolEnum.RIGHT_PARENTHESIS);
+        }
         OutputBuilder receiver = CSharpExpressionPrinter.receiver(e, q);
         if (!mayBeNull(e)) return receiver;
         return receiver.add(NULL_FORGIVING);

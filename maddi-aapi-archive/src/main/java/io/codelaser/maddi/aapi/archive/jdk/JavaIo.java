@@ -1058,7 +1058,7 @@ public class JavaIo {
     class InvalidObjectException$ {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         InvalidObjectException$(@Nullable java.lang.String p0) { }
-        InvalidObjectException$(@Nullable java.lang.String p0, @Nullable java.lang.Throwable p1) { }
+        InvalidObjectException$(@Nullable java.lang.String p0, @NotModified @Nullable java.lang.Throwable p1) { }
     }
 
     //public java.io.LineNumberReader (shadow created for its nullability, generated)

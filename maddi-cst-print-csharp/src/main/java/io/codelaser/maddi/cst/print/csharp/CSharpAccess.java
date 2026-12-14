@@ -126,8 +126,12 @@ final class CSharpAccess {
         // C#'s nested type is no more visible than the types it is nested in
         if (exposed != Exposure.NONE) type(CstQueries.enclosing(t), x, reached, exposed);
         boolean isPublic = t.typeModifiers().stream().anyMatch(TypeModifier::isPublic);
-        // Java's public method may name a less accessible type, C#'s may not: the type becomes as visible
-        if (exposed == Exposure.PUBLIC && !isPublic) reached.add(new Exposed(t));
+        // Java's public method may name a less accessible type, C#'s may not: the type becomes as visible, and so do
+        // its base class and interfaces (CS0060, CS0061)
+        if (exposed == Exposure.PUBLIC && !isPublic && reached.add(new Exposed(t))) {
+            if (t.parentClass() != null) type(t.parentClass().typeInfo(), x, reached, exposed);
+            t.interfacesImplemented().forEach(i -> type(i.typeInfo(), x, reached, exposed));
+        }
         if (t.typeModifiers().stream().anyMatch(TypeModifier::isPrivate)) {
             TypeInfo owner = CstQueries.enclosing(t);
             if (owner != null && (exposed == Exposure.INTERNAL || !within(x, owner))) reached.add(t);

@@ -1,0 +1,34 @@
+# TestJavaToCSharpItext.sharpen with J2CS_ITEXT_MAIN=styled-xml-parser/main: itext-core's styled-xml-parser module printed as C# by
+# maddi-cst-print-csharp with what iText's own translation knows (ItextSharpen: its namespaces, the files
+# sharpenConfiguration.xml leaves out, itext-dotnet's hand-written C# compiled with the translation and not counted,
+# the src/sharpenconfig directives, sharpen's conventions), the modules it depends on translated with it, judged by
+# Roslyn as the netstandard2.0 build. Lower is better for printerCrashes, syntaxErrors, unmappedJdkUses and errors,
+# higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better value here in the commit that
+# earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at c3545faaf: 15 of the 253 types left out; 213 of 238 files
+# compile, 100 errors: Appendable x27, StringUtil ambiguous between Jsoup.Internal and Commons.Utils x21 (CS0104),
+# Attribute.GetKey x10, CharsetEncoder x6; unmapped uses 59. The first run, at d03353924, before nested types moved
+# to the namespace as sharpen's mapType has them (Token.TokenType, Document.OutputSettings): 210 compile, errors 163.
+# 2026-12-07, 2f0d74a90: Appendable as StringBuilder, CharsetEncoder, jsoup's hand-written Attribute's Key and Value,
+# LinkedList.add maddi's List.Add: 224 compile, errors 42, unmapped uses 20. Left: StringUtil ambiguous x20 (jsoup's
+# and iText.Commons.Utils', both hand-written), PatternSyntaxException, string.regionMatches.
+# 2026-12-07, 5aa7ba9d1: the hand-written C#'s type names with their namespaces (name ... using), so jsoup's
+# left-out StringUtil is written qualified beside iText.Commons.Utils': errors 23. Left: PatternSyntaxException x3,
+# string.regionMatches x3, Regex.compile, PartialClone x2, the AttributesStubs' Iterator.
+# 2026-12-07, 5a24d8eaf: a template's ambiguous leading type qualified (iText.Commons.Utils.StringUtil.Split),
+# String.regionMatches, Pattern.compile with flags: 226 compile, errors 17, unmapped uses 15.
+# 2026-12-07, ca6a21a20: Float.valueOf, Integer.valueOf radix, isSpaceChar, PatternSyntaxException and
+# MalformedURLException, partialClone's calls MemberwiseClone(), Attributes qualified beside Element.Attributes():
+# 233 compile, errors 7, unmapped uses 7. Left: the AttributesStubs' Iterator (IAttributes), IdentityDictionary.Put,
+# IList where an IReadOnlyCollection is expected (x2).
+# 2026-12-07, d194c5563: an Iterable interface declares no Iterator() under iterators=ienumerator (the AttributesStubs'
+# GetEnumerator() is IEnumerable's), emptyIterator an empty enumerator, IdentityDictionary keeps maddi's Map rules,
+# an IList into IReadOnlyCollection AsReadOnlyList(): 238 compile, errors 0. The module compiles whole.
+types	253
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	238
+compilingFiles	238
+unmappedJdkUses	7
+errors	0

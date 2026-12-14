@@ -39,8 +39,12 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
 
     @Override
     public OutputBuilder print(Qualification q, boolean asParameterInRecordDeclaration) {
-        String type = CSharpTypeName.declared(fieldInfo.type(), CSharpContext.program().readOnly(fieldInfo),
-                CSharpContext.program().facts().nullable(fieldInfo), q);
+        if (!CSharpContext.printing()) {
+            return CSharpContext.scoped(CSharpProgram.NONE, () -> print(q, asParameterInRecordDeclaration));
+        }
+        String type = CSharpValueNulls.declared(CSharpValueNulls.nullable(fieldInfo), fieldInfo.type(),
+                CSharpTypeName.declared(fieldInfo.type(), CSharpContext.program().readOnly(fieldInfo),
+                        CSharpContext.program().facts().nullable(fieldInfo), q));
         String name = CSharpNames.field(fieldInfo);
         if (asParameterInRecordDeclaration) return new OutputBuilderImpl().add(new TextImpl(type + " " + name));
 
@@ -66,7 +70,7 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
                                                           || CSharpInner.initializedInConstructor(fieldInfo.owner()));
         if (fieldInfo.initializer() != null && !fieldInfo.initializer().isEmpty() && !inConstructor) {
             b.add(SymbolEnum.assignment("=")).add(CSharpExpressionPrinter.initializer(fieldInfo.initializer(),
-                    fieldInfo.type(), q));
+                    CSharpValueNulls.target(fieldInfo.type(), CSharpValueNulls.nullable(fieldInfo)), q));
         }
         return b.add(SymbolEnum.SEMICOLON);
     }
@@ -95,7 +99,9 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
         OutputBuilder b = new OutputBuilderImpl()
                 .add(CSharpAttributes.uses(f.annotations(), LibraryMapping.Target.FIELD, q, true))
                 .add("public".equals(access) ? libraryAttributes(f, SpaceEnum.NEWLINE) : new OutputBuilderImpl())
-                .add(CSharpAttributes.uses(getterAnnotations.stream().filter(CSharpAttributes::onProperty).toList(),
+                // a @Deprecated field and getter (iText layout's BackgroundImage): one [Obsolete] (CS0579)
+                .add(CSharpAttributes.uses(getterAnnotations.stream().filter(CSharpAttributes::onProperty)
+                        .filter(a -> f.annotations().stream().noneMatch(fa -> fa.typeInfo() == a.typeInfo())).toList(),
                         LibraryMapping.Target.FIELD, q, true));
         String onGet = CSharpAttributes.uses(getterAnnotations.stream().filter(a -> !CSharpAttributes.onProperty(a))
                 .toList(), LibraryMapping.Target.METHOD, q, false).toString();
@@ -111,11 +117,13 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
         // a getter that code outside the program may override, as the policy has it: a virtual property
         String inheritance = CSharpModifiers.inheritance(property.getter(), f.owner());
         String modifiers = inheritance == null ? access : access + " " + inheritance;
-        b.add(new TextImpl(modifiers + " " + CSharpTypeName.declared(f.type(), CSharpContext.program().readOnly(f),
-                        CSharpContext.program().facts().nullable(f), q))).add(SpaceEnum.ONE)
+        b.add(new TextImpl(modifiers + " " + CSharpValueNulls.declared(CSharpValueNulls.nullable(f), f.type(),
+                        CSharpTypeName.declared(f.type(), CSharpContext.program().readOnly(f),
+                        CSharpContext.program().facts().nullable(f), q)))).add(SpaceEnum.ONE)
                 .add(new TextImpl(property.name() + " " + accessors));
         if (f.initializer() != null && !f.initializer().isEmpty() && (f.isStatic() || !CSharpInner.initializedInConstructor(f.owner()))) {
-            b.add(SymbolEnum.assignment("=")).add(CSharpExpressionPrinter.initializer(f.initializer(), f.type(), q))
+            b.add(SymbolEnum.assignment("=")).add(CSharpExpressionPrinter.initializer(f.initializer(),
+                    CSharpValueNulls.target(f.type(), CSharpValueNulls.nullable(f)), q))
                     .add(SymbolEnum.SEMICOLON);
         }
         return b;
@@ -143,9 +151,9 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
                || !fieldInfo.isStatic() && CSharpContext.program().readOnlyStruct(fieldInfo.owner());
     }
 
-    /** A static final primitive or String with a constant initializer. */
+    /** A static final primitive or String with a constant initializer, a primitive cast of one included. */
     static boolean isConst(FieldInfo fieldInfo) {
         return (fieldInfo.isStatic() || fieldInfo.owner().isInterface()) && isFinal(fieldInfo)
-               && CstQueries.constantInitializer(fieldInfo);
+               && CstQueries.constantInitializer(fieldInfo, true);
     }
 }

@@ -1,8 +1,10 @@
 package io.codelaser.maddi.java.openjdk;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import io.codelaser.maddi.cst.api.element.Element;
@@ -39,6 +41,16 @@ public class ElementStack {
      * whole compilation unit. That is precisely how a member class of a method-local class ended the parse with
      * {@code Cannot find element 'Sub' on stack}.
      */
+    /** every element of this name on the stack, the innermost first: the visible one, then those it hides */
+    public List<Element> findAll(String name) {
+        List<Element> all = new ArrayList<>();
+        for (Map<String, Element> map : elementStack.reversed()) {
+            Element v = map.get(name);
+            if (v != null) all.add(v);
+        }
+        return all;
+    }
+
     public Element findOrNull(String name) {
         assert name != null && !name.isBlank();
         for (Map<String, Element> map : elementStack.reversed()) {

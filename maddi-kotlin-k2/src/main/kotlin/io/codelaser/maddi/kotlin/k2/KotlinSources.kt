@@ -27,6 +27,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType
 import org.jetbrains.kotlin.lexer.KtModifierKeywordToken
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.psi.KtModifierListOwner
+import org.jetbrains.kotlin.psi.KtNullableType
 import org.jetbrains.kotlin.psi.KtTypeReference
 import org.jetbrains.kotlin.psi.KtUserType
 
@@ -124,9 +125,17 @@ internal fun Runtime.fieldModifierFor(token: KtModifierKeywordToken): Any? =
  * `TypeInfo` (or `TypeParameter` for a type variable) keyed to its identifier position, plus
  * `TYPE_ARGUMENT_COMMAS` per generic argument list (e.g. the comma in `Map<K, V>`). Shared by KotlinScan
  * (declarations) and KotlinBodyConverter (local variables).
+ *
+ * Each written type is also keyed BY ITSELF, the [ParameterizedType], to its whole text -- `Map<String, Broker>`,
+ * qualifier and arguments included -- as java-openjdk keys it: a refactoring that replaces a written type, or one of
+ * its arguments, splices that span (refactor-base `TypeArgumentSpans`). A nullable type is seen through: its span is
+ * the type's without the `?`, so a replacement keeps it, as the C# front end does for `T?` and `T[]`.
  */
 internal fun DetailedSources.Builder.putTypeReference(runtime: Runtime, type: ParameterizedType, typeReference: KtTypeReference?) {
-    val userType = typeReference?.typeElement as? KtUserType ?: return
+    var element = typeReference?.typeElement
+    while (element is KtNullableType) element = element.innerType
+    val userType = element as? KtUserType ?: return
+    putPsi(runtime, type, userType)
     val referenceExpression = userType.referenceExpression
     type.typeInfo()?.let { putPsi(runtime, it, referenceExpression) }
     type.typeParameter()?.let { putPsi(runtime, it, referenceExpression) }

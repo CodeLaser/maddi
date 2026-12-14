@@ -576,6 +576,13 @@ public class RunRewireTests {
      */
     private static final boolean STRICT_LINKS = Boolean.getBoolean("maddi.rewire.oracleStrictLinks");
     private static final List<String> LINK_SUMMARY_KEYS = List.of("\"methodLinks\":", "\"links\":");
+    /*
+     maddi-mod #224: "variableCauses" is keyed by the variables of the method's link summary, and #158 spells those
+     differently in the two runs. Tolerated on a line whose "methodLinks" differ too: a difference in the causes alone
+     still fails (it found ConstExprent.toString's, a seeded run's missing causes).
+     */
+    private static final List<String> WITH_CAUSES = List.of("\"methodLinks\":", "\"links\":", "\"variableCauses\":");
+    private static final List<String> NOT_METHOD_LINKS = List.of("\"links\":", "\"variableCauses\":");
 
     /* same elements, same lines once the link summaries are taken out */
     static boolean differsOnlyInLinkSummaries(List<String> cold, List<String> warm) {
@@ -583,7 +590,10 @@ public class RunRewireTests {
         for (int i = 0; i < cold.size(); i++) {
             String c = cold.get(i);
             String w = warm.get(i);
-            if (!c.equals(w) && !withoutLinkSummaries(c).equals(withoutLinkSummaries(w))) return false;
+            if (c.equals(w) || withoutLinkSummaries(c).equals(withoutLinkSummaries(w))) continue;
+            if (without(c, WITH_CAUSES).equals(without(w, WITH_CAUSES))
+                && !without(c, NOT_METHOD_LINKS).equals(without(w, NOT_METHOD_LINKS))) continue;
+            return false;
         }
         return true;
     }
@@ -600,6 +610,10 @@ public class RunRewireTests {
      a key is only recognised outside a string. A line it cannot read is returned as is, so that it compares strictly.
      */
     static String withoutLinkSummaries(String line) {
+        return without(line, LINK_SUMMARY_KEYS);
+    }
+
+    private static String without(String line, List<String> keys) {
         StringBuilder sb = new StringBuilder();
         boolean inString = false;
         int i = 0;
@@ -614,7 +628,7 @@ public class RunRewireTests {
             }
             if (ch == '"') {
                 String key = null;
-                for (String k : LINK_SUMMARY_KEYS) if (line.startsWith(k, i)) key = k;
+                for (String k : keys) if (line.startsWith(k, i)) key = k;
                 if (key != null) {
                     int end = valueEnd(line, i + key.length());
                     if (end < 0) return line;

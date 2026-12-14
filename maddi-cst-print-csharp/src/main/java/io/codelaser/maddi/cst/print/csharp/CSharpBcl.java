@@ -17,6 +17,7 @@
 
 package io.codelaser.maddi.cst.print.csharp;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -67,7 +68,8 @@ import io.codelaser.maddi.cst.print.translate.CstQueries;
  *   <li>{@code $0} is the receiver, {@code $1}, {@code $2}, … the arguments, {@code $*} all arguments;</li>
  *   <li>{@code @1}, {@code @2}, … an argument as an operand (in parentheses unless it is an atom);</li>
  *   <li>{@code $1.2} the second argument of the first argument, which is a call ({@code Collectors.joining(sep)});</li>
- *   <li>{@code {R}} the call's return type, {@code {R0}}, {@code {R1}} its type arguments.</li>
+ *   <li>{@code {R}} the call's return type, {@code {R0}}, {@code {R1}} its type arguments, {@code {RE}} the element
+ *   of the array it returns.</li>
  * </ul>
  * Where Java's method returns a value that C#'s does not ({@code Map.put} returns the previous value, C#'s indexer
  * nothing), a rule has a second template for a call whose value is not used: the idiomatic one. The first, for a
@@ -96,7 +98,9 @@ final class CSharpBcl implements LibraryMapping {
     }
 
     private static final Requirements REQUIREMENTS = new Requirements(List.of(),
-            List.of(new Source(CSharpCompat.FILE_NAME, CSharpCompat::source)));
+            List.of(new Source(CSharpCompat.FILE_NAME, CSharpCompat::source),
+                    new Source(CSharpCompat.UNICODE_SCRIPT_FILE_NAME,
+                            () -> CSharpCompat.source(CSharpCompat.UNICODE_SCRIPT_FILE_NAME))));
 
     /** The compatibility library, which the translation calls where it needs Java's behaviour. */
     @Override
@@ -122,6 +126,21 @@ final class CSharpBcl implements LibraryMapping {
         return t.interfacesImplemented().stream()
                 .anyMatch(i -> i.typeInfo() != null && "java.util.Set".equals(i.typeInfo().fullyQualifiedName()));
     }
+
+    /**
+     * A class that implements Java's {@code Map} itself, without a superclass: as one extending {@code AbstractMap}, it
+     * extends the compatibility library's {@code JavaMap}, whose Java methods it overrides ({@link #JAVA_MAP_METHODS}),
+     * its entrySet the abstract {@code JavaEntrySet}.
+     */
+    static boolean directMap(TypeInfo t) {
+        if (t.isInterface() || t.parentClass() != null && !t.parentClass().isJavaLangObject()) return false;
+        return t.interfacesImplemented().stream()
+                .anyMatch(i -> i.typeInfo() != null && "java.util.Map".equals(i.typeInfo().fullyQualifiedName()));
+    }
+
+    /** The Java methods JavaMap declares, abstract or virtual: name/parameter count. */
+    static final Set<String> JAVA_MAP_METHODS = Set.of("entrySet/0", "put/2", "get/1", "containsKey/1",
+            "containsValue/1", "remove/1", "size/0", "isEmpty/0", "clear/0");
 
     /** The Java methods JavaSet declares, abstract or virtual: name/parameter count. */
     static final Set<String> JAVA_SET_METHODS = Set.of("iterator/0", "size/0", "isEmpty/0", "contains/1", "add/1",
@@ -169,13 +188,34 @@ final class CSharpBcl implements LibraryMapping {
      */
     @Override
     public String overrideName(MethodInfo method) {
+        // a direct Map implementation's entrySet() is JavaMap's JavaEntrySet, as an AbstractMap subclass's
+        if ("entrySet".equals(method.name()) && method.parameters().isEmpty() && !method.isStatic()
+            && directMap(method.typeInfo())) {
+            return "JavaEntrySet";
+        }
         return ROWS.overrideName(method);
+    }
+
+    @Override
+    public String overrideNameOf(MethodInfo libraryMethod) {
+        return ROWS.overrideNameOf(libraryMethod);
+    }
+
+    /** The BCL property a translated method that overrides a JDK one is: {@code getMessage()} is {@code Message}. */
+    @Override
+    public String overrideProperty(MethodInfo method) {
+        return ROWS.overrideProperty(method);
     }
 
     /** The names of the BCL types the translation uses, and the System types any C# code may name. */
     @Override
     public Set<String> typeNames() {
         return ROWS.typeNames();
+    }
+
+    @Override
+    public Map<String, Set<String>> typeNamespaces() {
+        return ROWS.typeNamespaces();
     }
 
     /**
@@ -221,8 +261,19 @@ final class CSharpBcl implements LibraryMapping {
 
     private static final Map<String, Chooser> CHOOSERS = new HashMap<>();
 
+    /** The member keys whose rule is chosen per call ({@link CSharpLibraries#jdkChooserKeys}). */
+    static Set<String> chooserKeys() {
+        return Set.copyOf(CHOOSERS.keySet());
+    }
+
     private static void chooser(String key, Chooser chooser) {
         CHOOSERS.put(key, chooser);
+    }
+
+    /** {@code HashCode.Combine(a, b)}, nested beyond its eight arguments. */
+    private static String combined(List<String> values) {
+        if (values.size() <= 8) return "HashCode.Combine(" + String.join(", ", values) + ")";
+        return "HashCode.Combine(" + combined(values.subList(0, 7)) + ", " + combined(values.subList(7, values.size())) + ")";
     }
 
     private static Rule rule(String value, String... namespaces) {
@@ -241,22 +292,53 @@ final class CSharpBcl implements LibraryMapping {
         // a read-only collection (CSharpReadOnly) has LINQ's Contains
         // a Collection<?> or Set<?> is C#'s non-generic IEnumerable, which has no Count: the compatibility library's
         // Size and IsEmpty, and its Contains over objects (CodeLaser/maddi#191)
-        chooser("java.util.Collection.size/0", (method, call) -> nonGenericReceiver(call)
+        // a program class that extends AbstractCollection or AbstractSet, JavaCollection or JavaSet: their Java
+        // methods, as ICollection's Count is explicit there
+        chooser("java.util.Collection.size/0", (method, call) -> nonGenericReceiver(call) || javaCollectionReceiver(call)
                 ? rule("$0.Size()", COMPAT) : rule("$0.Count"));
-        chooser("java.util.Collection.isEmpty/0", (method, call) -> nonGenericReceiver(call)
+        chooser("java.util.Collection.isEmpty/0", (method, call) -> nonGenericReceiver(call) || javaCollectionReceiver(call)
                 ? rule("$0.IsEmpty()", COMPAT) : rule("$0.Count == 0"));
-        chooser("java.util.Collection.contains/1", (method, call) -> nonGenericReceiver(call)
+        chooser("java.util.Collection.contains/1", (method, call) -> nonGenericReceiver(call) || javaCollectionReceiver(call)
                 ? rule("$0.Contains($1)", COMPAT) : objectArgument(call) && !readOnlyReceiver(call)
                 ? rule("$0.ContainsObject($1)", COMPAT) : readOnlyReceiver(call)
                 ? rule("$0.Contains($1)", LINQ) : rule("$0.Contains($1)"));
         // add(E) is a value in Java, always true on a List; C#'s List.Add and ICollection.Add are void, a set's Add
         // is the boolean: the compatibility library's AddReturning where the value is used
-        chooser("java.util.Collection.add/1", (method, call) -> call != null && !setReceiver(call) && valueUsed(call)
+        // (sets=icollection: a Set is an ICollection too, AddReturning asks the set)
+        chooser("java.util.Collection.add/1", (method, call) -> call != null && !(setReceiver(call) && setsAreISets(call))
+                                                                  && valueUsed(call)
                 ? rule("$0.AddReturning($1)", COMPAT) : rule("$0.Add($1)"));
+        // formatter.parse(text, LocalDateTime::from): the query's type's ParseExact with the formatter's pattern
+        chooser("java.time.format.DateTimeFormatter.parse/2", (method, call) -> {
+            String fqn = call == null || call.parameterizedType() == null || call.parameterizedType().typeInfo() == null
+                    ? "" : call.parameterizedType().typeInfo().fullyQualifiedName();
+            String type = switch (fqn) {
+                case "java.time.LocalDate" -> "DateOnly";
+                case "java.time.LocalTime" -> "TimeOnly";
+                default -> "DateTime";
+            };
+            return rule(type + ".ParseExact($1, $0, CultureInfo.InvariantCulture)", SYSTEM, "System.Globalization");
+        });
+        // formatter.format(temporal): the temporal's ToString with the pattern; an X? cast to its value type
+        chooser("java.time.format.DateTimeFormatter.format/1", (method, call) -> {
+            ParameterizedType t = call == null || call.parameterExpressions().isEmpty() ? null
+                    : call.parameterExpressions().getFirst().parameterizedType();
+            String type = t == null || t.typeInfo() == null ? null : switch (t.typeInfo().fullyQualifiedName()) {
+                case "java.time.LocalDate" -> "DateOnly";
+                case "java.time.LocalTime" -> "TimeOnly";
+                case "java.time.LocalDateTime" -> "DateTime";
+                case "java.time.Instant", "java.time.OffsetDateTime", "java.time.ZonedDateTime" -> "DateTimeOffset";
+                default -> null;
+            };
+            return type == null ? rule("$1.ToString($0, CultureInfo.InvariantCulture)", "System.Globalization")
+                    : rule("((" + type + ") $1).ToString($0, CultureInfo.InvariantCulture)", SYSTEM, "System.Globalization");
+        });
         // toArray(new T[0]), or of the list's size: a new array of the elements, LINQ's; toArray(a) of an array that
         // exists, Java's rule of filling it when it holds them, the compatibility library's
+        // A list of Certificates into new X509Certificate[0], which Java checks element by element: Cast<X509Certificate>
         chooser("java.util.Collection.toArray/1", (method, call) -> call == null || arrayCreationArgument(call, 0)
-                ? rule("$0.ToArray()", LINQ) : rule("$0.ToArray($1)", COMPAT));
+                ? rule(narrowedArray(call) ? "$0.Cast<{RE}>().ToArray()" : "$0.ToArray()", LINQ)
+                : rule("$0.ToArray($1)", COMPAT));
         // containsAll(Collection<?>): the argument is C#'s non-generic IEnumerable, without LINQ: the compatibility
         // library's, over objects
         chooser("java.util.Collection.containsAll/1", (method, call) -> nonGenericArgument(call, 0)
@@ -306,18 +388,25 @@ final class CSharpBcl implements LibraryMapping {
                 ? "new List<{R0}>($1)" : "new List<{R0}> { $* }"));
         // a value-type value is null when absent, as Java's Integer; the BCL's GetValueOrDefault is for a concrete
         // dictionary, which is also read-only one; an IDictionary has the compatibility library's Get
-        // a read-only dictionary has the BCL's GetValueOrDefault, a value type's absence is null
+        // a read-only dictionary has the BCL's GetValueOrDefault, a value type's absence is null; GetValueOrDefault is
+        // an extension of System.Collections.Generic, which a file that names no generic type does not import
+        // (iText kernel's PdfStructIdTree)
         chooser("java.util.Map.get/1", (method, call) -> objectArgument(call) && !valueType(call, 1) && !readOnlyReceiver(call)
                 ? nullable("$0.GetObject($1)", COMPAT) : readOnlyReceiver(call)
-                ? rule(valueType(call, 1) ? "($0.ContainsKey($1) ? $0[$1] : ({R}) null)" : "$0.GetValueOrDefault($1)")
+                ? rule(valueType(call, 1) ? "($0.ContainsKey($1) ? $0[$1] : ({R}) null)" : "$0.GetValueOrDefault($1)", GENERIC)
                 : valueType(call, 1) ? nullable("$0.GetValueOrNull($1)", COMPAT)
-                : interfaceTyped(call) ? nullable("$0.Get($1)", COMPAT) : rule("$0.GetValueOrDefault($1)"));
+                : interfaceTyped(call) ? nullable("$0.Get($1)", COMPAT) : rule("$0.GetValueOrDefault($1)", GENERIC));
         // a value type's function gives null to remove, as Java's Integer: the int? variant
         chooser("java.util.Map.computeIfPresent/2", (method, call) -> valueType(call, 1)
                 ? nullable("$0.ComputeIfPresentValue($1, $2)", COMPAT) : nullable("$0.ComputeIfPresent($1, $2)", COMPAT));
         chooser("java.util.Map.getOrDefault/2", (method, call) -> interfaceTyped(call) && !readOnlyReceiver(call)
-                ? rule("$0.GetOrDefault($1, $2)", COMPAT) : rule("$0.GetValueOrDefault($1, $2)"));
+                ? rule("$0.GetOrDefault($1, $2)", COMPAT) : rule("$0.GetValueOrDefault($1, $2)", GENERIC));
         chooser("java.util.Map.of", (method, call) -> rule(mapOf(call)));
+        // EnumSet.of(first, rest), the rest an array: JavaCompat's, the first and the rest's elements
+        chooser("java.util.EnumSet.of", (method, call) -> method.isVarargs() && call != null
+                                                          && call.parameterExpressions().size() == 2
+                                                          && arrayTyped(call.parameterExpressions().get(1))
+                ? rule("JavaEnumSets.Of($1, $2)", COMPAT) : rule("new HashSet<{R0}> { $* }"));
         chooser("java.util.Set.of", (method, call) -> rule(arrayAsVarargs(method, call)
                 ? "new HashSet<{R0}>($1)" : "new HashSet<{R0}> { $* }"));
         chooser("java.util.Arrays.asList/1", (method, call) -> call != null && call.parameterExpressions().size() == 1
@@ -331,9 +420,10 @@ final class CSharpBcl implements LibraryMapping {
         // a boxed number is the value: a cast; a Number is an IConvertible, whose value Convert reads whatever it is
         for (String[] t : new String[][]{{"int", "Int32"}, {"long", "Int64"}, {"double", "Double"}, {"float", "Single"},
                 {"short", "Int16"}, {"byte", "SByte"}}) {
-            String cast = "(" + ("byte".equals(t[0]) ? "sbyte" : t[0]) + ") @0";
+            boolean isByte = "byte".equals(t[0]);
             chooser("java.lang.Number." + t[0] + "Value/0", (method, call) -> numberTyped(call)
-                    ? rule("Convert.To" + t[1] + "($0)", SYSTEM) : rule(cast));
+                    ? rule("Convert.To" + (isByte && CSharpTypeName.unsignedBytes() ? "Byte" : t[1]) + "($0)", SYSTEM)
+                    : rule("(" + (isByte ? CSharpTypeName.byteName() : t[0]) + ") @0"));
         }
 
         // streams
@@ -372,6 +462,14 @@ final class CSharpBcl implements LibraryMapping {
                 + "BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, "
                 + (call != null && call.parameterExpressions().isEmpty() ? "Type.EmptyTypes" : "$*") + ")",
                 REFLECTION, SYSTEM));
+        // HashCode.Combine takes up to eight values: more, Objects.hash of langchain4j's eleven fields, nest (CS1501)
+        chooser("java.util.Objects.hash/1", (method, call) -> {
+            int n = call == null ? 0 : call.parameterExpressions().size();
+            if (n <= 8) return rule("HashCode.Combine($*)", SYSTEM);
+            List<String> values = new ArrayList<>();
+            for (int i = 1; i <= n; i++) values.add("$" + i);
+            return rule(combined(values), SYSTEM);
+        });
         chooser("java.lang.reflect.Constructor.newInstance/1", (method, call) -> rule(
                 call != null && call.parameterExpressions().isEmpty() ? "$0.Invoke(null)" : "$0.Invoke(new object[] { $* })"));
         chooser("java.lang.reflect.Method.invoke/2", (method, call) -> rule(call != null && call.parameterExpressions().size() == 1
@@ -387,6 +485,8 @@ final class CSharpBcl implements LibraryMapping {
     /** The rule of a call of {@code method} (null: the call of a method reference, or none); null when there is none. */
     @Override
     public Rule call(MethodInfo method, MethodCall call) {
+        // the most specific method first, its rule and then its compatibility class's PascalCase: a supertype's rule
+        // may be written for the supertype's C# type (Number.doubleValue's cast is no AtomicInteger's DoubleValue())
         for (MethodInfo candidate : candidates(method)) {
             TypeInfo owner = candidate.typeInfo();
             String base = owner.fullyQualifiedName() + "." + candidate.name();
@@ -395,11 +495,13 @@ final class CSharpBcl implements LibraryMapping {
                 Rule rule = rule(key, method, call);
                 if (rule != null) return rule;
             }
-            TypeMapping mapping = ROWS.type(owner);
+            // a compatibility class's guess is for its own methods, as in CSharpMappingFile.call; not for Object's
+            // equals, hashCode and toString, which C# names Equals, GetHashCode and ToString (Object's rows)
+            TypeMapping mapping = candidate == method && !objectOverridable(candidate) ? ROWS.type(owner) : null;
             if (mapping != null && mapping.compat()) {
                 // a compatibility class has the Java members, in PascalCase
                 String name = CSharpNames.pascal(candidate.name());
-                return rule(candidate.isStatic() ? mapping.template() + "." + name + "($*)" : "$0." + name + "($*)",
+                return rule(candidate.isStatic() ? CSharpTypeName.qualified(mapping) + "." + name + "($*)" : "$0." + name + "($*)",
                         COMPAT);
             }
         }
@@ -462,6 +564,22 @@ final class CSharpBcl implements LibraryMapping {
     }
 
     /** Argument {@code index} creates an array, {@code new T[0]}, {@code new T[list.size()]}. */
+    /** toArray(new X[0]) of a collection of a supertype of X: C#'s ToArray is of the collection's element. */
+    private static boolean narrowedArray(MethodCall call) {
+        if (call == null || call.object() == null || call.object().parameterizedType() == null
+            || call.parameterizedType() == null || call.parameterizedType().arrays() != 1) {
+            return false;
+        }
+        List<ParameterizedType> elements = call.object().parameterizedType().parameters();
+        if (elements.size() != 1) return false;
+        ParameterizedType from = elements.getFirst();
+        ParameterizedType to = call.parameterizedType().copyWithOneFewerArrays();
+        return from.typeInfo() != null && to.typeInfo() != null && from.typeInfo() != to.typeInfo()
+               && from.arrays() == 0 && to.arrays() == 0 && !from.isTypeParameter() && !to.isTypeParameter()
+               && !from.isPrimitiveExcludingVoid() && !to.isPrimitiveExcludingVoid()
+               && !from.isBoxedExcludingVoid() && !to.isBoxedExcludingVoid();
+    }
+
     private static boolean arrayCreationArgument(MethodCall call, int index) {
         if (call.parameterExpressions().size() <= index) return false;
         Expression e = CSharpExpressionPrinter.unwrap(call.parameterExpressions().get(index));
@@ -474,6 +592,15 @@ final class CSharpBcl implements LibraryMapping {
         MethodInfo m = call.methodInfo();
         return Stream.concat(Stream.of(m), m.overrides().stream())
                 .anyMatch(o -> "java.util.Set".equals(o.typeInfo().fullyQualifiedName()));
+    }
+
+    /** Java's Set is C#'s ISet, whose Add says whether it added: not under sets=icollection. */
+    private static boolean setsAreISets(MethodCall call) {
+        MethodInfo m = call.methodInfo();
+        TypeInfo set = Stream.concat(Stream.of(m), m.overrides().stream()).map(MethodInfo::typeInfo)
+                .filter(t -> "java.util.Set".equals(t.fullyQualifiedName())).findFirst().orElse(null);
+        LibraryMapping.TypeMapping mapping = set == null ? null : CSharpContext.libraries().type(set);
+        return mapping == null || "ISet".equals(mapping.name());
     }
 
     /** The call is not the statement it is in: its value goes somewhere. */
@@ -498,12 +625,16 @@ final class CSharpBcl implements LibraryMapping {
                && receiver.parameters().stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound());
     }
 
-    /** Argument {@code index} is a collection of unbound wildcards, {@code Collection<?>}: C#'s non-generic interface. */
+    /** Argument {@code index} is a collection of unbound wildcards, {@code Collection<?>}, or raw: C#'s non-generic interface. */
     private static boolean nonGenericArgument(MethodCall call, int index) {
         if (call == null || call.parameterExpressions().size() <= index) return false;
         ParameterizedType argument = call.parameterExpressions().get(index).parameterizedType();
-        return argument != null && argument.arrays() == 0 && !argument.parameters().isEmpty()
-               && argument.parameters().stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound());
+        if (argument == null || argument.arrays() != 0) return false;
+        // a raw Collection, which an override of a library method takes as its IEnumerable (rawOverride)
+        if (argument.parameters().isEmpty()) {
+            return argument.typeInfo() != null && !argument.typeInfo().typeParameters().isEmpty();
+        }
+        return argument.parameters().stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound());
     }
 
     private static boolean valueType(MethodCall call, int index) {
@@ -549,7 +680,10 @@ final class CSharpBcl implements LibraryMapping {
     private static boolean simpleEnum(MethodCall call) {
         if (call == null || call.object() == null || call.object().parameterizedType() == null) return true;
         TypeInfo t = call.object().parameterizedType().typeInfo();
-        return t == null || !t.typeNature().isEnum() || CSharpNames.simpleEnum(t);
+        // a library's enum the mapping names, Character.UnicodeScript's iText.Commons.Utils.UnicodeScript, RoundingMode's
+        // MidpointRounding: a C# enum
+        return t == null || !t.typeNature().isEnum() || CSharpNames.simpleEnum(t)
+               || !CSharpNames.translated(t) && CSharpContext.libraries().type(t) != null;
     }
 
     /** The receiver is a future of Void, as CompletableFuture.allOf's: a Task without a value. */
@@ -568,17 +702,59 @@ final class CSharpBcl implements LibraryMapping {
         return CstQueries.classChain(t).stream().anyMatch(s -> "java.util.ArrayList".equals(s.fullyQualifiedName()));
     }
 
+    /**
+     * The receiver is a JavaArrayList: a program class that extends ArrayList, or super in one, whose calls reach
+     * JavaArrayList's virtual methods rather than List's or the compatibility library's extensions.
+     */
+    static boolean javaArrayListReceiver(MethodCall call) {
+        if (arrayListSubclass(call)) return true;
+        return call != null && call.object() instanceof io.codelaser.maddi.cst.api.expression.VariableExpression ve
+               && ve.variable() instanceof io.codelaser.maddi.cst.api.variable.This t && t.writeSuper()
+               && ve.parameterizedType() != null && ve.parameterizedType().typeInfo() != null
+               && LIST_BASES.contains(ve.parameterizedType().typeInfo().fullyQualifiedName());
+    }
+
+    /**
+     * The receiver's type is a class of the program that extends AbstractCollection or AbstractSet, or implements Set
+     * itself: C# has it as the compatibility library's JavaCollection or JavaSet, whose Java methods it calls.
+     */
+    static boolean javaCollectionReceiver(MethodCall call) {
+        if (call == null || call.object() == null || call.object().parameterizedType() == null
+            || call.object().parameterizedType().arrays() > 0) {
+            return false;
+        }
+        TypeInfo t = call.object().parameterizedType().typeInfo();
+        if (t == null || !CSharpNames.translated(t) || t.isInterface()) return false;
+        for (TypeInfo c : CstQueries.classChain(t)) {
+            if (!CSharpNames.translated(c)) {
+                return JAVA_COLLECTION_BASES.contains(c.fullyQualifiedName());
+            }
+            if (directSet(c)) return true;
+        }
+        return false;
+    }
+
+    private static final Set<String> JAVA_COLLECTION_BASES = Set.of("java.util.AbstractCollection",
+            "java.util.AbstractSet");
+
     /** The receiver is a collection parameter that is read-only in C# ({@link CSharpReadOnly}). */
     private static boolean readOnlyReceiver(MethodCall call) {
         return call != null && CSharpContext.program().readOnly(call.object());
     }
 
-    /** The receiver is declared as a Number: C#'s IConvertible. */
+    /**
+     * The receiver is declared as a Number, C#'s IConvertible, or as a type parameter or wildcard of one (a
+     * {@code Point<?>}'s field, an interface's IConvertible): anything but a boxed number, whose value is the cast's.
+     */
     private static boolean numberTyped(MethodCall call) {
-        return call != null && call.object() != null && call.object().parameterizedType() != null
-               && call.object().parameterizedType().typeInfo() != null
-               && "java.lang.Number".equals(call.object().parameterizedType().typeInfo().fullyQualifiedName());
+        if (call == null || call.object() == null || call.object().parameterizedType() == null) return false;
+        ParameterizedType t = call.object().parameterizedType();
+        return t.typeInfo() == null || t.isTypeParameter() || t.wildcard() != null
+               || !BOXED.contains(t.typeInfo().fullyQualifiedName());
     }
+
+    private static final Set<String> BOXED = Set.of("java.lang.Integer", "java.lang.Long", "java.lang.Double",
+            "java.lang.Float", "java.lang.Short", "java.lang.Byte");
 
     private static boolean arrayTyped(Expression e) {
         return e != null && e.parameterizedType() != null && e.parameterizedType().arrays() > 0;
@@ -617,17 +793,42 @@ final class CSharpBcl implements LibraryMapping {
                && mr.methodInfo().parameters().isEmpty() && mr.scope().parameterizedType().arrays() == 0;
     }
 
-        /** {@code stream.collect(Collectors.toList())}: LINQ's ToList(), and so on; the compatibility library otherwise. */
+    /**
+     * The collected result's element type is a reference type other than the stream's: a supertype Java inferred
+     * from the target.
+     */
+    private static boolean widened(MethodCall call) {
+        if (call.object() == null || call.object().parameterizedType() == null || call.parameterizedType() == null) {
+            return false;
+        }
+        List<ParameterizedType> stream = call.object().parameterizedType().parameters();
+        List<ParameterizedType> result = call.parameterizedType().parameters();
+        if (stream.size() != 1 || result.size() != 1) return false;
+        ParameterizedType from = stream.getFirst();
+        ParameterizedType to = result.getFirst();
+        if (from.typeInfo() == null || to.typeInfo() == null || from.typeInfo() == to.typeInfo()
+            || from.arrays() != to.arrays() || from.isTypeParameter() || to.isTypeParameter()) {
+            return false;
+        }
+        return !CSharpTypeName.valueReference(from) && !CSharpTypeName.valueReference(to)
+               && !CSharpValueNulls.candidate(from) && !CSharpValueNulls.candidate(to)
+               && !from.isPrimitiveExcludingVoid() && !to.isPrimitiveExcludingVoid()
+               && !CSharpContext.program().struct(from.typeInfo()) && !CSharpContext.program().struct(to.typeInfo());
+    }
+
+    /** {@code stream.collect(Collectors.toList())}: LINQ's ToList(), and so on; the compatibility library otherwise. */
     private static String collect(MethodCall call) {
         if (call != null && call.parameterExpressions().size() == 1
             && CSharpExpressionPrinter.unwrap(call.parameterExpressions().getFirst()) instanceof MethodCall collector
             && "java.util.stream.Collectors".equals(collector.methodInfo().typeInfo().fullyQualifiedName())) {
             int n = collector.parameterExpressions().size();
             switch (collector.methodInfo().name() + "/" + n) {
+                // a supertype of the elements, which Java infers from the target (List<Certificate> of a stream of
+                // X509Certificate, iText sign's CountryServiceContext): the result's, by IEnumerable's covariance
                 case "toList/0", "toUnmodifiableList/0":
-                    return "$0.ToList()";
+                    return widened(call) ? "$0.ToList<{R0}>()" : "$0.ToList()";
                 case "toSet/0", "toUnmodifiableSet/0":
-                    return "$0.ToHashSet()";
+                    return widened(call) ? "$0.ToHashSet<{R0}>()" : "$0.ToHashSet()";
                 case "joining/0":
                     return "string.Concat($0)";
                 case "joining/1":

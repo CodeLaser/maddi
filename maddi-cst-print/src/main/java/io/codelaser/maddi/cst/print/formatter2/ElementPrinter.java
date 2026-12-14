@@ -221,27 +221,14 @@ public class ElementPrinter {
         return element.write(options);
     }
 
-    private static int updateForSplit(BlockPrinter.SplitInfo splitInfo, int indent) {
-        int pos = splitInfo.map().lastEntry().getValue().lastKey();
-        Iterator<Map.Entry<Integer, TreeMap<Integer, BlockPrinter.SplitLevel>>> iterator = splitInfo.map().entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<Integer, TreeMap<Integer, BlockPrinter.SplitLevel>> entry = iterator.next();
-            TreeMap<Integer, BlockPrinter.SplitLevel> map = entry.getValue();
-            TreeMap<Integer, BlockPrinter.SplitLevel> updated = new TreeMap<>();
-            for (Map.Entry<Integer, BlockPrinter.SplitLevel> entry2 : map.entrySet()) {
-                int i = entry2.getKey() - pos;
-                if (i > 0) {
-                    int newPos = i + indent;
-                    updated.put(newPos, entry2.getValue());
-                }
-            }
-            if (updated.isEmpty()) {
-                iterator.remove();
-            } else {
-                entry.setValue(updated);
-            }
-        }
-        return pos;
+    /**
+     * A newline was written at {@code newLine}: the split points are positions in the line's builder, and those before
+     * it are on a line already complete. They are dropped; those after it stay where they are. (The points used to be
+     * rebased as if {@code newLine} were an indent, which moved them past the end of the builder when the newline came
+     * after the last of them: iText sign's QualificationValidationData, an expression body split twice.)
+     */
+    private static void updateForSplit(BlockPrinter.SplitInfo splitInfo, int newLine) {
+        shiftAfterSplit(splitInfo, newLine, 0);
     }
 
     /** Drops the split points up to {@code pos}, where the line was split, and moves those after it by {@code added}. */

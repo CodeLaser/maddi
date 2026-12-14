@@ -80,6 +80,29 @@ public interface LocalVariable extends Variable {
         throw new UnsupportedOperationException(getClass().getSimpleName() + " has no ref locals");
     }
 
+    /**
+     * Java lets a method of a local or anonymous class declare a local with the name of a local of an enclosing method
+     * that it can see (and may capture): {@code final EnvVars env = ..; new Launcher() { .. for (String env : ..) .. }}.
+     * The two are different variables that meet in one method's analysis, so they must not be equal, while equality
+     * of locals is by name. The inner declaration then has a shadow index, one more than the local it hides: its fully
+     * qualified name, and so its equality, is {@code env'1}; its simple name, and so every printed form, stays
+     * {@code env}. 0 (the default): it hides nothing.
+     * <p>
+     * Kotlin hides more: a lambda's or a local function's local may take the name of the enclosing function's, and
+     * a local of an inner block that of an outer block of the same function ({@code val x = ..; if (c) { val x = .. }}),
+     * which Java forbids. The rule is the same: a local hiding any visible local has the next index. Same-named locals
+     * of sibling scopes hide nothing (CodeLaser/maddi#241).
+     */
+    default int shadowIndex() {
+        return 0;
+    }
+
+    /** A copy of this local variable with the given {@link #shadowIndex()}, one declaration with it. */
+    default LocalVariable withShadowIndex(int shadowIndex) {
+        if (shadowIndex == 0) return this;
+        throw new UnsupportedOperationException(getClass().getSimpleName() + " has no shadow index");
+    }
+
     /** Returns a translated copy of this local variable as described by {@code translationMap}. */
     LocalVariable translate(TranslationMap translationMap);
 

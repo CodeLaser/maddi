@@ -41,7 +41,8 @@ import io.codelaser.maddi.cst.print.translate.CstSupertypes;
 /**
  * Renders a {@link ParameterizedType} as a C# type reference.
  * <ul>
- *   <li>Java's primitives are C#'s, except that Java's signed {@code byte} is {@code sbyte};</li>
+ *   <li>Java's primitives are C#'s, except that Java's signed {@code byte} is {@code sbyte} (or, under
+ *   {@link CSharpProgram.Bytes#UNSIGNED}, C#'s {@code byte}: {@link #byteName});</li>
  *   <li>{@code String} and {@code Object} are {@code string} and {@code object};</li>
  *   <li>a boxed type is the nullable value type, {@code Integer} is {@code int?}; as a type argument, where Java
  *   boxes only because its generics are erased, the value type itself: {@code List<Integer>} is {@code List<int>};</li>
@@ -60,10 +61,31 @@ public final class CSharpTypeName {
             "java.lang.Character", "char", "java.lang.Short", "short", "java.lang.Integer", "int",
             "java.lang.Long", "long", "java.lang.Float", "float", "java.lang.Double", "double");
 
+    // CompilerGenerated.Dynamic: the C# front end's type of a dynamic value, whose members are those the sources use
     private static final Map<String, String> MAPPED = Map.of("java.lang.String", "string",
-            "java.lang.Object", "object", "java.lang.Void", "object");
+            "java.lang.Object", "object", "java.lang.Void", "object", "CompilerGenerated.Dynamic", "dynamic");
 
     private CSharpTypeName() {
+    }
+
+    /** C#'s name of Java's {@code byte} in the program printed: {@code sbyte}, {@code byte} under UNSIGNED. */
+    static String byteName() {
+        return unsignedBytes() ? "byte" : "sbyte";
+    }
+
+    /** The program prints Java's {@code byte} as C#'s unsigned {@code byte} ({@link CSharpProgram.Bytes}). */
+    static boolean unsignedBytes() {
+        return CSharpContext.program().bytes() == CSharpProgram.Bytes.UNSIGNED;
+    }
+
+    /** Java's byte constant {@code b} as C# writes it: its value, or under UNSIGNED its bits, -1 is 255. */
+    static int byteValue(int b) {
+        return unsignedBytes() ? b & 0xFF : b;
+    }
+
+    /** {@code i} is a value of C#'s type for Java's {@code byte}: -128 to 127, or 0 to 255 under UNSIGNED. */
+    static boolean fitsByte(long i) {
+        return unsignedBytes() ? i >= 0 && i <= 255 : i >= Byte.MIN_VALUE && i <= Byte.MAX_VALUE;
     }
 
     /** A mapping that is its type argument, {@code {0?}}: Optional's. */
@@ -75,9 +97,15 @@ public final class CSharpTypeName {
             "KeyValuePair", "ValueTuple", "JavaChronoUnit", "JavaPeriod", "JavaTimeUnit", "BigInteger",
             "MidpointRounding");
 
+    /** A C# value type's name, as a mapping writes it: {@code KeyValuePair}, {@code DateTime}. */
+    static boolean valueTypeName(String name) {
+        return VALUE_TYPES.contains(name);
+    }
+
     /** The structs a Java reference type maps to, {@link #valueReference}. */
     private static final Set<String> STRUCTS = Set.of("decimal", "Guid", "DateOnly", "TimeOnly", "DateTime",
-            "DateTimeOffset", "TimeSpan", "JavaChronoUnit", "JavaPeriod", "JavaTimeUnit");
+            "DateTimeOffset", "TimeSpan", "JavaChronoUnit", "JavaPeriod", "JavaTimeUnit", "JavaUnicodeScript",
+            "JavaCodingErrorAction", "JavaMeterType", "JavaStandardCopyOption");
 
     /**
      * Collections of {@code ?}: C#'s non-generic interfaces, which all its generic collections implement. A collection
@@ -152,7 +180,7 @@ public final class CSharpTypeName {
     /** The record whose positional parameter list is printed ({@link #inHeader}); null otherwise. */
     private static final ThreadLocal<TypeInfo> HEADER = new ThreadLocal<>();
 
-    /** {@code header}'s positional parameter list, printed by {@code print}: its own nested types qualified. */
+    /** {@code header}'s positional parameter list or base list, printed by {@code print}: its own nested types qualified. */
     static <T> T inHeader(TypeInfo header, Supplier<T> print) {
         TypeInfo outer = HEADER.get();
         HEADER.set(header);
@@ -183,6 +211,41 @@ public final class CSharpTypeName {
         return true;
     }
 
+    /**
+     * A nested type named outside its owner by its simple name, which a namespace in scope has too
+     * ({@link #inNamespacePath}).
+     */
+    private static boolean namespaceHidesNested(TypeInfo typeInfo) {
+        TypeInfo owner = CstQueries.enclosing(typeInfo);
+        TypeInfo current = CSharpContext.currentType();
+        if (owner == null || current == null || CSharpNames.hoisted(typeInfo) || !CSharpNames.translated(typeInfo)) {
+            return false;
+        }
+        for (TypeInfo t = current; t != null; t = CSharpNames.hoisted(t) ? null : CstQueries.enclosing(t)) {
+            if (t.equals(owner)) return false;
+        }
+        return inNamespacePath(CSharpNames.type(typeInfo));
+    }
+
+    /**
+     * A nested type named in a hoisted type's code ({@link CSharpNames#hoisted}), or code nested in one: its owner
+     * encloses that code in Java, but not in C#, where the hoisted type is beside its primary type.
+     */
+    private static boolean outOfHoistedScope(TypeInfo typeInfo) {
+        TypeInfo owner = CstQueries.enclosing(typeInfo);
+        TypeInfo current = CSharpContext.currentType();
+        if (owner == null || current == null || CSharpNames.hoisted(typeInfo) || !CSharpNames.translated(typeInfo)) {
+            return false;
+        }
+        for (TypeInfo t = current; t != null; t = CSharpNames.hoisted(t) ? null : CstQueries.enclosing(t)) {
+            if (t.equals(owner)) return false;
+        }
+        for (TypeInfo t = current; t != null; t = CstQueries.enclosing(t)) {
+            if (t.equals(owner)) return true;
+        }
+        return false;
+    }
+
     private static boolean nestedInHeader(TypeInfo typeInfo) {
         TypeInfo header = HEADER.get();
         if (header == null || !CSharpNames.translated(typeInfo)) return false;
@@ -211,10 +274,29 @@ public final class CSharpTypeName {
         boolean outer = EXPRESSION.get();
         EXPRESSION.set(true);
         try {
-            return name(typeInfo, q);
+            String name = name(typeInfo, q);
+            return hiddenByMember(typeInfo, name) ? "global::" + typeInfo.fullyQualifiedName() : name;
         } finally {
             EXPRESSION.set(outer);
         }
+    }
+
+    /*
+     Timeout.InfiniteTimeSpan in a class with a property Timeout: the simple name is the member's there (CS0236), so a
+     library type is named in full (maddi#239)
+     */
+    private static final java.util.Set<String> CLASHING = java.util.Set.of("System.Threading.ThreadState",
+            "System.Diagnostics.ThreadState", "System.Threading.Timer", "System.Timers.Timer");
+
+    private static boolean hiddenByMember(TypeInfo typeInfo, String name) {
+        if (name.contains(".") || name.contains("<") || CSharpNames.translated(typeInfo)) return false;
+        // a simple name that two namespaces a file commonly imports both declare: System.Threading.ThreadState and
+        // System.Diagnostics.ThreadState (CS0104)
+        if (CLASHING.contains(typeInfo.fullyQualifiedName())) return true;
+        TypeInfo current = CSharpContext.currentType();
+        if (current == null || !typeInfo.fullyQualifiedName().endsWith("." + name)) return false;
+        return current.fields().stream().anyMatch(f -> name.equals(f.name()))
+               || current.methods().stream().anyMatch(m -> name.equals(m.name()) || ("get_" + name).equals(m.name()));
     }
 
     /** An array's element type: an enum's or a struct's is the value type itself, an Integer's int? (Integer[]). */
@@ -222,8 +304,62 @@ public final class CSharpTypeName {
         return of(element, q, !element.isBoxedExcludingVoid());
     }
 
+    /**
+     * An anonymous type of C# source, {@code new { n, twice = n * 2 }}: the C# front end's library type of its own
+     * (roslyn-export's AnonymousName), which C# cannot name: created as written, inferred where it is a type argument
+     * or a local's type.
+     */
+    static boolean anonymous(TypeInfo typeInfo) {
+        return typeInfo != null && typeInfo.fullyQualifiedName().startsWith("CompilerGenerated.Anonymous_");
+    }
+
+    /** {@code type} is, or has among its type arguments at any depth, an anonymous type ({@link #anonymous}). */
+    static boolean mentionsAnonymous(ParameterizedType type) {
+        return type != null && (anonymous(type.typeInfo())
+                                || type.parameters().stream().anyMatch(CSharpTypeName::mentionsAnonymous));
+    }
+
+    private static final Pattern MULTI_ARRAY = Pattern.compile("CompilerGenerated\\.Array([2-9]|[1-9][0-9]+)_1");
+
+    /**
+     * The rank of a multidimensional array type, CompilerGenerated.Array2&lt;T&gt; for C#'s {@code T[,]}: the C# front
+     * end's library type of its own for what Java has no type for (roslyn-export's Export.Arrays.cs); 0 for another type.
+     */
+    static int multiRank(ParameterizedType pt) {
+        if (pt == null || pt.arrays() != 0 || pt.typeInfo() == null || pt.parameters().size() != 1) return 0;
+        Matcher m = MULTI_ARRAY.matcher(pt.typeInfo().fullyQualifiedName());
+        return m.matches() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
+    /** An array type's element and its rank specifiers, outermost first: C#'s {@code int[][,]} is an array of {@code int[,]}. */
+    record ArrayParts(String element, List<String> specifiers) {
+    }
+
+    static ArrayParts arrayParts(ParameterizedType pt, Qualification q) {
+        List<String> specifiers = new ArrayList<>();
+        ParameterizedType element = pt;
+        boolean typeArgument = false;
+        while (true) {
+            int rank = multiRank(element);
+            if (element.arrays() > 0) {
+                for (int i = 0; i < element.arrays(); i++) specifiers.add("[]");
+                element = element.copyWithoutArrays();
+                typeArgument = false;
+            } else if (rank > 0) {
+                specifiers.add("[" + ",".repeat(rank - 1) + "]");
+                element = element.parameters().getFirst();
+                typeArgument = true;
+            } else {
+                break;
+            }
+        }
+        // a Java array's element as an array's (Integer[] is int?[]), a multidimensional one's as the type argument it is
+        return new ArrayParts(typeArgument ? of(element, q, true) : element(element, q), specifiers);
+    }
+
     /** The C# type reference, no leading or trailing space. */
     public static String of(ParameterizedType pt, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> of(pt, q));
         return of(pt, q, false);
     }
 
@@ -272,7 +408,11 @@ public final class CSharpTypeName {
 
     /** {@code type}, printed for {@code pt}, as {@code type?} when it is a reference type that may be null. */
     static String withNullable(ParameterizedType pt, String type, NullableState nullable) {
+        // a front end's value type: S? where it was written so (Nullable<S>), whatever the analysis says (maddi#239)
+        if (frontEndValue(pt)) return pt.nullable() == NullableState.NULLABLE && !type.endsWith("?") ? type + "?" : type;
         // a method's own type parameter only where its method's signature allows (CSharpMethodPrinter)
+        // a pointer is never null-annotated: int* is a value
+        if (pt.pointers() > 0 && pt.arrays() == 0) return type;
         boolean reference = pt.arrays() > 0 || !pt.isPrimitiveExcludingVoid() && !type.endsWith("?") && !pt.isVoid()
                                                && !(pt.isTypeParameter() && pt.typeParameter().isMethodTypeParameter());
         return nullable == NullableState.NULLABLE && reference && valueTypeFree(pt, type)
@@ -323,6 +463,7 @@ public final class CSharpTypeName {
      * with instanceof is its value type (null is not an instance of anything, in either language).
      */
     public static String pattern(ParameterizedType pt, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> pattern(pt, q));
         LibraryMapping.CodeMapping pattern = CSharpContext.libraries().pattern(pt, null);
         if (pattern != null) {
             if (pattern.namespace() != null) CSharpContext.using(pattern.namespace());
@@ -344,9 +485,11 @@ public final class CSharpTypeName {
     }
 
     private static String of(ParameterizedType pt, Qualification q, boolean typeArgument) {
-        if (pt.arrays() > 0) {
-            ParameterizedType element = pt.copyWithoutArrays();
-            return element(element, q) + "[]".repeat(pt.arrays());
+        // an unmanaged pointer (maddi#239): its pointee's name and a star per level, int*, Point**
+        if (pt.isPointer()) return of(pt.withPointers(0), q, true) + "*".repeat(pt.pointers());
+        if (pt.arrays() > 0 || multiRank(pt) > 0) {
+            ArrayParts parts = arrayParts(pt, q);
+            return parts.element() + String.join("", parts.specifiers());
         }
         if (pt.wildcard() != null) {
             if (pt.wildcard().isUnbound() || pt.typeInfo() == null && pt.typeParameter() == null) {
@@ -374,9 +517,12 @@ public final class CSharpTypeName {
             String value = "UByte".equals(typeInfo.simpleName()) ? "byte" : typeInfo.simpleName().toLowerCase();
             return typeArgument ? value : value + "?";
         }
-        String primitive = PRIMITIVE.get(fqn);
+        // C#'s decimal (maddi#239), and its box: decimal? where it may be null, decimal as a type argument
+        if (typeInfo.isDecimal()) return "decimal";
+        if (typeInfo.isDecimalBox()) return typeArgument ? "decimal" : "decimal?";
+        String primitive = "byte".equals(fqn) ? byteName() : PRIMITIVE.get(fqn);
         if (primitive != null) return primitive;
-        String boxed = BOXED.get(fqn);
+        String boxed = "java.lang.Byte".equals(fqn) ? byteName() : BOXED.get(fqn);
         if (boxed != null) return typeArgument ? boxed : boxed + "?";
         String mapped = MAPPED.get(fqn);
         if (mapped != null) return mapped;
@@ -426,9 +572,9 @@ public final class CSharpTypeName {
                 printed.add(rawArgument(typeInfo.typeParameters().get(i), q));
             } else if (a.wildcard() != null && i < typeInfo.typeParameters().size() && exact(a, typeInfo.typeParameters().get(i))) {
                 // ? extends B of an out parameter is B: C#'s declaration-site variance says what Java's wildcard said
-                printed.add(of(a.withWildcard(null), q, true));
+                printed.add(argument(a.withWildcard(null), q));
             } else {
-                printed.add(of(a, q, true));
+                printed.add(argument(a, q));
             }
         }
         LibraryMapping.TypeMapping bcl = CSharpContext.libraries().type(typeInfo);
@@ -546,15 +692,74 @@ public final class CSharpTypeName {
         if (pt == null || pt.arrays() != 0 || pt.isTypeParameter() || pt.typeInfo() == null) return false;
         if (pt.isBoxedExcludingVoid()) return true;
         TypeInfo typeInfo = pt.typeInfo();
-        // a C# enum or struct (a zero instance, maddi#239) is X? only where its use says NULLABLE, its Nullable<X>
-        if (typeInfo.hasZeroInstance() && CSharpNames.translated(typeInfo)) {
+        // a struct or an enum the mapping makes of a JDK type, DateTime of a Date, JavaUnicodeScript of
+        // Character.UnicodeScript: nullable unless the policy has it as the value; before a JDK enum's zero instance.
+        // Not a C# front end's own struct, System.TimeSpan, which the BCL mapping names TimeSpan too (Polly's
+        // DelayAsync(TimeSpan delay) printed TimeSpan?, CS1503): its zero instance decides, below
+        if (!CSharpNames.translated(typeInfo) && !(typeInfo.hasZeroInstance() && !typeInfo.typeNature().isEnum())) {
+            LibraryMapping.TypeMapping mapped = CSharpContext.libraries().type(typeInfo);
+            if (mapped != null && !mapped.ofArgument() && STRUCTS.contains(mapped.name())) {
+                return CSharpContext.program().valueReferences() == CSharpProgram.ValueReferences.NULLABLE;
+            }
+        }
+        // a C# enum or struct (a zero instance, maddi#239) is X? only where its use says NULLABLE, its Nullable<X>;
+        // a library's too (TimeSpan), where a front end gives it a zero instance
+        if (typeInfo.hasZeroInstance()) {
             return pt.nullable() == NullableState.NULLABLE
                    && (!typeInfo.typeNature().isEnum() || CSharpNames.simpleEnum(typeInfo));
         }
-        if (typeInfo.typeNature().isEnum()) return CSharpNames.translated(typeInfo) && CSharpNames.simpleEnum(typeInfo);
+        // a translated C# enum: X? unless the policy has it as the value, as sharpen does (ValueReferences.VALUE)
+        if (typeInfo.typeNature().isEnum()) {
+            return CSharpNames.translated(typeInfo) && CSharpNames.simpleEnum(typeInfo)
+                   && CSharpContext.program().valueReferences() == CSharpProgram.ValueReferences.NULLABLE;
+        }
         if (CSharpNames.translated(typeInfo)) return false;
         LibraryMapping.TypeMapping bcl = CSharpContext.libraries().type(typeInfo);
-        return bcl != null && !bcl.ofArgument() && STRUCTS.contains(bcl.name());
+        // a struct the mapping makes of a JDK type, DateTime of a Date: nullable unless the policy has it as the value
+        return bcl != null && !bcl.ofArgument() && STRUCTS.contains(bcl.name())
+               && CSharpContext.program().valueReferences() == CSharpProgram.ValueReferences.NULLABLE;
+    }
+
+    /**
+     * A library type's template, qualified with its namespace where its name is ambiguous: {@code System.IO.IOException}
+     * where the program has an {@code IOException} of its own, or another mapping writes one (where both usings are
+     * in scope C# finds the name ambiguous, CS0104).
+     */
+    /** {@link #qualified} where the type is an expression, a static call's owner: a member of its name hides it. */
+    static String qualifiedInExpression(LibraryMapping.TypeMapping bcl) {
+        boolean outer = EXPRESSION.get();
+        EXPRESSION.set(true);
+        try {
+            return qualified(bcl);
+        } finally {
+            EXPRESSION.set(outer);
+        }
+    }
+
+    static String qualified(LibraryMapping.TypeMapping bcl) {
+        String template = bcl.template();
+        if (bcl.namespace() == null || template.isEmpty() || !Character.isUpperCase(template.charAt(0))) return template;
+        int cut = template.indexOf('<');
+        String name = cut < 0 ? template : template.substring(0, cut);
+        if (name.indexOf('.') >= 0) return template;
+        boolean ambiguous = CSharpContext.program().ambiguous(name) || CSharpContext.libraries().ambiguous(name)
+                            // in an expression a member hides it (jsoup's Element.Attributes() and its left-out
+                            // Attributes type); a type's position looks for types only (Type Type())
+                            || EXPRESSION.get() && CSharpContext.currentType() != null && memberNamed(List.of(name), true);
+        // global::, as a namespace's first segment may be a member's name too: TimeProvider.System, in a subclass
+        if (!ambiguous && inNamespacePath(name)) return "global::" + bcl.namespace() + "." + template;
+        return ambiguous ? bcl.namespace() + "." + template : template;
+    }
+
+    /**
+     * A namespace of that name is in scope where the code is: in {@code Serilog.Sinks.File.Tests}, {@code File} is the
+     * namespace {@code Serilog.Sinks.File}, so {@code System.IO.File} is written out (CS0234).
+     */
+    private static boolean inNamespacePath(String name) {
+        TypeInfo current = CSharpContext.currentType();
+        if (current == null || current.packageName() == null) return false;
+        String namespace = CSharpNames.namespace(current.packageName(), CSharpNames.translated(current));
+        return CSharpContext.program().namespaceInScope(name, namespace);
     }
 
     /**
@@ -564,7 +769,7 @@ public final class CSharpTypeName {
     private static String bcl(LibraryMapping.TypeMapping bcl, List<String> printed, List<ParameterizedType> arguments,
                               Qualification q) {
         if (bcl.namespace() != null) CSharpContext.using(bcl.namespace());
-        String template = bcl.template();
+        String template = qualified(bcl);
         if (!template.contains("{")) {
             return printed.isEmpty() || template.contains("<") || bcl.dropArguments() ? template
                     : template + "<" + String.join(", ", printed) + ">";
@@ -594,6 +799,7 @@ public final class CSharpTypeName {
      * {@code Outer.Inner}, or with the namespace. Each type segment is named by {@link CSharpNames#type}.
      */
     public static String name(TypeInfo typeInfo, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> name(typeInfo, q));
         String mapped = MAPPED.get(typeInfo.fullyQualifiedName());
         if (mapped != null) return mapped;
         LibraryMapping.TypeMapping bcl = CSharpContext.libraries().type(typeInfo);
@@ -602,7 +808,10 @@ public final class CSharpTypeName {
             if (bcl.namespace() != null) CSharpContext.using(bcl.namespace());
             String template = bcl.template();
             int angle = template.indexOf('<');
-            return bcl.ofArgument() ? "object" : angle < 0 ? template : template.substring(0, angle);
+            if (bcl.ofArgument()) return "object";
+            String name = qualified(bcl);
+            int cut = name.indexOf('<');
+            return cut < 0 ? name : name.substring(0, cut);
         }
         if (!CSharpNames.translated(typeInfo)) {
             CSharpContext.message(CSharpPrintCode.UNMAPPED_JDK, null, typeInfo.fullyQualifiedName());
@@ -623,11 +832,23 @@ public final class CSharpTypeName {
             // the interface as it is named here, then the member type
             return name(CstQueries.enclosing(typeInfo), q) + "." + CSharpNames.type(typeInfo);
         }
+        if (outOfHoistedScope(typeInfo)) {
+            // CustomList<T>.CustomEnumerator hoisted beside its primary type names CustomList, nested in that
+            // primary type: Java's scope has it, C#'s does not (AutoMapper's UnitTests)
+            if (typeInfo.primaryType() != null) CSharpContext.referenced(CSharpNames.topLevel(typeInfo));
+            return fromPrimaryType(typeInfo);
+        }
         if (q == null) {
             CSharpContext.referenced(typeInfo);
             return CSharpNames.type(typeInfo);
         }
         TypeNameRequired required = q.qualifierRequired(typeInfo);
+        if (required == TypeNameImpl.Required.SIMPLE && namespaceHidesNested(typeInfo)) {
+            // When_x.Source named outside When_x, where AutoMapper.UnitTests.Source is a namespace (CS0118): a using
+            // static comes after the namespace's members
+            if (typeInfo.primaryType() != null) CSharpContext.referenced(CSharpNames.topLevel(typeInfo));
+            return fromPrimaryType(typeInfo);
+        }
         if (required == TypeNameImpl.Required.SIMPLE) {
             CSharpContext.referenced(typeInfo);
             return CSharpNames.type(typeInfo);
@@ -647,7 +868,10 @@ public final class CSharpTypeName {
     private static boolean ambiguousHere(TypeInfo typeInfo) {
         if (!CSharpNames.translated(typeInfo) || typeInfo.isAnonymous()) return false;
         TypeInfo top = CSharpNames.topLevel(typeInfo);
-        if (!CSharpContext.program().ambiguous(CSharpNames.type(top))) return false;
+        // a dependency's type named as one of System's, iText commons's Action beside System.Action (CS0104): the
+        // program's analysis has the module's own types only
+        String name = CSharpNames.type(top);
+        if (!CSharpContext.program().ambiguous(name) && !CSharpProgram.systemTypeName(name)) return false;
         TypeInfo current = CSharpContext.currentType();
         return current == null || !CSharpNames.namespace(current).equals(CSharpNames.namespace(typeInfo));
     }
@@ -665,6 +889,30 @@ public final class CSharpTypeName {
         List<String> names = expression
                 ? List.of(CSharpNames.type(CSharpNames.topLevel(typeInfo)), CSharpNames.type(typeInfo))
                 : List.of(CSharpNames.type(CSharpNames.topLevel(typeInfo)));
+        return memberNamed(names, expression);
+    }
+
+    /**
+     * A member of the type being printed (or of its enclosing types and superclasses), a property too, is
+     * {@code name}; a field too, by its C# name: PdfName's constant Encoding, MetaFont's field that is the property
+     * Encoding.
+     */
+    static boolean memberHides(String name) {
+        if (memberNamed(List.of(name), true)) return true;
+        for (TypeInfo t = CSharpContext.currentType(); t != null; t = CstQueries.enclosing(t)) {
+            for (TypeInfo c : CstQueries.classChain(t)) {
+                if (!CSharpNames.translated(c)) break;
+                if (c.fields().stream().anyMatch(f -> !f.isSynthetic() && name.equals(CSharpNames.field(f)))) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A member of the type being printed, of a type it is nested in, or of their superclasses, has one of these
+     * names (in an expression, a property's too): C# finds the member before a type of that name.
+     */
+    private static boolean memberNamed(List<String> names, boolean expression) {
         CSharpProgram program = CSharpContext.program();
         for (TypeInfo t = CSharpContext.currentType(); t != null; t = CstQueries.enclosing(t)) {
             for (TypeInfo c : CstQueries.classChain(t)) {
@@ -713,7 +961,25 @@ public final class CSharpTypeName {
 
     /** A type argument: a boxed type is its value type, {@code List<int>}. */
     public static String argument(ParameterizedType pt, Qualification q) {
-        return of(pt, q, true);
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> argument(pt, q));
+        String printed = of(pt, q, true);
+        // a front end's struct or enum whose use is Nullable<S> (maddi#239): S? as a type argument too, ValueTask<S?>
+        // a box whose use is NULLABLE: a front end's int? (maddi#239), and a Java type argument the analysis or an
+        // annotation says may be null; List<Integer> stays List<int>
+        boolean nullableBox = pt.arrays() == 0 && pt.isBoxedExcludingVoid() && pt.nullable() == NullableState.NULLABLE;
+        return (frontEndValue(pt) || nullableBox) && pt.nullable() == NullableState.NULLABLE && !printed.endsWith("?")
+                ? printed + "?" : printed;
+    }
+
+    /** A value type a front end declares or reads (a zero instance): its use's nullness is the declared type's. */
+    private static boolean frontEndValue(ParameterizedType pt) {
+        if (pt != null && pt.arrays() == 0 && pt.isTypeParameter()) {
+            // T? of a T : struct (or unmanaged) is Nullable<T>, as a value type's (maddi#239)
+            Set<TypeParameter.Constraint> constraints = pt.typeParameter().constraints();
+            return constraints.contains(TypeParameter.Constraint.VALUE_TYPE) || constraints.contains(TypeParameter.Constraint.UNMANAGED);
+        }
+        return pt != null && pt.arrays() == 0 && pt.typeInfo() != null
+               && pt.typeInfo().hasZeroInstance() && !pt.isPrimitiveExcludingVoid();
     }
 
     /** A library's functional interface that C# has as a delegate: {@code Comparator<T>} as {@code Comparison<T>}. */
@@ -758,6 +1024,8 @@ public final class CSharpTypeName {
                 && !declared.contains(TypeParameter.Constraint.UNMANAGED)) {
                 parts.add("new()");
             }
+            // the permission, last; alone it is a where clause of its own
+            if (declared.contains(TypeParameter.Constraint.ALLOWS_REF_STRUCT)) parts.add("allows ref struct");
             constraints.add("where " + CSharpNames.typeParameter(tp) + " : " + String.join(", ", parts));
         }
         return constraints;

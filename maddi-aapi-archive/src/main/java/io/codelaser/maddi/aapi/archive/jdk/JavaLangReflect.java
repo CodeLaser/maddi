@@ -282,8 +282,8 @@ public class JavaLangReflect {
     //public java.lang.reflect.InvocationTargetException (shadow created for its nullability, generated)
     class InvocationTargetException$ {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
-        InvocationTargetException$(@Nullable java.lang.Throwable p0) { }
-        InvocationTargetException$(@Nullable java.lang.Throwable p0, @Nullable java.lang.String p1) { }
+        InvocationTargetException$(@NotModified @Nullable java.lang.Throwable p0) { }
+        InvocationTargetException$(@NotModified @Nullable java.lang.Throwable p0, @Nullable java.lang.String p1) { }
         @Nullable java.lang.Throwable getCause() { return null; }
         @NotModified @Nullable java.lang.Throwable getTargetException() { return null; }
     }
@@ -293,7 +293,7 @@ public class JavaLangReflect {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         @Nullable <T extends java.lang.annotation.Annotation> T getAnnotation(@NotNull java.lang.Class<T> p0) { return null; }
         @NotModified @Nullable java.lang.Object getDefaultValue() { return null; }
-        @Nullable java.lang.Object invoke(@Nullable java.lang.Object p0, @Nullable(nullableArguments = 0) java.lang.Object... p1) { return null; }
+        @Nullable java.lang.Object invoke(@Modified @Nullable java.lang.Object p0, @Nullable(nullableArguments = 0) java.lang.Object... p1) { return null; }
 
         // a modifying method, declared so (generated from the assumed-defaults list)
         @Modified void setAccessible(boolean p0) { }

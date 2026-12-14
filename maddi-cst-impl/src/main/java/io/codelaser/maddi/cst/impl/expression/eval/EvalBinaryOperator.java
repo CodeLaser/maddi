@@ -19,6 +19,9 @@ package io.codelaser.maddi.cst.impl.expression.eval;
 
 import io.codelaser.maddi.cst.api.expression.BinaryOperator;
 import io.codelaser.maddi.cst.api.expression.Expression;
+import io.codelaser.maddi.cst.api.expression.Negation;
+import io.codelaser.maddi.cst.api.expression.Product;
+import io.codelaser.maddi.cst.api.expression.Sum;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 
@@ -30,8 +33,35 @@ public class EvalBinaryOperator {
     }
 
     public Expression eval(Expression lhs, Expression rhs, BinaryOperator operator) {
+        if (isIntComparison(operator.operator()) && (wraps(lhs) || wraps(rhs))) {
+            // ⛔ #252: the comparison normal form (GreaterThanZero over a Sum) reads its arithmetic as EXACT, Java's
+            // int and long arithmetic WRAPS. `now - deadline >= 0` is not `now >= deadline` when the subtraction
+            // overflows, which is exactly what that idiom is written for. A sum, product or negation inside a
+            // comparison stays the comparison as written, over the evaluated operands. Sums themselves are safe:
+            // wrapping addition and multiplication keep the ring laws, only the ORDER breaks.
+            return runtime.newBinaryOperatorBuilder()
+                    .setLhs(lhs).setRhs(rhs).setOperator(operator.operator())
+                    .setPrecedence(operator.precedence())
+                    .setParameterizedType(operator.parameterizedType())
+                    .setSource(operator.source())
+                    .build();
+        }
         Expression evaluated = determineValue(lhs, rhs, operator.operator());
         return evaluated != null ? evaluated : operator;
+    }
+
+    private boolean isIntComparison(MethodInfo operator) {
+        return operator == runtime.lessEqualsOperatorInt() || operator == runtime.lessOperatorInt()
+               || operator == runtime.greaterEqualsOperatorInt() || operator == runtime.greaterOperatorInt();
+    }
+
+    /** Integral arithmetic that may overflow: its value under Java's wrapping is not the exact one. */
+    private boolean wraps(Expression e) {
+        if (!e.parameterizedType().isMathematicallyInteger()) return false;
+        if (e instanceof Sum || e instanceof Product || e instanceof Negation) return true;
+        return e instanceof BinaryOperator bo && (bo.operator() == runtime.plusOperatorInt()
+                                                 || bo.operator() == runtime.minusOperatorInt()
+                                                 || bo.operator() == runtime.multiplyOperatorInt());
     }
 
     private Expression determineValue(Expression l, Expression r, MethodInfo operator) {

@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 
 import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
@@ -46,8 +47,8 @@ import io.codelaser.maddi.cst.print.translate.PrintMessage;
 import io.codelaser.maddi.cst.print.translate.TranslationState;
 
 /**
- * The state of one file's printing, shared by the printers: they are created through the cst-api factories, whose
- * signatures carry no context. One per thread; {@link CSharpCompilationUnitPrinter} resets it per file. What every
+ * The state of one print, a file's or a fragment's, shared by the printers: they are created through the cst-api
+ * factories, whose signatures carry no context. One per thread and print ({@link #scoped}). What every
  * Java-to-X printer keeps (the types, methods, statements and calls being printed, the referenced types, the
  * messages) is a {@link TranslationState}.
  */
@@ -67,6 +68,8 @@ final class CSharpContext {
         final Deque<Expression> selectors = new ArrayDeque<>();
         /** The library rules of the calls printed, null included: a call's is asked for more than once. */
         final Map<MethodCall, LibraryMapping.Rule> rules = new IdentityHashMap<>();
+        /** The lambdas passed where the delegate's type is fixed, its result a value type ({@link #fixedDelegate}). */
+        final Set<MethodInfo> fixedDelegates = new HashSet<>();
         final Set<String> usings = new TreeSet<>();
         Set<Object> privateReachedFromOutside = Set.of();
         CSharpProgram program = CSharpProgram.NONE;
@@ -80,6 +83,8 @@ final class CSharpContext {
         Expression nullConditional;
         /** In an accessor of a property with a backing field: that field, which C# 14 calls {@code field}. */
         FieldInfo fieldKeyword;
+        /** A print is in progress in this state ({@link #scoped}). */
+        boolean printing;
     }
 
     /** Print {@code backing} as C#'s {@code field} (in its property's accessors); null: none. Returns the previous. */
@@ -105,27 +110,84 @@ final class CSharpContext {
     /** True once, for the receiver {@link #nullConditional} named: the dereference that prints {@code a?.}. */
     static boolean takeNullConditional(Expression e) {
         State state = STATE.get();
-        if (state.nullConditional == null || !state.nullConditional.equals(e)) return false;
+        if (state.nullConditional == null || !state.nullConditional.equals(e) && !sameWritten(state.nullConditional, e)) {
+            return false;
+        }
         state.nullConditional = null;
         return true;
     }
 
-    /**
-     * A block's locals: the Java name to the C# name, and the names it declares at its own level, later ones too;
-     * the Java name to the local's nullability, as the analysis has it ({@link CSharpNullability}).
+    /*
+     The two copies of a?.b's a, which a front end lowered to a == null ? null : a.b: a call with a lambda argument is
+     not equal to its copy (each has its own lambda), but both are the same source text.
      */
-    private record Scope(Map<String, String> names, Set<String> pending,
-                         Map<String, NullableState> states) {
+    private static Expression withoutCasts(Expression e) {
+        Expression x = CSharpExpressionPrinter.unwrap(e);
+        while (x instanceof io.codelaser.maddi.cst.api.expression.Cast c) x = CSharpExpressionPrinter.unwrap(c.expression());
+        return x;
     }
 
+    private static boolean sameWritten(Expression a0, Expression b0) {
+        // one copy may carry a conversion the other has not (a generic call's T, cast to string)
+        Expression a = withoutCasts(a0);
+        Expression b = withoutCasts(b0);
+        if (a.equals(b)) return true;
+        if (a.getClass() != b.getClass() || a.source() == null || b.source() == null) return false;
+        var sa = a.source();
+        var sb = b.source();
+        return !sa.isNoSource() && !sb.isNoSource() && sa.beginLine() > 0 && sa.beginLine() == sb.beginLine()
+               && sa.beginPos() == sb.beginPos() && sa.endLine() == sb.endLine() && sa.endPos() == sb.endPos();
+    }
+
+    /**
+     * A block's locals: the Java name to the C# name, and the names it declares at its own level, later ones too;
+     * the Java name to the local's nullability, as the analysis has it ({@link CSharpNullability}); every C# name it
+     * declared, also those a later declaration of the same Java name replaced in {@code names} ({@code v}, {@code v2},
+     * then {@code v} again: three arms of a switch expression, MessagePack's ObjectParser); and every C# name its nested
+     * scopes declared, which C# does not let it declare after them either ({@code for (int i2 …)}, then {@code int i2}
+     * at the block's level: CS0136, MessagePack's BufferConstraintsGenerator).
+     */
+    /**
+     * A scope: per Java name the C# name of its latest declaration, the names its block declares at its own level
+     * ({@link CSharpLocals}), the nullability per Java name, and every C# name declared in it: a later declaration of
+     * a Java name replaces the earlier one's entry, whose C# name stays taken (three {@code if (x is A a)} in a
+     * block are {@code a}, {@code a2}, {@code a3}).
+     */
+    private record Scope(Map<String, String> names, Set<String> pending,
+                         Map<String, NullableState> states, Set<String> declared, Set<String> inner) {
+    }
+
+    /*
+     The state of the print in progress on this thread; a state that is not 'printing' is the one outside any print,
+     which nothing prints in: a printer's entry point called there opens a print of its own (printing(), scoped).
+     */
     private static final ThreadLocal<State> STATE = ThreadLocal.withInitial(State::new);
 
     private CSharpContext() {
     }
 
-    /** A new file: no types, no messages, no usings. */
-    static void reset() {
-        STATE.set(new State());
+    /** Whether a print is in progress on this thread: a file's, or one a printer's entry point opened. */
+    static boolean printing() {
+        return STATE.get().printing;
+    }
+
+    /**
+     * {@code print} as one print of its own, under {@code program}: a fresh state (no locals, types, messages or usings
+     * of an earlier print), which ends with it; the state of a print in progress, if any, is back afterwards. Every
+     * printer's entry point that is called outside a print opens one, so that one print's names do not leak into the
+     * next ({@code sum2} for a parameter {@code sum}, because a statement printed earlier declared a local {@code sum}).
+     */
+    static <T> T scoped(CSharpProgram program, Supplier<T> print) {
+        State previous = STATE.get();
+        State state = new State();
+        state.program = program;
+        state.printing = true;
+        STATE.set(state);
+        try {
+            return print.get();
+        } finally {
+            STATE.set(previous);
+        }
     }
 
     static void hoisted(CSharpAnonymous.Hoisted hoisted) {
@@ -151,6 +213,19 @@ final class CSharpContext {
     }
 
     /** The library mappings' rule for {@code call}, of a library's method; null when they have none. */
+    /**
+     * The lambda of {@code method} is passed to a parameter whose type has no type parameter, {@code Function<Query,
+     * Integer>}, C#'s {@code Func<Query, int>}: no inference makes its result {@code int?}, and a boxed result is
+     * unboxed into it.
+     */
+    static void fixedDelegate(MethodInfo lambda) {
+        STATE.get().fixedDelegates.add(lambda);
+    }
+
+    static boolean isFixedDelegate(MethodInfo lambda) {
+        return STATE.get().fixedDelegates.contains(lambda);
+    }
+
     static LibraryMapping.Rule rule(MethodCall call) {
         Map<MethodCall, LibraryMapping.Rule> rules = STATE.get().rules;
         if (rules.containsKey(call)) return rules.get(call);
@@ -208,6 +283,16 @@ final class CSharpContext {
 
     static TypeInfo currentType() {
         return STATE.get().base.currentType();
+    }
+
+    /**
+     * The code being printed was written in C# (maddi#239): what it says, it says in C#'s terms, so the printer does
+     * not reproduce Java's semantics in it (string conversion, == of references). Java's code, translated, is false.
+     */
+    static boolean csharpSource() {
+        TypeInfo t = currentType();
+        return t != null && t.compilationUnit() != null
+               && t.compilationUnit().language() == io.codelaser.maddi.cst.api.element.CompilationUnit.Language.CSHARP;
     }
 
     static void pushMethod(MethodInfo methodInfo) {
@@ -360,11 +445,17 @@ final class CSharpContext {
 
     /** A new scope, which declares {@code pending} at its own level (see {@link CSharpLocals}). */
     static void enterScope(Set<String> pending) {
-        STATE.get().scopes.push(new Scope(new HashMap<>(), pending, new HashMap<>()));
+        STATE.get().scopes.push(new Scope(new HashMap<>(), pending, new HashMap<>(), new HashSet<>(), new HashSet<>()));
     }
 
     static void exitScope() {
-        STATE.get().scopes.pop();
+        Deque<Scope> scopes = STATE.get().scopes;
+        Scope closed = scopes.pop();
+        Scope enclosing = scopes.peek();
+        if (enclosing != null) {
+            enclosing.inner.addAll(closed.declared);
+            enclosing.inner.addAll(closed.inner);
+        }
     }
 
     /**
@@ -381,13 +472,37 @@ final class CSharpContext {
         String candidate = base;
         for (int i = 2; taken(candidate, current, scopes); i++) candidate = base + i;
         current.names.put(javaName, candidate);
+        current.declared.add(candidate);
         return CSharpNames.name(candidate);
     }
 
     private static boolean taken(String candidate, Scope current, Deque<Scope> scopes) {
         for (Scope scope : scopes) {
-            if (scope.names.containsValue(candidate)) return true;
+            if (scope.names.containsValue(candidate) || scope.declared.contains(candidate)) return true;
             if (scope != current && scope.pending.contains(candidate)) return true;
+            if (scope == current && scope.inner.contains(candidate)) return true;
+        }
+        return methodNamed(currentType(), candidate, new HashSet<>());
+    }
+
+    /**
+     * A method of the type, a supertype's too, whose C# name is {@code name}: a local of that name would hide it, and a
+     * call {@code result()} in its scope is the local's (CS0149). Methods are PascalCase; one keeps its Java name where
+     * a nested type takes the PascalCase one (GuardrailResult's {@code result()} beside its {@code Result} enum).
+     */
+    private static boolean methodNamed(TypeInfo t, String name, Set<TypeInfo> seen) {
+        if (t == null || !seen.add(t) || !CSharpNames.translated(t)) return false;
+        for (MethodInfo m : t.methods()) {
+            // a method C# prints as one, not a property (a record's accessor, a getter)
+            if (!m.isConstructor() && m.name().equals(name) && !CstQueries.isRecordAccessor(m)
+                && program().accessorOf(m) == null && program().propertyRead(m) == null
+                && name.equals(CSharpNames.method(m))) {
+                return true;
+            }
+        }
+        if (t.parentClass() != null && methodNamed(t.parentClass().typeInfo(), name, seen)) return true;
+        for (var i : t.interfacesImplemented()) {
+            if (methodNamed(i.typeInfo(), name, seen)) return true;
         }
         return false;
     }

@@ -51,6 +51,8 @@ public interface MethodInspection extends Inspection {
 
     boolean isAsync();
 
+    boolean isExtension();
+
     default ParameterInfo.Passing returnPassing() {
         return ParameterInfo.Passing.VALUE;
     }

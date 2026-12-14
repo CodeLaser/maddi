@@ -18,6 +18,7 @@
 package io.codelaser.maddi.cst.print.csharp;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,10 +59,16 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
 
     @Override
     public OutputBuilder print(Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> print(q));
         CSharpContext.pushMethod(methodInfo);
         CSharpContext.enterScope(Set.of()); // the parameters'
         try {
-            return printMethod(q);
+            OutputBuilder method = printMethod(q);
+            // compiled under a preprocessor condition (sharpen's addIfPreprocessorDirectiveCondition)
+            String condition = method.isEmpty() ? null : CSharpContext.libraries().condition(methodInfo);
+            if (condition == null) return method;
+            return new OutputBuilderImpl().add(new TextImpl("#if " + condition)).add(SpaceEnum.NEWLINE).add(method)
+                    .add(SpaceEnum.NEWLINE).add(new TextImpl("#endif"));
         } finally {
             CSharpContext.exitScope();
             CSharpContext.popMethod();
@@ -74,15 +81,17 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             return b.add(new TextImpl("static " + CSharpNames.type(typeInfo))).add(SymbolEnum.OPEN_CLOSE_PARENTHESIS)
                     .add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(methodInfo.methodBody(), q));
         }
+        // a method a mapping removes (sharpen's removeMethod): not printed, every overload
+        if (CSharpContext.libraries().removes(methodInfo)) return b;
         if (methodInfo.isInstanceInitializer()) {
             CSharpContext.message(CSharpPrintCode.INSTANCE_INITIALIZER, methodInfo, typeInfo.simpleName());
             return b;
         }
         b.add(CSharpAttributes.uses(methodInfo.annotations(), methodInfo.isConstructor() ? LibraryMapping.Target.CONSTRUCTOR
                 : LibraryMapping.Target.METHOD, q, true));
-        if (methodInfo.isSynchronized()) {
-            CSharpContext.using("System.Runtime.CompilerServices");
-            b.add(new TextImpl("[MethodImpl(MethodImplOptions.Synchronized)]")).add(SpaceEnum.NEWLINE);
+        // a property's [MethodImpl] goes on its get accessor (CS0592)
+        if (methodInfo.isSynchronized() && propertyName() == null) {
+            b.add(synchronizedAttribute()).add(SpaceEnum.NEWLINE);
         }
         StringBuilder modifiers = new StringBuilder();
         String access = CSharpModifiers.access(methodInfo, typeInfo);
@@ -116,7 +125,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             // an explicit implementation (maddi#239): no modifiers, the interface as the class sees it, its member's
             // name: IEnumerator<Block> IEnumerable<Block>.GetEnumerator()
             b.add(new TextImpl((methodInfo.isAsync() ? "async " : "") + returnType(q))).add(SpaceEnum.ONE)
-                    .add(new TextImpl(explicitOwner(typeInfo, explicit, q) + "." + CSharpNames.method(explicit)
+                    .add(new TextImpl(explicitOwner(typeInfo, explicit, methodInfo, q) + "." + CSharpNames.method(explicit)
                                       + typeParameters));
         } else if (overridden != null) {
             // a default method for an inherited interface's method implements it explicitly
@@ -128,7 +137,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
                             ? CSharpNames.method(overridden) : CSharpNames.method(methodInfo)) + typeParameters));
         } else {
             OverloadedOperator op = CSharpExpressionPrinter.csharpOperator(methodInfo);
-            String property = op != null ? null : CSharpContext.program().computedProperty(methodInfo);
+            String property = propertyName();
             if (op != null && op.isConversion()) {
                 // public static implicit operator Celsius(double d)
                 b.add(new TextImpl(modifiers + op.symbol() + " operator " + returnType(q)));
@@ -173,6 +182,18 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         if (methodInfo.isAbstract() || body == null) return b.add(new TextImpl("{ get; }"));
         List<Statement> statements = CstQueries.own(body.statements());
         Expression returnedValue = CstQueries.returnedValue(statements);
+        if (methodInfo.isSynchronized()) {
+            // { [MethodImpl(MethodImplOptions.Synchronized)] get => expr; }: an attribute goes on an accessor
+            b.add(SpaceEnum.ONE).add(SymbolEnum.LEFT_BRACE).add(synchronizedAttribute()).add(SpaceEnum.ONE)
+                    .add(new TextImpl("get"));
+            if (returnedValue != null) {
+                b.add(SymbolEnum.binaryOperator("=>")).add(CSharpExpressionPrinter.returned(returnedValue, q))
+                        .add(SymbolEnum.SEMICOLON);
+            } else {
+                b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements, q));
+            }
+            return b.add(SymbolEnum.RIGHT_BRACE);
+        }
         if (returnedValue != null) {
             return b.add(SymbolEnum.binaryOperator("=>")).add(CSharpExpressionPrinter.returned(returnedValue, q))
                     .add(SymbolEnum.SEMICOLON);
@@ -181,10 +202,76 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
                 .add(CSharpStatementPrinter.block(statements, q)).add(SymbolEnum.RIGHT_BRACE);
     }
 
+    /** The name of the property this method prints as ({@link CSharpProperties}); null when it prints otherwise. */
+    private String propertyName() {
+        if (methodInfo.isConstructor() || methodInfo.explicitlyImplements() != null
+            || CSharpHierarchy.interfaceMethodDefaulted(typeInfo, methodInfo) != null
+            || CSharpExpressionPrinter.csharpOperator(methodInfo) != null) {
+            return null;
+        }
+        return CSharpContext.program().computedProperty(methodInfo);
+    }
+
+    private static OutputBuilder synchronizedAttribute() {
+        CSharpContext.using("System.Runtime.CompilerServices");
+        return new OutputBuilderImpl().add(new TextImpl("[MethodImpl(MethodImplOptions.Synchronized)]"));
+    }
+
     /** The interface an explicit implementation names, as {@code type} implements it: {@code IEnumerable<Block>}. */
     static String explicitOwner(TypeInfo type, MethodInfo implemented, Qualification q) {
+        return explicitOwner(type, implemented, null, q);
+    }
+
+    /**
+     * As {@link #explicitOwner(TypeInfo, MethodInfo, Qualification)}, the one of the interface's instances the type
+     * implements whose member has {@code implementation}'s parameters: C# implements an interface more than once,
+     * {@code ITypeConverter<Source<T>, int>} and {@code ITypeConverter<int, Destination<T>>} (AutoMapper).
+     */
+    static String explicitOwner(TypeInfo type, MethodInfo implemented, MethodInfo implementation, Qualification q) {
         ParameterizedType owner = CstSupertypes.asSeen(type, implemented.typeInfo());
+        if (implementation != null && owner != null) {
+            List<ParameterizedType> instances = instances(type, implemented.typeInfo());
+            if (instances.size() > 1) {
+                for (ParameterizedType instance : instances) {
+                    Map<TypeParameter, ParameterizedType> map = CstSupertypes.typeArguments(instance);
+                    if (implemented.parameters().size() != implementation.parameters().size()) break;
+                    boolean all = true;
+                    for (int i = 0; all && i < implemented.parameters().size(); i++) {
+                        // as C# writes them: a type argument int is the CST's Integer
+                        all = CSharpTypeName.argument(CstSupertypes.substitute(
+                                implemented.parameters().get(i).parameterizedType(), map), q)
+                                .equals(CSharpTypeName.argument(implementation.parameters().get(i).parameterizedType(), q));
+                    }
+                    if (all) {
+                        owner = instance;
+                        break;
+                    }
+                }
+            }
+        }
         return CSharpTypeName.of(owner != null ? owner : implemented.typeInfo().asSimpleParameterizedType(), q);
+    }
+
+    /** Every instance of {@code ancestor} among {@code type}'s supertypes, in {@code type}'s type parameters. */
+    private static List<ParameterizedType> instances(TypeInfo type, TypeInfo ancestor) {
+        List<ParameterizedType> found = new ArrayList<>();
+        java.util.Deque<ParameterizedType> todo = new java.util.ArrayDeque<>();
+        if (type.parentClass() != null) todo.add(type.parentClass());
+        todo.addAll(type.interfacesImplemented());
+        int budget = 1000;
+        while (!todo.isEmpty() && budget-- > 0) {
+            ParameterizedType pt = todo.poll();
+            TypeInfo t = pt.typeInfo();
+            if (t == null) continue;
+            if (t.equals(ancestor)) {
+                if (!found.contains(pt)) found.add(pt);
+                continue;
+            }
+            Map<TypeParameter, ParameterizedType> map = CstSupertypes.typeArguments(pt);
+            if (t.parentClass() != null) todo.add(CstSupertypes.substitute(t.parentClass(), map));
+            t.interfacesImplemented().forEach(i -> todo.add(CstSupertypes.substitute(i, map)));
+        }
+        return found;
     }
 
     /** The return type, {@code T?} when the method may return null; {@code ref T}, {@code ref readonly T} (maddi#239). */
@@ -207,6 +294,8 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         NullableState nullable = CSharpContext.program().facts().nullable(methodInfo);
         String type = CSharpTypeName.declared(methodInfo.returnType(), CSharpContext.program().readOnly(methodInfo),
                 nullable, q);
+        // an enum's or a struct's result that may be null: X? (CSharpValueNulls)
+        type = CSharpValueNulls.declared(CSharpValueNulls.nullable(methodInfo), methodInfo.returnType(), type);
         return nullableTypeParameter(methodInfo.returnType(), methodInfo, nullable) ? type + "?" : type;
     }
 
@@ -333,7 +422,9 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         if (token >= 0 && methodInfo.parameters().size() == 1) {
             return new OutputBuilderImpl().add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
         }
-        return methodInfo.parameters().stream().filter(p -> p.index() != token)
+        int[] order = CSharpExpressionPrinter.order(methodInfo, methodInfo.parameters().size());
+        if (order.length == 0) return new OutputBuilderImpl().add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
+        return Arrays.stream(order).mapToObj(i -> methodInfo.parameters().get(i)).filter(p -> p.index() != token)
                 .map(p -> parameter(p, captured.names().get(p.index()), q))
                 .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
                         SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.generatorForParameterDeclaration()));
@@ -381,23 +472,54 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         if (wildcardNames != null) {
             type = CSharpTypeName.withNullable(p.parameterizedType(),
                     CSharpWildcards.type(p.parameterizedType(), wildcardNames, q), program.facts().nullable(p));
+        } else if (rawOverride(p) instanceof ParameterizedType generic) {
+            type = CSharpTypeName.of(generic, q);
         } else if (boxedTypeArgument(p.parameterizedType(), p.methodInfo(), o -> o.parameters().size() > p.index()
                 ? o.parameters().get(p.index()).parameterizedType() : null)) {
             type = CSharpTypeName.argument(p.parameterizedType(), q);
         } else {
             type = CSharpTypeName.declared(p.parameterizedType(), program.readOnly(p), program.facts().nullable(p), q);
+            type = CSharpValueNulls.declared(CSharpValueNulls.nullable(p), p.parameterizedType(), type);
             if (program.facts().preconditionNonNull(p) && program.facts().nullable(p) != NullableState.NULLABLE) {
                 CSharpContext.message(CSharpPrintCode.PRECONDITION_NON_NULL, p, p.methodInfo().name() + "(" + p.name()
                         + "): non-nullable, the method's precondition");
             }
             if (nullableTypeParameter(p, program.facts().nullable(p))) type += "?";
         }
-        String passing = passing(p);
+        // static T M(this R r): an extension method's receiver (maddi#239)
+        String passing = (p.index() == 0 && p.methodInfo().isExtension() ? "this " : "") + passing(p);
         List<AnnotationExpression> attributes = p.annotations().stream().filter(a -> !defaultValueAttribute(a)).toList();
         OutputBuilder out = new OutputBuilderImpl().add(CSharpAttributes.uses(attributes, LibraryMapping.Target.PARAMETER, q, false)).add(new TextImpl((p.isVarArgs() ? "params " : "") + passing + type + " "
                                                         + CSharpContext.declare(p.name())));
         OutputBuilder defaultValue = defaultValue(p, q);
         return defaultValue == null ? out : out.add(SpaceEnum.ONE).add(SymbolEnum.assignment("=")).add(SpaceEnum.ONE).add(defaultValue);
+    }
+
+    /**
+     * A raw parameter of an override of a library method, addAll(Collection c) of a Set<V> (iText commons's
+     * ConcurrentHashSet): the library's parameter as the class sees it, Collection<? extends V>'s ICollection<V>,
+     * Collection<?>'s IEnumerable, which the compatibility library's JavaSet declares; Java's raw Collection is
+     * ICollection<object>, no override of either (CS0115). Null when the parameter is not raw or overrides none.
+     */
+    private static ParameterizedType rawOverride(ParameterInfo p) {
+        ParameterizedType pt = p.parameterizedType();
+        MethodInfo method = p.methodInfo();
+        if (pt.typeInfo() == null || pt.arrays() > 0 || !pt.parameters().isEmpty()
+            || pt.typeInfo().typeParameters().isEmpty() || method.isStatic()) {
+            return null;
+        }
+        for (MethodInfo o : method.overrides()) {
+            if (o == method || CSharpNames.translated(o.typeInfo()) || o.parameters().size() <= p.index()) continue;
+            ParameterizedType declared = o.parameters().get(p.index()).parameterizedType();
+            if (declared.typeInfo() != pt.typeInfo() || declared.arrays() > 0 || declared.parameters().isEmpty()) continue;
+            if (declared.parameters().stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound())) {
+                return declared;
+            }
+            ParameterizedType owner = CstSupertypes.asSeen(method.typeInfo(), o.typeInfo());
+            if (owner == null) continue;
+            return CstSupertypes.substituteDroppingWildcards(declared, CstSupertypes.typeArguments(owner));
+        }
+        return null;
     }
 
     private static final String OPTIONAL = "System.Runtime.InteropServices.OptionalAttribute";

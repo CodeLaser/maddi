@@ -1,0 +1,24 @@
+# TestJavaToCSharpItext with J2CS_ITEXT_MAIN=forms/main: itext-core's forms module printed as C# by
+# maddi-cst-print-csharp and judged by Roslyn (tools/csharp-check; see JavaToCSharpRatchet's javadoc), the modules it
+# depends on translated and compiled with it, not counted. Lower is better for printerCrashes, syntaxErrors,
+# unmappedJdkUses and errors, higher for syntaxCleanFiles and compilingFiles; `types` must not move. Write a better
+# value here in the commit that earns it.
+#
+# 2026-12-07, first record (CodeLaser/maddi#245) at 67bd7add0: the default translation, none of iText's sharpen
+# configuration. 93 of 101 files compile; 25 errors (CS1503 x17, Stack<string>.Add x2); unmapped uses 1
+# (java.util.Calendar). The first run, at d03353924, before the DOM's NamedNodeMap and StringTokenizer: 92 compile,
+# errors 51.
+# 2026-12-07, ab6ba881e: new Float(String) as float.Parse, List.lastIndexOf: 94 compile, errors 16.
+# 2026-12-07, 38fc0c25c: compilingFiles 94 -> 96, errors 16 -> 12: likely the String constructors of bytes, a static
+# method called through this, Pattern.split and Charset.newDecoder (e7aca441a..38fc0c25c).
+# 2026-12-07, a4cd3c014: Stack JavaCompat's JavaStack, a List (Xml2Som), SAXException's getMessage the Message: 99 compile,
+# errors 3.
+# 2026-12-07, 2b7bd39f5: compilingFiles 99 -> 101, unmappedJdkUses 1 -> 0, errors 3 -> 0: Calendar is JavaCompat's
+# JavaCalendar (SignedAppearanceText, PdfFormAnnotation).
+types	101
+printerCrashes	0
+syntaxErrors	0
+syntaxCleanFiles	101
+compilingFiles	101
+unmappedJdkUses	0
+errors	0

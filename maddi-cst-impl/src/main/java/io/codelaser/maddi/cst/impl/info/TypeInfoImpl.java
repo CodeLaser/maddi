@@ -411,7 +411,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
 
     @Override
     public boolean isNumeric() {
-        return isUnsigned() || isUnsignedBox() || isInt() || isInteger() ||
+        return isUnsigned() || isUnsignedBox() || isDecimal() || isDecimalBox() || isInt() || isInteger() ||
                isLong() || isBoxedLong() ||
                isShort() || isBoxedShort() ||
                isByte() || isBoxedByte() ||
@@ -423,7 +423,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
     @Override
     public boolean isBoxedExcludingVoid() {
         return isBoxedByte() || isBoxedShort() || isInteger() || isBoxedLong()
-               || isCharacter() || isBoxedFloat() || isBoxedDouble() || isBoxedBoolean() || isUnsignedBox();
+               || isCharacter() || isBoxedFloat() || isBoxedDouble() || isBoxedBoolean() || isUnsignedBox() || isDecimalBox();
     }
 
     @Override
@@ -566,7 +566,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
 
     @Override
     public boolean isPrimitiveExcludingVoid() {
-        return PRIMITIVE_TYPE_NAMES_EXCL_VOID.contains(fullyQualifiedName) || isUnsigned();
+        return PRIMITIVE_TYPE_NAMES_EXCL_VOID.contains(fullyQualifiedName) || isUnsigned() || isDecimal();
     }
 
     private static final Set<String> UNSIGNED_TYPE_NAMES = Set.of("ubyte", "ushort", "uint", "ulong");
@@ -587,21 +587,38 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         return UNSIGNED_BOX_NAMES.contains(fullyQualifiedName) && inUnsignedUnit();
     }
 
+    @Override
+    public boolean isDecimal() {
+        return "decimal".equals(fullyQualifiedName) && inUnit(DECIMAL_URI);
+    }
+
+    @Override
+    public boolean isDecimalBox() {
+        return "Decimal".equals(fullyQualifiedName) && inUnit(DECIMAL_URI);
+    }
+
     private boolean inUnsignedUnit() {
+        return inUnit(UNSIGNED_URI);
+    }
+
+    private boolean inUnit(String predefined) {
         if (!compilationUnitOrEnclosingType.isLeft()) return false;
         URI uri = compilationUnitOrEnclosingType.getLeft().uri();
-        return uri != null && UNSIGNED_URI.equals(uri.toString());
+        return uri != null && predefined.equals(uri.toString());
     }
 
     /** The predefined compilation unit of the unsigned integers (PredefinedImpl). */
     public static final String UNSIGNED_URI = "predefined://unsigned";
+
+    /** The predefined compilation unit of C#'s decimal (PredefinedImpl). */
+    public static final String DECIMAL_URI = "predefined://decimal";
 
     private static final Set<String> PRIMITIVE_TYPE_NAMES =
             Set.of("byte", "short", "int", "long", "char", "float", "double", "boolean", "void");
 
     @Override
     public boolean isPrimitive() {
-        return PRIMITIVE_TYPE_NAMES.contains(fullyQualifiedName) || isUnsigned();
+        return PRIMITIVE_TYPE_NAMES.contains(fullyQualifiedName) || isUnsigned() || isDecimal();
     }
 
     @Override
@@ -662,6 +679,11 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
     @Override
     public boolean isStackOnly() {
         return inspection.get().isStackOnly();
+    }
+
+    @Override
+    public int inlineArrayLength() {
+        return inspection.get().inlineArrayLength();
     }
 
     @Override
@@ -884,6 +906,9 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
                         simpleName, fullyQualifiedName);
             }
         }
+        // the copy equals the original (the map finds it by the original): a client's identity goes along, before
+        // the copy is a key (an analysis-made container has one, and without it the lookup misses forever)
+        typeInfo.setIdentity(identity());
         infoMap.put(typeInfo);
         TypeInfo.Builder builder = typeInfo.builder();
         for (TypeInfo subType : subTypes()) {
@@ -924,12 +949,14 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         for (FieldInfo fieldInfo : fields()) {
             FieldInfo rewiredField = new FieldInfoImpl(fieldInfo.name(), fieldInfo.isStatic(),
                     fieldInfo.type().rewire(infoMap), typeInfo);
+            rewiredField.setIdentity(fieldInfo.identity()); // as the type's, above
             infoMap.put(rewiredField);
         }
 
         TypeInfo.Builder builder = typeInfo.builder();
         // comments and annotations: in phase 3, rewired, once every member they may name exists
         builder.setTypeNature(typeNature()).setZeroInstance(hasZeroInstance()).setStackOnly(isStackOnly())
+                .setInlineArrayLength(inlineArrayLength())
                 .setSource(rewireSource(infoMap))
                 .setSynthetic(isSynthetic())
                 .setParentClass(parentClass() == null ? null : parentClass().rewire(infoMap))
@@ -1032,6 +1059,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
                 .setOverloadedOperator(methodInfo.overloadedOperator())
                 .setIterator(methodInfo.isIterator())
                 .setAsync(methodInfo.isAsync())
+                .setExtension(methodInfo.isExtension())
                 .setReturnPassing(methodInfo.returnPassing())
                 .setMissingData(methodInfo.missingData());
         methodInfo.exceptionTypes().forEach(pt -> builder.addExceptionType(pt.rewire(infoMap)));
@@ -1236,6 +1264,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         b.setTypeNature(typeNature());
         b.setZeroInstance(hasZeroInstance());
         b.setStackOnly(isStackOnly());
+        b.setInlineArrayLength(inlineArrayLength());
         b.setParentClass(parentClass());
         b.setSource(source());
         b.setSynthetic(isSynthetic());

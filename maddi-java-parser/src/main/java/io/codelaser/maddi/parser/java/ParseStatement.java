@@ -303,9 +303,10 @@ public class ParseStatement extends CommonParse {
                     } else {
                         cv = runtime.newLocalVariable(commonType);
                     }
+                    // a local hiding a captured one of the enclosing method (LocalVariable.shadowIndex, maddi#241)
+                    cv = catchContext.variableContext().declare(cv, catchContext.enclosingMethod());
                     if (detailedSourcesBuilderCb != null) detailedSourcesBuilderCb.put(cv, source(id));
                     ccBuilder.setCatchVariable(cv);
-                    catchContext.variableContext().add(cv);
                     j++;
                 } else {
                     throw new UnsupportedOperationException();
@@ -553,14 +554,15 @@ public class ParseStatement extends CommonParse {
                     type = baseType;
                 } else throw new UnsupportedOperationException();
                 String variableName = identifier.getSource();
-                lv = runtime.newLocalVariable(variableName, type, runtime.newEmptyExpression());
-                context.variableContext().add(lv);
+                lv = context.variableContext().declare(runtime.newLocalVariable(variableName, type,
+                        runtime.newEmptyExpression()), context.enclosingMethod());
                 if (vd.size() > 2) {
                     ForwardType forwardType = context.newForwardType(type);
                     Expression expression = parsers.parseExpression().parse(context, index, forwardType, vd.get(2));
-                    lv = runtime.newLocalVariable(variableName, type, expression);
-                    // replace! See TestAssignment,2 for the cause of this silly construction
-                    context.variableContext().add(lv);
+                    // replace! See TestAssignment,2 for the cause of this silly construction; the same declaration,
+                    // so the same shadow index
+                    lv = context.variableContext().declare(runtime.newLocalVariable(variableName, type, expression)
+                            .withShadowIndex(lv.shadowIndex()), context.enclosingMethod());
                     if (detailedSourcesBuilder != null) {
                         assignmentOperator = vd.get(1);
                     } else {
@@ -632,9 +634,9 @@ public class ParseStatement extends CommonParse {
             String variableName = identifier.getSource();
             lv = runtime.newLocalVariable(variableName, elementType, runtime.newEmptyExpression());
         }
+        lv = context.variableContext().declare(lv, context.enclosingMethod());
         Source source = source(varDeclaration);
         if (detailedSourcesBuilder != null) detailedSourcesBuilder.put(lv, source(vd.getFirst()));
-        context.variableContext().add(lv);
         return builder.setLocalVariable(lv)
                 .setSource(detailedSourcesBuilder == null ? source : source.withDetailedSources(detailedSourcesBuilder.build()))
                 .addComments(comments(varDeclaration))
@@ -653,14 +655,15 @@ public class ParseStatement extends CommonParse {
         Expression expression = parsers.parseExpression().parse(context, index, forwardType, vd.get(2));
         ParameterizedType type = expression.parameterizedType();
         // 'var _ = ...' (Java 22): the name is the keyword '_', not an identifier (maddi#237)
-        LocalVariable lv = name instanceof KeyWord kw && Token.TokenType.UNDERSCORE.equals(kw.getType())
-                ? runtime.newUnnamedLocalVariable(type, expression)
-                : runtime.newLocalVariable(((Identifier) name).getSource(), type, expression);
+        LocalVariable lv = context.variableContext().declare(
+                name instanceof KeyWord kw && Token.TokenType.UNDERSCORE.equals(kw.getType())
+                        ? runtime.newUnnamedLocalVariable(type, expression)
+                        : runtime.newLocalVariable(((Identifier) name).getSource(), type, expression),
+                context.enclosingMethod());
         if (detailedSourcesBuilder != null) {
             // single declarator: only the '=' to nest (no surrounding commas)
             detailedSourcesBuilder.put(lv, nameSourceWithDetails(context, source(name), null, null, vd.get(1)));
         }
-        context.variableContext().add(lv);
         lvcModifiers.forEach(builder::addModifier);
         return builder.setLocalVariable(lv)
                 .setSource(detailedSourcesBuilder == null ? source : source.withDetailedSources(detailedSourcesBuilder.build()))

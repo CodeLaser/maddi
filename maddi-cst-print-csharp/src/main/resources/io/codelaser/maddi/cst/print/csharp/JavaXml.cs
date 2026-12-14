@@ -379,6 +379,8 @@ public class JavaSaxException : Exception
 
 public class JavaSaxParseException : JavaSaxException
 {
+    private readonly string? publicId;
+    private readonly string? systemId;
     private readonly int line;
     private readonly int column;
 
@@ -388,6 +390,25 @@ public class JavaSaxParseException : JavaSaxException
         this.line = line;
         this.column = column;
     }
+
+    /// <summary>Where the locator is, as Java's: its ids, line and column, or none without one.</summary>
+    public JavaSaxParseException(string? message, IJavaLocator? locator, Exception? cause = null)
+        : this(message!, locator?.GetPublicId(), locator?.GetSystemId(), locator?.GetLineNumber() ?? -1,
+               locator?.GetColumnNumber() ?? -1, cause) { }
+
+    public JavaSaxParseException(string? message, string? publicId, string? systemId, int line, int column,
+                                 Exception? cause = null)
+        : base(message!, cause)
+    {
+        this.publicId = publicId;
+        this.systemId = systemId;
+        this.line = line;
+        this.column = column;
+    }
+
+    public string? GetPublicId() => publicId;
+
+    public string? GetSystemId() => systemId;
 
     public int GetLineNumber() => line;
 
@@ -535,6 +556,19 @@ public sealed class JavaDocumentBuilder
 
     public XmlDocument NewDocument() => new();
 
+    /// <summary>
+    /// Kept, not asked: System.Xml's DOM here resolves no external entity, which is what a resolver that refuses them
+    /// (iText's) asks for.
+    /// </summary>
+    public void SetEntityResolver(IJavaEntityResolver? resolver) => EntityResolver = resolver;
+
+    internal IJavaEntityResolver? EntityResolver { get; private set; }
+
+    /// <summary>Kept, not asked: a malformed document throws its SAXParseException, as Java's default handler does.</summary>
+    public void SetErrorHandler(IJavaErrorHandler? handler) => ErrorHandler = handler;
+
+    internal IJavaErrorHandler? ErrorHandler { get; private set; }
+
     private static XmlDocument Load(XmlReader reader)
     {
         var document = new XmlDocument { XmlResolver = null };
@@ -553,6 +587,96 @@ public sealed class JavaDocumentBuilder
 /// <summary>DOM's operations that XmlDocument has under another shape.</summary>
 public static class JavaDom
 {
+    // Node's node types, Java's shorts: XmlNodeType's numbers are the same for these twelve
+    public const short ElementNode = 1;
+    public const short AttributeNode = 2;
+    public const short TextNode = 3;
+    public const short CdataSectionNode = 4;
+    public const short EntityReferenceNode = 5;
+    public const short EntityNode = 6;
+    public const short ProcessingInstructionNode = 7;
+    public const short CommentNode = 8;
+    public const short DocumentNode = 9;
+    public const short DocumentTypeNode = 10;
+    public const short DocumentFragmentNode = 11;
+    public const short NotationNode = 12;
+
+    /// <summary>
+    /// Node.getNodeType: Java's short. System.Xml's whitespace nodes are DOM's text; its XML declaration, which DOM
+    /// does not have as a node, keeps its own number, which no DOM type has.
+    /// </summary>
+    public static short NodeType(XmlNode node) => node.NodeType switch
+    {
+        XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace => TextNode,
+        var type => (short) type,
+    };
+
+    /// <summary>Node.hasAttributes: an element with at least one; any other node has none.</summary>
+    public static bool HasAttributes(XmlNode node) => node.Attributes is { Count: > 0 };
+
+    /// <summary>
+    /// Element.setAttributeNS: the attribute of that namespace and local name gets the value and, as Java's, the
+    /// qualified name's prefix; a new one is added.
+    /// </summary>
+    public static void SetAttributeNS(XmlElement element, string? namespaceUri, string qualifiedName, string value)
+    {
+        int colon = qualifiedName.IndexOf(':');
+        string localName = colon < 0 ? qualifiedName : qualifiedName.Substring(colon + 1);
+        var attribute = element.GetAttributeNode(localName, namespaceUri ?? string.Empty);
+        if (attribute != null)
+        {
+            if (colon >= 0) attribute.Prefix = qualifiedName.Substring(0, colon);
+            attribute.Value = value;
+            return;
+        }
+        attribute = element.OwnerDocument.CreateAttribute(qualifiedName, namespaceUri ?? string.Empty);
+        attribute.Value = value;
+        element.SetAttributeNode(attribute);
+    }
+
+    /// <summary>
+    /// Node.isEqualNode: the same type, names, namespace and value; the same attributes in any order; the same
+    /// children, in order. A document's are its children, its document type among them.
+    /// </summary>
+    public static bool IsEqualNode(XmlNode? a, XmlNode? b)
+    {
+        if (a == null || b == null) return a == b;
+        if (NodeType(a) != NodeType(b)) return false;
+        if (NodeType(a) == DocumentTypeNode)
+        {
+            var x = (XmlDocumentType) a;
+            var y = (XmlDocumentType) b;
+            return x.Name == y.Name && x.PublicId == y.PublicId && x.SystemId == y.SystemId
+                   && x.InternalSubset == y.InternalSubset;
+        }
+        if (a.Name != b.Name || a.LocalName != b.LocalName || a.NamespaceURI != b.NamespaceURI || a.Prefix != b.Prefix
+            || a.Value != b.Value)
+        {
+            return false;
+        }
+        int count = a.Attributes?.Count ?? 0;
+        if (count != (b.Attributes?.Count ?? 0)) return false;
+        for (int i = 0; i < count; i++)
+        {
+            var attribute = a.Attributes![i];
+            var other = string.IsNullOrEmpty(attribute.NamespaceURI)
+                ? b.Attributes![attribute.Name]
+                : b.Attributes![attribute.LocalName, attribute.NamespaceURI];
+            if (!IsEqualNode(attribute, other)) return false;
+        }
+        var child = a.FirstChild;
+        var otherChild = b.FirstChild;
+        // an attribute's children are its text, which its value has compared
+        if (a is XmlAttribute) return true;
+        while (child != null && otherChild != null)
+        {
+            if (!IsEqualNode(child, otherChild)) return false;
+            child = child.NextSibling;
+            otherChild = otherChild.NextSibling;
+        }
+        return child == null && otherChild == null;
+    }
+
     /// <summary>Node.getNamespaceURI: null for no namespace, where XmlNode has the empty string.</summary>
     public static string? NamespaceUri(XmlNode node) => string.IsNullOrEmpty(node.NamespaceURI) ? null : node.NamespaceURI;
 
@@ -573,6 +697,448 @@ public static class JavaDom
         while (element.FirstChild != null) renamed.AppendChild(element.FirstChild);
         element.ParentNode?.ReplaceChild(renamed, element);
         return renamed;
+    }
+}
+
+// ---- SAX: parsing to events
+
+/// <summary>SAX's Locator: where the parser is.</summary>
+public interface IJavaLocator
+{
+    string? GetPublicId();
+
+    string? GetSystemId();
+
+    int GetLineNumber();
+
+    int GetColumnNumber();
+}
+
+/// <summary>SAX's Attributes: an element's, by index, by qualified name, or by namespace and local name.</summary>
+public interface IJavaAttributes
+{
+    int GetLength();
+
+    string? GetURI(int index);
+
+    string? GetLocalName(int index);
+
+    string? GetQName(int index);
+
+    string? GetType(int index);
+
+    string? GetValue(int index);
+
+    int GetIndex(string uri, string localName);
+
+    int GetIndex(string qName);
+
+    string? GetType(string uri, string localName);
+
+    string? GetType(string qName);
+
+    string? GetValue(string uri, string localName);
+
+    string? GetValue(string qName);
+}
+
+/// <summary>SAX's ContentHandler.</summary>
+public interface IJavaContentHandler
+{
+    void SetDocumentLocator(IJavaLocator locator);
+
+    void StartDocument();
+
+    void EndDocument();
+
+    void StartPrefixMapping(string prefix, string uri);
+
+    void EndPrefixMapping(string prefix);
+
+    void StartElement(string uri, string localName, string qName, IJavaAttributes attributes);
+
+    void EndElement(string uri, string localName, string qName);
+
+    void Characters(char[] ch, int start, int length);
+
+    void IgnorableWhitespace(char[] ch, int start, int length);
+
+    void ProcessingInstruction(string target, string? data);
+
+    void SkippedEntity(string name);
+}
+
+/// <summary>SAX's ErrorHandler.</summary>
+public interface IJavaErrorHandler
+{
+    void Warning(JavaSaxParseException exception);
+
+    void Error(JavaSaxParseException exception);
+
+    void FatalError(JavaSaxParseException exception);
+}
+
+/// <summary>SAX's EntityResolver: an external entity's source, or null for the parser's own.</summary>
+public interface IJavaEntityResolver
+{
+    JavaInputSource? ResolveEntity(string? publicId, string? systemId);
+}
+
+/// <summary>SAX's DTDHandler.</summary>
+public interface IJavaDtdHandler
+{
+    void NotationDecl(string name, string? publicId, string? systemId);
+
+    void UnparsedEntityDecl(string name, string? publicId, string? systemId, string notationName);
+}
+
+/// <summary>SAX's DefaultHandler: every event ignored, a fatal error thrown, no entity resolved.</summary>
+public class JavaDefaultHandler : IJavaEntityResolver, IJavaDtdHandler, IJavaContentHandler, IJavaErrorHandler
+{
+    public virtual JavaInputSource? ResolveEntity(string? publicId, string? systemId) => null;
+
+    public virtual void NotationDecl(string name, string? publicId, string? systemId) { }
+
+    public virtual void UnparsedEntityDecl(string name, string? publicId, string? systemId, string notationName) { }
+
+    public virtual void SetDocumentLocator(IJavaLocator locator) { }
+
+    public virtual void StartDocument() { }
+
+    public virtual void EndDocument() { }
+
+    public virtual void StartPrefixMapping(string prefix, string uri) { }
+
+    public virtual void EndPrefixMapping(string prefix) { }
+
+    public virtual void StartElement(string uri, string localName, string qName, IJavaAttributes attributes) { }
+
+    public virtual void EndElement(string uri, string localName, string qName) { }
+
+    public virtual void Characters(char[] ch, int start, int length) { }
+
+    public virtual void IgnorableWhitespace(char[] ch, int start, int length) { }
+
+    public virtual void ProcessingInstruction(string target, string? data) { }
+
+    public virtual void SkippedEntity(string name) { }
+
+    public virtual void Warning(JavaSaxParseException exception) { }
+
+    public virtual void Error(JavaSaxParseException exception) { }
+
+    public virtual void FatalError(JavaSaxParseException exception) => throw exception;
+}
+
+/// <summary>SAX's XMLReader.</summary>
+public interface IJavaXmlReader
+{
+    bool GetFeature(string name);
+
+    void SetFeature(string name, bool value);
+
+    object? GetProperty(string name);
+
+    void SetProperty(string name, object? value);
+
+    void SetEntityResolver(IJavaEntityResolver? resolver);
+
+    IJavaEntityResolver? GetEntityResolver();
+
+    void SetDTDHandler(IJavaDtdHandler? handler);
+
+    IJavaDtdHandler? GetDTDHandler();
+
+    void SetContentHandler(IJavaContentHandler? handler);
+
+    IJavaContentHandler? GetContentHandler();
+
+    void SetErrorHandler(IJavaErrorHandler? handler);
+
+    IJavaErrorHandler? GetErrorHandler();
+
+    void Parse(JavaInputSource input);
+
+    void Parse(string systemId);
+}
+
+/// <summary>JAXP's SAXParserFactory: a parser's namespace awareness and features.</summary>
+public sealed class JavaSaxParserFactory
+{
+    private readonly Dictionary<string, bool> features = new();
+    private bool namespaceAware;
+    private bool validating;
+    private bool xIncludeAware;
+
+    public static JavaSaxParserFactory NewInstance() => new();
+
+    public static JavaSaxParserFactory NewDefaultInstance() => new();
+
+    public void SetNamespaceAware(bool value) => namespaceAware = value;
+
+    public bool IsNamespaceAware() => namespaceAware;
+
+    /// <summary>System.Xml validates against no DTD: the setting is kept.</summary>
+    public void SetValidating(bool value) => validating = value;
+
+    public bool IsValidating() => validating;
+
+    /// <summary>System.Xml has no XInclude: the setting is kept, the documents are not included.</summary>
+    public void SetXIncludeAware(bool value) => xIncludeAware = value;
+
+    public bool IsXIncludeAware() => xIncludeAware;
+
+    public void SetFeature(string name, bool value) => features[name] = value;
+
+    public bool GetFeature(string name) => features.TryGetValue(name, out var value) && value;
+
+    public JavaSaxParser NewSAXParser()
+    {
+        var reader = new JavaSaxXmlReader();
+        reader.SetFeature(JavaSaxXmlReader.Namespaces, namespaceAware);
+        foreach (var (name, value) in features) reader.SetFeature(name, value);
+        return new JavaSaxParser(reader, validating);
+    }
+}
+
+/// <summary>JAXP's SAXParser: its reader, and a parse that makes a DefaultHandler all of the reader's handlers.</summary>
+public sealed class JavaSaxParser
+{
+    private readonly JavaSaxXmlReader reader;
+    private readonly bool validating;
+
+    internal JavaSaxParser(JavaSaxXmlReader reader, bool validating)
+    {
+        this.reader = reader;
+        this.validating = validating;
+    }
+
+    public IJavaXmlReader GetXMLReader() => reader;
+
+    public bool IsNamespaceAware() => reader.GetFeature(JavaSaxXmlReader.Namespaces);
+
+    public bool IsValidating() => validating;
+
+    public void Parse(JavaInputSource input, JavaDefaultHandler? handler)
+    {
+        if (handler != null)
+        {
+            reader.SetContentHandler(handler);
+            reader.SetEntityResolver(handler);
+            reader.SetErrorHandler(handler);
+            reader.SetDTDHandler(handler);
+        }
+        reader.Parse(input);
+    }
+
+    public void Parse(Stream stream, JavaDefaultHandler? handler) => Parse(new JavaInputSource(stream), handler);
+
+    public void Parse(string uri, JavaDefaultHandler? handler) => Parse(new JavaInputSource(uri), handler);
+
+    public void Parse(FileInfo file, JavaDefaultHandler? handler) =>
+        Parse(new JavaInputSource(new Uri(file.FullName).AbsoluteUri), handler);
+}
+
+/// <summary>
+/// SAX's XMLReader over System.Xml's XmlReader. Namespace aware, an element's names are its namespace, local and
+/// qualified name, its namespace declarations prefix mappings and not attributes; otherwise the namespace and local
+/// names are empty and the declarations attributes, as Java's. Character data inside the root element is reported, a
+/// DOCTYPE refused where disallow-doctype-decl says so, and no external entity resolved.
+/// </summary>
+internal sealed class JavaSaxXmlReader : IJavaXmlReader
+{
+    internal const string Namespaces = "http://xml.org/sax/features/namespaces";
+    internal const string NamespacePrefixes = "http://xml.org/sax/features/namespace-prefixes";
+    private const string DisallowDoctypeDecl = "http://apache.org/xml/features/disallow-doctype-decl";
+
+    private readonly Dictionary<string, bool> features = new() { [Namespaces] = true, [NamespacePrefixes] = false };
+    private readonly Dictionary<string, object?> properties = new();
+    private IJavaEntityResolver? entityResolver;
+    private IJavaDtdHandler? dtdHandler;
+    private IJavaContentHandler? contentHandler;
+    private IJavaErrorHandler? errorHandler;
+
+    public bool GetFeature(string name) => features.TryGetValue(name, out var value) && value;
+
+    public void SetFeature(string name, bool value) => features[name] = value;
+
+    public object? GetProperty(string name) => properties.TryGetValue(name, out var value) ? value : null;
+
+    public void SetProperty(string name, object? value) => properties[name] = value;
+
+    public void SetEntityResolver(IJavaEntityResolver? resolver) => entityResolver = resolver;
+
+    public IJavaEntityResolver? GetEntityResolver() => entityResolver;
+
+    public void SetDTDHandler(IJavaDtdHandler? handler) => dtdHandler = handler;
+
+    public IJavaDtdHandler? GetDTDHandler() => dtdHandler;
+
+    public void SetContentHandler(IJavaContentHandler? handler) => contentHandler = handler;
+
+    public IJavaContentHandler? GetContentHandler() => contentHandler;
+
+    public void SetErrorHandler(IJavaErrorHandler? handler) => errorHandler = handler;
+
+    public IJavaErrorHandler? GetErrorHandler() => errorHandler;
+
+    public void Parse(string systemId) => Parse(new JavaInputSource(systemId));
+
+    public void Parse(JavaInputSource input)
+    {
+        var settings = new XmlReaderSettings
+        {
+            DtdProcessing = GetFeature(DisallowDoctypeDecl) ? DtdProcessing.Prohibit : DtdProcessing.Parse,
+            XmlResolver = null,
+            IgnoreComments = true,
+        };
+        var locator = new Locator(input.GetSystemId());
+        var handler = contentHandler ?? new JavaDefaultHandler();
+        try
+        {
+            using var reader = input.CreateReader(settings);
+            locator.LineInfo = reader as IXmlLineInfo;
+            handler.SetDocumentLocator(locator);
+            handler.StartDocument();
+            Read(reader, handler);
+            handler.EndDocument();
+        }
+        catch (XmlException e)
+        {
+            // a refused DOCTYPE's exception has no position, nor has the reader before its first node: the document's
+            // start at least
+            bool positioned = e.LineNumber > 0;
+            var exception = new JavaSaxParseException(e.Message, null, input.GetSystemId(),
+                                                      positioned ? e.LineNumber : Math.Max(1, locator.GetLineNumber()),
+                                                      positioned ? e.LinePosition : Math.Max(1, locator.GetColumnNumber()),
+                                                      e);
+            errorHandler?.FatalError(exception);
+            throw exception;
+        }
+    }
+
+    private void Read(XmlReader reader, IJavaContentHandler handler)
+    {
+        bool namespaceAware = GetFeature(Namespaces);
+        bool prefixes = GetFeature(NamespacePrefixes);
+        // per open element: the prefixes it declared, ended after it
+        var declared = new Stack<List<string>>();
+        while (reader.Read())
+        {
+            switch (reader.NodeType)
+            {
+                case XmlNodeType.Element:
+                {
+                    var attributes = new Attributes();
+                    var mappings = new List<string>();
+                    bool empty = reader.IsEmptyElement;
+                    if (reader.MoveToFirstAttribute())
+                    {
+                        do
+                        {
+                            bool declaration = reader.Prefix == "xmlns" || reader.Name == "xmlns";
+                            if (declaration && namespaceAware)
+                            {
+                                string prefix = reader.Prefix == "xmlns" ? reader.LocalName : "";
+                                handler.StartPrefixMapping(prefix, reader.Value);
+                                mappings.Add(prefix);
+                                if (!prefixes) continue;
+                            }
+                            if (namespaceAware && !declaration)
+                            {
+                                attributes.Add(reader.NamespaceURI, reader.LocalName, reader.Name, reader.Value);
+                            }
+                            else
+                            {
+                                attributes.Add("", namespaceAware ? reader.LocalName : "", reader.Name, reader.Value);
+                            }
+                        } while (reader.MoveToNextAttribute());
+                        reader.MoveToElement();
+                    }
+                    string uri = namespaceAware ? reader.NamespaceURI : "";
+                    string localName = namespaceAware ? reader.LocalName : "";
+                    string qName = reader.Name;
+                    handler.StartElement(uri, localName, qName, attributes);
+                    if (empty)
+                    {
+                        handler.EndElement(uri, localName, qName);
+                        foreach (var prefix in mappings) handler.EndPrefixMapping(prefix);
+                    }
+                    else
+                    {
+                        declared.Push(mappings);
+                    }
+                    break;
+                }
+                case XmlNodeType.EndElement:
+                    handler.EndElement(namespaceAware ? reader.NamespaceURI : "",
+                                       namespaceAware ? reader.LocalName : "", reader.Name);
+                    foreach (var prefix in declared.Pop()) handler.EndPrefixMapping(prefix);
+                    break;
+                case XmlNodeType.Text:
+                case XmlNodeType.CDATA:
+                case XmlNodeType.Whitespace:
+                case XmlNodeType.SignificantWhitespace:
+                    // outside the root element there is no character data, only the white space between markup
+                    if (declared.Count == 0) break;
+                    char[] text = reader.Value.ToCharArray();
+                    handler.Characters(text, 0, text.Length);
+                    break;
+                case XmlNodeType.ProcessingInstruction:
+                    handler.ProcessingInstruction(reader.Name, reader.Value);
+                    break;
+            }
+        }
+    }
+
+    private sealed class Locator : IJavaLocator
+    {
+        private readonly string? systemId;
+
+        internal Locator(string? systemId) => this.systemId = systemId;
+
+        internal IXmlLineInfo? LineInfo { get; set; }
+
+        public string? GetPublicId() => null;
+
+        public string? GetSystemId() => systemId;
+
+        public int GetLineNumber() => LineInfo is { } info && info.HasLineInfo() ? info.LineNumber : -1;
+
+        public int GetColumnNumber() => LineInfo is { } info && info.HasLineInfo() ? info.LinePosition : -1;
+    }
+
+    private sealed class Attributes : IJavaAttributes
+    {
+        private readonly List<(string Uri, string LocalName, string QName, string Value)> list = new();
+
+        internal void Add(string uri, string localName, string qName, string value) =>
+            list.Add((uri, localName, qName, value));
+
+        public int GetLength() => list.Count;
+
+        public string? GetURI(int index) => index >= 0 && index < list.Count ? list[index].Uri : null;
+
+        public string? GetLocalName(int index) => index >= 0 && index < list.Count ? list[index].LocalName : null;
+
+        public string? GetQName(int index) => index >= 0 && index < list.Count ? list[index].QName : null;
+
+        public string? GetType(int index) => index >= 0 && index < list.Count ? "CDATA" : null;
+
+        public string? GetValue(int index) => index >= 0 && index < list.Count ? list[index].Value : null;
+
+        public int GetIndex(string uri, string localName) =>
+            list.FindIndex(a => a.Uri == uri && a.LocalName == localName);
+
+        public int GetIndex(string qName) => list.FindIndex(a => a.QName == qName);
+
+        public string? GetType(string uri, string localName) => GetType(GetIndex(uri, localName));
+
+        public string? GetType(string qName) => GetType(GetIndex(qName));
+
+        public string? GetValue(string uri, string localName) => GetValue(GetIndex(uri, localName));
+
+        public string? GetValue(string qName) => GetValue(GetIndex(qName));
     }
 }
 

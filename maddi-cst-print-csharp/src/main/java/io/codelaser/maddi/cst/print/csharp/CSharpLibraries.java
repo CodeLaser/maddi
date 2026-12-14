@@ -19,6 +19,7 @@ package io.codelaser.maddi.cst.print.csharp;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -26,8 +27,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.cst.api.expression.AnnotationExpression;
@@ -49,6 +52,11 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  *   <li>{@code jackson}: {@code system-text-json}, {@code newtonsoft} (Json.NET);</li>
  *   <li>{@code micrometer}: {@code system-diagnostics-metrics}, through the compatibility library's registry;</li>
  *   <li>{@code jaxb}: {@code xml-serialization}, System.Xml.Serialization's XmlSerializer;</li>
+ *   <li>{@code lists}: {@code list}, Java's List as C#'s concrete List; {@code ilist}, as its interface IList (sharpen's
+ *   choice);</li>
+ *   <li>{@code sets}: {@code iset}, Java's Set as C#'s ISet; {@code icollection}, as ICollection (sharpen's choice);</li>
+ *   <li>{@code iterators}: {@code ijavaiterator}, Java's Iterator as the compatibility library's IJavaIterator;
+ *   {@code ienumerator}, as .NET's IEnumerator (sharpen's choice);</li>
  *   <li>{@code jdk}: {@code bcl}, the BCL with the compatibility library where Java's behaviour differs.</li>
  * </ul>
  * Option {@code none} leaves a library untranslated. {@link #choose} picks options, {@code slf4j=serilog,jackson=none}.
@@ -73,6 +81,21 @@ public final class CSharpLibraries implements LibraryMapping {
                 () -> List.of(CSharpMappingFile.resource("micrometer-system-diagnostics-metrics.csmap"))));
         options.put("jaxb", Map.of("xml-serialization", () -> List.of(JaxbXmlSerialization.INSTANCE,
                 CSharpMappingFile.resource("jaxb-xml-serialization.csmap"))));
+        // Java's List: C#'s concrete List, or its interface IList (in front of the JDK's mapping)
+        Map<String, Supplier<List<LibraryMapping>>> lists = new LinkedHashMap<>();
+        lists.put("list", List::of);
+        lists.put("ilist", () -> List.of(CSharpMappingFile.resource("jdk-ilist.csmap")));
+        options.put("lists", lists);
+        // Java's Set: C#'s ISet, or ICollection (in front of the JDK's mapping)
+        Map<String, Supplier<List<LibraryMapping>>> sets = new LinkedHashMap<>();
+        sets.put("iset", List::of);
+        sets.put("icollection", () -> List.of(CSharpMappingFile.resource("jdk-icollection.csmap")));
+        options.put("sets", sets);
+        // Java's Iterator: the compatibility library's IJavaIterator, or .NET's IEnumerator (in front of the JDK's)
+        Map<String, Supplier<List<LibraryMapping>>> iterators = new LinkedHashMap<>();
+        iterators.put("ijavaiterator", List::of);
+        iterators.put("ienumerator", () -> List.of(CSharpMappingFile.resource("jdk-ienumerator.csmap")));
+        options.put("iterators", iterators);
         options.put("jdk", Map.of("bcl", () -> List.of(CSharpBcl.JDK)));
         return Collections.unmodifiableMap(options);
     }
@@ -105,7 +128,6 @@ public final class CSharpLibraries implements LibraryMapping {
     }
 
     /** {@link #choose} from {@code slf4j=serilog,jackson=none}; blank for the defaults. */
-    @SuppressWarnings("unused") // kept: the libraries option as text; --translate does not expose it yet
     public static CSharpLibraries choose(String choices) {
         Map<String, String> map = new LinkedHashMap<>();
         for (String choice : choices.split(",")) {
@@ -119,12 +141,27 @@ public final class CSharpLibraries implements LibraryMapping {
 
     private final List<LibraryMapping> mappings;
     private final Set<String> typeNames;
+    private final Set<String> ambiguous;
 
     public CSharpLibraries(List<LibraryMapping> mappings) {
         this.mappings = List.copyOf(mappings);
         Set<String> names = new HashSet<>();
         this.mappings.forEach(m -> names.addAll(m.typeNames()));
         this.typeNames = Set.copyOf(names);
+        Map<String, Set<String>> namespaces = new HashMap<>();
+        this.mappings.forEach(m -> m.typeNamespaces().forEach((name, ns) ->
+                namespaces.computeIfAbsent(name, k -> new HashSet<>()).addAll(ns)));
+        this.ambiguous = namespaces.entrySet().stream().filter(e -> e.getValue().size() > 1).map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
+     * The mappings write types of this simple name in two namespaces: the compatibility library's
+     * {@code ByteArrayOutputStream} and a project's own. Where both usings are in scope C# finds the name ambiguous
+     * (CS0104), so a mapped type of this name is written qualified.
+     */
+    public boolean ambiguous(String simpleName) {
+        return ambiguous.contains(simpleName);
     }
 
     /** These mappings, with {@code first} in front of them: its answers win. */
@@ -142,6 +179,66 @@ public final class CSharpLibraries implements LibraryMapping {
         return false;
     }
 
+    /**
+     * The JDK member keys whose C# rule maddi chooses per call, in code rather than in {@code jdk-bcl.csmap}
+     * ({@code java.util.Arrays.asList/1}): mapped by maddi as much as that file's rows are.
+     */
+    public static Set<String> jdkChooserKeys() {
+        return CSharpBcl.chooserKeys();
+    }
+
+    @Override
+    public String condition(MethodInfo method) {
+        return first(m -> m.condition(method));
+    }
+
+    @Override
+    public int[] parameterOrder(MethodInfo method) {
+        return first(m -> m.parameterOrder(method));
+    }
+
+    @Override
+    public boolean removes(FieldInfo field) {
+        for (LibraryMapping m : mappings) {
+            if (m.removes(field)) return true;
+        }
+        return false;
+    }
+
+    @Override
+    public String renamed(MethodInfo method) {
+        return first(m -> m.renamed(method));
+    }
+
+    @Override
+    public String renamed(TypeInfo typeInfo) {
+        return first(m -> m.renamed(typeInfo));
+    }
+
+    @Override
+    public boolean hoists(TypeInfo typeInfo) {
+        for (LibraryMapping m : mappings) {
+            if (m.hoists(typeInfo)) return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean removes(MethodInfo method) {
+        for (LibraryMapping m : mappings) {
+            if (m.removes(method)) return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean ignoresInterface(TypeInfo libraryInterface) {
+        for (LibraryMapping m : mappings) {
+            if (m.ignoresInterface(libraryInterface)) return true;
+        }
+        return false;
+    }
+
     @Override
     public String id() {
         return String.join(",", mappings.stream().map(LibraryMapping::id).distinct().toList());
@@ -149,6 +246,11 @@ public final class CSharpLibraries implements LibraryMapping {
 
     private <T> T first(Function<LibraryMapping, T> ask) {
         return mappings.stream().map(ask).filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    @Override
+    public String namespace(String packageName) {
+        return first(m -> m.namespace(packageName));
     }
 
     @Override
@@ -186,7 +288,26 @@ public final class CSharpLibraries implements LibraryMapping {
 
     @Override
     public CodeMapping field(FieldInfo fieldInfo) {
-        return first(m -> m.field(fieldInfo));
+        // a field's row that names its library's C# type of the owner is written for that type: where another
+        // library's type is the one in use (sharpen's iText CRLReason, not JavaCompat's JavaCRLReason), that library's
+        // rows, or none; a row that does not name it (File.separator's Path.DirectorySeparatorChar) fits any
+        TypeMapping used = type(fieldInfo.owner());
+        for (LibraryMapping m : mappings) {
+            CodeMapping field = m.field(fieldInfo);
+            if (field == null) continue;
+            TypeMapping own = m.type(fieldInfo.owner());
+            if (used != null && own != null && !(used.template().equals(own.template())
+                                                 && Objects.equals(used.namespace(), own.namespace()))
+                && names(field.value(), own.template())) continue;
+            return field;
+        }
+        return null;
+    }
+
+    /** {@code value} mentions the C# type of {@code template}, its name without type arguments, as a whole word. */
+    private static boolean names(String value, String template) {
+        String name = template.contains("<") ? template.substring(0, template.indexOf('<')) : template;
+        return Pattern.compile("(?<![\\w.])" + Pattern.quote(name) + "\\b").matcher(value).find();
     }
 
     @Override
@@ -233,6 +354,16 @@ public final class CSharpLibraries implements LibraryMapping {
     @Override
     public String overrideName(MethodInfo method) {
         return first(m -> m.overrideName(method));
+    }
+
+    @Override
+    public String overrideNameOf(MethodInfo libraryMethod) {
+        return first(m -> m.overrideNameOf(libraryMethod));
+    }
+
+    @Override
+    public String overrideProperty(MethodInfo method) {
+        return first(m -> m.overrideProperty(method));
     }
 
     /** The union of the mappings' requirements: each package and each source once, the first mapping's first. */

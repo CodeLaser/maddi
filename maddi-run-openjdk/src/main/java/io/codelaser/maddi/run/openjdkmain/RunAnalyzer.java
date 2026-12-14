@@ -182,8 +182,8 @@ public class RunAnalyzer implements Runnable {
     // Lower the root level to INFO only when logback is the active SLF4J backend (the CLI). Done reflectively so
     // this module carries no compile/runtime dependency on logback: under another backend -- the Gradle worker's
     // provider, or Maven core's slf4j binding when embedded as the mvn plugin -- logback is absent, and the level
-    // is left as configured.
-    private static void setLogbackRootLevelToInfoIfPresent() {
+    // is left as configured. Public for maddi-kotlin's mixed route, which reaches its parse without this class's run.
+    public static void setLogbackRootLevelToInfoIfPresent() {
         try {
             Logger root = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
             Class<?> logbackLogger = Class.forName("ch.qos.logback.classic.Logger");
@@ -291,7 +291,8 @@ public class RunAnalyzer implements Runnable {
             LOGGER.info("Running prep analyzer on {} types", summary.types().size());
             PrepOutcome prepOutcome = engine().prep(new PrepRequest(javaInspector.runtime(),
                     Set.copyOf(parseResult.primaryTypes()), parseResult.sourceSetToModuleInfoMap().values(),
-                    externalsToAccept, parseOptions.parallel(), true));
+                    externalsToAccept, parseOptions.parallel(), true, null,
+                    configuration.generalConfiguration().testImplementationsCount()));
             ccg = prepOutcome.callGraph();
             assert ccg.graph().vertices().stream()
                     .noneMatch(v -> v.t() instanceof TypeInfo typeInfo
@@ -334,7 +335,8 @@ public class RunAnalyzer implements Runnable {
                         (inspector, pr) -> engine().prep(new PrepRequest(inspector.runtime(),
                                 Set.copyOf(pr.primaryTypes()), pr.sourceSetToModuleInfoMap().values(),
                                 externalsToAccept, parseOptions.parallel(), true,
-                                inspector == javaInspector ? contributions : null)).callGraph().graph();
+                                inspector == javaInspector ? contributions : null,
+                                configuration.generalConfiguration().testImplementationsCount())).callGraph().graph();
                 Supplier<JavaInspector> coldInspector = () -> {
                     JavaInspector cold = new JavaInspectorImpl(true, false);
                     cold.setJdkInternals(configuration.generalConfiguration().jdkInternals());
@@ -397,7 +399,8 @@ public class RunAnalyzer implements Runnable {
                     .withNullability(configuration.generalConfiguration().translate() != null)
                     // @Fresh/@Borrowed/@Owned; the OWNERSHIP and OWNERSHIP_WORLD environment gates still apply too
                     .withOwnership(configuration.generalConfiguration().ownership(),
-                            configuration.generalConfiguration().closedWorld());
+                            configuration.generalConfiguration().closedWorld())
+                    .withTestImplementationsCount(configuration.generalConfiguration().testImplementationsCount());
             ModificationOutcome modificationOutcome;
             try {
                 modificationOutcome = engine().modification(new ModificationRequest(javaInspector, order,

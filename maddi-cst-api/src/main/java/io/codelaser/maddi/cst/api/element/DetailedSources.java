@@ -183,6 +183,33 @@ public interface DetailedSources {
     Object NULL_COALESCING = new Object();
     /** A null-safe access/call operator (e.g. Kotlin {@code a?.b}) on the {@code InlineConditional} it expands to. */
     Object NULL_SAFE = new Object();
+    /**
+     * A type written as a C# {@code record} or {@code record struct}, on the type's own source (maddi#239). The CST has
+     * the class or struct with its members as written; the compiler adds the record's value equality ({@code Equals},
+     * {@code GetHashCode}, {@code ==}, its {@code IEquatable<T>}) and {@code ToString}, which a printer of C# leaves to
+     * it by writing the keyword. Not Java's record: the type's nature is a class's or a struct's.
+     */
+    Object RECORD = new Object();
+    /**
+     * A C# {@code with} expression, {@code x with { P = v }}, on the {@code ConstructorCall} it expands to (maddi#239):
+     * a synthetic constructor whose body calls the type's copy constructor on its first parameter, then assigns the
+     * initializer's members, as an object initializer's does. The value is the position of the {@code with} keyword.
+     */
+    Object WITH = new Object();
+    /**
+     * A C# extension method called as a member of its first argument, {@code builder.Register(x)}, on the static
+     * {@code MethodCall} it is, {@code RegistrationExtensions.Register(builder, x)} (maddi#239). A printer of C# writes
+     * it so again: the class it names is not always one C# can name unambiguously where the call is.
+     */
+    Object EXTENSION_CALL = new Object();
+    /**
+     * The arguments a C# call left to their parameters' defaults, {@code x.ShouldNotBeNull()} of
+     * {@code ShouldNotBeNull<T>(T, string? customMessage = null)}, on the {@code MethodCall} or {@code ConstructorCall}
+     * that passes them explicitly (maddi#239): a list with one position per such argument, the last ones. A printer of
+     * C# leaves them out again: written, they may make the call ambiguous, or spell what a caller-info attribute
+     * supplies (the file's path).
+     */
+    Object DEFAULT_ARGUMENTS = new Object();
     /** An index-access operator (e.g. Kotlin {@code a[i]}) on the {@code get}/{@code set} call it expands to. */
     Object INDEX_ACCESS = new Object();
     /** A non-null assertion (e.g. Kotlin {@code a!!}) on the asserted expression. */
