@@ -293,7 +293,7 @@ public class JavaLangReflect {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         @Nullable <T extends java.lang.annotation.Annotation> T getAnnotation(@NotNull java.lang.Class<T> p0) { return null; }
         @NotModified @Nullable java.lang.Object getDefaultValue() { return null; }
-        @Nullable java.lang.Object invoke(@Nullable java.lang.Object p0, @Nullable(nullableArguments = 0) java.lang.Object... p1) { return null; }
+        @Nullable java.lang.Object invoke(@Modified @Nullable java.lang.Object p0, @Nullable(nullableArguments = 0) java.lang.Object... p1) { return null; }
 
         // a modifying method, declared so (generated from the assumed-defaults list)
         @Modified void setAccessible(boolean p0) { }
