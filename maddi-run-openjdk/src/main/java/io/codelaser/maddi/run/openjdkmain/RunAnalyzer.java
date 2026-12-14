@@ -291,7 +291,8 @@ public class RunAnalyzer implements Runnable {
             LOGGER.info("Running prep analyzer on {} types", summary.types().size());
             PrepOutcome prepOutcome = engine().prep(new PrepRequest(javaInspector.runtime(),
                     Set.copyOf(parseResult.primaryTypes()), parseResult.sourceSetToModuleInfoMap().values(),
-                    externalsToAccept, parseOptions.parallel(), true));
+                    externalsToAccept, parseOptions.parallel(), true, null,
+                    configuration.generalConfiguration().testImplementationsCount()));
             ccg = prepOutcome.callGraph();
             assert ccg.graph().vertices().stream()
                     .noneMatch(v -> v.t() instanceof TypeInfo typeInfo
@@ -334,7 +335,8 @@ public class RunAnalyzer implements Runnable {
                         (inspector, pr) -> engine().prep(new PrepRequest(inspector.runtime(),
                                 Set.copyOf(pr.primaryTypes()), pr.sourceSetToModuleInfoMap().values(),
                                 externalsToAccept, parseOptions.parallel(), true,
-                                inspector == javaInspector ? contributions : null)).callGraph().graph();
+                                inspector == javaInspector ? contributions : null,
+                                configuration.generalConfiguration().testImplementationsCount())).callGraph().graph();
                 Supplier<JavaInspector> coldInspector = () -> {
                     JavaInspector cold = new JavaInspectorImpl(true, false);
                     cold.setJdkInternals(configuration.generalConfiguration().jdkInternals());
@@ -397,7 +399,8 @@ public class RunAnalyzer implements Runnable {
                     .withNullability(configuration.generalConfiguration().translate() != null)
                     // @Fresh/@Borrowed/@Owned; the OWNERSHIP and OWNERSHIP_WORLD environment gates still apply too
                     .withOwnership(configuration.generalConfiguration().ownership(),
-                            configuration.generalConfiguration().closedWorld());
+                            configuration.generalConfiguration().closedWorld())
+                    .withTestImplementationsCount(configuration.generalConfiguration().testImplementationsCount());
             ModificationOutcome modificationOutcome;
             try {
                 modificationOutcome = engine().modification(new ModificationRequest(javaInspector, order,
