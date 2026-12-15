@@ -2155,6 +2155,35 @@ public class JavaLang {
         @Nullable java.lang.String getModuleVersion() { return null; }
     }
 
+    //abstract sealed class AbstractStringBuilder implements Appendable, CharSequence permits StringBuilder, StringBuffer
+    // Not public, but StringBuilder inherits its queries from it: sb.length() resolves to
+    // AbstractStringBuilder.length(). The appends, inserts, deletes and replaces are overridden, and hinted, in
+    // StringBuilder$ and StringBuffer$; the queries are hinted here, as StringBuffer$ hints its own overrides.
+    @Independent
+    class AbstractStringBuilder$ {
+        @NotModified int length() { return 0; }
+        @NotModified int capacity() { return 0; }
+        @NotModified char charAt(int index) { return '\0'; }
+        @NotModified int codePointAt(int index) { return 0; }
+        @NotModified int codePointBefore(int index) { return 0; }
+        @NotModified int codePointCount(int beginIndex, int endIndex) { return 0; }
+        @NotModified int offsetByCodePoints(int index, int codePointOffset) { return 0; }
+        @NotModified int indexOf(@NotNull String str) { return 0; }
+        @NotModified int indexOf(@NotNull String str, int fromIndex) { return 0; }
+        @NotModified int lastIndexOf(@NotNull String str) { return 0; }
+        @NotModified int lastIndexOf(@NotNull String str, int fromIndex) { return 0; }
+        @NotModified @NotNull String substring(int start) { return null; }
+        @NotModified @NotNull String substring(int start, int end) { return null; }
+        @NotModified @Independent @NotNull CharSequence subSequence(int start, int end) { return null; }
+        @NotModified @Independent @NotNull IntStream chars() { return null; }
+        @NotModified @Independent @NotNull IntStream codePoints() { return null; }
+
+        @Modified void ensureCapacity(int minimumCapacity) { }
+        @Modified void trimToSize() { }
+        @Modified void setLength(int newLength) { }
+        @Modified void setCharAt(int index, char ch) { }
+    }
+
     //public final class StringBuffer extends AbstractStringBuilder implements Appendable, Serializable, Comparable<StringBuffer>, CharSequence
     @Independent
     class StringBuffer$ {
