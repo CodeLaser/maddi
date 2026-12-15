@@ -111,6 +111,50 @@ class JarContentOwner {
                 .map(Map.Entry::getKey).toList();
     }
 
+    /**
+     * The OTHER destinations a jar owned by {@code owner} holds classes of: the fewest destinations that together
+     * hold every class file of the jar that some destination holds and the owner does not, most first.
+     *
+     * <p>⛔ <b>A MAJORITY IS NOT ALL OF IT.</b> Caffeine's jar (2026-12-15) packages {@code build/classes/java/main}
+     * (207 classes) and {@code build/classes/java/codeGen} (528 generated node classes); codeGen is the majority and
+     * owns the jar. guava compiled against that jar alone, so javac saw {@code Caffeine} and {@code Cache} through
+     * it -- and with the owner as guava's only dependency the parse could not resolve them.
+     *
+     * <p>⚠ Only class files the owner does NOT hold count, and each is counted once: cassandra's unit tests recompile
+     * every class of simulator-asm.jar into build/test/classes, and a destination that merely repeats the owner's
+     * classes is not a second source of the jar.
+     */
+    List<String> othersOf(String jar, String owner) {
+        Map<String, List<String>> index = index();
+        if (index.isEmpty()) return List.of();
+        List<String> classFiles = classFiles(jar);
+        if (classFiles == null) return List.of();
+        Map<String, Set<String>> heldBy = new HashMap<>();
+        for (String classFile : classFiles) {
+            List<String> holders = index.getOrDefault(classFile, List.of());
+            if (holders.contains(owner)) continue;
+            for (String destination : holders) {
+                heldBy.computeIfAbsent(destination, d -> new HashSet<>()).add(classFile);
+            }
+        }
+        List<String> result = new ArrayList<>();
+        Set<String> covered = new HashSet<>();
+        while (true) {
+            String best = null;
+            int bestCount = 0;
+            for (Map.Entry<String, Set<String>> e : new TreeMap<>(heldBy).entrySet()) {
+                int count = (int) e.getValue().stream().filter(c -> !covered.contains(c)).count();
+                if (count > bestCount) {
+                    best = e.getKey();
+                    bestCount = count;
+                }
+            }
+            if (best == null) return result;
+            result.add(best);
+            covered.addAll(heldBy.remove(best));
+        }
+    }
+
     /** The owning destination, or {@code null} for {@link #NONE}. */
     record Owner(String destination) {
         static final Owner NONE = new Owner(null);

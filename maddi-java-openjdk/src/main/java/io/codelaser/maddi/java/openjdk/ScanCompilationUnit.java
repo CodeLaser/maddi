@@ -723,6 +723,11 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
             dsbField.put(fieldInfo.name(), sourceOfIdentifier(fieldName, definition.pos));
             Source source = sourceForNode(definition, dsbField);
             fieldInfo.builder().setSource(source).setAccess(runtime.accessPrivate());
+            // JLS 8.10.3: the implicitly declared field carries the component's annotations that are applicable in a
+            // field declaration context (9.6.4.1; no @Target = every declaration context). The field may already
+            // exist (created from its symbol by ClassSymbolScanner), but a source symbol gives it no annotations.
+            componentAnnotations(definition.getModifiers().getAnnotations(), "FIELD")
+                    .forEach(fieldInfo.builder()::addAnnotation);
 
             if (hasSyntheticMethod(jcClassDecl, fieldName, 0)) {
                 MethodInfo existing = typeInfo.methodStream()
@@ -730,6 +735,10 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
                         .findFirst().orElse(null);
                 if (existing == null) {
                     MethodInfo accessor = recordSynthetics.createAccessor(fieldInfo);
+                    // JLS 8.10.3: the implicitly declared accessor carries the component's annotations that are
+                    // applicable in a method declaration context. An explicitly declared accessor gets none of them:
+                    // it is visited as an ordinary method, with only the annotations written on it.
+                    accessorAnnotations(rc, definition).forEach(accessor.builder()::addAnnotation);
                     List<MethodInfo> overrides = computeMethodOverrides.findOverriddenMethods(rc.accessor)
                             .stream()
                             .map(typeData::getOrLoadMethod)
@@ -745,6 +754,11 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
                     // non-deterministic (createAccessor sets it on line 94; the stub path never did). Set the link
                     // here so it no longer depends on which path materialised the accessor first.
                     runtime.setGetSetField(existing, fieldInfo, false, -1, false);
+                    // ...and the annotations of the implicitly declared accessor, which that stub does not have
+                    // either (ClassSymbolScanner loads no annotations from a source symbol).
+                    if (!existing.builder().hasBeenCommitted()) {
+                        accessorAnnotations(rc, definition).forEach(existing.builder()::addAnnotation);
+                    }
                 }
             }
             ++i;
@@ -762,6 +776,63 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
             && hasSyntheticMethod(jcClassDecl, "hashCode", 0)) {
             builder.addMethod(recordSynthetics.createHashCode());
         }
+    }
+
+    /*
+     The annotations of the implicitly declared accessor of record component rc. javac builds that accessor
+     (TypeEnter.addAccessor) with a copy of every annotation on the component; it is not part of the class's defs.
+     When it is not there, the component's annotations as the field declaration holds them.
+     */
+    private List<AnnotationExpression> accessorAnnotations(Symbol.RecordComponent rc,
+                                                           JCTree.JCVariableDecl fieldDeclaration) {
+        List<JCTree.JCAnnotation> annotations = rc.accessorMeth != null
+                ? rc.accessorMeth.getModifiers().getAnnotations()
+                : fieldDeclaration.getModifiers().getAnnotations();
+        return componentAnnotations(annotations, "METHOD");
+    }
+
+    /*
+     The annotations on a record component that Java propagates to one of the members it declares implicitly for that
+     component (JLS 8.10.3 for the field and the accessor; 8.10.4 for the canonical constructor's parameters, which
+     javac's own trees already handle): those whose annotation interface is applicable in the member's declaration
+     context, 'elementType' being the java.lang.annotation.ElementType constant for that context.
+     */
+    private List<AnnotationExpression> componentAnnotations(List<? extends JCTree.JCAnnotation> annotations,
+                                                            String elementType) {
+        List<AnnotationExpression> result = new ArrayList<>();
+        for (JCTree.JCAnnotation annotation : annotations) {
+            if (applicableInDeclarationContext(annotation, elementType)) {
+                result.add(convertAnnotation(annotation));
+            }
+        }
+        return result;
+    }
+
+    /*
+     JLS 9.6.4.1: an annotation interface is applicable in the declaration contexts its @Target names; without
+     @Target, in every declaration context. An annotation whose type is not resolved counts as applicable, as in
+     targetsDeclaration.
+     */
+    private static boolean applicableInDeclarationContext(JCTree.JCAnnotation annotationTree, String elementType) {
+        Symbol.TypeSymbol tsym = annotationTypeSymbol(annotationTree);
+        if (tsym == null) return true;
+        for (Attribute.Compound mirror : tsym.getAnnotationMirrors()) {
+            if (mirror.type == null || mirror.type.tsym == null) continue;
+            if (!"java.lang.annotation.Target".contentEquals(mirror.type.tsym.getQualifiedName())) continue;
+            for (var pair : mirror.values) {
+                if (pair.snd instanceof Attribute.Array array) {
+                    for (Attribute element : array.values) {
+                        if (element instanceof Attribute.Enum e && elementType.equals(e.value.name.toString())) {
+                            return true;
+                        }
+                    }
+                } else if (pair.snd instanceof Attribute.Enum e && elementType.equals(e.value.name.toString())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return true;
     }
 
     private boolean notPresent(TypeInfo typeInfo, String name, int numParams) {
