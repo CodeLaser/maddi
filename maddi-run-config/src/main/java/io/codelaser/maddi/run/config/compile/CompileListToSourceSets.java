@@ -326,6 +326,15 @@ public class CompileListToSourceSets {
                     composites.put(jar, contributors);
                 }
             }
+            if (byContent != null) {
+                // ⛔ THE OWNER IS NOT ALL OF IT: see JarContentOwner.othersOf, and TestJarOfSeveralDestinations
+                List<String> others = owner.othersOf(jar, byContent);
+                if (!others.isEmpty()) {
+                    LOGGER.info("{} holds the classes of {} and also of {}: its consumers depend on all of them",
+                            lastPart(jar), byContent, others);
+                    composites.put(jar, others);
+                }
+            }
             if (Objects.equals(byContent, byName)) continue;
             if (byContent == null) {
                 LOGGER.warn("Withdrawing the claim of {} on {}: the jar holds none of its classes, it is a library",
@@ -739,8 +748,11 @@ public class CompileListToSourceSets {
      * this is a log read out of order) and is reported rather than guessed.
      */
     private static void addContributors(String part, Map<String, List<String>> compositeJars,
-                                        Map<String, SourceSet> sourceSetsByDestination, List<SourceSet> dependencies) {
+                                        Map<String, SourceSet> sourceSetsByDestination, List<SourceSet> dependencies,
+                                        String consumer) {
         for (String contributor : compositeJars.getOrDefault(part, List.of())) {
+            // a consumer that recompiled some of the jar's classes itself does not depend on itself
+            if (contributor.equals(consumer)) continue;
             SourceSet contributed = sourceSetsByDestination.get(contributor);
             if (contributed == null) {
                 LOGGER.warn("Composite jar {}: contributor {} has no source set yet", lastPart(part), contributor);
@@ -773,7 +785,8 @@ public class CompileListToSourceSets {
                 if (!classpathPart.equals(destination)) {
                     SourceSet sourceSet = sourceSetsByPath.get(classpathPart);
                     if (sourceSet != null) {
-                        addContributors(classpathPart, compositeJars, sourceSetsByDestination, dependencies);
+                        addContributors(classpathPart, compositeJars, sourceSetsByDestination, dependencies,
+                                destination);
                         // deduplicated: a composite's contributor may be named on the same path in its own right
                         if (!dependencies.contains(sourceSet)) dependencies.add(sourceSet);
                     } else {
@@ -786,6 +799,9 @@ public class CompileListToSourceSets {
                             // ⚠ deduplicated, unlike the module-path branch: a build may name BOTH a sibling's
                             // class directory and its jar on one classpath, and they are one dependency.
                             if (!dependencies.contains(srcDependency)) dependencies.add(srcDependency);
+                            // the other destinations the jar holds classes of (TestJarOfSeveralDestinations)
+                            addContributors(classpathPart, compositeJars, sourceSetsByDestination, dependencies,
+                                    destination);
                         } else if (!classpathPart.contains("resources")) {
                             LOGGER.warn("Cannot find classpath part {}", classpathPart);
                         }
@@ -799,7 +815,8 @@ public class CompileListToSourceSets {
                 if (!modulePart.equals(destination)) {
                     SourceSet sourceSet = sourceSetsByPath.get(modulePart);
                     if (sourceSet != null) {
-                        addContributors(modulePart, compositeJars, sourceSetsByDestination, dependencies);
+                        addContributors(modulePart, compositeJars, sourceSetsByDestination, dependencies,
+                                destination);
                         // deduplicated: a composite's contributor may be named on the same path in its own right
                         if (!dependencies.contains(sourceSet)) dependencies.add(sourceSet);
                     } else {
@@ -807,6 +824,9 @@ public class CompileListToSourceSets {
                         SourceSet srcDependency = srcModule == null ? null : sourceSetsByDestination.get(srcModule);
                         if (srcDependency != null) {
                             dependencies.add(srcDependency);
+                            // the other destinations the jar holds classes of (TestJarOfSeveralDestinations)
+                            addContributors(modulePart, compositeJars, sourceSetsByDestination, dependencies,
+                                    destination);
                         } else {
                             // ⚠ NAME THE CAUSE. "Cannot find" has two of them and they need opposite fixes:
                             // either the jar was claimed by jarFileToDestination for a destination that has no
