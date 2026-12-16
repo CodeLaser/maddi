@@ -24,6 +24,7 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.cst.api.element.*;
+import io.codelaser.maddi.cst.api.expression.AnnotationExpression;
 import io.codelaser.maddi.cst.api.info.Access;
 import io.codelaser.maddi.cst.api.info.Info;
 import io.codelaser.maddi.cst.api.info.InfoMapView;
@@ -45,6 +46,7 @@ public class ModuleInfoImpl extends ElementImpl implements ModuleInfo {
     private final String name;
     private final List<Comment> comments;
     private final Source source;
+    private final List<AnnotationExpression> annotations;
     private final List<Requires> requires;
     private final List<Exports> exports;
     private final List<Opens> opens;
@@ -54,6 +56,7 @@ public class ModuleInfoImpl extends ElementImpl implements ModuleInfo {
 
     public ModuleInfoImpl(CompilationUnit compilationUnit,
                           List<Comment> comments, Source source, String name,
+                          List<AnnotationExpression> annotations,
                           List<Requires> requires, List<Exports> exports,
                           List<Opens> opens, List<Uses> uses, List<Provides> provides,
                           boolean open) {
@@ -61,6 +64,7 @@ public class ModuleInfoImpl extends ElementImpl implements ModuleInfo {
         this.name = name;
         this.comments = comments == null ? List.of() : List.copyOf(comments);
         this.source = source;
+        this.annotations = annotations;
         this.requires = requires;
         this.exports = exports;
         this.opens = opens;
@@ -593,7 +597,7 @@ public class ModuleInfoImpl extends ElementImpl implements ModuleInfo {
 
         @Override
         public ModuleInfo build() {
-            return new ModuleInfoImpl(compilationUnit, comments, source, name, List.copyOf(requiresList),
+            return new ModuleInfoImpl(compilationUnit, comments, source, name, List.copyOf(annotations), List.copyOf(requiresList),
                     List.copyOf(exports), List.copyOf(opens), List.copyOf(uses), List.copyOf(provides), open);
         }
 
@@ -649,6 +653,11 @@ public class ModuleInfoImpl extends ElementImpl implements ModuleInfo {
     }
 
     @Override
+    public List<AnnotationExpression> annotations() {
+        return annotations;
+    }
+
+    @Override
     public List<Requires> requires() {
         return requires;
     }
@@ -688,6 +697,7 @@ public class ModuleInfoImpl extends ElementImpl implements ModuleInfo {
     public OutputBuilder print(Qualification qualification) {
         OutputBuilder outputBuilder = new OutputBuilderImpl();
         comments().forEach(c -> outputBuilder.add(c.print(qualification)));
+        annotations.forEach(ae -> outputBuilder.add(ae.print(qualification)).add(SpaceEnum.NEWLINE));
         if (open) outputBuilder.add(new TextImpl("open")).add(SpaceEnum.ONE);
         outputBuilder.add(new TextImpl("module")).add(SpaceEnum.ONE).add(new TextImpl(name)).add(SpaceEnum.ONE);
         // JLS 7.7: requires, exports, opens, uses, provides -- the order a reader expects, and the order the
@@ -713,8 +723,8 @@ public class ModuleInfoImpl extends ElementImpl implements ModuleInfo {
     @Override
     public Stream<Element.TypeReference> typesReferenced(Predicate<Element> predicate) {
         if (reject(predicate)) return Stream.of();
-        return Stream.concat(uses.stream().flatMap(uses1 -> uses1.typesReferenced(predicate)),
-                provides.stream().flatMap(provides1 -> provides1.typesReferenced(predicate)));
+        return Stream.of(annotations, uses, provides).flatMap(List::stream)
+                .flatMap(e -> e.typesReferenced(predicate));
     }
 
     @Override

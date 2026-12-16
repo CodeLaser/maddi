@@ -27,6 +27,7 @@ import org.intellij.lang.annotations.Language;
 import org.junit.jupiter.api.Test;
 
 import io.codelaser.maddi.cst.api.element.ModuleInfo;
+import io.codelaser.maddi.cst.impl.output.QualificationImpl;
 import io.codelaser.maddi.java.openjdk.CommonTest;
 
 public class TestModuleInfo extends CommonTest {
@@ -151,5 +152,34 @@ public class TestModuleInfo extends CommonTest {
         assertEquals(List.of("c.d.F", "c.d.E"), p1.implementations());
 
         assertFalse(moduleInfo.open());
+    }
+
+    /** A framework reads a module's annotations; a class written only there is used. */
+    @Test
+    public void annotations() {
+        Map<String, String> map = new HashMap<>();
+        map.put("a.b.Registers", """
+                package a.b;
+                public @interface Registers {
+                    Class<?> value();
+                }
+                """);
+        map.put("a.b.C", ABC);
+        map.put("module-info", """
+                @a.b.Registers(a.b.C.class)
+                module m.example {
+                    requires java.xml;
+                }
+                """);
+        ModuleInfo moduleInfo = scan(true, map).modules().getFirst();
+
+        assertEquals(1, moduleInfo.annotations().size());
+        assertEquals("a.b.Registers", moduleInfo.annotations().getFirst().typeInfo().fullyQualifiedName());
+        assertEquals(List.of("a.b.C", "a.b.Registers"), moduleInfo.typesReferenced(_ -> true)
+                .map(tr -> tr.typeInfo().fullyQualifiedName()).distinct().sorted().toList());
+        assertTrue(moduleInfo.print(QualificationImpl.FULLY_QUALIFIED_NAMES).toString()
+                        .startsWith("@a.b.Registers(a.b.C.class)"),
+                "the printed module keeps its annotation: "
+                + moduleInfo.print(QualificationImpl.FULLY_QUALIFIED_NAMES));
     }
 }
