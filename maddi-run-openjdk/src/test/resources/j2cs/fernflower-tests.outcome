@@ -1,0 +1,15 @@
+# TestJavaToCSharpFernflower.tests: fernflower's helper and manual tests, translated and run with `dotnet test`
+# (DotnetTests). A failure that is not here is a regression; one that is here and passes must be taken out.
+#
+# 2026-12-17, maddi#242, first record. The eight fail in Java too when it has what .NET has.
+passed	209
+# They ask the running JVM's own classes, by reflection, whether a JDK method is varargs (ClasspathHelper):
+failed	SingleClassesTest.TestClassLambda
+failed	SingleClassesTest.TestInteger
+failed	SingleClassesTest.TestPrimitives
+failed	SingleClassesTest.TestTryWithResources
+failed	SingleClassesTest.TestVarArgCalls
+# They depend on the order of Java's HashMap and HashSet, which is not imitated (#188):
+failed	SingleClassesTest.TestMethodParametersAttr
+failed	SingleClassesTest.TestSwitchGuardedJavac
+failed	SingleClassesTest.TestSwitchPatternWithExpression

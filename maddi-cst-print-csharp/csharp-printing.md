@@ -1293,6 +1293,10 @@ the same corpora with the analyses' facts, under C#'s nullable reference types, 
 ratchet fails on a regression, and on progress until the better value is written into its file, with a dated note
 of the commit that earned it: the ratchet files are this printer's changelog.
 
+A ratchet says that the translation compiles, not that it does what the Java did. `TestJavaToCSharpFernflower.tests`
+also runs fernflower's translated helper and manual tests with `dotnet test` (`DotnetTests`, maddi#242) and compares
+the outcome with `fernflower-tests.outcome`: how many pass, and the tests that are known to fail, with their cause.
+
 The printer reports every JDK type or member it prints without a BCL counterpart as `UNMAPPED_JDK`. Their count is
 ratcheted, and `build/j2cs/<corpus>/report.txt` lists them by frequency. That list, together with the names and
 members the compiler does not know, is the BCL mapping's work list. The error total is ratcheted too: when the

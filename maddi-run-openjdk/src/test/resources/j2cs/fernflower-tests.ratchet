@@ -2,14 +2,8 @@
 # as C# and judged by Roslyn (see fernflower.ratchet). Write a better value here in the commit that earns it.
 #
 # 2026-12-17, maddi#242, first record: everything compiles. build/j2cs/fernflower-tests/src is a project for `dotnet
-# test`, with fernflower's testData beside its test assembly; the 41 helper tests pass there. This ratchet compiles, it
-# does not run them.
-#
-# 2026-12-17, maddi#242: run by hand, 209 of the 217 helper and manual tests pass on .NET. The other eight fail in Java
-# too when it has what .NET has: TestClassLambda, TestPrimitives, TestVarArgCalls, TestTryWithResources and Integer ask
-# the running JVM's own classes whether a JDK method is varargs (ClasspathHelper); TestMethodParametersAttr,
-# TestSwitchGuardedJavac and TestSwitchPatternWithExpression depend on HashMap's order (#188). readonlyFields +3 are the
-# compatibility library's own.
+# test`, with fernflower's testData beside its test assembly. What they do there is in
+# fernflower-tests.outcome. readonlyFields 491 -> 494: the compatibility library's own.
 types	214
 printerCrashes	0
 syntaxErrors	0
