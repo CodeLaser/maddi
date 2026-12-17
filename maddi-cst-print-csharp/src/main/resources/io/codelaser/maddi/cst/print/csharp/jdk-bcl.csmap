@@ -635,7 +635,6 @@ member java.util.Map.computeIfAbsent/2 -> $0.ComputeIfAbsent($1, $2) using Maddi
 member java.util.Map.compute/2 -> $0.Compute($1, $2) using Maddi.JavaCompat
 member java.util.Map.merge/3 -> $0.Merge($1, $2, $3) using Maddi.JavaCompat
 member java.util.Map.entry/2 -> KeyValuePair.Create($1, $2) using System.Collections.Generic
-member java.util.Map.ofEntries/1 -> new Dictionary<{R0}, {R1}>(new[] { $* })
 member java.util.Map.Entry.getKey/0 -> $0.Key
 member java.util.Map.Entry.getValue/0 -> $0.Value
 # Set
@@ -1829,17 +1828,38 @@ member java.nio.file.Path.getParent/0 -> $0.Directory is { } d ? new FileInfo(d.
 member java.nio.file.Path.isAbsolute/0 -> JavaPaths.IsAbsolute($0) using Maddi.JavaCompat
 member java.nio.file.Path.toUri/0 -> JavaPaths.ToUri($0) using Maddi.JavaCompat
 member java.nio.file.Path.normalize/0 -> JavaPaths.Normalize($0) using Maddi.JavaCompat
+member java.nio.file.Path.resolve(Path) -> new FileInfo(System.IO.Path.Combine($0.ToString(), $1.ToString())) using System.IO
+# a FileInfo's Equals is its identity; as a key of a map or set it still is
+member java.nio.file.Path.equals/1 -> JavaPaths.Equals($0, $1) using Maddi.JavaCompat
+member java.nio.file.Path.relativize/1 -> new FileInfo(System.IO.Path.GetRelativePath($0.ToString(), $1.ToString())) using System.IO
 member java.nio.file.Path.resolve(String) -> new FileInfo(System.IO.Path.Combine($0.ToString(), $1)) using System.IO
 member java.nio.file.Paths.get/2 -> new FileInfo(System.IO.Path.Combine($*)) using System.IO
 member java.nio.file.Files.readAllBytes/1 -> ({B}[]) (object) File.ReadAllBytes($1.FullName) using System.IO
 member java.nio.file.Files.readString/1 -> File.ReadAllText($1.FullName) using System.IO
+member java.nio.file.Files.readString/2 -> File.ReadAllText($1.FullName, $2) using System.IO
+member java.nio.file.Files.createDirectories/2 -> JavaFiles.CreateDirectories($1) using Maddi.JavaCompat
+member java.nio.file.Files.copy(InputStream,Path,CopyOption[]) -> JavaFiles.Copy($*) using Maddi.JavaCompat
+member java.nio.file.Files.walkFileTree/2 -> JavaFiles.WalkFileTree($1, $2) using Maddi.JavaCompat
+member java.nio.file.Files.newDirectoryStream/1 -> JavaFiles.NewDirectoryStream($1, "*") using Maddi.JavaCompat
+member java.nio.file.Files.newDirectoryStream(Path,String) -> JavaFiles.NewDirectoryStream($1, $2) using Maddi.JavaCompat
+pascal java.nio.file.DirectoryStream -> JavaDirectoryStream using Maddi.JavaCompat
+pascal java.nio.file.FileVisitor -> IJavaFileVisitor using Maddi.JavaCompat
+pascal java.nio.file.SimpleFileVisitor -> JavaSimpleFileVisitor using Maddi.JavaCompat
+pascal java.nio.file.attribute.BasicFileAttributes -> JavaBasicFileAttributes using Maddi.JavaCompat
+type java.nio.file.FileVisitResult -> JavaFileVisitResult using Maddi.JavaCompat
+field java.nio.file.FileVisitResult.CONTINUE -> JavaFileVisitResult.Continue using Maddi.JavaCompat
+field java.nio.file.FileVisitResult.TERMINATE -> JavaFileVisitResult.Terminate using Maddi.JavaCompat
+field java.nio.file.FileVisitResult.SKIP_SUBTREE -> JavaFileVisitResult.SkipSubtree using Maddi.JavaCompat
+field java.nio.file.FileVisitResult.SKIP_SIBLINGS -> JavaFileVisitResult.SkipSiblings using Maddi.JavaCompat
 # writeString(Path, CharSequence, OpenOption...), (Path, CharSequence, Charset, OpenOption...)
 member java.nio.file.Files.writeString/3 -> File.WriteAllText($1.FullName, $2) using System.IO
 # with a charset: its bytes, without the byte order mark File.WriteAllText writes for Encoding.UTF8
 member java.nio.file.Files.writeString/4 -> File.WriteAllBytes($1.FullName, $3.GetBytes($2)) using System.IO
-member java.nio.file.Files.exists/2 -> $1.Exists
+# not the FileInfo's Exists, which is of a file only, and as it was when first asked
+member java.nio.file.Files.exists/2 -> System.IO.Path.Exists($1.FullName)
+member java.nio.file.Files.notExists/2 -> !System.IO.Path.Exists($1.FullName)
 member java.nio.file.Files.isDirectory/2 -> Directory.Exists($1.FullName) using System.IO
-member java.nio.file.Files.isRegularFile/2 -> $1.Exists
+member java.nio.file.Files.isRegularFile/2 -> File.Exists($1.FullName) using System.IO
 member java.nio.file.Files.newInputStream/2 -> $1.OpenRead()
 member java.nio.file.Files.newOutputStream/2 -> $1.Create()
 # the temporary files and directories, copy and delete: JavaCompat's JavaFiles (iText commons's FileUtil)

@@ -2383,13 +2383,18 @@ public final class CSharpExpressionPrinter {
                 .add(CSharpNullability.unboxed(operand, receiver(operand, q)));
     }
 
-    /** A JDK exception's constructor of its cause. */
+    /** A JDK exception's constructor of its cause, an UncheckedIOException's of an IOException too. */
     private static boolean causeOnly(MethodInfo method) {
         return method != null && method.isConstructor() && !CSharpNames.translated(method.typeInfo())
                && method.parameters().size() == 1
-               && method.parameters().getFirst().parameterizedType().typeInfo() != null
-               && "java.lang.Throwable".equals(method.parameters().getFirst().parameterizedType().typeInfo()
-                .fullyQualifiedName());
+               && throwable(method.parameters().getFirst().parameterizedType().typeInfo())
+               && throwable(method.typeInfo());
+    }
+
+    private static boolean throwable(TypeInfo t) {
+        return t != null && ("java.lang.Throwable".equals(t.fullyQualifiedName())
+                             || CstQueries.superclasses(t).stream()
+                                     .anyMatch(s -> "java.lang.Throwable".equals(s.fullyQualifiedName())));
     }
 
     /**

@@ -224,6 +224,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             if (written) supers.removeIf(st -> st.replace(" ", "").startsWith("IEquatable<" + CSharpNames.type(typeInfo)));
             // the wildcard interface of a self-bounded type (CSharpWildcardInterfaces)
             if (CSharpWildcardInterfaces.has(typeInfo)) supers.add(CSharpWildcardInterfaces.selfReference(typeInfo));
+            supers.addAll(additions.interfaces());
             if (CSharpCovariantInterfaces.has(typeInfo)) supers.add(CSharpCovariantInterfaces.selfReference(typeInfo));
             // Java's enum is Comparable by its ordinal (enumInstances)
             if (enumClass) supers.add("IComparable<" + CSharpNames.type(typeInfo) + ">");

@@ -473,7 +473,7 @@ public final class CSharpProgram {
         b.readOnly = CSharpReadOnly.analyze(index, policy.facts(), delegates);
         b.referencedAs = index.referencedAs();
         b.erasedGenerics = erasedGenerics(index);
-        b.exposedBases = exposedBases(all);
+        b.exposedBases = exposedBases(all, policy.libraries());
         Map<String, TypeInfo> packageInfos = new HashMap<>();
         primaryTypes.stream().filter(t -> t.typeNature().isPackageInfo())
                 .forEach(t -> packageInfos.putIfAbsent(t.packageName(), t));
@@ -507,11 +507,17 @@ public final class CSharpProgram {
      * the types that the signature of its public or protected member names: Java's {@code public XMPMetaImpl(XMPNode
      * tree)} may take a package-private type, C#'s may not (CS0050–CS0053; iText kernel's XMPMetaImpl, Clipper's OutRec).
      */
-    private static Set<TypeInfo> exposedBases(List<TypeInfo> all) {
+    private static Set<TypeInfo> exposedBases(List<TypeInfo> all, CSharpLibraries libraries) {
         Set<TypeInfo> exposed = new HashSet<>();
         Deque<TypeInfo> todo = new ArrayDeque<>();
         for (TypeInfo t : all) {
-            if (publicThroughout(t)) todo.push(t);
+            if (publicThroughout(t)) {
+                todo.push(t);
+            } else if (libraries.requiresPublic(t)) {
+                // a package-private test class, with the types it is nested in
+                for (TypeInfo x = t; x != null; x = CstQueries.enclosing(x)) exposed.add(x);
+                todo.push(t);
+            }
         }
         Set<TypeInfo> seen = new HashSet<>();
         while (!todo.isEmpty()) {

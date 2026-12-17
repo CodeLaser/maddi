@@ -1,0 +1,39 @@
+# JUnit 5 (Jupiter) as xUnit 2: assertions as Assert's. With JUnit's message, which xUnit's Assert has for True and
+# False only, and where no Assert does the same, the compatibility library's JavaAssertions. The annotations, and
+# @BeforeEach and @AfterEach, are JUnitXunit's, in code.
+mapping junit:xunit
+nuget xunit 2.9.3
+# what `dotnet test` needs to find and run them
+nuget xunit.runner.visualstudio 2.8.2
+nuget Microsoft.NET.Test.Sdk 17.14.1
+compat JavaJUnit.cs
+name JavaAssertions
+name Assert using Xunit
+type org.junit.jupiter.api.function.Executable -> Action using System
+type org.junit.jupiter.api.function.ThrowingSupplier -> Func using System
+type org.opentest4j.AssertionFailedError -> JavaAssertionFailedError using Maddi.JavaCompat
+member org.junit.jupiter.api.Assertions.assertTrue(boolean) -> Assert.True($1) using Xunit
+member org.junit.jupiter.api.Assertions.assertTrue(boolean,String) -> Assert.True($1, $2) using Xunit
+member org.junit.jupiter.api.Assertions.assertTrue/2 -> JavaAssertions.True($1, $2) using Maddi.JavaCompat
+member org.junit.jupiter.api.Assertions.assertFalse(boolean) -> Assert.False($1) using Xunit
+member org.junit.jupiter.api.Assertions.assertFalse(boolean,String) -> Assert.False($1, $2) using Xunit
+member org.junit.jupiter.api.Assertions.assertFalse/2 -> JavaAssertions.False($1, $2) using Maddi.JavaCompat
+member org.junit.jupiter.api.Assertions.assertEquals/2 -> Assert.Equal($1, $2) using Xunit
+member org.junit.jupiter.api.Assertions.assertEquals(double,double,double) -> Assert.Equal($1, $2, $3) using Xunit
+member org.junit.jupiter.api.Assertions.assertEquals(float,float,float) -> Assert.Equal($1, $2, $3) using Xunit
+member org.junit.jupiter.api.Assertions.assertEquals/3 -> JavaAssertions.Equal($1, $2, $3) using Maddi.JavaCompat
+member org.junit.jupiter.api.Assertions.assertNotEquals/2 -> Assert.NotEqual($1, $2) using Xunit
+member org.junit.jupiter.api.Assertions.assertArrayEquals/2 -> Assert.Equal($1, $2) using Xunit
+member org.junit.jupiter.api.Assertions.assertIterableEquals/2 -> Assert.Equal($1, $2) using Xunit
+member org.junit.jupiter.api.Assertions.assertNull/1 -> Assert.Null($1) using Xunit
+member org.junit.jupiter.api.Assertions.assertNull/2 -> JavaAssertions.Null($1, $2) using Maddi.JavaCompat
+member org.junit.jupiter.api.Assertions.assertNotNull/1 -> Assert.NotNull($1) using Xunit
+member org.junit.jupiter.api.Assertions.assertNotNull/2 -> JavaAssertions.NotNull($1, $2) using Maddi.JavaCompat
+member org.junit.jupiter.api.Assertions.assertSame/2 -> Assert.Same($1, $2) using Xunit
+member org.junit.jupiter.api.Assertions.assertNotSame/2 -> Assert.NotSame($1, $2) using Xunit
+# a subclass's object will do, as for JUnit; not Assert.ThrowsAny itself, as a lambda that only throws is a Func<Task> too
+member org.junit.jupiter.api.Assertions.assertThrows/2 -> JavaAssertions.Throws<{R}>($2) using Maddi.JavaCompat
+member org.junit.jupiter.api.Assertions.assertInstanceOf/2 -> Assert.IsAssignableFrom<{R}>($2) using Xunit
+member org.junit.jupiter.api.Assertions.assertDoesNotThrow/1 -> JavaAssertions.DoesNotThrow($1) using Maddi.JavaCompat
+member org.junit.jupiter.api.Assertions.fail/0 -> Assert.Fail() using Xunit
+member org.junit.jupiter.api.Assertions.fail(String) -> Assert.Fail($1) using Xunit
