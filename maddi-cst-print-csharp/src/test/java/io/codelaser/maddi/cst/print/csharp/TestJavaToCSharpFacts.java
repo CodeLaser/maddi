@@ -1172,7 +1172,7 @@ public class TestJavaToCSharpFacts extends CommonJavaToCSharp {
         contains(cs, "public string Build(Kind? kind, decimal? weight) => f((Kind) kind!, (decimal) weight!);");
         // Type.FullName is a string? in C#, never null in Java's getName()
         contains(cs, "named(o.GetType().FullName!);");
-        contains(cs, "return o.GetType().FullName!.GetHashCode();");
+        contains(cs, "return JavaString.HashCode(o.GetType().FullName!);");
         contains(cs, "types.Select((Type p0) => p0.FullName!).ToList();");
     }
 

@@ -308,6 +308,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         members.addAll(enumerable(q));
         members.addAll(enumerator(q));
         if (record) members.addAll(accessorImplementations(components, q));
+        if (record) members.addAll(recordEquality(components));
         if (record) members.addAll(recordHashCode(components));
         if (record) members.addAll(recordToString(components));
         if (!typeInfo.isInterface()) members.addAll(covariantImplementations(q));
@@ -516,6 +517,38 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         return CstQueries.classChain(typeInfo).stream().flatMap(t -> t.methods().stream())
                 .filter(m -> name.equals(m.name()) && m.parameters().isEmpty() && !m.isStatic())
                 .findFirst().orElse(null);
+    }
+
+    private boolean declares(String name, int parameters) {
+        return typeInfo.methods().stream().anyMatch(m -> !m.isStatic() && !m.isSynthetic() && name.equals(m.name())
+                && m.parameters().size() == parameters);
+    }
+
+    /**
+     * A record with a collection component: Java's equality compares the collection's elements, C#'s the reference.
+     * None in a C# program, nor where the record declares its own equals.
+     */
+    private List<OutputBuilder> recordEquality(List<FieldInfo> components) {
+        if (CSharpContext.program().origin() == CSharpProgram.Origin.CSHARP || declares("equals", 1)
+            || components.stream().noneMatch(f -> CSharpBcl.collection(f.type()))) return List.of();
+        CSharpContext.using(CSharpCompat.NAMESPACE);
+        boolean struct = CSharpContext.program().struct(typeInfo);
+        String type = CSharpNames.type(typeInfo) + (typeInfo.typeParameters().isEmpty() ? "" : "<" + String.join(", ",
+                typeInfo.typeParameters().stream().map(CSharpNames::typeParameter).toList()) + ">");
+        String nullable = CSharpContext.program().facts().nullabilityAnalysed() && !struct ? "?" : "";
+        String value = (struct ? "" : "other is not null && ") + String.join(" && ", components.stream().map(f -> {
+            String name = CSharpNames.field(f);
+            return (CSharpBcl.collection(f.type()) ? "JavaEquality.Equal(" : "object.Equals(") + name + ", other." + name + ")";
+        }).toList());
+        List<OutputBuilder> members = new ArrayList<>();
+        members.add(new OutputBuilderImpl().add(new TextImpl("public bool Equals(" + type + nullable + " other) => " + value + ";")));
+        if (!declares("hashCode", 0)) {
+            CSharpContext.using("System");
+            members.add(new OutputBuilderImpl().add(new TextImpl("public override int GetHashCode() => "
+                    + combined(components.stream().map(f -> CSharpBcl.collection(f.type())
+                    ? "JavaEquality.Hash(" + CSharpNames.field(f) + ")" : CSharpNames.field(f)).toList()) + ";")));
+        }
+        return members;
     }
 
     /**

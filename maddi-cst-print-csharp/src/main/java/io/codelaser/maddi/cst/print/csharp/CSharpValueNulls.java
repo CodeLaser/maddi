@@ -127,7 +127,7 @@ final class CSharpValueNulls {
             synchronized (memo) {
                 known = memo.valueNulls;
                 if (known == null) {
-                    known = compute(program);
+                    known = compute(program, false);
                     memo.valueNulls = known;
                 }
             }
@@ -203,6 +203,28 @@ final class CSharpValueNulls {
         return key != null && current.nullable.contains(key);
     }
 
+    private static boolean reference(ParameterizedType pt) {
+        return pt != null && !pt.isVoid() && !pt.isPrimitiveExcludingVoid() && !pt.isBoxedExcludingVoid() && !candidate(pt);
+    }
+
+    /**
+     * A map's key that a null may reach, over the program's code: Java's maps look a null up, and do not find it,
+     * where a {@code Dictionary} throws.
+     */
+    static boolean mayBeNullKey(Expression e) {
+        Expression inner = CSharpExpressionPrinter.unwrap(e);
+        CSharpProgram program = CSharpContext.program();
+        if (program == CSharpProgram.NONE || !reference(inner.parameterizedType())) return false;
+        CSharpProgram.Memo memo = CSharpContext.memo();
+        CSharpValueNulls known = memo.referenceNulls;
+        if (known == null) {
+            known = compute(program, true);
+            memo.referenceNulls = known;
+        }
+        Object key = source(inner);
+        return key != null && known.nullable.contains(key);
+    }
+
     /** A value that may be null where its value type is expected, not nullable there: cast to it. */
     static boolean unboxes(Expression value, ParameterizedType target) {
         return target != null && target.nullable() != NullableState.NULLABLE && candidate(target) && read(value);
@@ -236,6 +258,8 @@ final class CSharpValueNulls {
     }
 
     private static final class Graph {
+        /** The references of a map's keys, rather than the value types C# makes of references. */
+        final boolean references;
         final Map<Object, List<Object>> edges = new HashMap<>();
         final Set<Object> seeds = new HashSet<>();
         /** A method's result and parameters that override a library's: its signature, never X?. */
@@ -243,6 +267,14 @@ final class CSharpValueNulls {
         final CSharpFacts facts = CSharpContext.program().facts();
         /** The reads the code has compared with null just before: not null there. */
         final Set<VariableExpression> guarded = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        Graph(boolean references) {
+            this.references = references;
+        }
+
+        private boolean wanted(ParameterizedType pt) {
+            return references ? reference(pt) : candidate(pt);
+        }
 
         void edge(Object from, Object to) {
             if (from != null && to != null && !from.equals(to)) {
@@ -252,7 +284,7 @@ final class CSharpValueNulls {
 
         /** {@code value} flows into {@code target}, whose type is {@code type}. */
         void flow(Expression value, Object target, ParameterizedType type) {
-            if (value == null || target == null || !candidate(type)) return;
+            if (value == null || target == null || !wanted(type)) return;
             Expression e = CSharpExpressionPrinter.unwrap(value);
             switch (e) {
                 case NullConstant nc -> seeds.add(target);
@@ -278,7 +310,7 @@ final class CSharpValueNulls {
             Object key = source(CSharpExpressionPrinter.unwrap(e));
             if (key == null || key instanceof Call) return;
             ParameterizedType type = CSharpExpressionPrinter.unwrap(e).parameterizedType();
-            if (candidate(type)) seeds.add(key);
+            if (wanted(type)) seeds.add(key);
         }
 
         void arguments(MethodInfo method, List<Expression> arguments) {
@@ -300,7 +332,7 @@ final class CSharpValueNulls {
                         return false;
                     }
                     case LocalVariableCreation lvc -> lvc.localVariableStream().forEach(lv -> {
-                        if (!candidate(lv.parameterizedType())) return;
+                        if (!wanted(lv.parameterizedType())) return;
                         // var entry = map.FloorEntry(k): the JavaEntry? it is, which a null reaches as it is
                         if (!lvc.isVar() && CSharpStatementPrinter.implicitlyTyped(lvc)) {
                             pinned.add(new Local(lv));
@@ -333,7 +365,7 @@ final class CSharpValueNulls {
 
         void declarations(TypeInfo t) {
             for (FieldInfo f : t.fields()) {
-                if (!candidate(f.type())) continue;
+                if (!wanted(f.type())) continue;
                 if (f.initializer() != null && !f.initializer().isEmpty()) flow(f.initializer(), f, f.type());
                 if (facts.nullable(f) == NullableState.NULLABLE) seeds.add(f);
             }
@@ -341,9 +373,9 @@ final class CSharpValueNulls {
             methods.addAll(t.methods());
             for (MethodInfo m : methods) {
                 for (ParameterInfo p : m.parameters()) {
-                    if (candidate(p.parameterizedType()) && facts.nullable(p) == NullableState.NULLABLE) seeds.add(p);
+                    if (wanted(p.parameterizedType()) && facts.nullable(p) == NullableState.NULLABLE) seeds.add(p);
                 }
-                if (!m.isConstructor() && candidate(m.returnType()) && facts.nullable(m) == NullableState.NULLABLE) {
+                if (!m.isConstructor() && wanted(m.returnType()) && facts.nullable(m) == NullableState.NULLABLE) {
                     seeds.add(m);
                 }
                 // an override's signature is its family's: both ways; a library's it keeps
@@ -355,11 +387,11 @@ final class CSharpValueNulls {
                     }
                     // contains(BigInteger) of AbstractValueRange<BigInteger>'s contains(T): C#'s override is of the
                     // type argument itself, never its X?
-                    if (!m.isConstructor() && !candidate(o.returnType())) pinned.add(m);
+                    if (!m.isConstructor() && !wanted(o.returnType())) pinned.add(m);
                     edge(m, o);
                     edge(o, m);
                     for (int i = 0; i < Math.min(m.parameters().size(), o.parameters().size()); i++) {
-                        if (!candidate(o.parameters().get(i).parameterizedType())) pinned.add(m.parameters().get(i));
+                        if (!wanted(o.parameters().get(i).parameterizedType())) pinned.add(m.parameters().get(i));
                         edge(m.parameters().get(i), o.parameters().get(i));
                         edge(o.parameters().get(i), m.parameters().get(i));
                     }
@@ -496,14 +528,14 @@ final class CSharpValueNulls {
         return "==".equals(op) || "!=".equals(op);
     }
 
-    private static CSharpValueNulls compute(CSharpProgram program) {
-        Graph g = new Graph();
+    private static CSharpValueNulls compute(CSharpProgram program, boolean references) {
+        Graph g = new Graph(references);
         for (TypeInfo primary : program.types()) {
             if (!CSharpNames.translated(primary)) continue;
             for (TypeInfo t : CstQueries.allTypes(primary)) g.declarations(t);
         }
         Set<Object> reached = g.closure();
-        reached.removeAll(g.pinned);
+        if (!references) reached.removeAll(g.pinned);
         return reached.isEmpty() ? NONE : new CSharpValueNulls(Set.copyOf(reached));
     }
 }

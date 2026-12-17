@@ -29,6 +29,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.cst.api.variable.FieldReference;
+import io.codelaser.maddi.cst.api.expression.ClassExpression;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
 import io.codelaser.maddi.cst.api.statement.Statement;
 import io.codelaser.maddi.cst.api.statement.ExpressionAsStatement;
@@ -348,7 +349,8 @@ final class CSharpBcl implements LibraryMapping {
         Chooser remove = (method, call) -> objectArgument(call) ? rule("$0.RemoveObject($1)", COMPAT) : rule("$0.Remove($1)");
         chooser("java.util.Collection.remove/1", remove);
         chooser("java.util.List.remove(Object)", remove);
-        chooser("java.util.Map.containsKey/1", (method, call) -> objectArgument(call)
+        chooser("java.util.Map.containsKey/1", (method, call) -> nullKey(call) && !objectArgument(call)
+                ? rule("$0.HasKey($1)", COMPAT) : objectArgument(call)
                 ? rule("$0.ContainsKeyObject($1)", COMPAT) : rule("$0.ContainsKey($1)"));
         chooser("java.util.Map.remove/1", (method, call) -> objectArgument(call)
                 ? new Rule("$0.RemoveKeyObject($1)", "$0.RemoveKeyObject($1)", List.of(COMPAT)).withNullableResult()
@@ -379,7 +381,10 @@ final class CSharpBcl implements LibraryMapping {
         chooser("java.util.List.remove(int)", (method, call) -> arrayListSubclass(call) ? removeAtVirtual : removeAt);
         Rule set = new Rule("$0.Set($1, $2)", "$0[$1] = $2", List.of(COMPAT));
         Rule setVirtual = rule("$0.Set($1, $2)", COMPAT);
-        chooser("java.util.List.set/2", (method, call) -> arrayListSubclass(call) ? setVirtual : set);
+        // Java's set is no structural modification: a for-each over the list goes on, which List's setter ends
+        Rule setInPlace = new Rule("$0.Set($1, $2)", "$0.SetInPlace($1, $2)", List.of(COMPAT));
+        chooser("java.util.List.set/2", (method, call) -> arrayListSubclass(call) ? setVirtual
+                : CSharpCollectionUses.inIteration(call) ? setInPlace : set);
         chooser("java.util.List.indexOf/1", (method, call) -> readOnlyReceiver(call)
                 ? rule("JavaCollections.IndexOf($0, $1)", COMPAT) : rule("$0.IndexOf($1)"));
         chooser("java.util.List.subList/2", (method, call) -> readOnlyReceiver(call)
@@ -397,7 +402,8 @@ final class CSharpBcl implements LibraryMapping {
                 ? nullable("$0.GetObject($1)", COMPAT) : readOnlyReceiver(call)
                 ? rule(valueType(call, 1) ? "($0.ContainsKey($1) ? $0[$1] : ({R}) null)" : "$0.GetValueOrDefault($1)", GENERIC)
                 : valueType(call, 1) ? nullable("$0.GetValueOrNull($1)", COMPAT)
-                : interfaceTyped(call) ? nullable("$0.Get($1)", COMPAT) : rule("$0.GetValueOrDefault($1)", GENERIC));
+                : interfaceTyped(call) || nullKey(call) ? nullable("$0.Get($1)", COMPAT)
+                : rule("$0.GetValueOrDefault($1)", GENERIC));
         // a value type's function gives null to remove, as Java's Integer: the int? variant
         chooser("java.util.Map.computeIfPresent/2", (method, call) -> valueType(call, 1)
                 ? nullable("$0.ComputeIfPresentValue($1, $2)", COMPAT) : nullable("$0.ComputeIfPresent($1, $2)", COMPAT));
@@ -475,11 +481,38 @@ final class CSharpBcl implements LibraryMapping {
         // HashCode.Combine takes up to eight values: more, Objects.hash of langchain4j's eleven fields, nest (CS1501)
         chooser("java.util.Objects.hash/1", (method, call) -> {
             int n = call == null ? 0 : call.parameterExpressions().size();
-            if (n <= 8) return rule("HashCode.Combine($*)", SYSTEM);
+            boolean collections = call != null && call.parameterExpressions().stream().anyMatch(CSharpBcl::collectionTyped);
+            if (n <= 8 && !collections) return rule("HashCode.Combine($*)", SYSTEM);
             List<String> values = new ArrayList<>();
-            for (int i = 1; i <= n; i++) values.add("$" + i);
-            return rule(combined(values), SYSTEM);
+            for (int i = 1; i <= n; i++) {
+                values.add(collectionTyped(call.parameterExpressions().get(i - 1)) ? "JavaEquality.Hash($" + i + ")" : "$" + i);
+            }
+            return collections ? rule(combined(values), SYSTEM, COMPAT) : rule(combined(values), SYSTEM);
         });
+        // int.class.getName() is "int", where typeof(int).FullName is System.Int32
+        chooser("java.lang.Class.getName/0", (method, call) -> call != null && call.object() != null
+                && CSharpExpressionPrinter.unwrap(call.object()) instanceof ClassExpression ce && ce.type().arrays() == 0
+                && (ce.type().isPrimitiveExcludingVoid() || ce.type().isVoid())
+                ? rule("\"" + ce.type().typeInfo().simpleName() + "\"") : nullable("$0.FullName"));
+        // a String's hash is Java's, which the language specifies, where .NET's differs per run: code may compare it
+        // with a number (fernflower's switches on strings). In a hashCode() it is only a hash: C#'s own
+        chooser("java.lang.String.hashCode/0", (method, call) -> call == null || call.object() == null || inHashCode()
+                ? null : rule("JavaString.HashCode($0)", COMPAT));
+        // Java's collections are equal by their elements, .NET's by identity
+        for (String owner : List.of("Collection", "List", "Set", "Map", "AbstractList", "AbstractSet", "AbstractMap", "ArrayList")) {
+            chooser("java.util." + owner + ".equals/1", (method, call) -> call == null || call.object() == null
+                    || CSharpExpressionPrinter.unwrap(call.object()).toString().equals("super") ? null
+                    : rule("JavaEquality.Equal($0, $1)", COMPAT));
+            chooser("java.util." + owner + ".hashCode/0", (method, call) -> call == null || call.object() == null
+                    || CSharpExpressionPrinter.unwrap(call.object()).toString().equals("super") ? null
+                    : rule("JavaEquality.Hash($0)", COMPAT));
+        }
+        chooser("java.util.Objects.equals/2", (method, call) -> call != null
+                && call.parameterExpressions().stream().anyMatch(CSharpBcl::collectionTyped)
+                ? rule("JavaEquality.Equal($1, $2)", COMPAT) : rule("object.Equals($1, $2)"));
+        chooser("java.util.Objects.hashCode/1", (method, call) -> call != null
+                && collectionTyped(call.parameterExpressions().getFirst())
+                ? rule("JavaEquality.Hash($1)", COMPAT) : rule("($1?.GetHashCode() ?? 0)"));
         // C#'s Invoke gives an object, Java's newInstance the constructor's T: cast where Java has one
         chooser("java.lang.reflect.Constructor.newInstance/1", (method, call) -> {
             String invoke = call != null && call.parameterExpressions().isEmpty() ? "$0.Invoke(null)"
@@ -659,6 +692,7 @@ final class CSharpBcl implements LibraryMapping {
         if (call == null || call.object() == null) return false;
         ParameterizedType receiver = call.object().parameterizedType();
         if (receiver == null || receiver.parameters().size() <= index) return false;
+        if (index == 1 && CSharpCollectionUses.nullValued(call.object())) return false; // an int? already
         ParameterizedType v = receiver.parameters().get(index);
         return CSharpTypeName.valueReference(v);
     }
@@ -776,6 +810,29 @@ final class CSharpBcl implements LibraryMapping {
 
     private static boolean arrayTyped(Expression e) {
         return e != null && e.parameterizedType() != null && e.parameterizedType().arrays() > 0;
+    }
+
+    /** A key that a null may reach: the compatibility library's look-up, which does not find it as Java's does not. */
+    private static boolean nullKey(MethodCall call) {
+        return call != null && CSharpValueNulls.mayBeNullKey(call.parameterExpressions().getFirst())
+               && !readOnlyReceiver(call);
+    }
+
+    private static boolean inHashCode() {
+        MethodInfo current = CSharpContext.currentMethod();
+        return current != null && "hashCode".equals(current.name()) && current.parameters().isEmpty();
+    }
+
+    private static boolean collectionTyped(Expression e) {
+        return e != null && collection(CSharpExpressionPrinter.unwrap(e).parameterizedType());
+    }
+
+    /** A {@code Collection} or {@code Map} of Java's, or a type that implements one. */
+    static boolean collection(ParameterizedType type) {
+        if (type == null || type.arrays() != 0 || type.typeInfo() == null) return false;
+        return Stream.concat(Stream.of(type.typeInfo()), type.typeInfo().superTypesExcludingJavaLangObject().stream())
+                .anyMatch(t -> "java.util.Collection".equals(t.fullyQualifiedName())
+                               || "java.util.Map".equals(t.fullyQualifiedName()));
     }
 
     private static boolean mapEntry(Expression e) {
