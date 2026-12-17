@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import io.codelaser.maddi.cst.api.expression.BinaryOperator;
 import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.expression.GreaterThanZero;
+import io.codelaser.maddi.cst.api.expression.VariableExpression;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 
 /**
@@ -77,5 +78,113 @@ public class TestWrappingComparison extends CommonTest {
         Expression gt = eval(op(i, r.greaterOperatorInt(), r.intZero()));
         assertInstanceOf(GreaterThanZero.class, gt);
         assertEquals("i>=1", gt.toString());
+    }
+
+    private Expression compare(Expression lhs, MethodInfo operator, Expression rhs) {
+        return r.sortAndSimplify(true, op(lhs, operator, rhs));
+    }
+
+    private Expression difference(Expression lhs, Expression rhs) {
+        return eval(op(lhs, r.minusOperatorInt(), rhs));
+    }
+
+    /** What a standardiser does: put the variable's value in its place, and simplify. */
+    private String substitute(Expression in, VariableExpression variable, Expression by) {
+        Expression translated = in.translate(r.newTranslationMapBuilder().put(variable, by).build());
+        Expression simplified = r.sortAndSimplify(true, translated);
+        assertEquals(simplified, r.sortAndSimplify(true, simplified), "stable");
+        return simplified.toString();
+    }
+
+    @DisplayName("arithmetic substituted into a normal form does not become exact")
+    @Test
+    public void substitution() {
+        MethodInfo ge = r.greaterEqualsOperatorInt();
+        MethodInfo gt = r.greaterOperatorInt();
+        Expression iMinusK = difference(i, k);
+        assertEquals(compare(iMinusK, ge, r.intZero()).toString(),
+                substitute(compare(j, ge, r.intZero()), j, iMinusK));
+        assertEquals("i-k>=0", substitute(compare(j, ge, r.intZero()), j, iMinusK));
+        // the unevaluated subtraction, as it stands in the source
+        assertEquals("i-k>=0", substitute(compare(j, ge, r.intZero()), j, op(i, r.minusOperatorInt(), k)));
+        assertEquals("-1+i>=1", substitute(compare(j, gt, r.intZero()), j, difference(i, r.intOne())));
+        assertEquals("i-k<4", substitute(compare(j, r.lessEqualsOperatorInt(), r.newInt(3)), j, iMinusK));
+        Expression iPlus1 = eval(op(i, r.plusOperatorInt(), r.intOne()));
+        // false at i = MAX_VALUE
+        assertEquals("1+i>=i", substitute(compare(j, ge, i), j, iPlus1));
+        assertEquals("1+i>i", substitute(compare(j, gt, i), j, iPlus1));
+        assertEquals("i>=1+i", substitute(compare(i, ge, j), j, iPlus1));
+        // -i is MIN_VALUE at MIN_VALUE, also where the two signs meet
+        assertEquals("-i>=0", substitute(compare(j, ge, r.intZero()), j, r.negate(i)));
+        assertEquals("k>=-i", substitute(compare(k, ge, j), j, r.negate(i)));
+    }
+
+    @DisplayName("plain values substituted into a normal form stay in it")
+    @Test
+    public void substitutionOfPlainValues() {
+        MethodInfo ge = r.greaterEqualsOperatorInt();
+        assertEquals("i>=k", substitute(compare(j, ge, k), j, i));
+        assertEquals("k<4", substitute(compare(j, ge, k), j, r.newInt(3)));
+        assertEquals("true", substitute(compare(j, ge, r.intZero()), j, r.newInt(3)));
+        assertEquals("k<-2147483647", substitute(compare(j, ge, k), j, r.newInt(Integer.MIN_VALUE)));
+        assertEquals("k>=-2147483648", substitute(compare(k, ge, j), j, r.newInt(Integer.MIN_VALUE)));
+    }
+
+    @DisplayName("parentheses do not hide the arithmetic")
+    @Test
+    public void parentheses() {
+        Expression enclosed = r.newEnclosedExpressionBuilder().setExpression(difference(i, k)).build();
+        Expression comparison = compare(enclosed, r.greaterEqualsOperatorInt(), r.intZero());
+        assertInstanceOf(BinaryOperator.class, comparison, comparison::toString);
+        assertEquals("(i-k)>=0", comparison.toString());
+    }
+
+    @DisplayName("the bounds of int: the shift from <= to < does not overflow")
+    @Test
+    public void intBounds() {
+        Expression max = r.newInt(Integer.MAX_VALUE);
+        Expression min = r.newInt(Integer.MIN_VALUE);
+        Expression leMax = compare(i, r.lessEqualsOperatorInt(), max);
+        assertEquals("i<2147483648L", leMax.toString());
+        Expression iGe0 = compare(i, r.greaterEqualsOperatorInt(), r.intZero());
+        assertEquals("i<2147483648L&&i>=0", r.and(leMax, iGe0).toString());
+        assertEquals("i>=2147483648L", compare(i, r.greaterOperatorInt(), max).toString());
+        assertEquals("i>=2147483648L", r.negate(leMax).toString());
+        Expression geMin = compare(i, r.greaterEqualsOperatorInt(), min);
+        assertEquals("i>=-2147483648", geMin.toString());
+        assertEquals("i<-2147483648", r.negate(geMin).toString());
+        assertEquals(geMin, r.negate(r.negate(geMin)));
+        assertEquals("i>=-2147483647", compare(i, r.greaterOperatorInt(), min).toString());
+        // i > MAX-1 holds MIN_VALUE as its constant after the shift by one
+        Expression gtMax = r.greater(i, max, false);
+        assertEquals(leMax, r.negate(gtMax));
+    }
+
+    @DisplayName("long bounds are not squeezed into an int, nor rounded by a double")
+    @Test
+    public void longBounds() {
+        VariableExpression v = r.newVariableExpression(createVariable("v", r.longParameterizedType()));
+        assertEquals("v>=3000000001L", compare(v, r.greaterOperatorInt(), r.newLong(3_000_000_000L)).toString());
+        assertEquals("v<3000000001L", compare(v, r.lessEqualsOperatorInt(), r.newLong(3_000_000_000L)).toString());
+        long large = (1L << 53) + 1;
+        Expression kept = compare(v, r.greaterEqualsOperatorInt(), r.newLong(large));
+        assertInstanceOf(BinaryOperator.class, kept, kept::toString);
+        assertEquals("v>=9007199254740993L", kept.toString());
+        assertEquals("v<=" + Long.MAX_VALUE + "L",
+                compare(v, r.lessEqualsOperatorInt(), r.newLong(Long.MAX_VALUE)).toString());
+        assertEquals("true", compare(r.newLong(large), r.greaterOperatorInt(), r.newLong(large - 1)).toString());
+    }
+
+    @DisplayName("a strict comparison of two variables prints as one: -1-i+k wraps in Java")
+    @Test
+    public void strictComparisonOfTwo() {
+        Expression lt = compare(i, r.lessOperatorInt(), k);
+        assertInstanceOf(GreaterThanZero.class, lt);
+        assertEquals("k>i", lt.toString());
+        assertEquals("i>k", compare(i, r.greaterOperatorInt(), k).toString());
+        assertEquals("k>i", r.negate(compare(i, r.greaterEqualsOperatorInt(), k)).toString());
+        assertEquals(lt, r.negate(r.negate(lt)));
+        // likewise 3+i, at MAX_VALUE
+        assertEquals("i>=-3", compare(i, r.greaterEqualsOperatorInt(), r.newInt(-3)).toString());
     }
 }

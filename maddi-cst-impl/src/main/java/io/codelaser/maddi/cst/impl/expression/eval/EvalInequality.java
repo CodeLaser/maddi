@@ -21,6 +21,7 @@ import java.util.Arrays;
 
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
+import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 import io.codelaser.maddi.util.IntUtil;
 
 public class EvalInequality {
@@ -39,10 +40,30 @@ public class EvalInequality {
     }
 
     public Expression greater(Expression lhs, Expression rhs, boolean allowEquals) {
-        Expression sum = runtime.sum(lhs, runtime.negate(rhs));
+        Expression sum = runtime.sum(lhs, negateExactly(rhs));
         return compute(sum, allowEquals);
     }
 
+    /**
+     * The negation as the normal form means it: exact. Only Integer.MIN_VALUE differs from {@code runtime.negate},
+     * which gives Java's, i.e. itself (#252).
+     */
+    Expression negateExactly(Expression expression) {
+        if (WrappingArithmetic.isIntMinValue(expression)) return runtime.intOrDouble(-(double) Integer.MIN_VALUE);
+        // and back, so that a double negation gives the same constant
+        if (expression instanceof LongConstant lc && lc.constant() == -(long) Integer.MIN_VALUE) {
+            return runtime.newInt(Integer.MIN_VALUE);
+        }
+        if (expression instanceof Sum sum) {
+            return runtime.sum(negateExactly(sum.lhs()), negateExactly(sum.rhs()));
+        }
+        return runtime.negate(expression);
+    }
+
+    // intOrDouble moves to a long where the shifted bound leaves the int range: i <= MAX_VALUE is i < 2147483648L
+    private Numeric shift(Numeric n, int by) {
+        return runtime.intOrDouble(n.doubleValue() + by);
+    }
 
     private Expression compute(Expression expression, boolean allowEquals) {
         Expression[] terms = runtime.expandTerms(expression, false).toArray(Expression[]::new);
@@ -72,7 +93,7 @@ public class EvalInequality {
 
             if (n0.doubleValue() >= 0 && !allowEquals) {
                 // special cases, i>=j == i-j >=0, 1+i-j>0
-                IntConstant minusOne = runtime.newInt(-1 + (int) n0.doubleValue());
+                Numeric minusOne = shift(n0, -1);
                 expression = runtime.sum(minusOne, runtime.sum(terms[1], terms[2]));
                 allowEquals = true;
             }
@@ -93,7 +114,7 @@ public class EvalInequality {
                 newAllowEquals = true;
                 if (!allowEquals) {
                     // -3 + x > 0 == x>3 == x>=4 == -4 + x >= 0
-                    IntConstant minusOne = runtime.newInt(-1 + (int) n0.doubleValue());
+                    Numeric minusOne = shift(n0, -1);
                     sum = runtime.sum(minusOne, terms[1]);
                 } else {
                     // -3 + x >= 0 == x >= 3 OK
@@ -106,7 +127,7 @@ public class EvalInequality {
                     sum = runtime.sum(terms[0], terms[1]);
                 } else {
                     // -3 - x >= 0 == x<=-3 == x<-2 == -2 - x > 0
-                    IntConstant plusOne = runtime.newInt(1 + (int) n0.doubleValue());
+                    Numeric plusOne = shift(n0, 1);
                     sum = runtime.sum(plusOne, terms[1]);
                 }
             }
@@ -115,7 +136,7 @@ public class EvalInequality {
                 newAllowEquals = true;
                 if (!allowEquals) {
                     // 3 + x > 0 == x>-3 == x>=-2 == 2 + x >= 0
-                    IntConstant minusOne = runtime.newInt(-1 + (int) n0.doubleValue());
+                    Numeric minusOne = shift(n0, -1);
                     sum = runtime.sum(minusOne, terms[1]);
                 } else {
                     // 3 + x >= 0 == x>=-3 OK
@@ -128,7 +149,7 @@ public class EvalInequality {
                     sum = runtime.sum(terms[0], terms[1]);
                 } else {
                     // 3 - x >= 0 == x<=3 == x<4 == 4 - x > 0
-                    IntConstant plusOne = runtime.newInt(1 + (int) n0.doubleValue());
+                    Numeric plusOne = shift(n0, 1);
                     sum = runtime.sum(plusOne, terms[1]);
                 }
             }
