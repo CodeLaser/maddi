@@ -28,6 +28,7 @@ import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.impl.expression.OrImpl;
 import io.codelaser.maddi.cst.impl.expression.util.AndOrSorter;
+import io.codelaser.maddi.cst.impl.expression.util.OperandOrder;
 import io.codelaser.maddi.util.IntUtil;
 
 public class EvalOr {
@@ -73,6 +74,7 @@ public class EvalOr {
 
         ArrayList<Expression> concat = new ArrayList<>(values.size());
         recursivelyAdd(concat, values);
+        OperandOrder order = new OperandOrder(runtime, concat);
 
         // STEP 3: loop
         boolean changes = true;
@@ -100,6 +102,8 @@ public class EvalOr {
                 } else if (e.equals(p)) {
                     // A || A == A
                     iterator.remove();
+                    order.duplicate(p, e);
+                    continue; // p is the one we keep
                 } else if (EvalAnd.EARLY_CAP_OFF.get() && p != null && runtime.isNegationOf(p, e)) {
                     // A || !A == true
                     return runtime.constantTrue();
@@ -134,9 +138,10 @@ public class EvalOr {
             ArrayList<Expression> newConcat = new ArrayList<>(concat.size());
             for (Expression value : concat) {
                 Expression prev = newConcat.isEmpty() ? null : newConcat.get(newConcat.size() - 1);
+                int sizeBefore = newConcat.size();
                 R r = actions(prev, value, newConcat);
                 if (r.escape != null) return r.escape;
-                changes |= r.change;
+                if (order.step(sizeBefore, prev, newConcat, value, concat)) changes |= r.change;
             }
             concat = newConcat;
         }
@@ -151,7 +156,7 @@ public class EvalOr {
             LOGGER.debug("Empty disjunction returned as false");
             return runtime.constantFalse();
         }
-        return new OrImpl(runtime, finalValues);
+        return new OrImpl(runtime, order.restore(finalValues));
     }
 
     private R actions(Expression prev, Expression value, ArrayList<Expression> newConcat) {

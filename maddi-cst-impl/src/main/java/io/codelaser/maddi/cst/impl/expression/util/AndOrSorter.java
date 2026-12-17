@@ -29,11 +29,9 @@ import io.codelaser.maddi.cst.impl.variable.DescendModeEnum;
 
 
 /*
- Full sorting of clauses in an "And" or "Or" is not allowed; we want, e.g., in != null before in.isEmpty()
- On the other hand, the sorting is our mechanism to relatively efficiently detect ways to simplify the expression.
-
- Different method calls, and especially modifying ones,
- should remain in the current order, even if that is not semantically optimal
+ The sort is our mechanism to relatively efficiently detect ways to simplify the expression: it brings the operands of an
+ "And" or "Or" that may simplify each other together. It is NOT the order of the result: it moves an operand in front
+ of the check that protects it. OperandOrder puts what is left after the simplification back in place (maddi#257).
  */
 
 public class AndOrSorter {

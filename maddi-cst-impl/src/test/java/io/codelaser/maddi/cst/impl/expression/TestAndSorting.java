@@ -27,7 +27,7 @@ import io.codelaser.maddi.cst.api.expression.Expression;
 
 public class TestAndSorting extends CommonTest {
 
-    // null checks go to the front
+    // a null check stays where it is: s.call()&&null!=s throws when s is null, null!=s&&s.call() does not (maddi#257)
     @Test
     public void test1() {
         Expression sIsNotNull = r.negate(r.equals(s, r.nullConstant()));
@@ -38,7 +38,7 @@ public class TestAndSorting extends CommonTest {
         Expression a1 = r.and(sIsNotNull, sLength);
         assertEquals("null!=s&&s.&&()", a1.toString());
         Expression a2 = r.and(sLength, sIsNotNull);
-        assertEquals("null!=s&&s.&&()", a2.toString());
+        assertEquals("s.&&()&&null!=s", a2.toString());
     }
 
     // method calls remain in the same order
@@ -56,6 +56,6 @@ public class TestAndSorting extends CommonTest {
         Expression a1 = r.and(sIsNotNull, s1, s2);
         assertEquals("null!=s&&s.&&()&&s.||()", a1.toString());
         Expression a2 = r.and(s2, sIsNotNull, s1);
-        assertEquals("null!=s&&s.||()&&s.&&()", a2.toString());
+        assertEquals("s.||()&&null!=s&&s.&&()", a2.toString());
     }
 }

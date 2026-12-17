@@ -32,6 +32,7 @@ import io.codelaser.maddi.cst.impl.expression.SumImpl;
 import io.codelaser.maddi.cst.impl.expression.util.AndOrSorter;
 import io.codelaser.maddi.cst.impl.expression.util.InequalitySolver;
 import io.codelaser.maddi.cst.impl.expression.util.LhsRhs;
+import io.codelaser.maddi.cst.impl.expression.util.OperandOrder;
 import io.codelaser.maddi.util.IntUtil;
 
 public class EvalAnd {
@@ -94,6 +95,7 @@ public class EvalAnd {
 
         ArrayList<Expression> concat = new ArrayList<>(values.size());
         recursivelyAdd(concat, values);
+        OperandOrder order = new OperandOrder(runtime, concat);
 
         // STEP 4: loop
 
@@ -122,6 +124,8 @@ public class EvalAnd {
                         }
                     } else if (value.equals(prev)) {
                         it.remove(); // duplicates can be removed
+                        order.duplicate(prev, value);
+                        continue; // prev is the one we keep
                     } else if (EARLY_CAP_OFF.get() && prev != null && runtime.isNegationOf(value, prev)) {
                         return runtime.constantFalse();
                     }
@@ -154,6 +158,8 @@ public class EvalAnd {
             int pos = 0;
             for (Expression value : concat) {
                 Expression prev = newConcat.isEmpty() ? null : newConcat.get(newConcat.size() - 1);
+                int sizeBefore = newConcat.size();
+                boolean changesBefore = changes;
                 Action action = analyse(pos, newConcat, prev, value);
                 switch (action) {
                     case FALSE:
@@ -177,6 +183,7 @@ public class EvalAnd {
                     default:
                         throw new UnsupportedOperationException();
                 }
+                if (!order.step(sizeBefore, prev, newConcat, value, concat)) changes = changesBefore;
                 pos++;
             }
             concat = newConcat;
@@ -189,7 +196,7 @@ public class EvalAnd {
             LOGGER.debug("And reduced to 1 component: {}", concat.get(0));
             return concat.get(0);
         }
-        And res = new AndImpl(runtime, List.copyOf(concat));
+        And res = new AndImpl(runtime, order.restore(concat));
         LOGGER.debug("Constructed {}", res);
         return res;
     }
@@ -349,9 +356,11 @@ public class EvalAnd {
         return null;
     }
 
-    // b == a says nothing about 3 == a, as b may be 3
+    // b == a says nothing about 3 == a, as b may be 3; and 3 == a, with a an Integer, needs the null != a before it
     private static boolean differentConstants(Expression c1, Expression c2) {
-        return c1.isConstant() && c2.isConstant() && !c1.equals(c2);
+        return c1.isConstant() && c2.isConstant() && !c1.equals(c2)
+               && !(c1.isNullConstant() && c2.parameterizedType().isPrimitiveExcludingVoid())
+               && !(c2.isNullConstant() && c1.parameterizedType().isPrimitiveExcludingVoid());
     }
 
     private Action analyseEqualsEquals(Expression prev,
