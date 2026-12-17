@@ -24,6 +24,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.cst.api.variable.FieldReference;
@@ -402,6 +404,14 @@ final class CSharpBcl implements LibraryMapping {
         chooser("java.util.Map.getOrDefault/2", (method, call) -> interfaceTyped(call) && !readOnlyReceiver(call)
                 ? rule("$0.GetOrDefault($1, $2)", COMPAT) : rule("$0.GetValueOrDefault($1, $2)", GENERIC));
         chooser("java.util.Map.of", (method, call) -> rule(mapOf(call)));
+        // each entry a Map.entry(k, v): C# infers that one's types on its own, KeyValuePair<string, int>, which is none of a
+        // Map<String, Object>'s; its Add throws on a duplicate key, as Java's does
+        chooser("java.util.Map.ofEntries/1", (method, call) -> call == null || call.parameterExpressions().isEmpty()
+                || !call.parameterExpressions().stream().allMatch(CSharpBcl::mapEntry)
+                ? rule("new Dictionary<{R0}, {R1}>(new[] { $* })")
+                : rule(IntStream.rangeClosed(1, call.parameterExpressions().size())
+                        .mapToObj(i -> "{ $" + i + ".1, $" + i + ".2 }")
+                        .collect(Collectors.joining(", ", "new Dictionary<{R0}, {R1}> { ", " }"))));
         // EnumSet.of(first, rest), the rest an array: JavaCompat's, the first and the rest's elements
         chooser("java.util.EnumSet.of", (method, call) -> method.isVarargs() && call != null
                                                           && call.parameterExpressions().size() == 2
@@ -470,8 +480,16 @@ final class CSharpBcl implements LibraryMapping {
             for (int i = 1; i <= n; i++) values.add("$" + i);
             return rule(combined(values), SYSTEM);
         });
-        chooser("java.lang.reflect.Constructor.newInstance/1", (method, call) -> rule(
-                call != null && call.parameterExpressions().isEmpty() ? "$0.Invoke(null)" : "$0.Invoke(new object[] { $* })"));
+        // C#'s Invoke gives an object, Java's newInstance the constructor's T: cast where Java has one
+        chooser("java.lang.reflect.Constructor.newInstance/1", (method, call) -> {
+            String invoke = call != null && call.parameterExpressions().isEmpty() ? "$0.Invoke(null)"
+                    : "$0.Invoke(new object[] { $* })";
+            ParameterizedType created = call == null ? null : call.concreteReturnType();
+            boolean typed = created != null && (created.wildcard() == null || created.wildcard().isExtends())
+                            && !created.isJavaLangObject()
+                            && created.typeInfo() != null && CSharpExpressionPrinter.writable(created.withWildcard(null), List.of());
+            return typed ? new Rule("(({R}) " + invoke + ")", invoke, List.of()) : rule(invoke);
+        });
         chooser("java.lang.reflect.Method.invoke/2", (method, call) -> rule(call != null && call.parameterExpressions().size() == 1
                 ? "$0.Invoke($1, null)" : "$0.Invoke($1, new object[] { $+ })"));
         // a key is a chooser's or a row's, not both: the row would never be asked
@@ -758,6 +776,11 @@ final class CSharpBcl implements LibraryMapping {
 
     private static boolean arrayTyped(Expression e) {
         return e != null && e.parameterizedType() != null && e.parameterizedType().arrays() > 0;
+    }
+
+    private static boolean mapEntry(Expression e) {
+        return CSharpExpressionPrinter.unwrap(e) instanceof MethodCall mc && "entry".equals(mc.methodInfo().name())
+               && "java.util.Map".equals(mc.methodInfo().typeInfo().fullyQualifiedName());
     }
 
     /** {@code Map.of(k1, v1, k2, v2)}: a dictionary with an index initializer. */

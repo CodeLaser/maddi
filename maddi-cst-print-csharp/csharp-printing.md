@@ -240,8 +240,9 @@ implements the interface.
   - `throws` is dropped.
   - A single-`return` body becomes an expression body, `=> expr;`.
   - A constructor's `super(…)` or `this(…)` becomes `: base(…)` or `: this(…)`.
-  - A static initializer becomes the static constructor. An instance initializer is not translated
-    (`INSTANCE_INITIALIZER`).
+  - A static initializer becomes the static constructor. An instance initializer's code goes into each constructor
+    that does not call `this(…)`, in source order with the field initializers, as Java runs them. An enum without a
+    written constructor has no place for it (`INSTANCE_INITIALIZER`).
   - `synchronized` becomes `[MethodImpl(MethodImplOptions.Synchronized)]`.
   - Varargs become `params T[]`.
 - **Inheritance.** C#'s classes and methods are open only when declared so; Java's are open unless declared final.
@@ -276,6 +277,10 @@ implements the interface.
   the interface, `((IResult) this).Failed()`. A C# interface's member never implements an inherited interface's
   implicitly: a default method that overrides one implements it explicitly, also a generic one, with its own type
   parameters and the constraints it inherits: `ITriConstraintStream<A, B, C> IBiConstraintStream<A, B>.Join<C>(…)`.
+- **`Named.super.name(x)`.** C# has no call of an interface's default method that the type overrides (`base` is no
+  interface, CS0175, and a cast of `this` calls the override). The type gets a private method with the default's body,
+  `NameOfINamed(x)`, and calls that (`CSharpSuperDefaults`); so do the defaults that body calls through `super`. Not
+  of a generic interface, nor of a default that calls a private method of its interface.
 - **Java's object protocol.** C#'s `object` has `ToString`, `Equals` and `GetHashCode` to override, not `clone`:
   Java's `clone()` is a method of its own, and `super.clone()` is `MemberwiseClone()`. The marker interfaces
   `Cloneable`, `Serializable`, `RandomAccess` and `EventListener` are dropped, from a type parameter's constraints
@@ -793,7 +798,7 @@ The file uses a file-scoped `namespace X;`.
 Every message has a severity: INFO, BEHAVIOUR_CHANGE, LOSS or ERROR. An ERROR means the file will not compile.
 `TestJavaToCSharpMessages` asserts them; each code's javadoc says when it is given.
 
-- **Not translated:** a local class that captures (`LOCAL_CLASS`), an instance initializer (`INSTANCE_INITIALIZER`),
+- **Not translated:** a local class that captures (`LOCAL_CLASS`), an enum's instance initializer without a constructor (`INSTANCE_INITIALIZER`),
   an enum constant's body and an anonymous class that is neither a lambda nor hoisted (`ANONYMOUS_CLASS`),
   `Outer.this` where no `outer` leads to it (`OUTER_THIS`), `new int[a][b][c][d][e]`, more than four sized dimensions (`MULTI_DIMENSIONAL_ARRAY`), a switch
   form C# cannot say (`SWITCH_FORM`), an inner class of a generic type (`NESTED_IN_GENERIC`), an annotation type
@@ -830,6 +835,7 @@ option of each library is the default, and `none` leaves the library out:
 | micrometer | `system-diagnostics-metrics` | `System.Diagnostics.Metrics`, through the compatibility library's `JavaMetrics`: a global registry that keeps gauges by name and tags (`JavaTags`, equal by content), so that they can be read back and removed as Micrometer's, and exports each name as an `ObservableGauge` of the meter `Maddi.JavaCompat.Micrometer`. Counters and long task timers are that meter's `Counter<double>` and `Histogram<double>`; `JvmMemoryMetrics` reports the managed heap. |
 | jaxb | `xml-serialization` | `System.Xml.Serialization`'s `XmlSerializer`, through the binding described below. JAXB's runtime (`JAXBContext`, `Marshaller`, `Unmarshaller` with a schema and validation events, `XmlAdapter`), and the JAXP that goes with it, keep Java's shape in the compatibility library's `JavaXml.cs`: DOM is `XmlDocument`, a parser is `XmlReader`, a `Schema` is an `XmlSchemaSet`, a `Transformer` is an `XslCompiledTransform` or the identity. Where the meanings differ, the library follows Java's: `getNamespaceURI` gives null for no namespace, `renameNode` replaces the element, and output declares the encoding Java declares. |
 | jdk | `bcl` | The BCL, plus the compatibility library where Java's behaviour differs. |
+| junit | `none` (default), `xunit` | JUnit 5's tests as xUnit 2's, in a project that `dotnet test` runs (`junit-xunit.csmap`, `JUnitXunit`, `JavaJUnit.cs`). `@Test` is `[Fact]`, `@Disabled` its `Skip`, `@DisplayName` its `DisplayName`, `@Tag` a `[Trait]`. `@BeforeEach` and `@AfterEach` methods are called by `IAsyncLifetime`, on the constructed object and a superclass's first (last), as JUnit does; a constructor would call them too early. Test classes and tests are public, and run one after another. `@Timeout` is dropped: xUnit's is of asynchronous tests only, so a test that loops does not end. Jupiter's other annotations (`@ParameterizedTest`, `@BeforeAll`, `@Nested`) are reported as unmapped. |
 
 A library's annotation becomes what its mapping makes of it (`annotation(use, target, print)`, or `annotation` lines
 in a file). Without a mapping, it is dropped.
@@ -948,9 +954,11 @@ compatibility library's `PutValue`, `RemoveValue` and `PutIfAbsentValue`, each a
   element) prints otherwise, as it could on another JDK. A `LinkedHashMap`, whose insertion order Java specifies,
   keeps it (`OrderedDictionary`); so does a `LinkedHashSet` (and a `SequencedSet`), a `JavaLinkedHashSet`: the
   BCL has no ordered set, and its `HashSet` reuses a removed element's slot. A `HashSet` is a `JavaLinkedHashSet`
-  too, so that a `LinkedHashSet` goes where Java's code has a `HashSet`, which it extends. A `HashMap` that holds a
-  `LinkedHashMap` stays a gap: `Dictionary` and `OrderedDictionary` are unrelated, and declaring it an
-  `IDictionary` loses `GetValueOrDefault` and the read-only interfaces (tried, fernflower 29 -> 86).
+  too, so that a `LinkedHashSet` goes where Java's code has a `HashSet`, which it extends. A `HashMap<K, V>`
+  that a `LinkedHashMap` goes into somewhere in the program (`Dictionary` and `OrderedDictionary` are unrelated) is
+  an `OrderedDictionary<K, V>` wherever the program names or creates that exact type (`CSharpLinkedHashMaps`,
+  maddi#242); one whose arguments mention a type parameter stays a gap. Declaring every `HashMap` an `IDictionary`
+  loses `GetValueOrDefault` and the read-only interfaces (tried, fernflower 29 -> 86).
 - **Natural order.** Java orders Strings by UTF-16 code unit (`"B"` before `"a"`), .NET's default comparer for strings by
   the culture (`"a"` before `"B"`). Where Java's natural order is implied (`Collections.sort`, `Arrays.sort`, `List.sort(null)`,
   `sorted()`, `naturalOrder()`, `reverseOrder()`, `Comparator.comparing`, a priority queue), the compatibility library
@@ -1045,6 +1053,11 @@ compatibility library's `PutValue`, `RemoveValue` and `PutIfAbsentValue`, each a
   class's superclass is expected, its wildcard interface is cast to it, `(AbstractNode) node`: the interface cannot
   extend the class. A wildcard of a library type,
   and `? extends B` (what the code stores there is a `B`), is its bound (`WILDCARD_AS_BOUND`).
+- **A typed key** (`CSharpCovariantInterfaces`). `Key<?>` of a `class Key<T extends Attribute>` that only carries its
+  `T`, passed to `<T extends Attribute> T get(Key<T> key)`: the wildcard interface infers no `T`, and `Key<Attribute>`
+  is no supertype of a `Key<Code>`. The class implements a covariant `IKey<out T>` with the final fields the code
+  reads through the wildcard; `Key<?>` is `IKey<Attribute>`, and the method takes an `IKey<T>`. For one type parameter,
+  bounded by a type of the program, and a method that only reads those fields of its parameter.
 - **Self-bounded types.** A wildcard of a type whose parameter is bounded by itself, `Score<?>` of
   `Score<Score_ extends Score<Score_>>`, has no C# type argument: none satisfies `where Score_ : IScore<Score_>`. As
   C#'s `IComparable` beside `IComparable<T>`, such a type has a wildcard interface without its self-bounded parameters
@@ -1162,7 +1175,10 @@ compatibility library's `PutValue`, `RemoveValue` and `PutIfAbsentValue`, each a
 - **Services and files.**
   - A `ServiceLoader<T>` becomes the implementations in the loaded assemblies: `JavaServiceLoader.Load<T>()` from
     the compatibility library, an `IEnumerable<T>`, so `findFirst()` becomes `FirstOrDefault()`.
-  - A `ClassLoader` becomes the `Assembly` that holds the types: `loadClass(n)` becomes `GetType(n, true)`.
+  - A `ClassLoader` becomes the `Assembly` that holds the types: `loadClass(n)` becomes `GetType(n, true)`. An
+    anonymous `new ClassLoader(parent) { }` without members is its parent, or the runtime's own library for `null`:
+    an anonymous class with an empty body is no class where its super constructor has a mapping.
+  - `java.lang.module`'s `ModuleFinder.ofSystem()` finds nothing: .NET has no modules.
   - A `Path` becomes a `FileInfo`, not a string, because Java overloads on `Path` and `String` and a string path
     would merge the overloads. `Files.readAllBytes(p)` becomes `File.ReadAllBytes(p.FullName)`.
   - `HttpURLConnection` stays unmapped: `HttpClient` is a rewrite, not a mapping.

@@ -281,11 +281,29 @@ public interface LibraryMapping {
 
     /**
      * What the mapping adds to a translated type of the program, which its library gives a meaning beyond its
-     * annotations: attributes on the type, members in it, the namespaces they need. JAXB's binding of a field is a
+     * annotations: attributes on the type, members in it, the namespaces they need, interfaces in its base list. JAXB's binding of a field is a
      * public property that XmlSerializer sees ({@link JaxbXmlSerialization}).
      */
-    record Additions(List<String> attributes, List<AddedMember> members, List<String> namespaces) {
+    record Additions(List<String> attributes, List<AddedMember> members, List<String> namespaces, List<String> interfaces) {
+
+        public Additions(List<String> attributes, List<AddedMember> members, List<String> namespaces) {
+            this(attributes, members, namespaces, List.of());
+        }
+
         public static final Additions NONE = new Additions(List.of(), List.of(), List.of());
+    }
+
+    /**
+     * Whether a type of the program is public in C#, whatever its access in Java, as the library finds it by
+     * reflection: a package-private test class, which JUnit runs and xUnit does not. Any mapping's.
+     */
+    default boolean requiresPublic(TypeInfo typeInfo) {
+        return false;
+    }
+
+    /** As {@link #requiresPublic(TypeInfo)}, for a method of the program. */
+    default boolean requiresPublic(MethodInfo method) {
+        return false;
     }
 
     /** What the mapping adds to {@code typeInfo}, a type of the program; null or NONE: nothing. Combined. */

@@ -20,10 +20,13 @@ package io.codelaser.maddi.run.openjdkmain;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.run.j2cs.JavaToCSharpRatchet;
 import io.codelaser.maddi.run.j2k.JavaToKotlinRatchet;
 
@@ -39,5 +42,23 @@ public class TestJavaToCSharpFernflower {
         JavaToKotlinRatchet.Corpus corpus = JavaToKotlinRatchet.parse("fernflower");
         assertTrue(corpus.types().size() > 150, "only " + corpus.types().size() + " primary types");
         new JavaToCSharpRatchet("fernflower", Path.of("src/test/resources/j2cs/fernflower.ratchet")).run(corpus);
+    }
+
+    /**
+     * The main sources with their tests, JUnit's as xUnit's (maddi#242): {@code build/j2cs/fernflower-tests/src} is a
+     * test project. Without the round trip tests, which compile Java and Groovy while they run. A file comparison's
+     * failure is IntelliJ's FileComparisonData too, for its test runner: an interface left out.
+     */
+    @Test
+    public void tests() throws Exception {
+        JavaToKotlinRatchet.Corpus c = JavaToKotlinRatchet.parse("fernflower");
+        List<TypeInfo> types = Stream.concat(c.types().stream(), c.testTypes().stream()
+                .filter(t -> !t.packageName().contains(".roundTrip"))).toList();
+        assertTrue(types.size() > c.types().size() + 10, "only " + types.size() + " primary types");
+        new JavaToCSharpRatchet("fernflower-tests", Path.of("src/test/resources/j2cs/fernflower-tests.ratchet"))
+                .withLibraryOptions("junit=xunit")
+                .withMappingText("mapping fernflower\nignore com.intellij.rt.execution.junit.FileComparisonData\n", "fernflower")
+                .run(new JavaToKotlinRatchet.Corpus(c.config(), c.javaInspector(), c.summary(), c.main(), types, List.of(),
+                        c.test(), c.junit4(), c.siblings()));
     }
 }

@@ -224,6 +224,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             if (written) supers.removeIf(st -> st.replace(" ", "").startsWith("IEquatable<" + CSharpNames.type(typeInfo)));
             // the wildcard interface of a self-bounded type (CSharpWildcardInterfaces)
             if (CSharpWildcardInterfaces.has(typeInfo)) supers.add(CSharpWildcardInterfaces.selfReference(typeInfo));
+            supers.addAll(additions.interfaces());
+            if (CSharpCovariantInterfaces.has(typeInfo)) supers.add(CSharpCovariantInterfaces.selfReference(typeInfo));
             // Java's enum is Comparable by its ordinal (enumInstances)
             if (enumClass) supers.add("IComparable<" + CSharpNames.type(typeInfo) + ">");
             if (!supers.isEmpty()) {
@@ -272,7 +274,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 // a struct's copy constructor: C# copies a struct itself (maddi#239)
                 .filter(c -> !(c.isCopyConstructor() && CSharpContext.program().struct(typeInfo)))
                 .filter(c -> !c.isSynthetic() && (inConstructor || !isImplicitDefaultConstructor(c))
-                             && !(staticClass && c.parameters().isEmpty())
+                             // an anonymous class's initializer is in the hoisted constructor (CSharpInner#fieldInitializers)
+                             && self == null && !(staticClass && c.parameters().isEmpty())
                              && !CSharpNames.inCompanion(c))
                 .filter(c -> {
                     if (record && c != canonical && c.parameters().size() == components.size()) {
@@ -286,7 +289,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             // Java's default constructor, which takes the enclosing instance, and initializes the fields
             ParameterizedType parent = typeInfo.parentClass();
             String base = outer && parent != null && CSharpInner.withOuter(parent.typeInfo()) ? " : base(outer)" : "";
-            List<OutputBuilder> body = CSharpInner.prologue(typeInfo, outer, q);
+            List<OutputBuilder> body = CSharpInner.prologue(typeInfo, null, outer, q);
             String access = outer ? "internal " : typeInfo.isAbstract() ? "protected " : "public ";
             members.add(new OutputBuilderImpl().add(new TextImpl(access + CSharpNames.type(typeInfo) + "("
                     + (outer ? CSharpInner.outerTypeName(typeInfo) + " outer" : "") + ")" + base)).add(SpaceEnum.ONE)
@@ -312,6 +315,9 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         if (!typeInfo.isInterface()) members.addAll(entryConversion(q));
         if (!typeInfo.isInterface() && typeInfo.isAbstract()) members.addAll(abstractRedeclarations(q));
         if (CSharpWildcardInterfaces.has(typeInfo)) members.addAll(CSharpWildcardInterfaces.bridges(typeInfo, q));
+        if (CSharpCovariantInterfaces.has(typeInfo)) members.addAll(CSharpCovariantInterfaces.bridges(typeInfo, q));
+        CSharpSuperDefaults.called(typeInfo)
+                .forEach(m -> members.add(new CSharpMethodPrinter(typeInfo, m, formatter2).printSuperDefault(q)));
         members.addAll(CSharpErasures.members(typeInfo, q));
         members.addAll(CSharpCallOpeners.classDeclarations(typeInfo, q));
         anonymous.forEach(h -> members.add(new CSharpTypePrinter(h.type(), formatter2).print(importData, true)));
@@ -319,6 +325,9 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         List<OutputBuilder> nonEmpty = members.stream().filter(m -> !m.isEmpty()).toList();
         if (record && nonEmpty.isEmpty() && doTypeDeclaration) return out.add(SymbolEnum.SEMICOLON);
         out.add(SpaceEnum.ONE).add(CSharpStatementPrinter.braces(nonEmpty));
+        if (doTypeDeclaration && CSharpCovariantInterfaces.has(typeInfo)) {
+            out.add(SpaceEnum.NEWLINE).add(CSharpCovariantInterfaces.declaration(typeInfo, typeAccess(), q));
+        }
         if (doTypeDeclaration && CSharpWildcardInterfaces.has(typeInfo)) {
             List<OutputBuilder> statics = companionInWildcardInterface()
                     ? companionMembers(q, methodPrinterFactory, fieldPrinterFactory) : List.of();

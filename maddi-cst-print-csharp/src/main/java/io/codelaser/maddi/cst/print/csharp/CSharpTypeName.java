@@ -169,6 +169,11 @@ public final class CSharpTypeName {
         return t.fullyQualifiedName();
     }
 
+    /** A collection of {@code ?} that prints as C#'s non-generic interface. */
+    static boolean isUnboundNonGeneric(ParameterizedType pt) {
+        return pt != null && unboundNonGeneric(pt) != null;
+    }
+
     static String nonGeneric(TypeInfo t) {
         String nonGeneric = t == null ? null : NON_GENERIC.get(t.fullyQualifiedName());
         if (nonGeneric != null) CSharpContext.using("IComparable".equals(nonGeneric) ? "System" : "System.Collections");
@@ -550,6 +555,8 @@ public final class CSharpTypeName {
         }
         // Score<?> of Score<Score_ extends Score<Score_>>: no C# argument satisfies the self-bound, the wildcard interface does
         if (CSharpWildcardInterfaces.isWildcardUse(pt)) return CSharpWildcardInterfaces.wildcardUse(pt, q);
+        // Key<?> of a typed key: the covariant IKey<Attribute>, which every Key<A> is
+        if (CSharpCovariantInterfaces.isUse(pt)) return CSharpCovariantInterfaces.type(pt, q);
         List<String> printed = new ArrayList<>();
         if (arguments.isEmpty() && !typeInfo.typeParameters().isEmpty()) {
             CSharpContext.message(CSharpPrintCode.RAW_TYPE, null, fqn);
@@ -577,7 +584,7 @@ public final class CSharpTypeName {
                 printed.add(argument(a, q));
             }
         }
-        LibraryMapping.TypeMapping bcl = CSharpContext.libraries().type(typeInfo);
+        LibraryMapping.TypeMapping bcl = CSharpContext.libraries().type(CSharpContext.program().libraryType(pt));
         String name = bcl != null ? bcl(bcl, printed, arguments, q) : name(typeInfo, q);
         if (bcl == null) {
             String inner = innerOfGeneric(typeInfo, name, printed);

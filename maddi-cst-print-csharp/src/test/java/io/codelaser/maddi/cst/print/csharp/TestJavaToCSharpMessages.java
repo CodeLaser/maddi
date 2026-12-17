@@ -41,7 +41,7 @@ public class TestJavaToCSharpMessages extends CommonJavaToCSharp {
             import java.util.*;
             public class M {
                 int x;
-                { x = 1; }
+                enum Bare { ONE; int y; { y = 1; } }
                 static int sum(List<? extends Number> l) { return l.size(); }
                 static int raw(List l) { return l.size(); }
                 enum Op {
@@ -80,11 +80,11 @@ public class TestJavaToCSharpMessages extends CommonJavaToCSharp {
         // every message has its code's severity
         messages.forEach(m -> assertEquals(m.code().severity(), m.severity(), all));
 
-        at(byCode, CSharpPrintCode.INSTANCE_INITIALIZER, "a.M", 5, all);
+        at(byCode, CSharpPrintCode.INSTANCE_INITIALIZER, "a.M.Bare", 5, all);
         at(byCode, CSharpPrintCode.ENUM_AS_CLASS, "a.M.Op", 8, all);
         at(byCode, CSharpPrintCode.ANONYMOUS_CLASS, "a.M.Op", 9, all);
         assertEquals("Op.PLUS", first(byCode, CSharpPrintCode.ANONYMOUS_CLASS, all).detail(), all);
-        assertEquals(2, byCode.get(CSharpPrintCode.ENUM_AS_CLASS).size(), all);
+        assertEquals(3, byCode.get(CSharpPrintCode.ENUM_AS_CLASS).size(), all);
         at(byCode, CSharpPrintCode.RECORD_CONSTRUCTOR, "a.M.R", 17, all);
         assertEquals("a.M.R.<init>(String)", first(byCode, CSharpPrintCode.RECORD_CONSTRUCTOR, all).detail(), all);
         at(byCode, CSharpPrintCode.LIST_SUBCLASS, "a.M.Stack", 19, all);

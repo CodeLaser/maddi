@@ -81,6 +81,7 @@ final class CSharpModifiers {
                 .filter(o -> o != m && !o.typeInfo().isInterface() && CSharpNames.translated(o.typeInfo()))
                 .findFirst().orElse(null);
         if (overridden != null) return access(overridden, overridden.typeInfo());
+        if (CSharpContext.libraries().requiresPublic(m)) return csharp(Declared.PUBLIC, owner, m);
         Access access = m.access();
         Declared declared = access == null || access.isPackage() ? Declared.PACKAGE : access.isPublic() ? Declared.PUBLIC
                 : access.isProtected() ? Declared.PROTECTED : access.isPrivate() ? Declared.PRIVATE : Declared.PACKAGE;

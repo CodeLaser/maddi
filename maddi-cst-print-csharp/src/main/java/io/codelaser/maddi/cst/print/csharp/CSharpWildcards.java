@@ -67,7 +67,10 @@ final class CSharpWildcards {
             // a type whose wildcard interface the wildcard is: the parameter is that, which the code may pass (a
             // List<AbstractDatasetInstance<Solution_, ?>>'s element); not beside an overload, which C# would find as
             // specific as the generic one (CS0121), where Java picks the more specific wildcard
-            if (!capturable(pt) || CSharpWildcardInterfaces.isWildcardUse(pt) && !overloaded(method)) continue;
+            if (!capturable(pt) || CSharpWildcardInterfaces.isWildcardUse(pt) && !overloaded(method)
+                || CSharpCovariantInterfaces.isUse(pt)) {
+                continue;
+            }
             TypeInfo generic = pt.typeInfo();
             List<String> forParameter = new ArrayList<>();
             List<String> forConstraints = new ArrayList<>();

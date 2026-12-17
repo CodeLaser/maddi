@@ -136,7 +136,7 @@ final class CSharpStructs {
         if (!CSharpNames.translated(t) || !t.annotations().isEmpty()) return false;
         CSharpProgram program = CSharpContext.program();
         if (program.open(t) || program.boundsTypeParameter(t) || program.delegate(t)) return false;
-        if (CSharpWildcardInterfaces.has(t) || CSharpInner.withOuter(t) || CSharpBcl.directSet(t)
+        if (CSharpWildcardInterfaces.has(t) || CSharpCovariantInterfaces.has(t) || CSharpInner.withOuter(t) || CSharpBcl.directSet(t)
             || CSharpNames.librarySingleAbstractMethod(t) != null) {
             return false;
         }

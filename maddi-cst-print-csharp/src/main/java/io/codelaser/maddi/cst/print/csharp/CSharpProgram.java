@@ -276,6 +276,8 @@ public final class CSharpProgram {
     private final CSharpWildcardInterfaces.Uses wildcardUses;
     private final Set<TypeInfo> structs;
     private final Set<FieldInfo> readOnlyFields;
+    private final CSharpCovariantInterfaces.Analysis covariant;
+    private final Map<List<ParameterizedType>, TypeInfo> linkedHashMaps;
     private final Memo memo = new Memo();
 
     /** The decisions as the analyses make them, one after the other; what none has made yet is the NONE program's. */
@@ -310,6 +312,8 @@ public final class CSharpProgram {
         CSharpWildcardInterfaces.Uses wildcardUses = CSharpWildcardInterfaces.Uses.NONE;
         Set<TypeInfo> structs = Set.of();
         Set<FieldInfo> readOnlyFields = Set.of();
+        CSharpCovariantInterfaces.Analysis covariant = CSharpCovariantInterfaces.Analysis.NONE;
+        Map<List<ParameterizedType>, TypeInfo> linkedHashMaps = Map.of();
 
         CSharpProgram build() {
             return new CSharpProgram(this);
@@ -354,6 +358,8 @@ public final class CSharpProgram {
         wildcardUses = b.wildcardUses;
         structs = b.structs;
         readOnlyFields = b.readOnlyFields;
+        covariant = b.covariant;
+        linkedHashMaps = b.linkedHashMaps;
     }
 
     @SuppressWarnings("unused") // kept: the analysis under the default policy, for callers outside --translate
@@ -467,7 +473,7 @@ public final class CSharpProgram {
         b.readOnly = CSharpReadOnly.analyze(index, policy.facts(), delegates);
         b.referencedAs = index.referencedAs();
         b.erasedGenerics = erasedGenerics(index);
-        b.exposedBases = exposedBases(all);
+        b.exposedBases = exposedBases(all, policy.libraries());
         Map<String, TypeInfo> packageInfos = new HashMap<>();
         primaryTypes.stream().filter(t -> t.typeNature().isPackageInfo())
                 .forEach(t -> packageInfos.putIfAbsent(t.packageName(), t));
@@ -479,6 +485,8 @@ public final class CSharpProgram {
         CSharpContext.program(b.build());
         Set<MethodInfo> erased = b.erasedGenerics;
         b.wildcardUses = CSharpWildcardInterfaces.wildcarded(all, erased::contains);
+        b.covariant = CSharpCovariantInterfaces.analyze(b.wildcardUses, m -> erased.contains(m) || overridden.contains(m));
+        b.linkedHashMaps = CSharpLinkedHashMaps.analyze(all);
         // which classes are structs: what is open, a bound, a delegate or self-bounded is known now. Not in a C# program:
         // its classes and records are what it declares them (a record class made a struct would be copied, not shared)
         CSharpContext.program(b.build());
@@ -499,11 +507,17 @@ public final class CSharpProgram {
      * the types that the signature of its public or protected member names: Java's {@code public XMPMetaImpl(XMPNode
      * tree)} may take a package-private type, C#'s may not (CS0050–CS0053; iText kernel's XMPMetaImpl, Clipper's OutRec).
      */
-    private static Set<TypeInfo> exposedBases(List<TypeInfo> all) {
+    private static Set<TypeInfo> exposedBases(List<TypeInfo> all, CSharpLibraries libraries) {
         Set<TypeInfo> exposed = new HashSet<>();
         Deque<TypeInfo> todo = new ArrayDeque<>();
         for (TypeInfo t : all) {
-            if (publicThroughout(t)) todo.push(t);
+            if (publicThroughout(t)) {
+                todo.push(t);
+            } else if (libraries.requiresPublic(t)) {
+                // a package-private test class, with the types it is nested in
+                for (TypeInfo x = t; x != null; x = CstQueries.enclosing(x)) exposed.add(x);
+                todo.push(t);
+            }
         }
         Set<TypeInfo> seen = new HashSet<>();
         while (!todo.isEmpty()) {
@@ -1096,6 +1110,18 @@ public final class CSharpProgram {
     /** The type parameters of a program type that the program declares with a wildcard ({@link CSharpWildcardInterfaces#wildcarded}). */
     Set<TypeParameter> wildcarded(TypeInfo typeInfo) {
         return wildcardUses.wildcarded().getOrDefault(typeInfo, Set.of());
+    }
+
+    /** The classes whose {@code X<?>} is a covariant interface ({@link CSharpCovariantInterfaces}). */
+    CSharpCovariantInterfaces.Analysis covariant() {
+        return covariant;
+    }
+
+    /** The JDK type that {@code pt} prints as: LinkedHashMap for a HashMap that takes one ({@link CSharpLinkedHashMaps}). */
+    TypeInfo libraryType(ParameterizedType pt) {
+        TypeInfo linked = linkedHashMaps.isEmpty() || !"java.util.HashMap".equals(pt.typeInfo().fullyQualifiedName())
+                ? null : linkedHashMaps.get(pt.parameters());
+        return linked == null ? pt.typeInfo() : linked;
     }
 
     /** The members the code reaches through a wildcard of the type: a method called, a field read. */

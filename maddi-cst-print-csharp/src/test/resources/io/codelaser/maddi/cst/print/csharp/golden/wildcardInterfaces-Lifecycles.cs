@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 namespace Org.Example.Lifecycleses;
 public sealed class Lifecycles {
-    internal static readonly Key<ITuple>[] KEYS = { };
+    internal static readonly IKey<ITuple>[] KEYS = { };
     internal static int Counted(IBox box) => box.Count();
     internal static int Sized<T>(Box<T> box) => box.Count();
     internal static int Sized(Named named2) => 0;
@@ -27,10 +27,10 @@ public sealed class Lifecycles {
     internal static int CountOf(bool b) => Any(b).Count();
     internal static object First(bool b) => Any(b).Get;
     internal static int Sum(IReadOnlyList<IBox> boxes) => boxes.Count;
-    internal static T Attribute<T>(Key<T> key) where T : ITuple => default;
+    internal static T Attribute<T>(IKey<T> key) where T : ITuple => default;
     internal static int named() {
         int n = 0;
-        foreach (Key<ITuple> k in KEYS) {
+        foreach (IKey<ITuple> k in KEYS) {
             n += k.name.Length;
             Attribute(k);
         }
@@ -93,7 +93,13 @@ public sealed class Lifecycles {
         public static IImpacter None() => null;
     }
     public sealed class ImpacterLambda<G>(Func<List<G>> f) : IImpacter<G> where G : IGrade<G> { public List<G> Impacts() => f(); }
-    public sealed class Key<T> where T : ITuple { internal readonly string name = "k"; }
+
+    public sealed class Key<T> : IKey<T> where T : ITuple {
+        internal readonly string name = "k";
+        string IKey<T>.name => name;
+    }
+    public interface IKey<out T> where T : ITuple { string name { get; } }
+
     public sealed class Named : Box<string> {
         internal Named() : base("n") { }
         public override object Mapping() => "m";

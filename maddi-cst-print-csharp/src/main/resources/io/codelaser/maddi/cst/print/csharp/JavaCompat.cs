@@ -2165,10 +2165,16 @@ public interface IJavaDataInput
 }
 
 /// <summary>java.io.DataInputStream: big-endian reads, Java's modified UTF-8.</summary>
-public class DataInputStream : IJavaDataInput, IDisposable
+public class DataInputStream :
+#if MADDI_UNSIGNED_BYTES
+    IJavaDataInput, IDisposable
+#else
+    JavaFilterInputStream, IJavaDataInput
+#endif
 {
     private readonly Stream input;
 
+#if MADDI_UNSIGNED_BYTES
     public DataInputStream(Stream input)
     {
         this.input = input;
@@ -2184,6 +2190,16 @@ public class DataInputStream : IJavaDataInput, IDisposable
         return n == 0 && length > 0 ? -1 : n;
     }
 
+    public long Skip(long n) => SkipBytes((int)n);
+
+    public int Available() => input.CanSeek ? (int)(input.Length - input.Position) : 0;
+#else
+    public DataInputStream(Stream input) : base(input)
+    {
+        this.input = input;
+    }
+#endif
+
     public void ReadFully(JavaByte[] b) => ReadFully(b, 0, b.Length);
 
     public void ReadFully(JavaByte[] b, int offset, int length) => input.ReadExactly(b.AsUnsigned(), offset, length);
@@ -2195,12 +2211,12 @@ public class DataInputStream : IJavaDataInput, IDisposable
         return skipped;
     }
 
-    public long Skip(long n) => SkipBytes((int)n);
-
-    public int Available() => input.CanSeek ? (int)(input.Length - input.Position) : 0;
-
     public bool ReadBoolean() => ReadUnsignedByte() != 0;
 
+#if !MADDI_UNSIGNED_BYTES
+    // Java's readByte, not the Stream's, which gives -1 at the end
+    new
+#endif
     public JavaByte ReadByte() => unchecked((JavaByte)ReadUnsignedByte());
 
     public int ReadUnsignedByte()
@@ -2270,6 +2286,7 @@ public class DataInputStream : IJavaDataInput, IDisposable
         return sb.ToString();
     }
 
+#if MADDI_UNSIGNED_BYTES
     public virtual void Close() => input.Dispose();
 
     public void Dispose()
@@ -2277,6 +2294,7 @@ public class DataInputStream : IJavaDataInput, IDisposable
         Close();
         GC.SuppressFinalize(this);
     }
+#endif
 }
 
 #if !MADDI_UNSIGNED_BYTES
@@ -7856,6 +7874,111 @@ public static class JavaFiles
         return target;
     }
 
+    /// <summary>Files.copy of a stream's rest into a new file: an IOException when the target exists, unless REPLACE_EXISTING.</summary>
+    public static long Copy(Stream source, FileInfo target, params JavaStandardCopyOption[] options)
+    {
+        bool replace = options.Contains(JavaStandardCopyOption.REPLACE_EXISTING);
+        using var output = new FileStream(target.FullName, replace ? FileMode.Create : FileMode.CreateNew);
+        source.CopyTo(output);
+        return output.Length;
+    }
+
+    /// <summary>Files.createDirectories: the directory and those it is in, where they are not there yet.</summary>
+    public static FileInfo CreateDirectories(FileInfo path)
+    {
+        Directory.CreateDirectory(path.FullName);
+        return path;
+    }
+
+    /// <summary>Files.newDirectoryStream: the directory's entries whose name matches the glob.</summary>
+    public static JavaDirectoryStream<FileInfo> NewDirectoryStream(FileInfo directory, string glob)
+    {
+        if (!Directory.Exists(directory.FullName)) throw new DirectoryNotFoundException(directory.ToString());
+        var name = new Regex("^(?:" + GlobRegex(glob) + ")$", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+        return new JavaDirectoryStream<FileInfo>(Directory.EnumerateFileSystemEntries(directory.ToString())
+            .Where(e => name.IsMatch(Path.GetFileName(e))).Select(e => new FileInfo(e)));
+    }
+
+    /// <summary>FileSystem.getPathMatcher's glob, of one name: * ? [a-z] [!a-z] {x,y} and \ before a literal.</summary>
+    private static string GlobRegex(string glob)
+    {
+        var sb = new StringBuilder();
+        bool group = false;
+        for (int i = 0; i < glob.Length; i++)
+        {
+            char c = glob[i];
+            switch (c)
+            {
+                case '*':
+                    sb.Append("[^/]*");
+                    break;
+                case '?':
+                    sb.Append("[^/]");
+                    break;
+                case '\\' when i + 1 < glob.Length:
+                    sb.Append(Regex.Escape(glob[++i].ToString()));
+                    break;
+                case '{' when !group:
+                    group = true;
+                    sb.Append("(?:");
+                    break;
+                case '}' when group:
+                    group = false;
+                    sb.Append(')');
+                    break;
+                case ',' when group:
+                    sb.Append('|');
+                    break;
+                case '[' when glob.IndexOf(']', i + 1) > i + 1:
+                    int end = glob.IndexOf(']', i + 1);
+                    string set = glob[(i + 1)..end].Replace("\\", "\\\\").Replace("[", "\\[");
+                    sb.Append('[').Append(set[0] == '!' ? "^" + set[1..] : set[0] == '^' ? "\\" + set : set).Append(']');
+                    i = end;
+                    break;
+                default:
+                    sb.Append(Regex.Escape(c.ToString()));
+                    break;
+            }
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Files.walkFileTree: depth first; a symbolic link is visited as a file, not followed.</summary>
+    public static FileInfo WalkFileTree(FileInfo start, IJavaFileVisitor<FileInfo> visitor)
+    {
+        Walk(start, visitor);
+        return start;
+    }
+
+    private static JavaFileVisitResult Walk(FileInfo path, IJavaFileVisitor<FileInfo> visitor)
+    {
+        if (!Path.Exists(path.FullName) && path.LinkTarget == null)
+        {
+            return visitor.VisitFileFailed(path, new FileNotFoundException(path.ToString()));
+        }
+        var attributes = new JavaBasicFileAttributes(path.FullName);
+        if (!attributes.IsDirectory()) return visitor.VisitFile(path, attributes);
+        string[] entries;
+        try
+        {
+            entries = Directory.GetFileSystemEntries(path.ToString());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return visitor.VisitFileFailed(path, e as IOException ?? new IOException(path.ToString(), e));
+        }
+        var result = visitor.PreVisitDirectory(path, attributes);
+        if (result == JavaFileVisitResult.SkipSubtree) return JavaFileVisitResult.Continue;
+        if (result != JavaFileVisitResult.Continue) return result;
+        foreach (var entry in entries)
+        {
+            result = Walk(new FileInfo(entry), visitor);
+            if (result == JavaFileVisitResult.Terminate) return result;
+            if (result == JavaFileVisitResult.SkipSiblings) break;
+        }
+        return visitor.PostVisitDirectory(path, null);
+    }
+
     /// <summary>Files.delete: a file or an empty directory; an IOException when there is none.</summary>
     public static void Delete(FileInfo path)
     {
@@ -7882,6 +8005,10 @@ public static class JavaPaths
     /// <summary>Path.isAbsolute: rooted, and on Windows with its drive too.</summary>
     public static bool IsAbsolute(FileInfo p) => Path.IsPathFullyQualified(p.ToString());
 
+    /// <summary>Path.equals: the same path as written, without asking the file system.</summary>
+    public static new bool Equals(object? p, object? other) =>
+        p is FileInfo a && other is FileInfo b && a.ToString() == b.ToString();
+
     /// <summary>Path.toUri: the absolute path's file: URI.</summary>
     public static Uri ToUri(FileInfo p) => new(p.FullName);
 
@@ -7904,6 +8031,129 @@ public static class JavaPaths
         // Java's empty path ("a/.." normalized) is ".": a FileInfo holds no empty path
         var normalized = root + string.Join(separator, names);
         return new FileInfo(normalized.Length == 0 ? "." : normalized);
+    }
+}
+
+/// <summary>java.nio.file.FileVisitResult.</summary>
+public enum JavaFileVisitResult { Continue, Terminate, SkipSubtree, SkipSiblings }
+
+/// <summary>java.nio.file.FileVisitor: what JavaFiles.WalkFileTree calls.</summary>
+public interface IJavaFileVisitor<T>
+{
+    JavaFileVisitResult PreVisitDirectory(T dir, JavaBasicFileAttributes attrs);
+
+    JavaFileVisitResult VisitFile(T file, JavaBasicFileAttributes attrs);
+
+    JavaFileVisitResult VisitFileFailed(T file, IOException exc);
+
+    JavaFileVisitResult PostVisitDirectory(T dir, IOException? exc);
+}
+
+/// <summary>java.nio.file.SimpleFileVisitor: goes on, and throws what failed.</summary>
+public class JavaSimpleFileVisitor<T> : IJavaFileVisitor<T>
+{
+    public virtual JavaFileVisitResult PreVisitDirectory(T dir, JavaBasicFileAttributes attrs) => JavaFileVisitResult.Continue;
+
+    public virtual JavaFileVisitResult VisitFile(T file, JavaBasicFileAttributes attrs) => JavaFileVisitResult.Continue;
+
+    public virtual JavaFileVisitResult VisitFileFailed(T file, IOException exc) => throw exc;
+
+    public virtual JavaFileVisitResult PostVisitDirectory(T dir, IOException? exc) =>
+        exc == null ? JavaFileVisitResult.Continue : throw exc;
+}
+
+/// <summary>java.nio.file.attribute.BasicFileAttributes, of a link itself.</summary>
+public sealed class JavaBasicFileAttributes
+{
+    private readonly FileSystemInfo info;
+    private readonly bool link;
+
+    public JavaBasicFileAttributes(string path)
+    {
+        info = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+        link = info.LinkTarget != null;
+    }
+
+    public bool IsDirectory() => !link && info is DirectoryInfo;
+
+    public bool IsRegularFile() => !link && info is FileInfo;
+
+    public bool IsSymbolicLink() => link;
+
+    public bool IsOther() => false;
+
+    public long Size() => info is FileInfo file ? file.Length : 0;
+
+    public DateTimeOffset LastModifiedTime() => new(info.LastWriteTimeUtc, TimeSpan.Zero);
+
+    public DateTimeOffset LastAccessTime() => new(info.LastAccessTimeUtc, TimeSpan.Zero);
+
+    public DateTimeOffset CreationTime() => new(info.CreationTimeUtc, TimeSpan.Zero);
+}
+
+/// <summary>java.nio.file.DirectoryStream: a directory's entries, closed after use.</summary>
+public sealed class JavaDirectoryStream<T> : IEnumerable<T>, IDisposable
+{
+    private readonly IEnumerable<T> entries;
+
+    public JavaDirectoryStream(IEnumerable<T> entries) => this.entries = entries;
+
+    public IEnumerator<T> GetEnumerator() => entries.GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+    public void Dispose() { }
+}
+
+/// <summary>Java's ClassLoader, an Assembly, where the program makes one of its own.</summary>
+public static class JavaClassLoaders
+{
+    /// <summary>new ClassLoader(parent) { }: its parent; the bootstrap loader, the runtime's own library, for null.</summary>
+    public static Assembly ChildOf(Assembly? parent) => parent ?? typeof(object).Assembly;
+}
+
+/// <summary>
+/// java.lang.module's finder of the running system's modules. .NET has no modules, and its assemblies hold no class
+/// files: it finds none.
+/// </summary>
+public sealed class JavaModuleFinder
+{
+    private static readonly JavaModuleFinder System = new();
+
+    private JavaModuleFinder() { }
+
+    public static JavaModuleFinder OfSystem() => System;
+
+    public ISet<JavaModuleReference> FindAll() => new HashSet<JavaModuleReference>();
+}
+
+/// <summary>java.lang.module.ModuleReference: see JavaModuleFinder, which finds none.</summary>
+public abstract class JavaModuleReference
+{
+    public abstract JavaModuleDescriptor Descriptor();
+
+    public abstract JavaModuleReader Open();
+}
+
+/// <summary>java.lang.module.ModuleDescriptor: see JavaModuleFinder.</summary>
+public abstract class JavaModuleDescriptor
+{
+    public abstract string Name();
+}
+
+/// <summary>java.lang.module.ModuleReader: see JavaModuleFinder.</summary>
+public abstract class JavaModuleReader : IDisposable
+{
+    public abstract IEnumerable<string> List();
+
+    public abstract JavaByteBuffer? Read(string name);
+
+    public abstract void Close();
+
+    public void Dispose()
+    {
+        Close();
+        GC.SuppressFinalize(this);
     }
 }
 

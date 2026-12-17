@@ -187,16 +187,23 @@ public final class CSharpStatementPrinter {
     }
 
     /** A block whose printed {@code first} statements come before its own: an inner class's {@code this.outer = outer;}. */
-    static OutputBuilder block(List<Statement> statements, List<OutputBuilder> first, Qualification q) {
+    static OutputBuilder block(List<Statement> statements, Supplier<List<OutputBuilder>> first, Qualification q) {
         List<Statement> own = CstQueries.own(statements);
         CSharpContext.enterScope(CSharpLocals.declaredIn(own));
         try {
-            List<OutputBuilder> all = new ArrayList<>(first);
+            List<OutputBuilder> all = new ArrayList<>(first.get());
             own.forEach(st -> all.add(print(st, q)));
             return braces(all);
         } finally {
             CSharpContext.exitScope();
         }
+    }
+
+    /** An instance initializer's code in a constructor: its statements, in braces when they declare a local. */
+    static List<OutputBuilder> initializer(Block block, Qualification q) {
+        List<Statement> own = CstQueries.own(block.statements());
+        return CSharpLocals.declaredIn(own).isEmpty() ? own.stream().map(st -> print(st, q)).toList()
+                : List.of(block(own, q));
     }
 
     static OutputBuilder braces(List<OutputBuilder> printed) {

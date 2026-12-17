@@ -274,11 +274,12 @@
 # using, EnumSet as JavaEnumSets).
 # 2026-12-13, a9738885a (slowTest gate 49081241344): 1394 -> 1407 compiling files, 91 -> 81 unmapped JDK uses, 391 -> 333
 # errors; not bisected, progress since be3456c0a. The same at da1af9ac9.
+# 2026-12-17, maddi#242: Constructor.newInstance() cast to Java's result type: 333 -> 332 errors.
 types	1583
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	1565
 compilingFiles	1407
 unmappedJdkUses	81
-errors	333
+errors	332
 readonlyFields	2346

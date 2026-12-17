@@ -75,6 +75,33 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         }
     }
 
+    /** The default method {@code methodInfo} of an interface, as {@code typeInfo}'s own ({@link CSharpSuperDefaults}). */
+    OutputBuilder printSuperDefault(Qualification q) {
+        CSharpContext.pushMethod(methodInfo);
+        CSharpContext.enterScope(Set.of());
+        try {
+            CSharpWildcards.Captured captured = CSharpWildcards.captured(methodInfo, q);
+            List<String> typeParameters = new ArrayList<>(methodInfo.typeParameters().stream()
+                    .map(CSharpNames::typeParameter).toList());
+            typeParameters.addAll(captured.typeParameters());
+            OutputBuilder b = new OutputBuilderImpl().add(new TextImpl("private " + returnType(q))).add(SpaceEnum.ONE)
+                    .add(new TextImpl(CSharpSuperDefaults.name(methodInfo)
+                                      + (typeParameters.isEmpty() ? "" : "<" + String.join(", ", typeParameters) + ">")))
+                    .add(parameters(methodInfo, captured, q));
+            List<String> constraints = new ArrayList<>(CSharpTypeName.constraints(methodInfo.typeParameters(), q));
+            constraints.addAll(captured.constraints());
+            constraints.forEach(c -> b.add(SpaceEnum.ONE).add(new TextImpl(c)));
+            List<Statement> statements = CstQueries.own(methodInfo.methodBody().statements());
+            Expression returned = CstQueries.returnedValue(statements);
+            return returned == null ? b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements, q))
+                    : b.add(SymbolEnum.binaryOperator("=>")).add(CSharpExpressionPrinter.returned(returned, q))
+                    .add(SymbolEnum.SEMICOLON);
+        } finally {
+            CSharpContext.exitScope();
+            CSharpContext.popMethod();
+        }
+    }
+
     private OutputBuilder printMethod(Qualification q) {
         OutputBuilder b = new OutputBuilderImpl();
         if (methodInfo.isStaticInitializer()) {
@@ -84,7 +111,10 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         // a method a mapping removes (sharpen's removeMethod): not printed, every overload
         if (CSharpContext.libraries().removes(methodInfo)) return b;
         if (methodInfo.isInstanceInitializer()) {
-            CSharpContext.message(CSharpPrintCode.INSTANCE_INITIALIZER, methodInfo, typeInfo.simpleName());
+            // its code is in the constructors (CSharpInner#prologue)
+            if (!CSharpInner.initializersPrinted(typeInfo)) {
+                CSharpContext.message(CSharpPrintCode.INSTANCE_INITIALIZER, methodInfo, typeInfo.simpleName());
+            }
             return b;
         }
         b.add(CSharpAttributes.uses(methodInfo.annotations(), methodInfo.isConstructor() ? LibraryMapping.Target.CONSTRUCTOR
@@ -373,8 +403,10 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             b.add(SymbolEnum.COLON).add(CSharpKeyword.BASE).add(CSharpExpressionPrinter.argumentsAfter(
                     new OutputBuilderImpl().add(new TextImpl("outer")), List.of(), null, q));
         }
-        if (!chained && (outer || CSharpInner.initializedInConstructor(typeInfo))) {
-            b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements, CSharpInner.prologue(typeInfo, outer, q), q));
+        if (!chained && (outer || CSharpInner.initializedInConstructor(typeInfo)
+                         || CSharpInner.hasInitializer(typeInfo))) {
+            b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements,
+                    () -> CSharpInner.prologue(typeInfo, methodInfo, outer, q), q));
         } else {
             b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements, q));
         }
@@ -469,7 +501,10 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
     private static OutputBuilder parameter0(ParameterInfo p, List<String> wildcardNames, Qualification q) {
         CSharpProgram program = CSharpContext.program();
         String type;
-        if (wildcardNames != null) {
+        if (CSharpCovariantInterfaces.isParameter(p)) {
+            type = CSharpTypeName.withNullable(p.parameterizedType(),
+                    CSharpCovariantInterfaces.type(p.parameterizedType(), q), program.facts().nullable(p));
+        } else if (wildcardNames != null) {
             type = CSharpTypeName.withNullable(p.parameterizedType(),
                     CSharpWildcards.type(p.parameterizedType(), wildcardNames, q), program.facts().nullable(p));
         } else if (rawOverride(p) instanceof ParameterizedType generic) {

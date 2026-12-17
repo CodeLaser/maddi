@@ -82,7 +82,7 @@ final class CSharpAnonymous {
         for (Element element : code) {
             element.visit((Element e) -> {
                 if (e instanceof ConstructorCall cc && cc.anonymousClass() != null && !CSharpExpressionPrinter.asLambda(cc)
-                    && CSharpExpressionPrinter.typeLiteral(cc.anonymousClass()) == null) {
+                    && CSharpExpressionPrinter.typeLiteral(cc.anonymousClass()) == null && plain(cc) == null) {
                     calls.add(cc);
                 }
                 return true;
@@ -144,6 +144,23 @@ final class CSharpAnonymous {
         List<MethodInfo> candidates = parent.typeInfo().constructors().stream()
                 .filter(c -> c.parameters().size() == cc.parameterExpressions().size()).toList();
         return candidates.size() == 1 && !candidates.getFirst().isVarargs() ? candidates.getFirst() : null;
+    }
+
+    /**
+     * {@code new ClassLoader(null) { }}: an anonymous class without members of a library's class, created only to
+     * reach a protected constructor; where the library's mapping has a rule for that constructor, it is the creation,
+     * and C# needs no class. Null for any other.
+     */
+    static LibraryMapping.Rule plain(ConstructorCall cc) {
+        TypeInfo anonymous = cc.anonymousClass();
+        if (anonymous == null || !anonymous.interfacesImplemented().isEmpty() || !anonymous.fields().isEmpty()
+            || !anonymous.methods().isEmpty() || !anonymous.subTypes().isEmpty()) {
+            return null;
+        }
+        MethodInfo constructor = superConstructor(cc);
+        return constructor == null || CSharpNames.translated(constructor.typeInfo())
+               || "java.lang.Object".equals(constructor.typeInfo().fullyQualifiedName()) ? null
+                : CSharpContext.libraries().constructor(constructor);
     }
 
     /** Collects the captured locals and parameters; true when the enclosing instance is used. */
