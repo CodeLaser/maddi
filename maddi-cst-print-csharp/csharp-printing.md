@@ -18,7 +18,8 @@ analyses drive what makes the output idiomatic:
   and which classes and records are structs (`CSharpStructs`, below).
 
 All of these are wired in; without facts from an analysis, the output follows from the Java and the whole program
-alone. Not yet: immutability making a class a `record`, or a field `init`-only.
+alone. The printer does not make a class a `record`, or a property `init`-only, from its immutability: those are
+refactorings of the source (CodeLaser/simplification#6).
 
 ## The pluggable-printer seam
 
