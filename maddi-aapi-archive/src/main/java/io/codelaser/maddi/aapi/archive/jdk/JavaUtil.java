@@ -4822,8 +4822,9 @@ public class JavaUtil {
         static java.util.Calendar getInstance(@NotNull @NotModified java.util.TimeZone p0) { return null; }
         static java.util.Calendar getInstance(@NotNull @NotModified java.util.TimeZone p0, @NotNull java.util.Locale p1) { return null; }
         // setTimeInMillis(date.getTime()): the date is only read (getTime() may normalize its internal fields after a
-        // deprecated setter, which every public method of Date does before reading them)
-        @Modified void setTime(@NotNull @NotModified java.util.Date p0) { }
+        // deprecated setter, which every public method of Date does before reading them), and not kept: independent,
+        // or the calendar's modification face is the date's ('cal.setTime(date); cal.get(YEAR)' modified date)
+        @Modified void setTime(@NotNull @NotModified @Independent java.util.Date p0) { }
         @Modified void setTimeZone(@NotNull java.util.TimeZone p0) { }
 
         //public java.util.Calendar.Builder (shadow created for its nullability, generated)
