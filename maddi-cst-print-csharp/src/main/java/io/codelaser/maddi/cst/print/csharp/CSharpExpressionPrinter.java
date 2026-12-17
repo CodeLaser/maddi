@@ -545,6 +545,10 @@ public final class CSharpExpressionPrinter {
             if (field.isStatic() && !inScope(field.owner(), CSharpNames.inCompanion(field))) {
                 return text(CSharpTypeName.nameInExpression(field.owner(), q) + "." + name);
             }
+            // in an initializer printed in a constructor with a parameter of that name
+            if (CSharpInner.shadowed(name)) {
+                return text((field.isStatic() ? CSharpTypeName.nameInExpression(field.owner(), q) : "this") + "." + name);
+            }
             return text(name);
         }
         if (fr.isStatic() && fr.scope() instanceof TypeExpression te) {

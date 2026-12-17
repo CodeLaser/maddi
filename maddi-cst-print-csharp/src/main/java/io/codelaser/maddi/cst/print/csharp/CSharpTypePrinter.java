@@ -273,7 +273,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 // a struct's copy constructor: C# copies a struct itself (maddi#239)
                 .filter(c -> !(c.isCopyConstructor() && CSharpContext.program().struct(typeInfo)))
                 .filter(c -> !c.isSynthetic() && (inConstructor || !isImplicitDefaultConstructor(c))
-                             && !(staticClass && c.parameters().isEmpty())
+                             // an anonymous class's initializer is in the hoisted constructor (CSharpInner#fieldInitializers)
+                             && self == null && !(staticClass && c.parameters().isEmpty())
                              && !CSharpNames.inCompanion(c))
                 .filter(c -> {
                     if (record && c != canonical && c.parameters().size() == components.size()) {
@@ -287,7 +288,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             // Java's default constructor, which takes the enclosing instance, and initializes the fields
             ParameterizedType parent = typeInfo.parentClass();
             String base = outer && parent != null && CSharpInner.withOuter(parent.typeInfo()) ? " : base(outer)" : "";
-            List<OutputBuilder> body = CSharpInner.prologue(typeInfo, outer, q);
+            List<OutputBuilder> body = CSharpInner.prologue(typeInfo, null, outer, q);
             String access = outer ? "internal " : typeInfo.isAbstract() ? "protected " : "public ";
             members.add(new OutputBuilderImpl().add(new TextImpl(access + CSharpNames.type(typeInfo) + "("
                     + (outer ? CSharpInner.outerTypeName(typeInfo) + " outer" : "") + ")" + base)).add(SpaceEnum.ONE)

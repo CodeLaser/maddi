@@ -111,7 +111,10 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         // a method a mapping removes (sharpen's removeMethod): not printed, every overload
         if (CSharpContext.libraries().removes(methodInfo)) return b;
         if (methodInfo.isInstanceInitializer()) {
-            CSharpContext.message(CSharpPrintCode.INSTANCE_INITIALIZER, methodInfo, typeInfo.simpleName());
+            // its code is in the constructors (CSharpInner#prologue)
+            if (!CSharpInner.initializersPrinted(typeInfo)) {
+                CSharpContext.message(CSharpPrintCode.INSTANCE_INITIALIZER, methodInfo, typeInfo.simpleName());
+            }
             return b;
         }
         b.add(CSharpAttributes.uses(methodInfo.annotations(), methodInfo.isConstructor() ? LibraryMapping.Target.CONSTRUCTOR
@@ -400,8 +403,10 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             b.add(SymbolEnum.COLON).add(CSharpKeyword.BASE).add(CSharpExpressionPrinter.argumentsAfter(
                     new OutputBuilderImpl().add(new TextImpl("outer")), List.of(), null, q));
         }
-        if (!chained && (outer || CSharpInner.initializedInConstructor(typeInfo))) {
-            b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements, CSharpInner.prologue(typeInfo, outer, q), q));
+        if (!chained && (outer || CSharpInner.initializedInConstructor(typeInfo)
+                         || CSharpInner.hasInitializer(typeInfo))) {
+            b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements,
+                    () -> CSharpInner.prologue(typeInfo, methodInfo, outer, q), q));
         } else {
             b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements, q));
         }

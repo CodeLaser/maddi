@@ -19,10 +19,12 @@ package io.codelaser.maddi.cst.print.csharp;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.Set;
 
 import io.codelaser.maddi.cst.api.element.Element;
+import io.codelaser.maddi.cst.api.element.Source;
 import io.codelaser.maddi.cst.api.expression.ConstantExpression;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
 import io.codelaser.maddi.cst.api.expression.MethodReference;
@@ -141,7 +143,7 @@ final class CSharpInner {
 
     /**
      * A class whose instance fields are initialized in its constructors, as Java does after {@code super(…)}: an inner
-     * class with an outer, and one with an initializer that uses {@code this}, explicitly or through an instance member
+     * class with an outer, one with an instance initializer, which runs in order with them, and one with an initializer that uses {@code this}, explicitly or through an instance member
      * ({@code getLogger(getClass())}), which a C# field initializer cannot (CS0027, CS0236).
      */
     static boolean initializedInConstructor(TypeInfo t) {
@@ -150,7 +152,7 @@ final class CSharpInner {
             return false;
         }
         if (withOuter(t)) return true;
-        if (initializedAfterBase(t)) return true;
+        if (initializedAfterBase(t) || hasInitializer(t)) return true;
         for (FieldInfo f : t.fields()) {
             if (f.isStatic() || f.isSynthetic() || f.initializer() == null || f.initializer().isEmpty()) continue;
             boolean[] uses = {false};
@@ -227,13 +229,54 @@ final class CSharpInner {
 
     /**
      * What a constructor of {@code t} starts with, before its own statements: {@code this.outer = outer;} when it takes
-     * the enclosing instance, then the {@link #fieldInitializers}.
+     * the enclosing instance, then the {@link #fieldInitializers}. In these a field's simple name that a parameter of
+     * {@code constructor} (null for the implicit one) has too is qualified: {@code this.id}.
      */
-    static List<OutputBuilder> prologue(TypeInfo t, boolean outer, Qualification q) {
+    static List<OutputBuilder> prologue(TypeInfo t, MethodInfo constructor, boolean outer, Qualification q) {
         List<OutputBuilder> prologue = new ArrayList<>();
         if (outer) prologue.add(outerAssignment());
-        prologue.addAll(fieldInitializers(t, q));
+        Set<String> before = SHADOWED.get();
+        SHADOWED.set(constructor == null ? Set.of() : constructor.parameters().stream()
+                .map(p -> CSharpNames.name(p.name())).collect(Collectors.toSet()));
+        try {
+            prologue.addAll(fieldInitializers(t, q));
+        } finally {
+            SHADOWED.set(before);
+        }
         return prologue;
+    }
+
+    /** The names a constructor's parameters take from the fields, in the initializers printed in it. */
+    private static final ThreadLocal<Set<String>> SHADOWED = ThreadLocal.withInitial(Set::of);
+
+    static boolean shadowed(String name) {
+        return SHADOWED.get().contains(name);
+    }
+
+    /** The type has an instance initializer, {@code { id = next(); }}. */
+    static boolean hasInitializer(TypeInfo t) {
+        return !initializers(t).isEmpty();
+    }
+
+    /** An anonymous class's is a constructor to the Java front end, which the class cannot have otherwise. */
+    private static List<MethodInfo> initializers(TypeInfo t) {
+        return (t.isAnonymous() ? t.constructors() : t.methods()).stream().filter(CSharpInner::initializer).toList();
+    }
+
+    private static boolean initializer(MethodInfo m) {
+        return (m.isInstanceInitializer() || m.typeInfo().isAnonymous() && m.isConstructor() && !m.isSynthetic())
+               && m.methodBody() != null && !CstQueries.own(m.methodBody().statements()).isEmpty();
+    }
+
+    /**
+     * The instance initializers of {@code t} are in a constructor C# prints: not those of an enum without a written
+     * constructor, nor of an anonymous class that is not hoisted.
+     */
+    static boolean initializersPrinted(TypeInfo t) {
+        if (!hasInitializer(t)) return true;
+        if (t.isAnonymous()) return CSharpContext.hoisted(t) != null;
+        return initializedInConstructor(t) || t.constructors().stream()
+                .anyMatch(c -> !c.isSynthetic() && !CSharpTypePrinter.isImplicitDefaultConstructor(c));
     }
 
     static OutputBuilder outerAssignment() {
@@ -242,11 +285,17 @@ final class CSharpInner {
 
     /**
      * The instance fields' initializers, as assignments in the constructor after {@code this.outer = outer;}: Java runs
-     * them there, and they may use the enclosing instance, which a C# field initializer cannot (CS0236).
+     * them there, and they may use the enclosing instance, which a C# field initializer cannot (CS0236). With them, in
+     * the order of the source as Java runs them, the code of the instance initializers.
      */
     static List<OutputBuilder> fieldInitializers(TypeInfo t, Qualification q) {
         List<OutputBuilder> assignments = new ArrayList<>();
-        for (FieldInfo f : t.fields()) {
+        List<MethodInfo> blocks = new ArrayList<>(initializers(t));
+        // an enum's fields have their initializers (initializedInConstructor)
+        for (FieldInfo f : t.typeNature().isEnum() ? List.<FieldInfo>of() : t.fields()) {
+            while (!blocks.isEmpty() && before(blocks.getFirst().methodBody().source(), f.source())) {
+                assignments.addAll(CSharpStatementPrinter.initializer(blocks.removeFirst().methodBody(), q));
+            }
             if (f.isSynthetic() || f.isStatic() || f.initializer() == null || f.initializer().isEmpty()) continue;
             assignments.add(new OutputBuilderImpl()
                     .add(new TextImpl("this." + CSharpNames.field(f)))
@@ -254,7 +303,13 @@ final class CSharpInner {
                     .add(CSharpExpressionPrinter.initializer(f.initializer(), f.type(), q))
                     .add(SymbolEnum.SEMICOLON));
         }
+        blocks.forEach(m -> assignments.addAll(CSharpStatementPrinter.initializer(m.methodBody(), q)));
         return assignments;
+    }
+
+    private static boolean before(Source a, Source b) {
+        return a != null && b != null && (a.beginLine() < b.beginLine()
+                                          || a.beginLine() == b.beginLine() && a.beginPos() < b.beginPos());
     }
 
     /** The type being printed has an enclosing instance in C#: an inner class's, or a hoisted anonymous class's. */

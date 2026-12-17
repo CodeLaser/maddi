@@ -240,8 +240,9 @@ implements the interface.
   - `throws` is dropped.
   - A single-`return` body becomes an expression body, `=> expr;`.
   - A constructor's `super(…)` or `this(…)` becomes `: base(…)` or `: this(…)`.
-  - A static initializer becomes the static constructor. An instance initializer is not translated
-    (`INSTANCE_INITIALIZER`).
+  - A static initializer becomes the static constructor. An instance initializer's code goes into each constructor
+    that does not call `this(…)`, in source order with the field initializers, as Java runs them. An enum without a
+    written constructor has no place for it (`INSTANCE_INITIALIZER`).
   - `synchronized` becomes `[MethodImpl(MethodImplOptions.Synchronized)]`.
   - Varargs become `params T[]`.
 - **Inheritance.** C#'s classes and methods are open only when declared so; Java's are open unless declared final.
@@ -797,7 +798,7 @@ The file uses a file-scoped `namespace X;`.
 Every message has a severity: INFO, BEHAVIOUR_CHANGE, LOSS or ERROR. An ERROR means the file will not compile.
 `TestJavaToCSharpMessages` asserts them; each code's javadoc says when it is given.
 
-- **Not translated:** a local class that captures (`LOCAL_CLASS`), an instance initializer (`INSTANCE_INITIALIZER`),
+- **Not translated:** a local class that captures (`LOCAL_CLASS`), an enum's instance initializer without a constructor (`INSTANCE_INITIALIZER`),
   an enum constant's body and an anonymous class that is neither a lambda nor hoisted (`ANONYMOUS_CLASS`),
   `Outer.this` where no `outer` leads to it (`OUTER_THIS`), `new int[a][b][c][d][e]`, more than four sized dimensions (`MULTI_DIMENSIONAL_ARRAY`), a switch
   form C# cannot say (`SWITCH_FORM`), an inner class of a generic type (`NESTED_IN_GENERIC`), an annotation type

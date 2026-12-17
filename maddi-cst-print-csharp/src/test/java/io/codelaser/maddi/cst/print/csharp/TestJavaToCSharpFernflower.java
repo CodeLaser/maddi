@@ -323,4 +323,66 @@ public class TestJavaToCSharpFernflower extends CommonJavaToCSharp {
         contains(cs, "internal interface IKey<out T> where T : Attribute".replace("internal", "public"));
         contains(cs, "string IKey<T>.name => name;");
     }
+
+    /** Instance initializers: in each constructor that calls no other, in order with the field initializers. */
+    @Test
+    public void instanceInitializers() {
+        String cs = behaves("Init", """
+                package a;
+                import java.util.ArrayList;
+                import java.util.LinkedHashMap;
+                import java.util.List;
+                import java.util.Map;
+                public class Init {
+                    static int counter = 10;
+                    static final List<String> LOG = new ArrayList<>();
+                    static class Base { Base() { LOG.add("base"); } }
+                    static class Statement extends Base {
+                        private final int id;
+                        private int early = 1;
+                        { id = counter++; early = 2; late = 5; }
+                        private int late = 3;
+                        {
+                            int i = late + early;
+                            LOG.add("init" + i);
+                        }
+                        Statement() { this(7); LOG.add("noarg"); }
+                        Statement(int id) {
+                            int i = id;
+                            LOG.add(i + ":" + this.id + ":" + early + ":" + late);
+                        }
+                    }
+                    static class Implicit { int x; { x = 4; } }
+                    enum Op {
+                        PLUS("+"), MINUS("-");
+                        final String symbol;
+                        final int length;
+                        { length = 1; }
+                        Op(String symbol) { this.symbol = symbol; }
+                        int size() { return symbol.length() + length; }
+                    }
+                    interface Counter { int next(); int seen(); }
+                    static Counter from(int start) {
+                        return new Counter() {
+                            int n;
+                            { n = start * 2; m = 1; }
+                            int m = 100;
+                            public int next() { return n++; }
+                            public int seen() { return n + m; }
+                        };
+                    }
+                    public static void main(String[] args) {
+                        new Statement();
+                        new Statement(8);
+                        System.out.println(LOG);
+                        Counter c = from(3);
+                        Map<String, Integer> map = new LinkedHashMap<>() {{ put("a", 1); put("b", 2); }};
+                        List<String> list = new ArrayList<>() {{ add("x"); add("y"); }};
+                        System.out.println(map.get("b") + " " + list);
+                        System.out.println(c.next() + c.seen() + " " + new Implicit().x + " " + Op.MINUS.size());
+                    }
+                }
+                """);
+        contains(cs, "this.id = counter++;");
+    }
 }
