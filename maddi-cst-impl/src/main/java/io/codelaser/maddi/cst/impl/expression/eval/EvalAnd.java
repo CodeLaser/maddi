@@ -227,7 +227,7 @@ public class EvalAnd {
             Equals ev2;
             if ((ev2 = value.asInstanceOf(Equals.class)) != null) {
                 // not (3 == a) && (4 == a)  (the situation 3 == a && not (3 == a) has been solved as A && not A == False
-                if (ev1.rhs().equals(ev2.rhs()) && !ev1.lhs().equals(ev2.lhs())) {
+                if (ev1.rhs().equals(ev2.rhs()) && differentConstants(ev1.lhs(), ev2.lhs())) {
                     newConcat.remove(newConcat.size() - 1); // full replace
                     return Action.ADD_CHANGE;
                 }
@@ -349,6 +349,11 @@ public class EvalAnd {
         return null;
     }
 
+    // b == a says nothing about 3 == a, as b may be 3
+    private static boolean differentConstants(Expression c1, Expression c2) {
+        return c1.isConstant() && c2.isConstant() && !c1.equals(c2);
+    }
+
     private Action analyseEqualsEquals(Expression prev,
                                        Expression value,
                                        ArrayList<Expression> newConcat) {
@@ -375,11 +380,17 @@ public class EvalAnd {
         LhsRhs ev2b;
         if (value instanceof Negation ne && ((ev2b = LhsRhs.equalsMethodCall(ne.expression())) != null)) {
             // "a".equals(s) && !"b".equals(s)
-            if (ev1.rhs().equals(ev2b.rhs()) && !ev1.lhs().equals(ev2b.lhs())) {
+            if (ev1.rhs().equals(ev2b.rhs()) && differentConstants(ev1.lhs(), ev2b.lhs())) {
                 return Action.SKIP;
             }
         }
         return null;
+    }
+
+    // x < 4 on an integral x is stored as a strict comparison, and extracted as x <= 3: the bound 3 is included
+    private static boolean boundIncluded(GreaterThanZero ge, GreaterThanZero.XB xb) {
+        return ge.allowEquals() || xb.lessThan() && xb.x().parameterizedType().isMathematicallyInteger()
+                                   && IntUtil.isMathematicalInteger(xb.b());
     }
 
     private Action analyseGeEq(Expression prev, Expression value) {
@@ -391,14 +402,15 @@ public class EvalAnd {
                 Numeric ev1ln;
                 if ((ev1ln = ev1.lhs().asInstanceOf(Numeric.class)) != null && ev1.rhs().equals(xb.x())) {
                     double y = ev1ln.doubleValue();
+                    boolean boundIncluded = boundIncluded(ge, xb);
                     if (xb.lessThan()) {
                         // y==x and x <= b
-                        if (ge.allowEquals() && y <= xb.b() || !ge.allowEquals() && y < xb.b()) {
+                        if (boundIncluded && y <= xb.b() || !boundIncluded && y < xb.b()) {
                             return Action.REPLACE;
                         }
                     } else {
                         // y==x and x >= b
-                        if (ge.allowEquals() && y >= xb.b() || !ge.allowEquals() && y > xb.b()) {
+                        if (boundIncluded && y >= xb.b() || !boundIncluded && y > xb.b()) {
                             return Action.REPLACE;
                         }
                     }
@@ -417,7 +429,7 @@ public class EvalAnd {
             Equals ev2;
             if ((ev2 = value.asInstanceOf(Equals.class)) != null) {
                 // 3 == a && 4 == a
-                if (ev1.rhs().equals(ev2.rhs()) && !ev1.lhs().equals(ev2.lhs())) {
+                if (ev1.rhs().equals(ev2.rhs()) && differentConstants(ev1.lhs(), ev2.lhs())) {
                     return Action.FALSE;
                 }
                 // x == a%r && y == a
@@ -442,7 +454,7 @@ public class EvalAnd {
             if ((ne = value.asInstanceOf(Negation.class)) != null
                 && (ev3 = ne.expression().asInstanceOf(Equals.class)) != null) {
                 // 3 == a && not (4 == a)  (the situation 3 == a && not (3 == a) has been solved as A && not A == False
-                if (ev1.rhs().equals(ev3.rhs()) && !ev1.lhs().equals(ev3.lhs())) {
+                if (ev1.rhs().equals(ev3.rhs()) && differentConstants(ev1.lhs(), ev3.lhs())) {
                     return Action.SKIP;
                 }
             }
@@ -521,12 +533,13 @@ public class EvalAnd {
             if (equalsValue.lhs() instanceof Numeric eqLn && equalsValue.rhs().equals(xb.x())) {
                 double y = eqLn.doubleValue();
 
-                // y != x && -b + x >= 0, in other words, x!=y && x >= b
-                if (ge.allowEquals() && y < xb.b() || !ge.allowEquals() && y <= xb.b()) {
+                // y != x && -b + x >= 0, in other words, x!=y && x >= b; or x != y && x <= b
+                boolean outside = xb.lessThan() ? y > xb.b() : y < xb.b();
+                if (outside || y == xb.b() && !boundIncluded(ge, xb)) {
                     return Action.REPLACE;
                 }
                 // if b==y then the end result should be x>b
-                if (y == xb.b() && ge.allowEquals()) {
+                if (y == xb.b() && ge.allowEquals() && !xb.lessThan()) {
                     newConcat.remove(newConcat.size() - 1);
                     GreaterThanZero gt;
                     if (ge.expression().parameterizedType().equals(runtime.intParameterizedType())) {
@@ -585,7 +598,7 @@ public class EvalAnd {
                 // !xb1.lessThan: x >= b1 && x <= b2; otherwise: x <= b1 && x >= b2
                 if (xb1b > xb2b) return !xb1lt ? Action.FALSE : Action.ADD;
                 if (xb1b < xb2b) return !xb1lt ? Action.ADD : Action.FALSE;
-                if (IntUtil.isMathematicalInteger(xb1b) && (ge1.allowEquals() && ge2.allowEquals() == reverse)) {
+                if (boundIncluded(ge1, xb1) && boundIncluded(ge2, xb2)) {
                     Expression newValue = runtime.equals(runtime.intOrDouble(xb1b), xb1x); // null-checks are irrelevant here
                     newConcat.set(newConcat.size() - 1, newValue);
                     return Action.SKIP;

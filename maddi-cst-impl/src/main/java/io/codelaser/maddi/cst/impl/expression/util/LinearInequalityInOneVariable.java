@@ -42,14 +42,14 @@ public record LinearInequalityInOneVariable(double a,
     }
 
     /*
-    av + b >= 0 <=> v >= -b/a (with a>0.0) or v <= b/a (a<0.0)
+    av + b >= 0 <=> v >= -b/a (with a>0.0) or v <= -b/a (with a<0.0)
      */
     public Interval interval() {
-        double bOverA = b / a;
+        double bound = -b / a;
         if (a > 0.0) {
-            return new Interval(-bOverA, allowEquals, Double.POSITIVE_INFINITY, true);
+            return new Interval(bound, allowEquals, Double.POSITIVE_INFINITY, true);
         }
-        return new Interval(Double.NEGATIVE_INFINITY, true, bOverA, allowEquals);
+        return new Interval(Double.NEGATIVE_INFINITY, true, bound, allowEquals);
     }
 
     /*

@@ -99,7 +99,7 @@ public record LinearInequalityInTwoVariables(double a,
                         isOpenLeftX();
             }
             // looks like [
-            return accept(intervalX.left(), intervalY.left()) || accept(intervalX.right(), intervalY.left()) ||
+            return accept(intervalX.left(), intervalY.left()) || accept(intervalX.left(), intervalY.right()) ||
                     isOpenRightX();
         }
         // neither are closed; look like 90 degrees rotations of L; first, try the corner point

@@ -264,7 +264,7 @@ public class EvalOr {
                 }
                 // x<=a || x<=b --> x<=max(a,b)
                 if (xb0.lessThan() && xb1.lessThan()) {
-                    if (xb0.b() < xb1.b()) {
+                    if (xb0.b() < xb1.b() || xb0.b() == xb1.b() && !gt0.allowEquals()) {
                         // replace previous
                         newConcat.set(newConcat.size() - 1, value);
                     }  // else ignore this one
@@ -273,7 +273,7 @@ public class EvalOr {
 
                 // x>=a || x>=b --> x>=min(a,b)
                 if (!xb0.lessThan() && !xb1.lessThan()) {
-                    if (xb0.b() > xb1.b() || !gt0.allowEquals()) {
+                    if (xb0.b() > xb1.b() || xb0.b() == xb1.b() && !gt0.allowEquals()) {
                         // replace previous
                         newConcat.set(newConcat.size() - 1, value);
                     }  // else ignore this one
@@ -282,14 +282,24 @@ public class EvalOr {
             }
             Expression notXb1 = runtime.negate(xb1.x());
             if (xb0.x().equals(notXb1)) {
-                if (xb0.b() == xb1.b()) {
-                    if (gt0.allowEquals() || gt1.allowEquals()) {
+                // -x >= b1 is x <= -b1
+                boolean integer = xb0.x().parameterizedType().isMathematicallyInteger();
+                boolean lessThan1 = !xb1.lessThan();
+                double b1 = -xb1.b();
+                if (xb0.lessThan() == !lessThan1) {
+                    boolean included0 = gt0.allowEquals() || xb0.lessThan() && integer;
+                    boolean included1 = gt1.allowEquals() || xb1.lessThan() && integer;
+                    // orComparisonTrue takes the upper bound on an integer to be included
+                    double upper1 = lessThan1 && integer && !included1 ? b1 - 1 : b1;
+                    if (orComparisonTrue(xb0.lessThan(), xb0.b(), upper1, included0, included1, integer)) {
                         return new R(true, runtime.constantTrue());
                     }
-                    // x < a || x > a ==> x != a
-                    newConcat.set(newConcat.size() - 1,
-                            runtime.negate(runtime.equals(xb0.x(), runtime.intOrDouble(xb0.b()))));
-                    return CHANGE;
+                    if (xb0.b() == b1 && !included0 && !included1) {
+                        // x < a || x > a ==> x != a
+                        newConcat.set(newConcat.size() - 1,
+                                runtime.negate(runtime.equals(xb0.x(), runtime.intOrDouble(xb0.b()))));
+                        return CHANGE;
+                    }
                 }
             }
             if (xb0.b() == xb1.b() && xb0.x() instanceof Sum s1 && xb1.x() instanceof Sum s2) {
