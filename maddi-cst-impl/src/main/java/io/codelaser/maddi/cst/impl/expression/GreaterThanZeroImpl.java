@@ -17,6 +17,7 @@
 
 package io.codelaser.maddi.cst.impl.expression;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -28,10 +29,12 @@ import io.codelaser.maddi.cst.api.element.Source;
 import io.codelaser.maddi.cst.api.element.Visitor;
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.info.InfoMapView;
+import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.output.OutputBuilder;
 import io.codelaser.maddi.cst.api.output.Qualification;
 import io.codelaser.maddi.cst.api.output.element.Symbol;
 import io.codelaser.maddi.cst.api.output.element.Text;
+import io.codelaser.maddi.cst.api.runtime.Predefined;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.translate.TranslationMap;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
@@ -40,6 +43,7 @@ import io.codelaser.maddi.cst.api.variable.Variable;
 import io.codelaser.maddi.cst.impl.expression.util.ExpressionComparator;
 import io.codelaser.maddi.cst.impl.expression.util.InternalCompareToException;
 import io.codelaser.maddi.cst.impl.expression.util.PrecedenceEnum;
+import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 import io.codelaser.maddi.cst.impl.output.OutputBuilderImpl;
 import io.codelaser.maddi.cst.impl.output.SymbolEnum;
 import io.codelaser.maddi.cst.impl.output.TextImpl;
@@ -48,22 +52,22 @@ import io.codelaser.maddi.util.IntUtil;
 public class GreaterThanZeroImpl extends ExpressionImpl implements GreaterThanZero {
     private final Expression expression;
     private final boolean allowEquals;
-    private final ParameterizedType booleanPt;
+    private final Predefined predefined;
 
-    public GreaterThanZeroImpl(ParameterizedType booleanPt, Expression expression, boolean allowEquals) {
-        this(List.of(), null, booleanPt, expression, allowEquals);
+    public GreaterThanZeroImpl(Predefined predefined, Expression expression, boolean allowEquals) {
+        this(List.of(), null, predefined, expression, allowEquals);
     }
 
-    public GreaterThanZeroImpl(List<Comment> comments, Source source, ParameterizedType booleanPt, Expression expression, boolean allowEquals) {
+    public GreaterThanZeroImpl(List<Comment> comments, Source source, Predefined predefined, Expression expression, boolean allowEquals) {
         super(comments, source, 1 + expression.complexity());
         this.expression = expression;
         this.allowEquals = allowEquals;
-        this.booleanPt = booleanPt;
+        this.predefined = predefined;
     }
 
     @Override
     public Expression withSource(Source source) {
-        return new GreaterThanZeroImpl(comments(), source, booleanPt, expression, allowEquals);
+        return new GreaterThanZeroImpl(comments(), source, predefined, expression, allowEquals);
     }
 
     @Override
@@ -139,7 +143,7 @@ public class GreaterThanZeroImpl extends ExpressionImpl implements GreaterThanZe
 
     @Override
     public ParameterizedType parameterizedType() {
-        return booleanPt;
+        return predefined.booleanParameterizedType();
     }
 
     @Override
@@ -171,8 +175,87 @@ public class GreaterThanZeroImpl extends ExpressionImpl implements GreaterThanZe
 
         Expression translatedExpression = expression.translate(translationMap);
         if (translatedExpression == expression) return this;
-        Expression result = new GreaterThanZeroImpl(comments(), source(), booleanPt, translatedExpression, allowEquals);
+        Expression comparison = asWrittenComparison(translatedExpression);
+        if (comparison != null) return translationMap.postTranslationHandler(this, comparison);
+        Expression result = new GreaterThanZeroImpl(comments(), source(), predefined, translatedExpression, allowEquals);
         return translationMap.postTranslationHandler(this, result);
+    }
+
+    /** One operand of the comparison, without its sign: before and after translation. */
+    private record Operand(Expression original, Expression translated, boolean negated) {
+    }
+
+    private static void operands(Expression original, Expression translated, List<Operand> result) {
+        if (original instanceof Sum so && translated instanceof Sum st) {
+            operands(so.lhs(), st.lhs(), result);
+            operands(so.rhs(), st.rhs(), result);
+        } else if (original instanceof Negation no) {
+            // NegationImpl.translate cancels a double negation: -j with j := -i has become i, the operand is -i
+            Expression operand = translated instanceof Negation nt ? nt.expression()
+                    : new NegationImpl(no.operator(), no.precedence(), translated);
+            result.add(new Operand(no.expression(), operand, true));
+        } else {
+            result.add(new Operand(original, translated, false));
+        }
+    }
+
+    /**
+     * ⛔ #252: the sum in here is exact, so its operands must be plain values. A translation can put arithmetic in the
+     * place of one: {@code j >= 0} with {@code j := now - deadline}. Left in the sum, the wrapping subtraction would be
+     * taken apart as an exact one, and become {@code now >= deadline}. Go back to the comparison with two sides, which
+     * EvalBinaryOperator leaves as it is.
+     *
+     * @return null when the translated operands are still plain values
+     */
+    private Expression asWrittenComparison(Expression translatedExpression) {
+        List<Operand> operands = new ArrayList<>();
+        operands(expression, translatedExpression, operands);
+        boolean arithmetic = false;
+        double constant = 0;
+        Expression positive = null;
+        Expression negative = null;
+        for (Operand o : operands) {
+            if (o.original instanceof Numeric n && !o.negated) {
+                constant += n.doubleValue();
+                continue;
+            }
+            if (!o.translated.parameterizedType().isMathematicallyInteger()) return null;
+            arithmetic |= o.translated != o.original && (WrappingArithmetic.wraps(predefined, o.translated)
+                                                         || WrappingArithmetic.isIntMinValue(o.translated)
+                                                         || WrappingArithmetic.inexact(o.translated));
+            if (o.negated) {
+                if (negative != null) return null;
+                negative = o.translated;
+            } else {
+                if (positive != null) return null;
+                positive = o.translated;
+            }
+        }
+        if (!arithmetic) return null;
+        MethodInfo greater = allowEquals ? predefined.greaterEqualsOperatorInt() : predefined.greaterOperatorInt();
+        if (positive != null && negative != null) {
+            if (constant == 0) return comparison(positive, greater, negative);
+            // p > n is kept as -1 + p - n >= 0
+            if (constant == -1 && allowEquals) return comparison(positive, predefined.greaterOperatorInt(), negative);
+            return null;
+        }
+        if (positive != null) return comparison(positive, greater, bound(-constant));
+        MethodInfo less = allowEquals ? predefined.lessEqualsOperatorInt() : predefined.lessOperatorInt();
+        return comparison(negative, less, bound(constant));
+    }
+
+    private Expression bound(double d) {
+        if (!IntUtil.isMathematicalInteger(d)) return new DoubleConstantImpl(predefined, d);
+        boolean isInt = d >= Integer.MIN_VALUE && d <= Integer.MAX_VALUE;
+        return isInt ? new IntConstantImpl(predefined, (int) d) : new LongConstantImpl(predefined, (long) d);
+    }
+
+    private Expression comparison(Expression lhs, MethodInfo operator, Expression rhs) {
+        return new BinaryOperatorImpl.Builder().setLhs(lhs).setOperator(operator).setRhs(rhs)
+                .setPrecedence(PrecedenceEnum.RELATIONAL)
+                .setParameterizedType(predefined.booleanParameterizedType())
+                .addComments(comments()).setSource(source())
+                .build();
     }
 
     @Override
@@ -195,6 +278,8 @@ public class GreaterThanZeroImpl extends ExpressionImpl implements GreaterThanZe
         Symbol gt = SymbolEnum.binaryOperator(allowEquals ? ">=" : ">");
         Symbol lt = SymbolEnum.binaryOperator(allowEquals ? "<=" : "<");
         if (expression instanceof Sum sum) {
+            OutputBuilder strict = printStrictComparisonOfTwo(qualification, sum);
+            if (strict != null) return strict;
             if (sum.lhs() instanceof Numeric ln) {
                 if (ln.doubleValue() < 0) {
                     // -1 -a >= 0 will be written as a <= -1
@@ -203,13 +288,17 @@ public class GreaterThanZeroImpl extends ExpressionImpl implements GreaterThanZe
                                 .add(lt).add(sum.lhs().print(qualification));
                     }
                     // -1 + a >= 0 will be written as a >= 1
-                    Text negNumber = new TextImpl(DoubleConstantImpl.formatNumber(-ln.doubleValue(), ln.getClass()));
+                    Text negNumber = new TextImpl(formatBound(-ln.doubleValue(), ln));
                     return new OutputBuilderImpl().add(outputInParenthesis(qualification, precedence(), sum.rhs()))
                             .add(gt).add(negNumber);
                 } else if (sum.rhs() instanceof Negation neg) {
                     // 1 + -a >= 0 will be written as a <= 1
                     return new OutputBuilderImpl().add(outputInParenthesis(qualification, precedence(), neg.expression()))
                             .add(lt).add(sum.lhs().print(qualification));
+                } else if (sum.rhs().parameterizedType().isMathematicallyInteger()) {
+                    // 3 + a >= 0 will be written as a >= -3: as Java, the sum wraps (a = MAX_VALUE)
+                    return new OutputBuilderImpl().add(outputInParenthesis(qualification, precedence(), sum.rhs()))
+                            .add(gt).add(new TextImpl(formatBound(-ln.doubleValue(), ln)));
                 }
             }
             // according to sorting, the rhs cannot be numeric
@@ -232,6 +321,44 @@ public class GreaterThanZeroImpl extends ExpressionImpl implements GreaterThanZe
                 .add(gt).add(new TextImpl("0"));
     }
 
+    /*
+     -1 + p + -n >= 0 is how p > n is kept for integral operands. The sum is exact: printed as Java, -1-n+p wraps
+     (n = MIN_VALUE, p = 1), so it must be written as p > n.
+     */
+    private OutputBuilder printStrictComparisonOfTwo(Qualification qualification, Sum sum) {
+        if (!allowEquals) return null;
+        List<Operand> operands = new ArrayList<>();
+        operands(sum, sum, operands);
+        if (operands.size() != 3) return null;
+        Expression positive = null;
+        Expression negative = null;
+        boolean minusOne = false;
+        for (Operand o : operands) {
+            if (o.original instanceof Numeric n && !o.negated) {
+                if (n.doubleValue() != -1) return null;
+                minusOne = true;
+            } else if (!o.original.parameterizedType().isMathematicallyInteger()) {
+                return null;
+            } else if (o.negated) {
+                negative = o.original;
+            } else {
+                positive = o.original;
+            }
+        }
+        if (!minusOne || positive == null || negative == null) return null;
+        return new OutputBuilderImpl().add(outputInParenthesis(qualification, precedence(), positive))
+                .add(SymbolEnum.binaryOperator(">"))
+                .add(outputInParenthesis(qualification, precedence(), negative));
+    }
+
+    // an integral bound outside the int range is no Java literal without its L
+    private static String formatBound(double bound, Numeric numeric) {
+        boolean needsLong = IntUtil.isMathematicalInteger(bound)
+                            && (bound > Integer.MAX_VALUE || bound < Integer.MIN_VALUE);
+        if (needsLong && WrappingArithmetic.inexact(numeric)) return Double.toString(bound);
+        return DoubleConstantImpl.formatNumber(bound, numeric.getClass()) + (needsLong ? "L" : "");
+    }
+
     @Override
     public Stream<Variable> variables(DescendMode descendMode) {
         return expression.variables(descendMode);
@@ -245,6 +372,6 @@ public class GreaterThanZeroImpl extends ExpressionImpl implements GreaterThanZe
 
     @Override
     public Expression rewire(InfoMapView infoMap) {
-        return new GreaterThanZeroImpl(rewireComments(infoMap), rewireSource(infoMap), booleanPt, expression.rewire(infoMap), allowEquals);
+        return new GreaterThanZeroImpl(rewireComments(infoMap), rewireSource(infoMap), predefined, expression.rewire(infoMap), allowEquals);
     }
 }

@@ -226,7 +226,7 @@ public class EvalNegation {
     }
 
     public Expression negate(GreaterThanZero gt0) {
-        Expression negated = eval(gt0.expression());
+        Expression negated = new EvalInequality(runtime).negateExactly(gt0.expression());
         return runtime.greater(negated, runtime.intZero(), !gt0.allowEquals());
     }
 

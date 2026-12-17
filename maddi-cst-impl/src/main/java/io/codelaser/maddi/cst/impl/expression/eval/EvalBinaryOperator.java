@@ -19,11 +19,9 @@ package io.codelaser.maddi.cst.impl.expression.eval;
 
 import io.codelaser.maddi.cst.api.expression.BinaryOperator;
 import io.codelaser.maddi.cst.api.expression.Expression;
-import io.codelaser.maddi.cst.api.expression.Negation;
-import io.codelaser.maddi.cst.api.expression.Product;
-import io.codelaser.maddi.cst.api.expression.Sum;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
+import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalBinaryOperator {
     private final Runtime runtime;
@@ -33,7 +31,13 @@ public class EvalBinaryOperator {
     }
 
     public Expression eval(Expression lhs, Expression rhs, BinaryOperator operator) {
-        if (isIntComparison(operator.operator()) && (wraps(lhs) || wraps(rhs))) {
+        boolean intComparison = isIntComparison(operator.operator());
+        if (intComparison) {
+            Long l = WrappingArithmetic.integralConstant(lhs);
+            Long r = WrappingArithmetic.integralConstant(rhs);
+            if (l != null && r != null) return compareConstants(l, r, operator.operator());
+        }
+        if (intComparison && (wraps(lhs) || wraps(rhs) || inexact(lhs, rhs))) {
             // ⛔ #252: the comparison normal form (GreaterThanZero over a Sum) reads its arithmetic as EXACT, Java's
             // int and long arithmetic WRAPS. `now - deadline >= 0` is not `now >= deadline` when the subtraction
             // overflows, which is exactly what that idiom is written for. A sum, product or negation inside a
@@ -55,13 +59,21 @@ public class EvalBinaryOperator {
                || operator == runtime.greaterEqualsOperatorInt() || operator == runtime.greaterOperatorInt();
     }
 
-    /** Integral arithmetic that may overflow: its value under Java's wrapping is not the exact one. */
     private boolean wraps(Expression e) {
-        if (!e.parameterizedType().isMathematicallyInteger()) return false;
-        if (e instanceof Sum || e instanceof Product || e instanceof Negation) return true;
-        return e instanceof BinaryOperator bo && (bo.operator() == runtime.plusOperatorInt()
-                                                 || bo.operator() == runtime.minusOperatorInt()
-                                                 || bo.operator() == runtime.multiplyOperatorInt());
+        return WrappingArithmetic.wraps(runtime, e);
+    }
+
+    /** One operand is a constant the normal form cannot hold exactly, the other one is integral. */
+    private static boolean inexact(Expression lhs, Expression rhs) {
+        return WrappingArithmetic.inexact(lhs) && rhs.parameterizedType().isMathematicallyInteger()
+               || WrappingArithmetic.inexact(rhs) && lhs.parameterizedType().isMathematicallyInteger();
+    }
+
+    private Expression compareConstants(long l, long r, MethodInfo operator) {
+        boolean value = operator == runtime.lessEqualsOperatorInt() ? l <= r
+                : operator == runtime.lessOperatorInt() ? l < r
+                : operator == runtime.greaterEqualsOperatorInt() ? l >= r : l > r;
+        return runtime.newBoolean(value);
     }
 
     private Expression determineValue(Expression l, Expression r, MethodInfo operator) {

@@ -722,7 +722,7 @@ public class FactoryImpl extends PredefinedImpl implements Factory {
 
     @Override
     public GreaterThanZero newGreaterThanZero(Expression e, boolean allowEquals) {
-        return new GreaterThanZeroImpl(booleanParameterizedType(), e, allowEquals);
+        return new GreaterThanZeroImpl(this, e, allowEquals);
     }
 
     @Override

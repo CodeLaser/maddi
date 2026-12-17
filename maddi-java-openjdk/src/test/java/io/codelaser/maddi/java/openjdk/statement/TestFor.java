@@ -80,7 +80,7 @@ public class TestFor extends CommonTest {
             assertEquals("int i=0,j=10;", s.initializers().getFirst().toString());
 
             assertEquals("i<args.length&&j>0", s.expression().toString());
-            assertEquals("j>=1&&-1+args.length>=i", runtime.sortAndSimplify(true, s.expression()).toString());
+            assertEquals("j>=1&&args.length>i", runtime.sortAndSimplify(true, s.expression()).toString());
 
             assertEquals("i++", s.updaters().getFirst().toString());
             assertEquals("--j", s.updaters().get(1).toString());
