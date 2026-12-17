@@ -206,6 +206,10 @@ public class EvalNegation {
         if (v instanceof GreaterThanZero greaterThanZero) {
             return negate(greaterThanZero);
         }
+        if (v instanceof BinaryOperator comparison) {
+            Expression res = new EvalBinaryOperator(runtime).negateKept(comparison);
+            if (res != null) return res;
+        }
         if (v instanceof Equals equals) {
             Expression res = negate(equals);
             if (res != null) return res;

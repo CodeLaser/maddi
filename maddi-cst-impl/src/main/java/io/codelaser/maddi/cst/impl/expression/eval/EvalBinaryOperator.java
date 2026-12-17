@@ -19,6 +19,7 @@ package io.codelaser.maddi.cst.impl.expression.eval;
 
 import io.codelaser.maddi.cst.api.expression.BinaryOperator;
 import io.codelaser.maddi.cst.api.expression.Expression;
+import io.codelaser.maddi.cst.api.expression.Numeric;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
@@ -37,21 +38,67 @@ public class EvalBinaryOperator {
             Long r = WrappingArithmetic.integralConstant(rhs);
             if (l != null && r != null) return compareConstants(l, r, operator.operator());
         }
-        if (intComparison && (wraps(lhs) || wraps(rhs) || inexact(lhs, rhs))) {
+        if (intComparison && isKept(lhs, rhs)) {
             // ⛔ #252: the comparison normal form (GreaterThanZero over a Sum) reads its arithmetic as EXACT, Java's
             // int and long arithmetic WRAPS. `now - deadline >= 0` is not `now >= deadline` when the subtraction
             // overflows, which is exactly what that idiom is written for. A sum, product or negation inside a
             // comparison stays the comparison as written, over the evaluated operands. Sums themselves are safe:
             // wrapping addition and multiplication keep the ring laws, only the ORDER breaks.
-            return runtime.newBinaryOperatorBuilder()
-                    .setLhs(lhs).setRhs(rhs).setOperator(operator.operator())
-                    .setPrecedence(operator.precedence())
-                    .setParameterizedType(operator.parameterizedType())
-                    .setSource(operator.source())
-                    .build();
+            return keptComparison(lhs, rhs, operator.operator(), operator);
         }
         Expression evaluated = determineValue(lhs, rhs, operator.operator());
         return evaluated != null ? evaluated : operator;
+    }
+
+    private boolean isKept(Expression lhs, Expression rhs) {
+        return wraps(lhs) || wraps(rhs) || inexact(lhs, rhs);
+    }
+
+    /**
+     * One direction for a comparison that is kept, so that {@code -1+i>k} and {@code k<-1+i} are equal: a constant goes
+     * to the right, anything else is written with {@code >} or {@code >=}, as the normal form prints. Swapping the
+     * sides is exact, whatever the operands compute.
+     */
+    private Expression keptComparison(Expression lhs, Expression rhs, MethodInfo operator, BinaryOperator original) {
+        boolean less = operator == runtime.lessOperatorInt() || operator == runtime.lessEqualsOperatorInt();
+        boolean swap = lhs instanceof Numeric || less && !(rhs instanceof Numeric);
+        return runtime.newBinaryOperatorBuilder()
+                .setLhs(swap ? rhs : lhs).setRhs(swap ? lhs : rhs).setOperator(swap ? swapSides(operator) : operator)
+                .setPrecedence(original.precedence())
+                .setParameterizedType(original.parameterizedType())
+                .setSource(original.source())
+                .build();
+    }
+
+    // a < b is b > a
+    private MethodInfo swapSides(MethodInfo operator) {
+        if (operator == runtime.lessOperatorInt()) return runtime.greaterOperatorInt();
+        if (operator == runtime.lessEqualsOperatorInt()) return runtime.greaterEqualsOperatorInt();
+        if (operator == runtime.greaterOperatorInt()) return runtime.lessOperatorInt();
+        return runtime.lessEqualsOperatorInt();
+    }
+
+    // !(a < b) is a >= b
+    private MethodInfo complement(MethodInfo operator) {
+        if (operator == runtime.lessOperatorInt()) return runtime.greaterEqualsOperatorInt();
+        if (operator == runtime.lessEqualsOperatorInt()) return runtime.greaterOperatorInt();
+        if (operator == runtime.greaterOperatorInt()) return runtime.lessEqualsOperatorInt();
+        return runtime.lessOperatorInt();
+    }
+
+    /**
+     * The negation of a comparison that is kept, as a comparison: exact for integral operands, wrapping or not. Not for
+     * float and double: {@code !(a < b)} holds when one of them is NaN, {@code a >= b} does not.
+     *
+     * @return null when {@code comparison} is not one of those
+     */
+    Expression negateKept(BinaryOperator comparison) {
+        Expression lhs = comparison.lhs();
+        Expression rhs = comparison.rhs();
+        if (!isIntComparison(comparison.operator()) || !isKept(lhs, rhs)
+            || !lhs.parameterizedType().isMathematicallyInteger()
+            || !rhs.parameterizedType().isMathematicallyInteger()) return null;
+        return keptComparison(lhs, rhs, complement(comparison.operator()), comparison);
     }
 
     private boolean isIntComparison(MethodInfo operator) {

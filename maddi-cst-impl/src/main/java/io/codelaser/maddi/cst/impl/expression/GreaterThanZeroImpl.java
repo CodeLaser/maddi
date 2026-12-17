@@ -173,12 +173,37 @@ public class GreaterThanZeroImpl extends ExpressionImpl implements GreaterThanZe
         Expression translated = translationMap.translateExpression(this);
         if (translated != this) return translated;
 
-        Expression translatedExpression = expression.translate(translationMap);
+        Expression translatedExpression = translateExactSum(expression, translationMap);
         if (translatedExpression == expression) return this;
         Expression comparison = asWrittenComparison(translatedExpression);
         if (comparison != null) return translationMap.postTranslationHandler(this, comparison);
         Expression result = new GreaterThanZeroImpl(comments(), source(), predefined, translatedExpression, allowEquals);
         return translationMap.postTranslationHandler(this, result);
+    }
+
+    /**
+     * ⛔ #252: {@code i + -k} in here is exact, and equal to Java's evaluated {@code i - k}, which wraps. A translation of
+     * the latter, say to {@code j}, must not touch the former: {@code i >= k} is not {@code j >= 0}. So the operands are
+     * translated, not the sum and its negations. Only for integral arithmetic.
+     */
+    private static Expression translateExactSum(Expression e, TranslationMap translationMap) {
+        if (e.parameterizedType().isMathematicallyInteger()) {
+            if (e instanceof Sum sum) {
+                Expression lhs = translateExactSum(sum.lhs(), translationMap);
+                Expression rhs = translateExactSum(sum.rhs(), translationMap);
+                if (lhs == sum.lhs() && rhs == sum.rhs()) return sum;
+                return new SumImpl(sum.comments(), sum.source(), sum.operator(), sum.precedence(), lhs, rhs,
+                        sum.parameterizedType());
+            }
+            if (e instanceof Negation negation) {
+                Expression operand = translateExactSum(negation.expression(), translationMap);
+                if (operand == negation.expression()) return negation;
+                if (operand instanceof Negation twice) return twice.expression();
+                return new NegationImpl(negation.comments(), negation.source(), negation.operator(),
+                        negation.precedence(), operand);
+            }
+        }
+        return e.translate(translationMap);
     }
 
     /** One operand of the comparison, without its sign: before and after translation. */

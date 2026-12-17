@@ -187,4 +187,84 @@ public class TestWrappingComparison extends CommonTest {
         // likewise 3+i, at MAX_VALUE
         assertEquals("i>=-3", compare(i, r.greaterEqualsOperatorInt(), r.newInt(-3)).toString());
     }
+
+    @DisplayName("the negation of a kept comparison is the opposite comparison")
+    @Test
+    public void negationOfKept() {
+        Expression iMinus1 = difference(i, r.intOne());
+        Expression lt = compare(iMinus1, r.lessOperatorInt(), r.intZero());
+        Expression ge = compare(iMinus1, r.greaterEqualsOperatorInt(), r.intZero());
+        assertEquals("-1+i<0", lt.toString());
+        assertEquals("-1+i>=0", r.negate(lt).toString());
+        assertEquals(ge, r.negate(lt));
+        assertEquals(lt, r.negate(ge));
+        assertEquals("false", r.and(lt, ge).toString());
+        assertEquals("false", r.and(ge, lt).toString());
+        assertEquals("true", r.or(lt, ge).toString());
+        assertEquals("true", r.or(ge, lt).toString());
+        // two values
+        Expression gtK = compare(iMinus1, r.greaterOperatorInt(), k);
+        assertEquals("k>=-1+i", r.negate(gtK).toString());
+        assertEquals(gtK, r.negate(r.negate(gtK)));
+        assertEquals("false", r.and(gtK, r.negate(gtK)).toString());
+        assertEquals("true", r.or(gtK, r.negate(gtK)).toString());
+        // a constant the normal form cannot hold
+        VariableExpression v = r.newVariableExpression(createVariable("v", r.longParameterizedType()));
+        Expression leMax = compare(v, r.lessEqualsOperatorInt(), r.newLong(Long.MAX_VALUE));
+        assertEquals("v>" + Long.MAX_VALUE + "L", r.negate(leMax).toString());
+    }
+
+    @DisplayName("the substituted guards of an if and its else stay opposite")
+    @Test
+    public void oppositeGuardsAfterSubstitution() {
+        Expression iMinus1 = difference(i, r.intOne());
+        var map = r.newTranslationMapBuilder().put(j, iMinus1).build();
+        Expression lt = r.sortAndSimplify(true, compare(j, r.lessOperatorInt(), r.intZero()).translate(map));
+        Expression ge = r.sortAndSimplify(true, compare(j, r.greaterEqualsOperatorInt(), r.intZero()).translate(map));
+        assertEquals(ge, r.negate(lt));
+        assertEquals("false", r.and(lt, ge).toString());
+        assertEquals("true", r.or(lt, ge).toString());
+    }
+
+    @DisplayName("with a double on one side, !(a<b) is not a>=b: NaN")
+    @Test
+    public void negationWithDouble() {
+        VariableExpression d = r.newVariableExpression(createVariable("d", r.doubleParameterizedType()));
+        Expression gt = compare(difference(i, r.intOne()), r.greaterOperatorInt(), d);
+        assertEquals("-1+i>d", gt.toString());
+        assertEquals("!(-1+i>d)", r.negate(gt).toString());
+    }
+
+    @DisplayName("a kept comparison has one direction")
+    @Test
+    public void directionOfKept() {
+        Expression iMinus1 = difference(i, r.intOne());
+        assertEquals(compare(iMinus1, r.greaterOperatorInt(), k), compare(k, r.lessOperatorInt(), iMinus1));
+        assertEquals("-1+i>k", compare(k, r.lessOperatorInt(), iMinus1).toString());
+        assertEquals("k>=-1+i", compare(iMinus1, r.lessEqualsOperatorInt(), k).toString());
+        // a constant stays on the right
+        assertEquals("-1+i<3", compare(r.newInt(3), r.greaterOperatorInt(), iMinus1).toString());
+        assertEquals("-1+i>=3", compare(r.newInt(3), r.lessEqualsOperatorInt(), iMinus1).toString());
+        assertEquals("-1+i<3", compare(iMinus1, r.lessOperatorInt(), r.newInt(3)).toString());
+    }
+
+    private String replace(Expression in, Expression what, Expression by) {
+        return r.sortAndSimplify(true, in.translate(r.newTranslationMapBuilder().put(what, by).build())).toString();
+    }
+
+    @DisplayName("a value for i-k does not replace the exact difference inside i>=k")
+    @Test
+    public void replacingADifference() {
+        MethodInfo ge = r.greaterEqualsOperatorInt();
+        Expression iMinusK = difference(i, k);
+        assertEquals("i>=k", replace(compare(i, ge, k), iMinusK, j));
+        assertEquals("i>k", replace(compare(i, r.greaterOperatorInt(), k), iMinusK, j));
+        // nor one for -k, which is MIN_VALUE at MIN_VALUE
+        assertEquals("i>=k", replace(compare(i, ge, k), r.negate(k), j));
+        assertEquals("k<0", replace(compare(k, r.lessOperatorInt(), r.intZero()), r.negate(k), j));
+        // where the program computes it, it does
+        assertEquals("j>=0", replace(compare(iMinusK, ge, r.intZero()), iMinusK, j));
+        // the operands are translated
+        assertEquals("j>=k", replace(compare(i, ge, k), i, j));
+    }
 }
