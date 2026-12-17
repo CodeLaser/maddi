@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -199,6 +200,14 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
                 new ApiReference(List.copyOf(files), List.copyOf(api)));
     }
 
+    /**
+     * The fields printed {@code readonly}, Java's final ones and those {@code CSharpReadOnlyFields} finds (maddi#243).
+     * Held to a ratchet file that records it; one that does not yet, is not worse for it.
+     */
+    private static final String READONLY_FIELDS = "readonlyFields";
+    private static final Pattern READONLY_FIELD = Pattern.compile(
+            "^\\s*(?:[\\w ]+ )?(?<!ref )readonly (?!struct |record |ref )[^()=]*(?:;| =.*)$", Pattern.MULTILINE);
+
     /** name -> direction. "=" must not move, "<=" may only go down, ">=" may only go up. */
     private static final Map<String, String> DIRECTION = new LinkedHashMap<>();
 
@@ -211,6 +220,13 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
         DIRECTION.put("unmappedJdkUses", "<=");
         DIRECTION.put("errors", "<=");
         DIRECTION.put("nullableWarnings", "<="); // with the facts of a nullability analysis only
+        DIRECTION.put(READONLY_FIELDS, ">=");
+    }
+
+    private static long readonlyFields(List<Path> files) throws IOException {
+        long count = 0;
+        for (Path file : files) count += READONLY_FIELD.matcher(Files.readString(file)).results().count();
+        return count;
     }
 
     /** Translates, judges, writes the report, and holds the numbers to the ratchet file. */
@@ -261,6 +277,8 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
         measured.put("unmappedJdkUses", (long) unmapped.size());
         measured.put("errors", (long) judged.errors.size());
         if (nullable()) measured.put("nullableWarnings", (long) judged.nullableWarnings.size());
+
+        measured.put(READONLY_FIELDS, readonlyFields(printed.files));
 
         long excluded = corpus.types().stream().filter(policy.libraries()::excludes).count();
         String report = report(measured, printed, judged, unmapped, sources, excluded)
@@ -516,6 +534,7 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
             if (!measured.containsKey(metric)) return;
             Long was = recorded.get(metric);
             long is = measured.get(metric);
+            if (was == null && READONLY_FIELDS.equals(metric)) return;
             if (was == null) {
                 worse.add(metric + ": not in " + ratchetFile);
             } else if (is != was) {
