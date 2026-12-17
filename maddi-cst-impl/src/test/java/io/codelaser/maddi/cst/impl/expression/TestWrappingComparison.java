@@ -19,6 +19,8 @@ package io.codelaser.maddi.cst.impl.expression;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
+import java.util.List;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -266,5 +268,42 @@ public class TestWrappingComparison extends CommonTest {
         assertEquals("j>=0", replace(compare(iMinusK, ge, r.intZero()), iMinusK, j));
         // the operands are translated
         assertEquals("j>=k", replace(compare(i, ge, k), i, j));
+    }
+
+    @DisplayName("the bound of a kept comparison is shifted as in the normal form")
+    @Test
+    public void boundOfKept() {
+        MethodInfo gt = r.greaterOperatorInt();
+        MethodInfo le = r.lessEqualsOperatorInt();
+        Expression iMinus1 = difference(i, r.intOne());
+        var map = r.newTranslationMapBuilder().put(j, iMinus1).build();
+        for (int c : new int[]{-3, -1, 0, 1, 2, Integer.MAX_VALUE - 1, Integer.MAX_VALUE}) {
+            for (MethodInfo operator : List.of(gt, le, r.greaterEqualsOperatorInt(), r.lessOperatorInt())) {
+                Expression source = compare(iMinus1, operator, r.newInt(c));
+                Expression substituted = r.sortAndSimplify(true, compare(j, operator, r.newInt(c)).translate(map));
+                assertEquals(source, substituted, () -> operator.name() + " " + c);
+            }
+            Expression above = compare(iMinus1, gt, r.newInt(c));
+            Expression notAbove = compare(iMinus1, le, r.newInt(c));
+            assertEquals(notAbove, r.negate(above));
+            assertEquals("false", r.and(above, notAbove).toString());
+            assertEquals("true", r.or(above, notAbove).toString());
+        }
+        assertEquals("-1+i>=1", compare(iMinus1, gt, r.intZero()).toString());
+        assertEquals("-1+i<3", compare(iMinus1, le, r.newInt(2)).toString());
+        assertEquals("-1+i>=2147483648L", compare(iMinus1, gt, r.newInt(Integer.MAX_VALUE)).toString());
+    }
+
+    @DisplayName("long bounds shift exactly, up to Long.MAX_VALUE; a double operand's bound does not shift")
+    @Test
+    public void boundOfKeptLongAndDouble() {
+        MethodInfo gt = r.greaterOperatorInt();
+        VariableExpression v = r.newVariableExpression(createVariable("v", r.longParameterizedType()));
+        long large = (1L << 53) + 1;
+        assertEquals("v>=" + (large + 1) + "L", compare(v, gt, r.newLong(large)).toString());
+        assertEquals("v>" + Long.MAX_VALUE + "L", compare(v, gt, r.newLong(Long.MAX_VALUE)).toString());
+        Expression iMinus1 = difference(i, r.intOne());
+        assertEquals(compare(iMinus1, gt, r.intOne()), compare(iMinus1, gt, r.newLong(1)));
+        assertEquals("-1+i>0.5", compare(iMinus1, gt, r.newDouble(0.5)).toString());
     }
 }

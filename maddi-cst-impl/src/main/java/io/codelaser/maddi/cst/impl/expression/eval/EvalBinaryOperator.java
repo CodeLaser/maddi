@@ -58,12 +58,33 @@ public class EvalBinaryOperator {
      * One direction for a comparison that is kept, so that {@code -1+i>k} and {@code k<-1+i} are equal: a constant goes
      * to the right, anything else is written with {@code >} or {@code >=}, as the normal form prints. Swapping the
      * sides is exact, whatever the operands compute.
+     * <p>
+     * An integral bound is written with {@code <} or {@code >=} only, again as in the normal form: {@code e>c} is
+     * {@code e>=c+1}, {@code e<=c} is {@code e<c+1}. This shifts the constant, never the arithmetic in {@code e}. Not at
+     * Long.MAX_VALUE, where {@code c+1} does not exist.
      */
     private Expression keptComparison(Expression lhs, Expression rhs, MethodInfo operator, BinaryOperator original) {
         boolean less = operator == runtime.lessOperatorInt() || operator == runtime.lessEqualsOperatorInt();
         boolean swap = lhs instanceof Numeric || less && !(rhs instanceof Numeric);
+        Expression left = swap ? rhs : lhs;
+        Expression right = swap ? lhs : rhs;
+        MethodInfo op = swap ? swapSides(operator) : operator;
+        Long bound = left.parameterizedType().isMathematicallyInteger()
+                ? WrappingArithmetic.integralConstant(right) : null;
+        if (bound != null) {
+            long c = bound;
+            if (c != Long.MAX_VALUE && op == runtime.greaterOperatorInt()) {
+                op = runtime.greaterEqualsOperatorInt();
+                c++;
+            } else if (c != Long.MAX_VALUE && op == runtime.lessEqualsOperatorInt()) {
+                op = runtime.lessOperatorInt();
+                c++;
+            }
+            // one constant for one value, whatever its type in the source: an int where it fits
+            right = c == (int) c ? runtime.newInt((int) c) : runtime.newLong(c);
+        }
         return runtime.newBinaryOperatorBuilder()
-                .setLhs(swap ? rhs : lhs).setRhs(swap ? lhs : rhs).setOperator(swap ? swapSides(operator) : operator)
+                .setLhs(left).setRhs(right).setOperator(op)
                 .setPrecedence(original.precedence())
                 .setParameterizedType(original.parameterizedType())
                 .setSource(original.source())
