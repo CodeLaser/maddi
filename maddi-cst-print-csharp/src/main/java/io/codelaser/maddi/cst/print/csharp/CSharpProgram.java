@@ -275,6 +275,7 @@ public final class CSharpProgram {
     private final Set<TypeParameter> notNullKeys;
     private final CSharpWildcardInterfaces.Uses wildcardUses;
     private final Set<TypeInfo> structs;
+    private final Set<FieldInfo> readOnlyFields;
     private final Memo memo = new Memo();
 
     /** The decisions as the analyses make them, one after the other; what none has made yet is the NONE program's. */
@@ -308,6 +309,7 @@ public final class CSharpProgram {
         Set<TypeParameter> notNullKeys = Set.of();
         CSharpWildcardInterfaces.Uses wildcardUses = CSharpWildcardInterfaces.Uses.NONE;
         Set<TypeInfo> structs = Set.of();
+        Set<FieldInfo> readOnlyFields = Set.of();
 
         CSharpProgram build() {
             return new CSharpProgram(this);
@@ -351,6 +353,7 @@ public final class CSharpProgram {
         notNullKeys = b.notNullKeys;
         wildcardUses = b.wildcardUses;
         structs = b.structs;
+        readOnlyFields = b.readOnlyFields;
     }
 
     @SuppressWarnings("unused") // kept: the analysis under the default policy, for callers outside --translate
@@ -480,6 +483,8 @@ public final class CSharpProgram {
         // its classes and records are what it declares them (a record class made a struct would be copied, not shared)
         CSharpContext.program(b.build());
         b.structs = b.origin == Origin.CSHARP ? Set.of() : CSharpStructs.analyze(primaryTypes, all);
+        // nor are a C# program's fields: it declares the ones it wants readonly
+        if (b.origin != Origin.CSHARP) b.readOnlyFields = CSharpReadOnlyFields.analyze(all, policy.inheritance());
         return b.build();
     }
 
@@ -1125,6 +1130,14 @@ public final class CSharpProgram {
     boolean readOnlyStruct(TypeInfo typeInfo) {
         return struct(typeInfo) && (!typeInfo.typeNature().isValue()
                                     || typeInfo.fields().stream().filter(f -> !f.isStatic()).allMatch(FieldInfo::isFinal));
+    }
+
+    /**
+     * A field that Java does not declare final, {@code readonly} in C# ({@link CSharpReadOnlyFields}). Not of a class
+     * JAXB binds: the property XmlSerializer reads it through assigns it.
+     */
+    boolean readOnlyField(FieldInfo field) {
+        return readOnlyFields.contains(field) && !JaxbXmlSerialization.INSTANCE.bound(field.owner());
     }
 
     /** A class that may have subclasses: one of the program extends it, or the policy keeps it open. */

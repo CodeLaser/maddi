@@ -73,3 +73,4 @@ syntaxCleanFiles	346
 compilingFiles	321
 unmappedJdkUses	135
 errors	111
+readonlyFields	255

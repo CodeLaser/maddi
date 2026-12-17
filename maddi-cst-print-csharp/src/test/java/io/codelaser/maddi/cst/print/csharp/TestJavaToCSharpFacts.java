@@ -227,7 +227,7 @@ public class TestJavaToCSharpFacts extends CommonJavaToCSharp {
                     public Integer next() { return current; }
                 }
                 """);
-        contains(cs, "private int? current;");
+        contains(cs, "private readonly int? current;");
         contains(cs, "public int Next() => (int) current!;");
     }
 

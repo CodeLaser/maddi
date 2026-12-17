@@ -110,12 +110,12 @@ import java.io.ByteArrayInputStream;
         String cs = translate("unsigned", BYTES);
         contains(cs, "internal static int Unsigned(byte b) => b & 255;");
         contains(cs, "internal static byte[] Copy(byte[] @in) {");
-        contains(cs, "internal byte? boxed = 3;");
+        contains(cs, "internal readonly byte? boxed = 3;");
         contains(cs, "byte[] result = @out.ToByteArray();");
         // a constant is its bits
         contains(cs, "internal const byte FLAG = 255;");
         contains(cs, "{ (byte) 137, (byte) 'P', (byte) 'N', (byte) 'G', 255, 127 }");
-        contains(cs, "internal byte last = (byte) 255;");
+        contains(cs, "internal readonly byte last = (byte) 255;");
     }
 
     private static final String DEFLATE = """

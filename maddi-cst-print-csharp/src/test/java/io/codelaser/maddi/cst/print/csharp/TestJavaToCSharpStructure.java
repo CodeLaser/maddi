@@ -2593,7 +2593,7 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
                 }
                 """);
         // Tag<object> would not compile: C# classes are invariant, a Tag<string> is no Tag<object> (CS0029)
-        contains(cs, "private ITag tag = new Tag<string>();");
+        contains(cs, "private readonly ITag tag = new Tag<string>();");
         int start = cs.indexOf("public interface ITag");
         assertTrue(start >= 0, "no wildcard interface ITag printed\n" + cs);
         String iface = cs.substring(start, cs.indexOf('}', start) + 1);
@@ -3173,7 +3173,7 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
         // a diamond of a raw library delegate takes the target's arguments where the delegate's variance converts it
         contains(cs, "s = new BySorter<string>(raw);");
         // a raw sentinel into the generic type: cast, a class's through object
-        contains(cs, "internal ITuple<B> next = (ITuple<B>) Sentinels.EMPTY;");
+        contains(cs, "internal readonly ITuple<B> next = (ITuple<B>) Sentinels.EMPTY;");
         contains(cs, "internal Pair<B> None() => (Pair<B>) (object) Sentinels.NONE;");
         contains(cs, "=> NewInstance<IFilter<string, int>>(filterClass);");
     }

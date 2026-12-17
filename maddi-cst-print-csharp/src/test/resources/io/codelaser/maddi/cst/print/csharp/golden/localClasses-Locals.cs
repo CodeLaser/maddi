@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 namespace Org.Example.Local;
 internal sealed class Locals {
-    private int @base = 1;
+    private readonly int @base = 1;
     internal int Count(int n) {
         List<Entry> entries = new List<Entry>();
         for (int i = 0; i < n; i++) { entries.Add(new Entry(i)); }
