@@ -470,8 +470,16 @@ final class CSharpBcl implements LibraryMapping {
             for (int i = 1; i <= n; i++) values.add("$" + i);
             return rule(combined(values), SYSTEM);
         });
-        chooser("java.lang.reflect.Constructor.newInstance/1", (method, call) -> rule(
-                call != null && call.parameterExpressions().isEmpty() ? "$0.Invoke(null)" : "$0.Invoke(new object[] { $* })"));
+        // C#'s Invoke gives an object, Java's newInstance the constructor's T: cast where Java has one
+        chooser("java.lang.reflect.Constructor.newInstance/1", (method, call) -> {
+            String invoke = call != null && call.parameterExpressions().isEmpty() ? "$0.Invoke(null)"
+                    : "$0.Invoke(new object[] { $* })";
+            ParameterizedType created = call == null ? null : call.concreteReturnType();
+            boolean typed = created != null && (created.wildcard() == null || created.wildcard().isExtends())
+                            && !created.isJavaLangObject()
+                            && created.typeInfo() != null && CSharpExpressionPrinter.writable(created.withWildcard(null), List.of());
+            return typed ? new Rule("(({R}) " + invoke + ")", invoke, List.of()) : rule(invoke);
+        });
         chooser("java.lang.reflect.Method.invoke/2", (method, call) -> rule(call != null && call.parameterExpressions().size() == 1
                 ? "$0.Invoke($1, null)" : "$0.Invoke($1, new object[] { $+ })"));
         // a key is a chooser's or a row's, not both: the row would never be asked

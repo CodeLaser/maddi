@@ -454,6 +454,11 @@ pascal java.io.File -> JavaFile using Maddi.JavaCompat
 type java.io.FileFilter -> Func<Maddi.JavaCompat.JavaFile, bool> using System
 member java.io.FileFilter.accept/1 -> $0($1)
 pascal java.util.Enumeration -> IJavaEnumeration using Maddi.JavaCompat
+# java.lang.module: .NET has no modules, the system's finder finds none
+pascal java.lang.module.ModuleFinder -> JavaModuleFinder using Maddi.JavaCompat
+pascal java.lang.module.ModuleReference -> JavaModuleReference using Maddi.JavaCompat
+pascal java.lang.module.ModuleDescriptor -> JavaModuleDescriptor using Maddi.JavaCompat
+pascal java.lang.module.ModuleReader -> JavaModuleReader using Maddi.JavaCompat
 pascal java.util.zip.ZipFile -> JavaZipFile using Maddi.JavaCompat
 pascal java.util.zip.ZipEntry -> JavaZipEntry using Maddi.JavaCompat
 pascal java.util.zip.ZipOutputStream -> JavaZipOutputStream using Maddi.JavaCompat
@@ -1323,6 +1328,8 @@ member java.io.InputStream.available/0 ?superReceiver ?signedBytes -> $0.Availab
 member java.io.InputStream.markSupported/0 ?superReceiver ?signedBytes -> $0.MarkSupported()
 member java.io.InputStream.mark/1 ?superReceiver ?signedBytes -> $0.Mark($1)
 member java.io.InputStream.reset/0 ?superReceiver ?signedBytes -> $0.Reset()
+# a DataInputStream's ReadByte() is Java's readByte(), which throws at the end
+member java.io.InputStream.read/0 ?receiverSubtype=java.io.DataInputStream -> $0.Read()
 member java.io.InputStream.read/0 -> $0.ReadByte()
 # an array read gives -1 at the end, as Java's does, where a Stream's Read gives 0
 member java.io.InputStream.read/1 -> JavaStreams.Read($0, $1) using Maddi.JavaCompat
@@ -1810,6 +1817,8 @@ pascal java.net.URLConnection -> JavaURLConnection using Maddi.JavaCompat
 pascal java.net.HttpURLConnection -> JavaHttpURLConnection using Maddi.JavaCompat
 pascal javax.net.ssl.HttpsURLConnection -> JavaHttpsURLConnection using Maddi.JavaCompat
 member java.lang.ClassLoader.loadClass/1 -> $0.GetType($1, true)
+# new ClassLoader(parent) { }, an anonymous class without members (CSharpAnonymous.plain)
+member java.lang.ClassLoader.new(ClassLoader) -> JavaClassLoaders.ChildOf($1) using Maddi.JavaCompat
 member java.lang.Class.asSubclass/1 -> $0
 member java.util.Optional.stream/0 -> $0.AsStream() using Maddi.JavaCompat
 member java.nio.file.Path.of(URI) -> new FileInfo($1.LocalPath) using System.IO

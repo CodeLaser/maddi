@@ -90,11 +90,15 @@
 # 2026-12-08, 22b077bb2: errors 26 -> 25: likely the entrySet view (FastExtendedPostdominanceHelper); not bisected.
 # 2026-12-08, 5e457e740: compilingFiles 187 -> 188, errors 25 -> 23: likely a third pattern variable of the same name (514e3a7a9); not bisected.
 # 2026-12-08, 0b8656c38: compilingFiles 188 -> 189, errors 23 -> 22: likely the enum constant ARRAY's System.Array.Find (1b6768d65); not bisected.
+# 2026-12-17, maddi#242: every file compiles. Typed keys as a covariant interface, LinkedHashMap into HashMap,
+# Interface.super.m(), raw empty arrays, DataInputStream as a Stream, map and collection copies of other element types,
+# newInstance's cast, an empty anonymous ClassLoader, java.lang.module: 189 -> 199 compiling files, 10 -> 0 unmapped
+# JDK uses, 22 -> 0 errors.
 types	199
 printerCrashes	0
 syntaxErrors	0
 syntaxCleanFiles	199
-compilingFiles	189
-unmappedJdkUses	10
-errors	22
+compilingFiles	199
+unmappedJdkUses	0
+errors	0
 readonlyFields	487

@@ -276,6 +276,10 @@ implements the interface.
   the interface, `((IResult) this).Failed()`. A C# interface's member never implements an inherited interface's
   implicitly: a default method that overrides one implements it explicitly, also a generic one, with its own type
   parameters and the constraints it inherits: `ITriConstraintStream<A, B, C> IBiConstraintStream<A, B>.Join<C>(…)`.
+- **`Named.super.name(x)`.** C# has no call of an interface's default method that the type overrides (`base` is no
+  interface, CS0175, and a cast of `this` calls the override). The type gets a private method with the default's body,
+  `NameOfINamed(x)`, and calls that (`CSharpSuperDefaults`); so do the defaults that body calls through `super`. Not
+  of a generic interface, nor of a default that calls a private method of its interface.
 - **Java's object protocol.** C#'s `object` has `ToString`, `Equals` and `GetHashCode` to override, not `clone`:
   Java's `clone()` is a method of its own, and `super.clone()` is `MemberwiseClone()`. The marker interfaces
   `Cloneable`, `Serializable`, `RandomAccess` and `EventListener` are dropped, from a type parameter's constraints
@@ -948,9 +952,11 @@ compatibility library's `PutValue`, `RemoveValue` and `PutIfAbsentValue`, each a
   element) prints otherwise, as it could on another JDK. A `LinkedHashMap`, whose insertion order Java specifies,
   keeps it (`OrderedDictionary`); so does a `LinkedHashSet` (and a `SequencedSet`), a `JavaLinkedHashSet`: the
   BCL has no ordered set, and its `HashSet` reuses a removed element's slot. A `HashSet` is a `JavaLinkedHashSet`
-  too, so that a `LinkedHashSet` goes where Java's code has a `HashSet`, which it extends. A `HashMap` that holds a
-  `LinkedHashMap` stays a gap: `Dictionary` and `OrderedDictionary` are unrelated, and declaring it an
-  `IDictionary` loses `GetValueOrDefault` and the read-only interfaces (tried, fernflower 29 -> 86).
+  too, so that a `LinkedHashSet` goes where Java's code has a `HashSet`, which it extends. A `HashMap<K, V>`
+  that a `LinkedHashMap` goes into somewhere in the program (`Dictionary` and `OrderedDictionary` are unrelated) is
+  an `OrderedDictionary<K, V>` wherever the program names or creates that exact type (`CSharpLinkedHashMaps`,
+  maddi#242); one whose arguments mention a type parameter stays a gap. Declaring every `HashMap` an `IDictionary`
+  loses `GetValueOrDefault` and the read-only interfaces (tried, fernflower 29 -> 86).
 - **Natural order.** Java orders Strings by UTF-16 code unit (`"B"` before `"a"`), .NET's default comparer for strings by
   the culture (`"a"` before `"B"`). Where Java's natural order is implied (`Collections.sort`, `Arrays.sort`, `List.sort(null)`,
   `sorted()`, `naturalOrder()`, `reverseOrder()`, `Comparator.comparing`, a priority queue), the compatibility library
@@ -1045,6 +1051,11 @@ compatibility library's `PutValue`, `RemoveValue` and `PutIfAbsentValue`, each a
   class's superclass is expected, its wildcard interface is cast to it, `(AbstractNode) node`: the interface cannot
   extend the class. A wildcard of a library type,
   and `? extends B` (what the code stores there is a `B`), is its bound (`WILDCARD_AS_BOUND`).
+- **A typed key** (`CSharpCovariantInterfaces`). `Key<?>` of a `class Key<T extends Attribute>` that only carries its
+  `T`, passed to `<T extends Attribute> T get(Key<T> key)`: the wildcard interface infers no `T`, and `Key<Attribute>`
+  is no supertype of a `Key<Code>`. The class implements a covariant `IKey<out T>` with the final fields the code
+  reads through the wildcard; `Key<?>` is `IKey<Attribute>`, and the method takes an `IKey<T>`. For one type parameter,
+  bounded by a type of the program, and a method that only reads those fields of its parameter.
 - **Self-bounded types.** A wildcard of a type whose parameter is bounded by itself, `Score<?>` of
   `Score<Score_ extends Score<Score_>>`, has no C# type argument: none satisfies `where Score_ : IScore<Score_>`. As
   C#'s `IComparable` beside `IComparable<T>`, such a type has a wildcard interface without its self-bounded parameters
@@ -1162,7 +1173,10 @@ compatibility library's `PutValue`, `RemoveValue` and `PutIfAbsentValue`, each a
 - **Services and files.**
   - A `ServiceLoader<T>` becomes the implementations in the loaded assemblies: `JavaServiceLoader.Load<T>()` from
     the compatibility library, an `IEnumerable<T>`, so `findFirst()` becomes `FirstOrDefault()`.
-  - A `ClassLoader` becomes the `Assembly` that holds the types: `loadClass(n)` becomes `GetType(n, true)`.
+  - A `ClassLoader` becomes the `Assembly` that holds the types: `loadClass(n)` becomes `GetType(n, true)`. An
+    anonymous `new ClassLoader(parent) { }` without members is its parent, or the runtime's own library for `null`:
+    an anonymous class with an empty body is no class where its super constructor has a mapping.
+  - `java.lang.module`'s `ModuleFinder.ofSystem()` finds nothing: .NET has no modules.
   - A `Path` becomes a `FileInfo`, not a string, because Java overloads on `Path` and `String` and a string path
     would merge the overloads. `Files.readAllBytes(p)` becomes `File.ReadAllBytes(p.FullName)`.
   - `HttpURLConnection` stays unmapped: `HttpClient` is a rewrite, not a mapping.

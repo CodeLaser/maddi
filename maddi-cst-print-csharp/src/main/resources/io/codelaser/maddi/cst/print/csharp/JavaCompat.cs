@@ -2165,10 +2165,16 @@ public interface IJavaDataInput
 }
 
 /// <summary>java.io.DataInputStream: big-endian reads, Java's modified UTF-8.</summary>
-public class DataInputStream : IJavaDataInput, IDisposable
+public class DataInputStream :
+#if MADDI_UNSIGNED_BYTES
+    IJavaDataInput, IDisposable
+#else
+    JavaFilterInputStream, IJavaDataInput
+#endif
 {
     private readonly Stream input;
 
+#if MADDI_UNSIGNED_BYTES
     public DataInputStream(Stream input)
     {
         this.input = input;
@@ -2184,6 +2190,16 @@ public class DataInputStream : IJavaDataInput, IDisposable
         return n == 0 && length > 0 ? -1 : n;
     }
 
+    public long Skip(long n) => SkipBytes((int)n);
+
+    public int Available() => input.CanSeek ? (int)(input.Length - input.Position) : 0;
+#else
+    public DataInputStream(Stream input) : base(input)
+    {
+        this.input = input;
+    }
+#endif
+
     public void ReadFully(JavaByte[] b) => ReadFully(b, 0, b.Length);
 
     public void ReadFully(JavaByte[] b, int offset, int length) => input.ReadExactly(b.AsUnsigned(), offset, length);
@@ -2195,12 +2211,12 @@ public class DataInputStream : IJavaDataInput, IDisposable
         return skipped;
     }
 
-    public long Skip(long n) => SkipBytes((int)n);
-
-    public int Available() => input.CanSeek ? (int)(input.Length - input.Position) : 0;
-
     public bool ReadBoolean() => ReadUnsignedByte() != 0;
 
+#if !MADDI_UNSIGNED_BYTES
+    // Java's readByte, not the Stream's, which gives -1 at the end
+    new
+#endif
     public JavaByte ReadByte() => unchecked((JavaByte)ReadUnsignedByte());
 
     public int ReadUnsignedByte()
@@ -2270,6 +2286,7 @@ public class DataInputStream : IJavaDataInput, IDisposable
         return sb.ToString();
     }
 
+#if MADDI_UNSIGNED_BYTES
     public virtual void Close() => input.Dispose();
 
     public void Dispose()
@@ -2277,6 +2294,7 @@ public class DataInputStream : IJavaDataInput, IDisposable
         Close();
         GC.SuppressFinalize(this);
     }
+#endif
 }
 
 #if !MADDI_UNSIGNED_BYTES
@@ -7904,6 +7922,58 @@ public static class JavaPaths
         // Java's empty path ("a/.." normalized) is ".": a FileInfo holds no empty path
         var normalized = root + string.Join(separator, names);
         return new FileInfo(normalized.Length == 0 ? "." : normalized);
+    }
+}
+
+/// <summary>Java's ClassLoader, an Assembly, where the program makes one of its own.</summary>
+public static class JavaClassLoaders
+{
+    /// <summary>new ClassLoader(parent) { }: its parent; the bootstrap loader, the runtime's own library, for null.</summary>
+    public static Assembly ChildOf(Assembly? parent) => parent ?? typeof(object).Assembly;
+}
+
+/// <summary>
+/// java.lang.module's finder of the running system's modules. .NET has no modules, and its assemblies hold no class
+/// files: it finds none.
+/// </summary>
+public sealed class JavaModuleFinder
+{
+    private static readonly JavaModuleFinder System = new();
+
+    private JavaModuleFinder() { }
+
+    public static JavaModuleFinder OfSystem() => System;
+
+    public ISet<JavaModuleReference> FindAll() => new HashSet<JavaModuleReference>();
+}
+
+/// <summary>java.lang.module.ModuleReference: see JavaModuleFinder, which finds none.</summary>
+public abstract class JavaModuleReference
+{
+    public abstract JavaModuleDescriptor Descriptor();
+
+    public abstract JavaModuleReader Open();
+}
+
+/// <summary>java.lang.module.ModuleDescriptor: see JavaModuleFinder.</summary>
+public abstract class JavaModuleDescriptor
+{
+    public abstract string Name();
+}
+
+/// <summary>java.lang.module.ModuleReader: see JavaModuleFinder.</summary>
+public abstract class JavaModuleReader : IDisposable
+{
+    public abstract IEnumerable<string> List();
+
+    public abstract JavaByteBuffer? Read(string name);
+
+    public abstract void Close();
+
+    public void Dispose()
+    {
+        Close();
+        GC.SuppressFinalize(this);
     }
 }
 

@@ -125,6 +125,7 @@ final class CSharpWildcardInterfaces {
         if (candidates.size() == selfBounded.size()) return candidates;
         List<Object> unreachable = unreachable(t, candidates);
         if (unreachable.isEmpty()) return candidates;
+        if (CSharpCovariantInterfaces.has(t)) return selfBounded;
         CSharpContext.message(CSharpPrintCode.NO_WILDCARD_INTERFACE, t, t.fullyQualifiedName() + ": "
                 + unreachable.stream().map(String::valueOf).collect(Collectors.joining("; ")));
         return selfBounded;
@@ -476,7 +477,7 @@ final class CSharpWildcardInterfaces {
     }
 
     /** A wildcard passed where its type is declared with arguments, which the wildcard interface cannot be. */
-    private record PassedAsGeneric(ParameterizedType formal, MethodInfo callee, String caller) {
+    record PassedAsGeneric(ParameterizedType formal, MethodInfo callee, String caller) {
         @Override
         public String toString() {
             return "passed as " + formal + " to " + callee.fullyQualifiedName() + " in " + caller;
@@ -824,7 +825,7 @@ final class CSharpWildcardInterfaces {
     }
 
     /** {@code Ns.Outer.Config} is {@code Ns.Outer.IConfig}. */
-    private static String qualifiedInterface(String name) {
+    static String qualifiedInterface(String name) {
         int dot = name.lastIndexOf('.');
         return dot < 0 ? "I" + name : name.substring(0, dot + 1) + "I" + name.substring(dot + 1);
     }

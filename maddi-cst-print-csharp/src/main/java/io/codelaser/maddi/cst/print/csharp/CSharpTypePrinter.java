@@ -224,6 +224,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             if (written) supers.removeIf(st -> st.replace(" ", "").startsWith("IEquatable<" + CSharpNames.type(typeInfo)));
             // the wildcard interface of a self-bounded type (CSharpWildcardInterfaces)
             if (CSharpWildcardInterfaces.has(typeInfo)) supers.add(CSharpWildcardInterfaces.selfReference(typeInfo));
+            if (CSharpCovariantInterfaces.has(typeInfo)) supers.add(CSharpCovariantInterfaces.selfReference(typeInfo));
             // Java's enum is Comparable by its ordinal (enumInstances)
             if (enumClass) supers.add("IComparable<" + CSharpNames.type(typeInfo) + ">");
             if (!supers.isEmpty()) {
@@ -312,6 +313,9 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         if (!typeInfo.isInterface()) members.addAll(entryConversion(q));
         if (!typeInfo.isInterface() && typeInfo.isAbstract()) members.addAll(abstractRedeclarations(q));
         if (CSharpWildcardInterfaces.has(typeInfo)) members.addAll(CSharpWildcardInterfaces.bridges(typeInfo, q));
+        if (CSharpCovariantInterfaces.has(typeInfo)) members.addAll(CSharpCovariantInterfaces.bridges(typeInfo, q));
+        CSharpSuperDefaults.called(typeInfo)
+                .forEach(m -> members.add(new CSharpMethodPrinter(typeInfo, m, formatter2).printSuperDefault(q)));
         members.addAll(CSharpErasures.members(typeInfo, q));
         members.addAll(CSharpCallOpeners.classDeclarations(typeInfo, q));
         anonymous.forEach(h -> members.add(new CSharpTypePrinter(h.type(), formatter2).print(importData, true)));
@@ -319,6 +323,9 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         List<OutputBuilder> nonEmpty = members.stream().filter(m -> !m.isEmpty()).toList();
         if (record && nonEmpty.isEmpty() && doTypeDeclaration) return out.add(SymbolEnum.SEMICOLON);
         out.add(SpaceEnum.ONE).add(CSharpStatementPrinter.braces(nonEmpty));
+        if (doTypeDeclaration && CSharpCovariantInterfaces.has(typeInfo)) {
+            out.add(SpaceEnum.NEWLINE).add(CSharpCovariantInterfaces.declaration(typeInfo, typeAccess(), q));
+        }
         if (doTypeDeclaration && CSharpWildcardInterfaces.has(typeInfo)) {
             List<OutputBuilder> statics = companionInWildcardInterface()
                     ? companionMembers(q, methodPrinterFactory, fieldPrinterFactory) : List.of();
