@@ -32,6 +32,18 @@ public class EvalBinaryOperator {
     }
 
     public Expression eval(Expression lhs, Expression rhs, BinaryOperator operator) {
+        if ((lhs.isEmpty() || rhs.isEmpty()) && operator.operator() != runtime.plusOperatorString()) {
+            // ⛔ AN OPERAND NOBODY COULD READ: a front end's placeholder for code it did not convert. Its value is
+            // unknown, and two placeholders with one message are equal() without being the same code, so nothing can
+            // be simplified: `p == q` is not true, `p || a` is not an Or to sort and reduce (it threw, and the method
+            // was lost to the link analysis). Only string concatenation draws no conclusion from its operands.
+            return runtime.newBinaryOperatorBuilder()
+                    .setLhs(lhs).setRhs(rhs).setOperator(operator.operator())
+                    .setPrecedence(operator.precedence())
+                    .setParameterizedType(operator.parameterizedType())
+                    .setSource(operator.source())
+                    .build();
+        }
         boolean intComparison = isIntComparison(operator.operator());
         if (intComparison) {
             Long l = WrappingArithmetic.integralConstant(lhs);
