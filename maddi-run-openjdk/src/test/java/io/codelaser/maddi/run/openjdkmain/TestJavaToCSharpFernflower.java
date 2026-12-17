@@ -27,8 +27,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import io.codelaser.maddi.cst.api.info.TypeInfo;
+import io.codelaser.maddi.run.j2cs.DotnetTests;
 import io.codelaser.maddi.run.j2cs.JavaToCSharpRatchet;
 import io.codelaser.maddi.run.j2k.JavaToKotlinRatchet;
+import io.codelaser.maddi.util.corpus.Corpora;
 
 /**
  * Fernflower's main sources translated to C# and judged by Roslyn; the numbers are held by
@@ -47,7 +49,8 @@ public class TestJavaToCSharpFernflower {
     /**
      * The main sources with their tests, JUnit's as xUnit's (maddi#242): {@code build/j2cs/fernflower-tests/src} is a
      * test project. Without the round trip tests, which compile Java and Groovy while they run. A file comparison's
-     * failure is IntelliJ's FileComparisonData too, for its test runner: an interface left out.
+     * failure is IntelliJ's FileComparisonData too, for its test runner: an interface left out. The translated tests are
+     * then run on .NET, and their outcome compared with {@code fernflower-tests.outcome}.
      */
     @Test
     public void tests() throws Exception {
@@ -60,5 +63,7 @@ public class TestJavaToCSharpFernflower {
                 .withMappingText("mapping fernflower\nignore com.intellij.rt.execution.junit.FileComparisonData\n", "fernflower")
                 .run(new JavaToKotlinRatchet.Corpus(c.config(), c.javaInspector(), c.summary(), c.main(), types, List.of(),
                         c.test(), c.junit4(), c.siblings()));
+        Path testData = Corpora.oss("fernflower").requireDir("testData");
+        DotnetTests.run("fernflower-tests", testData, Path.of("src/test/resources/j2cs/fernflower-tests.outcome"));
     }
 }

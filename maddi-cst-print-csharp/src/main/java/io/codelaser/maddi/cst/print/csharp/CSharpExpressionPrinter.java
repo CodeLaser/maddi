@@ -1394,6 +1394,11 @@ public final class CSharpExpressionPrinter {
         return constructorCall(cc, cc.parameterizedType(), q);
     }
 
+    /** {@code value}, a {@code new}, as one of {@code type}: {@code new Dictionary<int, int?>()}. */
+    static OutputBuilder creation(Expression value, ParameterizedType type, Qualification q) {
+        return constructorCall((ConstructorCall) unwrap(value), type, q);
+    }
+
     private static OutputBuilder constructorCall(ConstructorCall cc, ParameterizedType type, Qualification q) {
         return inCall(cc, () -> constructorCallInCall(cc, type, q));
     }
@@ -2406,13 +2411,42 @@ public final class CSharpExpressionPrinter {
         if (i >= method.parameters().size()) return false;
         ParameterizedType t = method.parameters().get(i).parameterizedType();
         if (t == null || t.isTypeParameter() || t.isPrimitiveExcludingVoid()) return false;
-        Stream<MethodInfo> candidates = method.isConstructor() ? method.typeInfo().constructors().stream()
-                : CstQueries.classChain(method.typeInfo()).stream().flatMap(c -> c.methods().stream())
-                .filter(m -> m.name().equals(method.name()));
-        return candidates.anyMatch(m -> m != method && m.parameters().size() == method.parameters().size()
+        return overloads(method).anyMatch(m -> m != method && m.parameters().size() == method.parameters().size()
                                         && m.parameters().get(i).parameterizedType() != null
                                         && !m.parameters().get(i).parameterizedType().isPrimitiveExcludingVoid()
                                         && !t.equals(m.parameters().get(i).parameterizedType()));
+    }
+
+    /** The type that {@code method} is called on, or creates, in the call being printed; null when not known. */
+    private static ParameterizedType receiverType(MethodInfo method) {
+        if (method.isConstructor()) {
+            return CSharpContext.currentCall() instanceof ConstructorCall cc && cc.constructor() == method
+                    ? CSharpContext.created(cc) : null;
+        }
+        MethodCall mc = CALL.get();
+        return mc != null && mc.methodInfo() == method && mc.object() != null ? mc.object().parameterizedType() : null;
+    }
+
+    /**
+     * A boxed value passed to an {@code Object} where another overload, or another constructor, has a primitive:
+     * Java's reference picks the {@code Object} one, the value type C# makes of it the other.
+     */
+    private static boolean unboxingPicksOverload(Expression value, MethodInfo method, int i) {
+        ParameterizedType type = unwrap(value).parameterizedType();
+        ParameterizedType t = parameterType(method, i);
+        if (type == null || !type.isBoxedExcludingVoid() || t == null || !t.isJavaLangObject() || t.arrays() != 0
+            || !CSharpNames.translated(method.typeInfo())) return false;
+        return overloads(method).anyMatch(m -> m != method && m.parameters().size() == method.parameters().size()
+                && m.parameters().get(i).parameterizedType() != null
+                && m.parameters().get(i).parameterizedType().isPrimitiveExcludingVoid()
+                && m.parameters().get(i).parameterizedType().arrays() == 0);
+    }
+
+    /** The methods of {@code method}'s name in its class and superclasses, or the constructors; itself included. */
+    private static Stream<MethodInfo> overloads(MethodInfo method) {
+        return method.isConstructor() ? method.typeInfo().constructors().stream()
+                : CstQueries.classChain(method.typeInfo()).stream().flatMap(c -> c.methods().stream())
+                .filter(m -> m.name().equals(method.name()));
     }
 
     /*
@@ -2482,6 +2516,17 @@ public final class CSharpExpressionPrinter {
         // Marshal(TimeSpan v) of an adapter's XmlAdapter<string, TimeSpan>: the value type
         if (method != null && unboxedValue(value) && CSharpMethodPrinter.plainParameter(method, i)) {
             return unboxCast(CSharpTypeName.argument(value.parameterizedType(), q), value, q);
+        }
+        // Integer.valueOf(i) into an Object where another overload has an int: the int it is in C# would pick that one
+        if (method != null && unboxingPicksOverload(value, method, i)) {
+            return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text("object"))
+                    .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(operand(PrecedenceEnum.UNARY, value, q));
+        }
+        // an Integer that may be null into a T that is int? for this receiver (CSharpNullArguments): as it is
+        if (method != null && unwrap(value).parameterizedType() != null && !(unwrap(value) instanceof NullConstant)
+            && unwrap(value).parameterizedType().isBoxedExcludingVoid()
+            && CSharpNullArguments.nullable(receiverType(method), parameterType(method, i))) {
+            return print(value, q);
         }
         ParameterizedType target = argumentTarget(value, method, i);
         // a constructor's T created as a struct, new Range<DateOnly>(from): the value type, as a type argument is

@@ -385,7 +385,7 @@ public final class CSharpTypeName {
             ParameterizedType a = pt.parameters().get(i);
             boolean unbound = a.wildcard() != null && (a.wildcard().isUnbound() || a.typeInfo() == null && a.typeParameter() == null);
             printed.add(unbound ? rawArgument(t.typeParameters().get(i), q)
-                    : a.wildcard() != null ? argument(a.withWildcard(null), q) : argument(a, q));
+                    : a.wildcard() != null ? argument(a.withWildcard(null), q) : ownArgument(t, i, a, q));
         }
         String name = name(t, q);
         String inner = innerOfGeneric(t, name, printed);
@@ -480,12 +480,18 @@ public final class CSharpTypeName {
     /**
      * {@code o instanceof Pair<?, ?>} in Pair itself (its equals) as {@code o is Pair<A, B>}: C# cannot test against
      * an open generic type, and {@code Pair<object, object>} would not match a {@code Pair<string, int>}. Inside the
-     * class its own type parameters are in scope; other types keep the wildcards as {@code object}.
+     * class its own type parameters are in scope; other types keep the wildcards as {@code object}. The raw
+     * {@code o instanceof Pair} too, in an instance method: a static one may be in the companion class, without them.
      */
     private static ParameterizedType ownTypeArguments(ParameterizedType pt) {
         TypeInfo current = CSharpContext.currentType();
-        if (current == null || pt.arrays() > 0 || !current.equals(pt.typeInfo()) || pt.parameters().isEmpty()
-            || !pt.parameters().stream().allMatch(ParameterizedType::isUnboundWildcard)) return pt;
+        if (current == null || pt.arrays() > 0 || !current.equals(pt.typeInfo())) return pt;
+        if (pt.parameters().isEmpty()) {
+            MethodInfo method = CSharpContext.currentMethod();
+            return method == null || method.isStatic() || !current.equals(method.typeInfo()) ? pt
+                    : current.asParameterizedType();
+        }
+        if (!pt.parameters().stream().allMatch(ParameterizedType::isUnboundWildcard)) return pt;
         return current.asParameterizedType();
     }
 
@@ -581,7 +587,7 @@ public final class CSharpTypeName {
                 // ? extends B of an out parameter is B: C#'s declaration-site variance says what Java's wildcard said
                 printed.add(argument(a.withWildcard(null), q));
             } else {
-                printed.add(argument(a, q));
+                printed.add(ownArgument(typeInfo, i, a, q));
             }
         }
         LibraryMapping.TypeMapping bcl = CSharpContext.libraries().type(CSharpContext.program().libraryType(pt));
@@ -964,6 +970,12 @@ public final class CSharpTypeName {
         ParameterizedType bound = tp.typeBounds().stream().filter(b -> !b.isJavaLangObject()).findFirst().orElse(null);
         if (bound == null || bound.typeInfo() == null || bound.isTypeParameter()) return "object";
         return of(bound.erased(), q, true);
+    }
+
+    /** The {@code i}-th argument of {@code owner}: {@code int?} where the program puts null in it ({@link CSharpNullArguments}). */
+    private static String ownArgument(TypeInfo owner, int i, ParameterizedType a, Qualification q) {
+        String printed = argument(a, q);
+        return !printed.endsWith("?") && CSharpNullArguments.nullable(owner, i, a) ? printed + "?" : printed;
     }
 
     /** A type argument: a boxed type is its value type, {@code List<int>}. */

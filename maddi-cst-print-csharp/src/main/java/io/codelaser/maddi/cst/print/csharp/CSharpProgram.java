@@ -927,6 +927,12 @@ public final class CSharpProgram {
     static final class Memo {
         /** Where nulls reach C#'s value types ({@link CSharpValueNulls}), computed on first use. */
         volatile CSharpValueNulls valueNulls;
+        /** Where nulls reach its references, for the keys of a map ({@link CSharpValueNulls#mayBeNullKey}). */
+        volatile CSharpValueNulls referenceNulls;
+        /** The boxed type arguments that hold null ({@link CSharpNullArguments}). */
+        volatile CSharpNullArguments nullArguments;
+        /** The maps that hold null values, the lists set while iterated ({@link CSharpCollectionUses}). */
+        volatile CSharpCollectionUses collectionUses;
         /** The self-bounded type parameters of a program type ({@link CSharpWildcardInterfaces#removed}). */
         final Map<TypeInfo, List<TypeParameter>> wildcardInterfaces = new ConcurrentHashMap<>();
         /** Whether an inner class takes its enclosing instance ({@link CSharpInner#withOuter}). */

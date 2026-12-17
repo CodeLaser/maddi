@@ -385,4 +385,177 @@ public class TestJavaToCSharpFernflower extends CommonJavaToCSharp {
                 """);
         contains(cs, "this.id = counter++;");
     }
+
+    /** A raw type test in the class itself, its equals: of the class with its own type parameters, as the cast is. */
+    @Test
+    public void rawTypeTestInEquals() {
+        String cs = behaves("Bits", """
+                package a;
+                public class Bits<E> {
+                    private int data;
+                    private E last;
+                    void add(E e) { data |= 1 << e.hashCode(); last = e; }
+                    @Override
+                    public boolean equals(Object o) {
+                        if (o == this) return true;
+                        if (!(o instanceof Bits)) return false;
+                        return data == ((Bits<?>) o).data;
+                    }
+                    boolean same(Object o) { return o instanceof Bits b && b.data == data; }
+                    @Override
+                    public int hashCode() { return data; }
+                    public static void main(String[] args) {
+                        Bits<Integer> a = new Bits<>(), b = new Bits<>();
+                        a.add(1);
+                        System.out.println(a.equals(b) + " " + a.same(b) + " " + a.equals("x"));
+                        b.add(1);
+                        System.out.println(a.equals(b) + " " + a.same(b));
+                    }
+                }
+                """);
+        contains(cs, "if (o is not Bits<E>)");
+    }
+
+    /** A class's Integer type argument that holds null is int?, and a boxed argument keeps Java's overload. */
+    @Test
+    public void nullsAndOverloads() {
+        String cs = behaves("Nulls", """
+                package a;
+                import java.util.*;
+                public class Nulls {
+                    static class Keyed<E, K> {
+                        private final Map<K, Integer> index = new HashMap<>();
+                        private final List<E> list = new ArrayList<>();
+                        void add(E e, K key) { index.put(key, list.size()); list.add(e); }
+                        E put(E e, K key) { return list.set(index.get(key), e); }
+                        E get(K key) { Integer i = index.get(key); return i == null ? null : list.get(i); }
+                        boolean has(K key) { return index.containsKey(key); }
+                    }
+                    static class Constant {
+                        final int at;
+                        final Object value;
+                        Constant(int type, Object value) { this.at = -1; this.value = value; }
+                        Constant(int type, int at) { this.at = at; this.value = null; }
+                        public String toString() { return at + ":" + value; }
+                    }
+                    static class Type {
+                        final Type parent;
+                        Type(Type parent) { this.parent = parent; }
+                        boolean in(Map<Type, Type> map) { return map.containsKey(parent) || map.get(parent) != null; }
+                    }
+                    static Integer common(Integer a, Keyed<Integer, Integer> doms) {
+                        Integer dom = doms.get(a);
+                        return dom == null ? a : dom;
+                    }
+                    public static void main(String[] args) {
+                        Keyed<Integer, Integer> doms = new Keyed<>();
+                        doms.add(null, 5);
+                        doms.add(null, 6);
+                        Integer five = 5;
+                        System.out.println(doms.put(five, 5) + " " + doms.get(5) + " " + (doms.get(6) != null));
+                        System.out.println(common(5, doms) + " " + common(6, doms) + " " + doms.has(7));
+                        System.out.println(new Constant(3, Integer.valueOf(42)) + " " + new Constant(3, 42));
+                        Keyed<String, String> names = new Keyed<>();
+                        System.out.println((names.get(null) == null) + " " + names.has(null));
+                        System.out.println(new Type(null).in(new HashMap<>()));
+                        for (double d : new double[]{1.0E-6, 1.0E-5, -2.5E-7, 1.0E7, 1.2345678E8, 1.0E300, Double.MIN_VALUE,
+                                Double.MAX_VALUE, 1.0E22, 123456789012345680.0, 9.999999999999999E22}) {
+                            System.out.print(d + " ");
+                        }
+                        System.out.println(1.0E-6f + " " + 1.5E10f + " " + Float.MAX_VALUE);
+                    }
+                }
+                """);
+        contains(cs, "var doms = new Keyed<int?, int>();");
+        contains(cs, "new Constant(3, (object) (42))");
+        contains(cs, "var names = new Keyed<string, string>();");
+    }
+
+    /** Java's collections are equal by their elements. */
+    @Test
+    public void collectionEquality() {
+        String cs = behaves("Equality", """
+                package a;
+                import java.util.*;
+                public class Equality {
+                    static class Annotation {
+                        final String name;
+                        final List<String> names;
+                        final Map<String, List<Integer>> values;
+                        Annotation(String name, List<String> names, Map<String, List<Integer>> values) {
+                            this.name = name;
+                            this.names = names;
+                            this.values = values;
+                        }
+                        @Override
+                        public int hashCode() { return Objects.hash(name, names, values); }
+                        @Override
+                        public boolean equals(Object o) {
+                            return o instanceof Annotation a && name.equals(a.name) && names.equals(a.names)
+                                   && Objects.equals(values, a.values);
+                        }
+                    }
+                    static Annotation of(int i) {
+                        Map<String, List<Integer>> values = new HashMap<>();
+                        values.put("v", new ArrayList<>(List.of(i)));
+                        return new Annotation("A", new ArrayList<>(List.of("x", "y")), values);
+                    }
+                    public static void main(String[] args) {
+                        Set<Annotation> set = new HashSet<>(List.of(of(1)));
+                        System.out.println(of(1).equals(of(1)) + " " + of(1).equals(of(2)) + " " + set.contains(of(1)));
+                        Set<Integer> a = new HashSet<>(List.of(1, 2)), b = new TreeSet<>(List.of(2, 1));
+                        Collection<Integer> c = new ArrayList<>(List.of(1, 2));
+                        System.out.println(a.equals(b) + " " + c.equals(a) + " " + a.equals(null) + " " + (a.hashCode() == b.hashCode()));
+                        System.out.println(List.of(1, 2).hashCode() + " " + Float.MIN_VALUE);
+                        int[] x = {1}, y = {1};
+                        System.out.println(x.equals(y));
+                    }
+                }
+                """);
+        contains(cs, "JavaEquality.Equal(names, a.names)");
+    }
+
+    /** Null values of a map, String.hashCode, a record's List component, List.set during a for-each. */
+    @Test
+    public void collectionUses() {
+        String cs = behaves("Uses", """
+                package a;
+                import java.util.*;
+                public class Uses {
+                    private final Map<Integer, Integer> ids = new HashMap<>();
+                    private final List<String> next = new ArrayList<>(List.of("a", "b", "c"));
+                    record Path(String name, List<Integer> steps) {}
+                    record Both<T>(T first, Map<String, T> second) {}
+                    List<String> getNext() { return next; }
+                    void replace(String from, String to) {
+                        for (int i = 0; i < next.size(); i++) if (next.get(i).equals(from)) next.set(i, to);
+                    }
+                    String id(int i) {
+                        if (!ids.containsKey(i)) return "none";
+                        Integer id = ids.get(i);
+                        return id == null ? "null" : "id " + id;
+                    }
+                    public static void main(String[] args) {
+                        Uses u = new Uses();
+                        u.ids.put(1, null);
+                        u.ids.put(2, 0);
+                        System.out.println(u.id(1) + " " + u.id(2) + " " + u.id(3) + " " + u.ids.remove(2) + " " + u.ids.remove(1));
+                        for (String s : u.getNext()) u.replace(s, s + s);
+                        List<String> local = new ArrayList<>(List.of("x", "y"));
+                        int at = 0;
+                        for (String s : local) local.set(at++, s + 1);
+                        System.out.println(u.next + " " + local);
+                        System.out.println(int.class.getName() + " " + void.class.getName());
+                        System.out.println("xxx".hashCode() + " " + "a longer string, which overflows".hashCode());
+                        Path p = new Path("p", new ArrayList<>(List.of(1, 2))), same = new Path("p", List.of(1, 2));
+                        System.out.println(p.equals(same) + " " + p.equals(new Path("p", List.of(1))) + " "
+                                + p.equals(null) + " " + new HashSet<>(List.of(p)).contains(same));
+                        System.out.println(new Both<>(1, new HashMap<>(Map.of("a", 2))).equals(new Both<>(1, Map.of("a", 2))));
+                    }
+                }
+                """);
+        contains(cs, "private readonly IDictionary<int, int?> ids = new Dictionary<int, int?>();");
+        contains(cs, "Next.SetInPlace(i, to)");
+        contains(cs, "JavaString.HashCode(\"xxx\")");
+    }
 }

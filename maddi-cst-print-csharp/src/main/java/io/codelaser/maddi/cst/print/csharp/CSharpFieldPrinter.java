@@ -28,6 +28,7 @@ import io.codelaser.maddi.cst.impl.output.OutputBuilderImpl;
 import io.codelaser.maddi.cst.impl.output.SpaceEnum;
 import io.codelaser.maddi.cst.impl.output.SymbolEnum;
 import io.codelaser.maddi.cst.impl.output.TextImpl;
+import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.print.translate.CstQueries;
 
 /**
@@ -43,7 +44,7 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
             return CSharpContext.scoped(CSharpProgram.NONE, () -> print(q, asParameterInRecordDeclaration));
         }
         String type = CSharpValueNulls.declared(CSharpValueNulls.nullable(fieldInfo), fieldInfo.type(),
-                CSharpTypeName.declared(fieldInfo.type(), CSharpContext.program().readOnly(fieldInfo),
+                CSharpTypeName.declared(CSharpCollectionUses.type(fieldInfo), CSharpContext.program().readOnly(fieldInfo),
                         CSharpContext.program().facts().nullable(fieldInfo), q));
         String name = CSharpNames.field(fieldInfo);
         if (asParameterInRecordDeclaration) return new OutputBuilderImpl().add(new TextImpl(type + " " + name));
@@ -69,8 +70,10 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
                                                           && CSharpContext.hoisted(fieldInfo.owner()) != null
                                                           || CSharpInner.initializedInConstructor(fieldInfo.owner()));
         if (fieldInfo.initializer() != null && !fieldInfo.initializer().isEmpty() && !inConstructor) {
-            b.add(SymbolEnum.assignment("=")).add(CSharpExpressionPrinter.initializer(fieldInfo.initializer(),
-                    CSharpValueNulls.target(fieldInfo.type(), CSharpValueNulls.nullable(fieldInfo)), q));
+            ParameterizedType created = CSharpCollectionUses.created(fieldInfo);
+            b.add(SymbolEnum.assignment("=")).add(created != null
+                    ? CSharpExpressionPrinter.creation(fieldInfo.initializer(), created, q)
+                    : CSharpExpressionPrinter.initializer(fieldInfo.initializer(), CSharpValueNulls.target(fieldInfo.type(), CSharpValueNulls.nullable(fieldInfo)), q));
         }
         return b.add(SymbolEnum.SEMICOLON);
     }

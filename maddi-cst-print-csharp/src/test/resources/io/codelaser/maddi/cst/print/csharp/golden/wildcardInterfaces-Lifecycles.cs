@@ -119,6 +119,8 @@ public sealed class Lifecycles {
     public interface INode2 { int Size(); }
 
     public sealed record Overrides<G>(IDictionary<string, G> Weights) : IOverrides where G : IGrade<G> {
+        public bool Equals(Overrides<G> other) => other is not null && JavaEquality.Equal(Weights, other.Weights);
+        public override int GetHashCode() => HashCode.Combine(JavaEquality.Hash(Weights));
         public override string ToString() => "Overrides[weights=" + JavaString.ValueOf(Weights) + "]";
         IDictionary IOverrides.Weights => (IDictionary) Weights;
     }

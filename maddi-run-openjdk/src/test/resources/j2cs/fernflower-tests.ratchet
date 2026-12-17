@@ -2,8 +2,8 @@
 # as C# and judged by Roslyn (see fernflower.ratchet). Write a better value here in the commit that earns it.
 #
 # 2026-12-17, maddi#242, first record: everything compiles. build/j2cs/fernflower-tests/src is a project for `dotnet
-# test`, with fernflower's testData beside its test assembly; the 41 helper tests pass there. This ratchet compiles, it
-# does not run them.
+# test`, with fernflower's testData beside its test assembly. What they do there is in
+# fernflower-tests.outcome. readonlyFields 491 -> 494: the compatibility library's own.
 types	214
 printerCrashes	0
 syntaxErrors	0
@@ -11,4 +11,4 @@ syntaxCleanFiles	214
 compilingFiles	214
 unmappedJdkUses	0
 errors	0
-readonlyFields	491
+readonlyFields	494

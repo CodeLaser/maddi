@@ -945,6 +945,25 @@ from a map, a stream's collector. A map of a value type (`Map<String, Integer>`,
 answers `null` for an absent key as Java's does: `get` is `GetValueOrNull`, `put`, `remove` and `putIfAbsent` the
 compatibility library's `PutValue`, `RemoveValue` and `PutIfAbsentValue`, each an `int?` (the BCL's would be `0`).
 
+- **Null in a box** (maddi#242). `List<Integer>` is `List<int>`, which holds no null. Two places where the program
+  puts one in are `int?`: a type argument of the program's own generic class (`new Keyed<Integer, String>()` on which
+  `add(null, "k")` is called, or whose result is compared with null: `Keyed<int?, string>` everywhere,
+  `CSharpNullArguments`), and the values of a private map field, created where it is declared and only used by the map's
+  simple methods, on which `put(k, null)` is called (`IDictionary<int, int?>`, `CSharpCollectionUses`). Any other
+  collection of boxes still holds `0` for a null. A null *key*, which .NET's dictionaries throw on, is not found:
+  where the null flow (`CSharpValueNulls.mayBeNullKey`) says one may arrive, `get` is `Get` and `containsKey` `HasKey`.
+- **Equality of collections.** Java's are equal by their elements, .NET's by reference. `list.equals(other)`,
+  `Objects.equals` and `Objects.hash` with a collection argument, and `hashCode()` of one are `JavaEquality.Equal` and
+  `JavaEquality.Hash`; a record with a collection component declares an `Equals` and a `GetHashCode` that use them. A
+  collection reached as an `Object`, or used as a key or an element, still compares by reference.
+- **`List.set` while iterating.** Java's is no structural modification; the setter of .NET's `List` ends a running
+  `foreach`. A `set` in a for-each over the same list, or in a method that its body reaches for a field's list, is
+  `list.SetInPlace(i, x)` (`CSharpCollectionUses`).
+- **`String.hashCode()`**, whose value Java specifies, is `JavaString.HashCode(s)`; in a `hashCode()` method it is
+  `GetHashCode()`, which differs per run. `int.class.getName()` is `"int"`. `String.valueOf` of a double or a float has
+  Java's two digits at least, the nearest ones: `4.9E-324`.
+- **Overloads.** A boxed argument that C# would unbox into another overload is cast: `new Constant(3, (object) 42)`.
+
 - **Hash order.** A `HashMap` or a `HashSet` iterates in an order neither Java nor .NET specifies, and
   they differ: Java's follows the hash buckets, .NET's `Dictionary` the insertions (until a removal frees a slot),
   the compatibility library's `JavaLinkedHashSet`, which a `HashSet` is, the insertions. The translation keeps
@@ -1273,6 +1292,10 @@ then compiles the syntax-clean files together against the BCL and the mappings' 
 the same corpora with the analyses' facts, under C#'s nullable reference types, and hold `nullableWarnings` too. A
 ratchet fails on a regression, and on progress until the better value is written into its file, with a dated note
 of the commit that earned it: the ratchet files are this printer's changelog.
+
+A ratchet says that the translation compiles, not that it does what the Java did. `TestJavaToCSharpFernflower.tests`
+also runs fernflower's translated helper and manual tests with `dotnet test` (`DotnetTests`, maddi#242) and compares
+the outcome with `fernflower-tests.outcome`: how many pass, and the tests that are known to fail, with their cause.
 
 The printer reports every JDK type or member it prints without a BCL counterpart as `UNMAPPED_JDK`. Their count is
 ratcheted, and `build/j2cs/<corpus>/report.txt` lists them by frequency. That list, together with the names and

@@ -50,6 +50,15 @@ public interface IErasureAdapter
 public static class JavaCollections
 {
     /// <summary>
+    /// List.set while the list is iterated: the setter of .NET's List makes the iteration fail, Java's does not.
+    /// </summary>
+    public static void SetInPlace<T>(this IList<T> list, int index, T value)
+    {
+        if (list is List<T> l && (uint)index < (uint)l.Count) CollectionsMarshal.AsSpan(l)[index] = value;
+        else list[index] = value;
+    }
+
+    /// <summary>
     /// Java's unchecked cast of a list to another element type, (List&lt;Entity_&gt;) entities of a List&lt;Object&gt;:
     /// the list itself where it is one of T, as Java's cast holds; else a copy of its elements as T, where .NET's
     /// List&lt;object&gt; is no List&lt;T&gt; (a change to the copy does not reach the list). Null stays null.
@@ -94,15 +103,18 @@ public static class JavaCollections
         return null;
     }
 
+    /// <summary>Map.containsKey of a key that may be null: not there, where a Dictionary throws.</summary>
+    public static bool HasKey<K, V>(this IDictionary<K, V> d, K key) => key is not null && d.ContainsKey(key);
+
     /// <summary>Map.get of a map whose values are a value type: null when the key is absent, as in Java.</summary>
     public static V? GetValueOrNull<K, V>(this IDictionary<K, V> d, K key) where V : struct =>
-        d.TryGetValue(key, out var v) ? v : null;
+        key is not null && d.TryGetValue(key, out var v) ? v : null;
 
     /// <summary>Map.get on the IDictionary interface: the default when the key is absent.</summary>
-    public static V? Get<K, V>(this IDictionary<K, V> d, K key) => d.TryGetValue(key, out var v) ? v : default;
+    public static V? Get<K, V>(this IDictionary<K, V> d, K key) => key is not null && d.TryGetValue(key, out var v) ? v : default;
 
     public static V GetOrDefault<K, V>(this IDictionary<K, V> d, K key, V def) =>
-        d.TryGetValue(key, out var v) ? v : def;
+        key is not null && d.TryGetValue(key, out var v) ? v : def;
 
     /// <summary>
     /// Map.get(Object) with a key of another type than the map's, a VariableMetaModel&lt;S, E, V&gt; for a map of
@@ -1024,6 +1036,14 @@ public static class JavaUnsupported
 /// <summary>Java's String methods that differ from the BCL's.</summary>
 public static class JavaString
 {
+    /// <summary>String.hashCode, whose value Java specifies: s[0]*31^(n-1) + … + s[n-1]. .NET's differs per run.</summary>
+    public static int HashCode(string s)
+    {
+        int hash = 0;
+        foreach (char c in s) hash = unchecked(31 * hash + c);
+        return hash;
+    }
+
     /// <summary>String.getChars: the chars of [srcBegin, srcEnd) into dst at dstBegin.</summary>
     public static void GetChars(string s, int srcBegin, int srcEnd, char[] dst, int dstBegin) =>
         s.CopyTo(srcBegin, dst, dstBegin, srcEnd - srcBegin);
@@ -1213,16 +1233,40 @@ public static class JavaString
             var s = d.ToString("R", CultureInfo.InvariantCulture);
             return s.Contains('.') ? s : s + ".0";
         }
-        var e = d.ToString("E16", CultureInfo.InvariantCulture); // d.dddE+xxx
-        var mantissa = double.Parse(e[..e.IndexOf('E')], CultureInfo.InvariantCulture)
-            .ToString("R", CultureInfo.InvariantCulture);
-        if (!mantissa.Contains('.')) mantissa += ".0";
-        return mantissa + "E" + int.Parse(e[(e.IndexOf('E') + 1)..], CultureInfo.InvariantCulture);
+        // the shortest digits that give d, "1E-06", "12345678" or "1.5E+25", with one of them before the point
+        var r = abs.ToString("R", CultureInfo.InvariantCulture);
+        int at = r.IndexOf('E');
+        int exponent = at < 0 ? 0 : int.Parse(r[(at + 1)..], CultureInfo.InvariantCulture);
+        var plain = at < 0 ? r : r[..at];
+        int point = plain.IndexOf('.');
+        exponent += (point < 0 ? plain.Length : point) - 1;
+        var digits = plain.Replace(".", "");
+        var significant = digits.TrimStart('0');
+        exponent -= digits.Length - significant.Length;
+        significant = significant.TrimEnd('0');
+        if (significant.Length == 1)
+        {
+            // Java has two digits at least, the nearest ones: 4.9E-324, where 5E-324 gives the same double
+            var two = abs.ToString("E1", CultureInfo.InvariantCulture);
+            if (double.Parse(two, CultureInfo.InvariantCulture) == abs)
+            {
+                exponent = int.Parse(two[(two.IndexOf('E') + 1)..], CultureInfo.InvariantCulture);
+                significant = two[2] == '0' ? two[..1] : two[..1] + two[2];
+            }
+        }
+        return (d < 0 ? "-" : "") + significant[0] + "." + (significant.Length > 1 ? significant[1..] : "0") + "E" + exponent;
     }
 
     public static string ValueOf(float f) => float.IsNaN(f) || float.IsInfinity(f) || f == 0
         ? ValueOf((double)f)
-        : ValueOf(double.Parse(f.ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture));
+        : ValueOf(double.Parse(Digits(f), CultureInfo.InvariantCulture));
+
+    /// <summary>The shortest digits that give f, of one digit the nearest two where they do too: 1.4E-45.</summary>
+    private static string Digits(float f)
+    {
+        var two = f.ToString("E1", CultureInfo.InvariantCulture);
+        return float.Parse(two, CultureInfo.InvariantCulture) == f ? two : f.ToString("R", CultureInfo.InvariantCulture);
+    }
 
     /// <summary>%x: a negative number in its own width's two's complement, as Java's (ffffffff for an int's -1).</summary>
     private static string Hex(object? arg) => arg switch
@@ -8032,6 +8076,106 @@ public static class JavaPaths
         var normalized = root + string.Join(separator, names);
         return new FileInfo(normalized.Length == 0 ? "." : normalized);
     }
+}
+
+/// <summary>
+/// The equality of Java's collections, which is of their elements: two lists with the same elements in the same order,
+/// two sets with the same elements, two maps with the same entries. .NET's collections are equal by identity. A
+/// collection whose class overrides Equals has its own; an array is equal by identity, as Java's.
+/// </summary>
+public static class JavaEquality
+{
+    private enum Kind { Other, List, Set, Map }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, Kind> Kinds = new();
+
+    private sealed class Comparer : IEqualityComparer<object>
+    {
+        internal static readonly Comparer Instance = new();
+
+        bool IEqualityComparer<object>.Equals(object? a, object? b) => Equal(a, b);
+
+        int IEqualityComparer<object>.GetHashCode(object o) => Hash(o);
+    }
+
+    /// <summary>a.equals(b), and Objects.equals(a, b), of collections.</summary>
+    public static bool Equal(object? a, object? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null) return false;
+        var kind = KindOf(a);
+        if (kind == Kind.Other) return a.Equals(b);
+        if (kind != KindOf(b)) return false;
+        var x = (System.Collections.IEnumerable)a;
+        var y = (System.Collections.IEnumerable)b;
+        switch (kind)
+        {
+            case Kind.List:
+                return x.Cast<object?>().SequenceEqual(y.Cast<object?>(), Comparer.Instance!);
+            case Kind.Set:
+                return Elements(x).SetEquals(Elements(y));
+            default:
+                var entries = Entries(x);
+                var others = Entries(y);
+                return entries.Count == others.Count
+                    && entries.All(e => others.TryGetValue(e.Key, out var v) && Equal(e.Value, v));
+        }
+    }
+
+    /// <summary>o.hashCode(), the elements' combined as Java's List, Set and Map do; 0 for null.</summary>
+    public static int Hash(object? o)
+    {
+        if (o is null) return 0;
+        unchecked
+        {
+            int hash = 0;
+            switch (KindOf(o))
+            {
+                case Kind.List:
+                    hash = 1;
+                    foreach (var e in (System.Collections.IEnumerable)o) hash = 31 * hash + Hash(e);
+                    return hash;
+                case Kind.Set:
+                    foreach (var e in (System.Collections.IEnumerable)o) hash += Hash(e);
+                    return hash;
+                case Kind.Map:
+                    foreach (var e in Entries((System.Collections.IEnumerable)o)) hash += Hash(e.Key) ^ Hash(e.Value);
+                    return hash;
+                default:
+                    return o.GetHashCode();
+            }
+        }
+    }
+
+    private static readonly object Null = new();
+
+    private static HashSet<object> Elements(System.Collections.IEnumerable set) =>
+        new(set.Cast<object?>().Select(e => e ?? Null), Comparer.Instance);
+
+    private static Dictionary<object, object?> Entries(System.Collections.IEnumerable map)
+    {
+        var entries = new Dictionary<object, object?>(Comparer.Instance);
+        PropertyInfo? key = null, value = null;
+        foreach (var e in map)
+        {
+            if (key?.DeclaringType != e.GetType())
+            {
+                key = e.GetType().GetProperty("Key");
+                value = e.GetType().GetProperty("Value");
+            }
+            entries[key!.GetValue(e) ?? Null] = value!.GetValue(e);
+        }
+        return entries;
+    }
+
+    private static Kind KindOf(object o) => o is string or Array ? Kind.Other : Kinds.GetOrAdd(o.GetType(), type =>
+    {
+        if (type.GetMethod("Equals", new[] { typeof(object) })!.DeclaringType != typeof(object)) return Kind.Other;
+        bool Is(Type generic) => type.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == generic);
+        return Is(typeof(IDictionary<,>)) || Is(typeof(IReadOnlyDictionary<,>)) ? Kind.Map
+            : Is(typeof(ISet<>)) || Is(typeof(IReadOnlySet<>)) ? Kind.Set
+            : Is(typeof(IList<>)) || Is(typeof(IReadOnlyList<>)) ? Kind.List : Kind.Other;
+    });
 }
 
 /// <summary>java.nio.file.FileVisitResult.</summary>
