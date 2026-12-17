@@ -232,6 +232,9 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
         for (DirectiveTree d : node.getDirectives()) {
             visitDirective(d, builder);
         }
+        for (AnnotationTree at : node.getAnnotations()) {
+            builder.addAnnotation(convertAnnotation((JCTree.JCAnnotation) at));
+        }
         ModuleInfo moduleInfo = builder
                 .setOpen(open)
                 .setCompilationUnit(compilationUnit)

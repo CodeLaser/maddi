@@ -1,0 +1,11 @@
+# maddi's own dead-code roots. The engine reads this file itself when it computes the dead-code roots (query.entryPoints,
+# diagnose's deadCode rule, the report tool), over its default-root-rules.yml. Source sets are named as this repository
+# names them; in a project of several repositories (maddi-audit: maddi, maddi-mod, maddi-dist) the engine matches the
+# one set whose name ends in /<name>.
+version: 1
+
+# maddi's published, user-facing artifacts: their public and protected API is used by code outside this repository.
+# maddi-support/main joined 2026-10-16 (Bart).
+librarySets:
+  - maddi-cst-api/main
+  - maddi-support/main
