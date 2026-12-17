@@ -32,7 +32,7 @@ internal interface IMapper<in X> {
 }
 internal sealed class MapperLambda<X, R>(Func<X, R> f) : IMapper<X, R> { public R Map(X x) => f(x); }
 internal sealed class Sentinels<B> {
-    internal ITuple<B> next = (ITuple<B>) Sentinels.EMPTY;
+    internal readonly ITuple<B> next = (ITuple<B>) Sentinels.EMPTY;
     internal Pair<B> None() => (Pair<B>) (object) Sentinels.NONE;
 }
 internal static class Sentinels {

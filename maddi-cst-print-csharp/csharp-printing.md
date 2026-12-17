@@ -314,7 +314,12 @@ implements the interface.
 ### Members
 
 - **Fields.** A static final primitive or String with a constant initializer becomes `const`. Any other final field
-  becomes `readonly`.
+  becomes `readonly`. So does a field that Java does not declare final, when the program assigns it only where C#
+  allows it (`CSharpReadOnlyFields`, maddi#243): in the constructors and initializers of its own class, on `this`, not
+  in a lambda. It is decided on the code, not on the analysis's effective finality, which also counts a private method
+  that only constructors call as construction. Not a `volatile` field, one never assigned or with an annotation other
+  than a nullability one (a framework may set it), one of a class JAXB binds, or one that code outside the program
+  may assign under the policy's `Inheritance`. A C# program's fields stay as it declares them.
 - **Properties.** A getter that only returns a field of its class, of the same type, becomes the property that
   takes the field's place (`CSharpProperties`, whole-program; `Policy.accessors` can keep Java's methods).
   - `getName()`, `isDone()` and `name()` become `Name`, `Done` and `Name`. `x.getName()` becomes `x.Name`, and every

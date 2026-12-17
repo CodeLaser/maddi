@@ -58,7 +58,7 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
             modifiers.append("const ");
         } else {
             if (fieldInfo.isStatic() || fieldInfo.owner().isInterface()) modifiers.append("static ");
-            if (isFinal(fieldInfo)) modifiers.append("readonly ");
+            if (isFinal(fieldInfo) || CSharpContext.program().readOnlyField(fieldInfo)) modifiers.append("readonly ");
             else if (fieldInfo.isVolatile()) modifiers.append("volatile ");
         }
         OutputBuilder b = new OutputBuilderImpl().add(attributes).add(new TextImpl(modifiers + type)).add(SpaceEnum.ONE)

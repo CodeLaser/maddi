@@ -13,7 +13,7 @@ public sealed class Tags {
     }
 
     internal sealed class Uses {
-        private ITag tag = new Tag<string>();
+        private readonly ITag tag = new Tag<string>();
         internal int C() => tag.Size() + tag.ToString().Length;
     }
 }

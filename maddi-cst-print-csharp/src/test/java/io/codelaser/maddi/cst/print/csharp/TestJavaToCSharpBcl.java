@@ -357,7 +357,7 @@ public class TestJavaToCSharpBcl extends CommonJavaToCSharp {
     public void valueReferences() {
         String cs = translate("Config", VALUE_REFERENCES);
         contains(cs, "private Style? style = null;");
-        contains(cs, "private TimeSpan? limit = null;");
+        contains(cs, "private readonly TimeSpan? limit = null;");
         contains(cs, "internal Style? StyleValue() => style ?? Style.Or;");
         contains(cs, "this.style = (style ?? throw new NullReferenceException());");
         contains(cs, "internal bool Unset() => style == null;");

@@ -79,7 +79,7 @@ final class CSharpProperties {
         Set<MethodInfo> referenced = index.referenced();
         // a delegate has no property; an interface's lambda adapter implements its property as one
         Set<TypeInfo> functionalTargets = new HashSet<>(delegates);
-        Set<FieldInfo> written = writtenOutsideConstructors(all);
+        Set<FieldInfo> written = CSharpReadOnlyFields.assignedOutsideConstruction(all, null);
         Map<FieldInfo, Property> properties = new HashMap<>();
         for (TypeInfo t : all) {
             if (!eligibleType(t)) continue;
@@ -149,26 +149,6 @@ final class CSharpProperties {
                 computed.put(m, name);
             }
         }
-    }
-
-    /** The fields assigned anywhere but in their own class's constructors and initializers. */
-    private static Set<FieldInfo> writtenOutsideConstructors(List<TypeInfo> all) {
-        Set<FieldInfo> written = new HashSet<>();
-        for (TypeInfo t : all) {
-            List<MethodInfo> code = new ArrayList<>(t.methods());
-            code.addAll(t.constructors());
-            for (MethodInfo m : code) {
-                if (m.methodBody() == null) continue;
-                m.methodBody().visit((Element e) -> {
-                    if (e instanceof Assignment a && a.variableTarget() instanceof FieldReference fr
-                        && !(m.isConstructor() && fr.fieldInfo().owner().equals(t))) {
-                        written.add(fr.fieldInfo());
-                    }
-                    return true;
-                });
-            }
-        }
-        return written;
     }
 
     /** A class of the program, printed as a class: not an interface, enum, record, anonymous or local type. */

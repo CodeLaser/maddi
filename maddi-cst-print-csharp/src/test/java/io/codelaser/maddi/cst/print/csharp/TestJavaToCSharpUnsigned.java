@@ -84,8 +84,8 @@ public class TestJavaToCSharpUnsigned extends CommonJavaToCSharp {
         cu.setTypes(List.of(bits));
 
         String csharp = translate("bits", List.of(bits));
-        contains(csharp, "public uint mask = 2147483648u;");
-        contains(csharp, "public ulong high = 9223372036854775808ul;");
+        contains(csharp, "public readonly uint mask = 2147483648u;");
+        contains(csharp, "public readonly ulong high = 9223372036854775808ul;");
         contains(csharp, "public byte[] data;");
         contains(csharp, "public uint? maybe;");
         contains(csharp, "public static uint Or(uint a, uint b) => a | b;");
