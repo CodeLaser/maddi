@@ -206,7 +206,7 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
      */
     private static final String READONLY_FIELDS = "readonlyFields";
     private static final Pattern READONLY_FIELD = Pattern.compile(
-            "^\\s*(?:[\\w ]+ )?(?<!ref )readonly (?!struct |record |ref )[^()=]*(?:;| =.*)$", Pattern.MULTILINE);
+            "\\s*(?:[\\w ]+ )?(?<!ref )readonly (?!struct |record |ref )[^()=]*(?:;| =.*)");
 
     /** name -> direction. "=" must not move, "<=" may only go down, ">=" may only go up. */
     private static final Map<String, String> DIRECTION = new LinkedHashMap<>();
@@ -225,7 +225,9 @@ public record JavaToCSharpRatchet(String name, Path ratchetFile, CSharpProgram.P
 
     private static long readonlyFields(List<Path> files) throws IOException {
         long count = 0;
-        for (Path file : files) count += READONLY_FIELD.matcher(Files.readString(file)).results().count();
+        for (Path file : files) {
+            count += Files.readString(file).lines().filter(l -> READONLY_FIELD.matcher(l).matches()).count();
+        }
         return count;
     }
 
