@@ -737,6 +737,28 @@ public class ScanCompilationUnits {
         return classSymbolScanner;
     }
 
+    /**
+     * Give this very type, registered without members, its members -- if this task's javac resolves its name to the
+     * class file the type was loaded from (see {@link ClassSymbolScanner#fromOtherClassFile}).
+     *
+     * @return whether the type is complete now
+     */
+    public boolean completeCompiledType(TypeInfo primaryType) {
+        if (primaryType.hasBeenInspected()) return true;
+        try {
+            TypeElement te = task.getElements().getTypeElement(primaryType.fullyQualifiedName());
+            if (!(te instanceof Symbol.ClassSymbol cs)) return false;
+            cs.complete();
+            if (ClassSymbolScanner.fromOtherClassFile(primaryType, cs)) return false;
+            // its own references to itself and its nested types go by name: the name has to mean this copy again
+            if (classSymbolScanner.lazilyLoadPrimaryTypeFromClassFile(cs) != primaryType) return false;
+            classSymbolScanner.loadType(cs, primaryType, ClassSymbolScanner.LoadMode.COMPLETE);
+            return primaryType.hasBeenInspected();
+        } catch (Symbol.CompletionFailure e) {
+            return false;
+        }
+    }
+
     /** The source set this task was built for, hence the class path it resolves compiled types against. */
     public SourceSet sourceSet() {
         return sourceSet;
@@ -894,6 +916,10 @@ public class ScanCompilationUnits {
                 // ClassSymbolScanner.viaSharedJdk (a type the preload pass touched is registered but not committed)
                 TypeInfo shared = classSymbolScanner.viaSharedJdk(cs);
                 if (shared != null) return shared;
+            }
+            if (pt != null && !pt.hasBeenInspected() && ClassSymbolScanner.fromOtherClassFile(pt, cs)) {
+                // another jar's copy of the class (maddi#246): this task answers with the copy it sees
+                pt = null;
             }
             if (pt == null) {
                 pt = classSymbolScanner.lazilyLoadPrimaryTypeFromClassFile(cs);

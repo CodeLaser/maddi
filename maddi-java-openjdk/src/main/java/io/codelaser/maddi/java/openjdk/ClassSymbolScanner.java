@@ -1352,6 +1352,10 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
 
     private TypeInfo addEnclosedTypeToType(TypeInfo typeInfo, Symbol.ClassSymbol cs, LoadMode loadMode) {
         TypeInfo inMap = getType(cs.fullname.toString());
+        if (inMap == null || !isStub(inMap) && !inMap.primaryType().equals(typeInfo.primaryType())) {
+            // nothing under the name, or the nested type of another jar's copy of the enclosing class (maddi#246)
+            inMap = typeInfo.findSubType(cs.getSimpleName().toString(), false);
+        }
         TypeInfo enclosed;
         if (inMap != null) {
             if (inMap.hasBeenInspected() || loadMode == LoadMode.LAZILY) {
@@ -2845,11 +2849,35 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
         return infoByFqn.typesLoadedForThisSourceSet();
     }
 
+    /**
+     * ⛔ <b>A TYPE IS COMPLETED FROM ITS OWN CLASS FILE ONLY</b> (CodeLaser/maddi#246). One class in two jars has two
+     * TypeInfo objects, and this task's javac sees one of the jars; a lookup by name does not say which. Completing
+     * jar 1's type from jar 2's symbol gave it jar 2's members, or, when those were known already, no members and a
+     * single abstract method owned by jar 2's type (kotlin.jvm.functions.Function0: the stdlib and IntelliJ's util-8).
+     * <p>
+     * Not asked of the JDK, whose class files differ with the release band (see {@link #viaSharedJdk}), nor of a type
+     * that was not loaded from a class file (the Kotlin front end's own shells).
+     */
+    static boolean fromOtherClassFile(TypeInfo typeInfo, Symbol.ClassSymbol cs) {
+        TypeInfo top = typeInfo.primaryType();
+        SourceSet sourceSet = top.compilationUnit().sourceSet();
+        if (sourceSet == null || sourceSet.partOfJdk() || !sourceSet.externalLibrary()) return false;
+        URI uri = top.compilationUnit().uri();
+        if (uri == null || !uri.toString().endsWith(".class")) return false;
+        Symbol.ClassSymbol topCs = primary(cs);
+        return fromClassFile(topCs) && !uri.equals(topCs.classfile.toUri());
+    }
+
     public void commitType(TypeInfo typeInfo) {
         if (!typeInfo.hasBeenInspected()) {
             try {
                 TypeElement typeElement = elements.getTypeElement(typeInfo.fullyQualifiedName());
                 Symbol.ClassSymbol cs = (Symbol.ClassSymbol) typeElement;
+                if (cs != null && fromOtherClassFile(typeInfo, cs)) {
+                    LOGGER.debug("Not completing {} from {}: it was loaded from {}", typeInfo, cs.classfile,
+                            typeInfo.compilationUnit().uri());
+                    return;
+                }
                 loadType(cs, typeInfo, LoadMode.COMPLETE);
             } catch (RuntimeException | AssertionError | StackOverflowError re) {
                 // ⛔ THE THROWABLE GOES IN. Without it the stack is discarded here and never printed anywhere

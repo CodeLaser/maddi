@@ -55,6 +55,15 @@ public class InfoByFqn {
 
     private final Set<TypeInfo> loadedForThisSourceSet = new HashSet<>();
 
+    // For a library type: the source set whose scan loaded it. That set's javac resolves the name to the class file
+    // the type came from, which another set's need not (one class in two jars, CodeLaser/maddi#246). By identity.
+    private final Map<TypeInfo, SourceSet> libraryTypeLoadedBy = new IdentityHashMap<>();
+
+    /** The source set whose scan loaded this library type first, or null when not known. */
+    public synchronized SourceSet loadedBy(TypeInfo libraryType) {
+        return libraryTypeLoadedBy.get(libraryType);
+    }
+
     // The class scanner's "type setup block" (access, type parameters, parent class, interfaces, annotations) must
     // run exactly once per TypeInfo, EVER -- not once per scanner. Each parse() builds a fresh ClassSymbolScanner,
     // but TypeInfo instances (and their still-open builders) are shared through this registry: a type left LAZILY-
@@ -205,6 +214,10 @@ public class InfoByFqn {
                 singleTypeByFqn.put(fqn, typeInfo);
             }
             return;
+        }
+        if (typeInfo.isPrimaryType() && typeInfo.compilationUnit().sourceSet().externalLibrary()
+            && !typeInfo.compilationUnit().sourceSet().partOfJdk()) {
+            libraryTypeLoadedBy.putIfAbsent(typeInfo, sourceSetOfCurrentTask);
         }
         /*
          ⛔ A NAME LIVES IN EXACTLY ONE OF THE TWO MAPS, AND A MULTI LIST NEVER LOSES ANOTHER SET'S COPY. The old code

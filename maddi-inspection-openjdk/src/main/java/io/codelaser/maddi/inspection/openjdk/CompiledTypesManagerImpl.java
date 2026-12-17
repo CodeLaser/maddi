@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiFunction;
+import java.util.function.Predicate;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,6 +38,7 @@ public class CompiledTypesManagerImpl implements CompiledTypesManager {
     // have a javac task for -- in practice the one scanned last -- so in a multi-source-set configuration the
     // answer depended on scan order (see JavaInspectorImpl.unitsForCompiledTypeLoading).
     private BiFunction<String, SourceSet, TypeInfo> lazyLoader;
+    private Predicate<TypeInfo> completer;
 
     // Once the javac AST is dropped (JavaInspectorImpl.invalidateAllSources on a heavy-analysis run, DROP_AST),
     // the lazy loader can no longer serve any compiled type it had not already cached. A getOrLoad miss then
@@ -53,6 +55,11 @@ public class CompiledTypesManagerImpl implements CompiledTypesManager {
     public CompiledTypesManagerImpl(SourceSet javaBase, InfoByFqn infoByFqn) {
         this.javaBase = javaBase;
         this.infoByFqn = infoByFqn;
+    }
+
+    /** Completes one given library type, from its own class file; false when it cannot. See {@link #typeWithMembers}. */
+    public void setCompleter(Predicate<TypeInfo> completer) {
+        this.completer = completer;
     }
 
     public void setLazyLoader(BiFunction<String, SourceSet, TypeInfo> lazyLoader) {
@@ -220,15 +227,24 @@ public class CompiledTypesManagerImpl implements CompiledTypesManager {
 
     @Override
     public TypeInfo typeWithMembers(String fullyQualifiedName, SourceSet sourceSetOfRequest) {
-        TypeInfo typeInfo = type(fullyQualifiedName, sourceSetOfRequest);
+        // asked as a library: that library's own copy, not another jar's class of the same name (maddi#246)
+        TypeInfo own = copyOfLibrary(fullyQualifiedName, sourceSetOfRequest);
+        TypeInfo typeInfo = own != null ? own : type(fullyQualifiedName, sourceSetOfRequest);
         if (typeInfo == null || typeInfo.hasBeenInspected() || lazyLoader == null) return typeInfo;
         // the loader completes a type it finds registered (ScanCompilationUnits.loadCompiledTypeOrNull, LoadMode
         // COMPLETE) and returns the same instance; same monitor as type(), for the same javac thread-hostility
         synchronized (this) {
             if (typeInfo.hasBeenInspected()) return typeInfo;
+            if (completer != null && completer.test(typeInfo)) return typeInfo;
             TypeInfo completed = lazyLoader.apply(fullyQualifiedName, sourceSetOfRequest);
             return completed != null ? completed : typeInfo;
         }
+    }
+
+    private TypeInfo copyOfLibrary(String fullyQualifiedName, SourceSet library) {
+        if (library == null || !library.externalLibrary() || library.partOfJdk()) return null;
+        return infoByFqn.allTypes(fullyQualifiedName).stream()
+                .filter(t -> library.equals(t.compilationUnit().sourceSet())).findFirst().orElse(null);
     }
 
     /** @deprecated renamed to {@link #type(String, SourceSet)}; kept so existing callers keep compiling. */

@@ -361,6 +361,25 @@ public class JavaInspectorImpl implements JavaInspector {
     }
 
     /**
+     * Give a library type that was only touched its members, from the class file it was loaded from. The task scanned
+     * last may see another jar's class of the same name (CodeLaser/maddi#246); the source set whose scan loaded the
+     * type sees this one. JDK types are not handled here: they go through the shared-JDK task.
+     *
+     * @return whether the type is complete now
+     */
+    private boolean completeLibraryType(TypeInfo typeInfo) {
+        TypeInfo primaryType = typeInfo.primaryType();
+        SourceSet library = primaryType.compilationUnit().sourceSet();
+        if (library == null || library.partOfJdk() || !library.externalLibrary()) return false;
+        ScanCompilationUnits units = unitsForCompiledTypeLoading();
+        if (units == null || !units.completeCompiledType(primaryType)) {
+            ScanCompilationUnits loadedBy = unitsForSourceSet(infoByFqn.loadedBy(primaryType));
+            if (loadedBy == null || loadedBy == units || !loadedBy.completeCompiledType(primaryType)) return false;
+        }
+        return typeInfo.hasBeenInspected();
+    }
+
+    /**
      * The census behind the strict-mode audit: a type the requesting source set could NOT resolve, which the
      * fall-back found on another set's class path. Each one is a call site passing a source set that is not the one
      * really asking (in practice {@code mainSources()}), and would become a miss under
@@ -499,6 +518,7 @@ public class JavaInspectorImpl implements JavaInspector {
         this.inputConfiguration = inputConfiguration;
         CompiledTypesManagerImpl ctm = new CompiledTypesManagerImpl(inputConfiguration.javaBase(), infoByFqn);
         ctm.setLazyLoader(this::loadCompiledTypeOrNull); // on-demand bytecode load for getOrLoad misses
+        ctm.setCompleter(this::completeLibraryType);
         compiledTypesManager = ctm;
         runtime = new RuntimeWithCompiledTypesManager(ctm, evalOptions);
         javaBase().computePriorityDependencies();
