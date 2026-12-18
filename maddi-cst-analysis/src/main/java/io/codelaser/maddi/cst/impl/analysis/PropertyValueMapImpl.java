@@ -158,12 +158,6 @@ public class PropertyValueMapImpl implements PropertyValueMap, AnalysisAccessRec
         return v != null;
     }
 
-    @Override
-    public synchronized Value peekForWrite(Property property) {
-        if (AnalysisAccessRecorder.active()) AnalysisAccessRecorder.write(this, property);
-        return get(property);
-    }
-
     /** the current value, without recording the access (AnalysisAccessRecorder's validation) */
     @Override
     public synchronized Value peek(Object property) {

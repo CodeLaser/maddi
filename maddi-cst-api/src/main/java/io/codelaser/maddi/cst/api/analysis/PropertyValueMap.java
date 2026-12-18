@@ -56,15 +56,6 @@ public interface PropertyValueMap {
     <V extends Value> V getOrNull(Property property, Class<? extends V> clazz);
 
     /**
-     * The current value (null when absent), for a caller that reads a slot only to decide how to write it, with a
-     * rule that is idempotent (writing the same value again leaves the slot as the first write did): a link cache
-     * recording counts the slot as an output, checked at its final value, not its old value as an input.
-     */
-    default Value peekForWrite(Property property) {
-        return getOrNull(property, Value.class);
-    }
-
-    /**
      * As getOrNull, for a caller that uses only {@code view.apply(value)} of the result (null when absent): a link
      * cache treats the read as unchanged while that view is. {@code view} must be a constant.
      */
