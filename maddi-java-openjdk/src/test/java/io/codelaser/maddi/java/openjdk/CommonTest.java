@@ -58,6 +58,8 @@ public class CommonTest {
     // to parse against a deliberately partial class path -- the shape that produces javac's unresolved-symbol
     // and unresolved-annotation-element markers, which the default (full test runtime) class path never does.
     protected List<File> classPathOverride = List.of();
+    // what javac reads through; a test can put a file manager of its own around the standard one
+    protected java.util.function.UnaryOperator<javax.tools.JavaFileManager> fileManagerWrapper = fm -> fm;
     // when false, the task runs with -proc:none, as the product does for a project without lombok on its class
     // path. The difference is not cosmetic. Observed 2026-08-23: with the processor configured and one
     // unresolvable annotation in the source set, javac handed the scan a class whose method bodies were not
@@ -166,7 +168,7 @@ public class CommonTest {
                 "--enable-preview", running)
                 : List.of("-proc:none", "--enable-preview", running);
         return (JavacTask) compiler.getTask(
-                null, fm, diagnostics,
+                null, fileManagerWrapper.apply(fm), diagnostics,
                 options,
                 null,
                 compilationUnits

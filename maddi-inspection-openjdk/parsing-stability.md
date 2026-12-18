@@ -144,7 +144,7 @@ In code:
 
 | Symptom | Cause | Action |
 |---|---|---|
-| `IllegalStateException: tree.starImportScope is null` | javac `SharedNameTable` corruption, or concurrent javac | Ensure `-XDuseUnsharedTable=true` is present (it is, in `JavaInspectorImpl`); ensure you parse serially |
+| `IllegalStateException: tree.starImportScope is null` | javac could not list a package (an `IOException` from the file manager), reported "cannot access", and failed later on the unit it left half entered; see `TestUnlistablePackage`. Earlier: `SharedNameTable` corruption, concurrent javac | Read the javac error `ScanCompilationUnits` now puts in the message: it names the package and the `IOException`. Keep `-XDuseUnsharedTable=true`; parse serially |
 | Results differ between two runs | almost always a diff/decoding artifact | re-diff with a consistent XML parser; results are deterministic |
 | Tempted to add `forkEvery = 1` | belief that per-class JVM resets fix flakiness | don't — it doesn't help and is slower; the two rules above are the real fix |
 | Synthetic `arg0, arg1` parameter names | `setParameterNames(true)` not called, or called after loading | call it before the first parse/preload |

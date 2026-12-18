@@ -244,6 +244,23 @@ public class ScanCompilationUnits {
         return preloads;
     }
 
+    /*
+     An exception out of analyze() can hide the error that caused it. "tree.starImportScope is null" is one: a package
+     that cannot be listed (an IOException while javac reads a class path directory or archive) is reported as
+     "cannot access a.b", javac carries on, and a later step trips over the compilation unit that was left half
+     entered. The diagnostics loop below is never reached then, so the error javac did report is added here.
+     */
+    private RuntimeException withErrorsJavacReported(RuntimeException re) {
+        List<String> errors = diagnosticCollector.diagnostics().stream()
+                .filter(md -> md.diagnosticKind() == MaddiDiagnosticCollector.DiagnosticKind.ERROR)
+                .map(md -> md.path() + ":" + md.line() + ":" + md.col() + ": " + md.msg().lines().map(String::strip)
+                        .filter(l -> !l.isEmpty()).collect(Collectors.joining("; ")))
+                .toList();
+        if (errors.isEmpty()) return re;
+        return new IllegalStateException("javac failed on source set " + sourceSet.name()
+                                         + " after reporting " + String.join(" | ", errors), re);
+    }
+
     public Result scan() throws IOException {
         Iterable<? extends CompilationUnitTree> units = task.parse();
         // before anything is attributed or loaded: which files are THIS task's, as opposed to those javac will parse
@@ -264,15 +281,19 @@ public class ScanCompilationUnits {
             built = buildCompilationUnits(units, preScan(units, failures), topLevelClassSymbols, failures);
             interleave.beforeAttribution(sourceSet, new SourceTypes(built.scanners())::declare);
         }
-        if (attributeOwnUnitsOnly) {
-            // see setAttributeOwnUnitsOnly; enter() returns what the task's own units declare
-            List<javax.lang.model.element.Element> own = new ArrayList<>();
-            for (javax.lang.model.element.Element element : ((JavacTaskImpl) task).enter()) {
-                if (element instanceof TypeElement) own.add(element);
+        try {
+            if (attributeOwnUnitsOnly) {
+                // see setAttributeOwnUnitsOnly; enter() returns what the task's own units declare
+                List<javax.lang.model.element.Element> own = new ArrayList<>();
+                for (javax.lang.model.element.Element element : ((JavacTaskImpl) task).enter()) {
+                    if (element instanceof TypeElement) own.add(element);
+                }
+                ((JavacTaskImpl) task).analyze(own);
+            } else {
+                task.analyze();
             }
-            ((JavacTaskImpl) task).analyze(own);
-        } else {
-            task.analyze();
+        } catch (RuntimeException re) {
+            throw withErrorsJavacReported(re);
         }
 
         // path:line:col first, as javac prints it, so that a console links it; javac's message on one line
