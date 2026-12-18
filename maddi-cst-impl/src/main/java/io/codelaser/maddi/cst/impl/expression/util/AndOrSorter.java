@@ -23,6 +23,8 @@ import java.util.stream.Collectors;
 
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.variable.Variable;
+import io.codelaser.maddi.cst.impl.expression.AndImpl;
+import io.codelaser.maddi.cst.impl.expression.OrImpl;
 import io.codelaser.maddi.cst.impl.expression.VariableExpressionImpl;
 import io.codelaser.maddi.cst.impl.expression.eval.EvalSwitches;
 import io.codelaser.maddi.cst.impl.variable.DescendModeEnum;
@@ -48,7 +50,7 @@ public class AndOrSorter {
      */
     private static final EvalSwitches.Gate SORT_KEYS_OFF = EvalSwitches.gate("NOSORTKEYS");
 
-    private record Key(Expression subject, int kind, Expression term) {
+    private record Key(Expression subject, int kind, Expression term, Expression original) {
     }
 
     private static final int KIND_NULL_CHECK = 0;
@@ -68,18 +70,50 @@ public class AndOrSorter {
     };
 
     public static ArrayList<Expression> sort(List<Expression> expressions) {
+        return sort(expressions, true);
+    }
+
+    private static ArrayList<Expression> sort(List<Expression> expressions, boolean sortedForms) {
         if (SORT_KEYS_OFF.get()) return sortByTreeMap(expressions);
         int n = expressions.size();
         Key[] keys = new Key[n];
         for (int i = 0; i < n; i++) {
-            Expression e = expressions.get(i);
+            Expression original = expressions.get(i);
+            Expression e = sortedForms ? sortedForm(original) : original;
             int kind = isNullCheck(e) ? KIND_NULL_CHECK : isMethodCall(e) ? KIND_METHOD_CALL : KIND_OTHER;
-            keys[i] = new Key(objectOfExpression(e), kind, e);
+            keys[i] = new Key(objectOfExpression(e), kind, e, original);
         }
         Arrays.sort(keys, KEY_COMPARATOR); // stable
         ArrayList<Expression> result = new ArrayList<>(n);
-        for (Key key : keys) result.add(key.term);
+        for (Key key : keys) result.add(key.original);
         return result;
+    }
+
+    /*
+     An And or Or whose operands may throw keeps the order they were written in (OperandOrder), so the same condition
+     can come in two orders: null==x||!(x instanceof B) and !(x instanceof B)||null==x. It is sorted as its sorted
+     form, as all of them were before, so that it meets the operands it simplifies with in either order. One level
+     deep: going further costs more than the fixed point can bear on large shared trees (TestEvalBudget).
+     */
+    private static Expression sortedForm(Expression e) {
+        if (e instanceof OrImpl or) {
+            List<Expression> sorted = sortedForms(or.expressions());
+            return sorted == null ? e : new OrImpl(or.comments(), or.source(), or.parameterizedType(), sorted);
+        }
+        if (e instanceof AndImpl and) {
+            List<Expression> sorted = sortedForms(and.expressions());
+            return sorted == null ? e : new AndImpl(and.comments(), and.source(), and.parameterizedType(), sorted);
+        }
+        return e;
+    }
+
+    // null when already sorted
+    private static List<Expression> sortedForms(List<Expression> operands) {
+        List<Expression> sorted = sort(operands, false);
+        for (int i = 0; i < sorted.size(); i++) {
+            if (sorted.get(i) != operands.get(i)) return sorted;
+        }
+        return null;
     }
 
     private static ArrayList<Expression> sortByTreeMap(List<Expression> expressions) {

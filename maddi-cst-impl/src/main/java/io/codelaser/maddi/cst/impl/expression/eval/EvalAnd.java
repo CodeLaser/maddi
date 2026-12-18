@@ -721,19 +721,25 @@ public class EvalAnd {
 
     // a instanceof A && !(a instanceof B)
     // is written as: a instanceof A && (null==a||!(a instanceof B))
+    // null==a || !(a instanceof B), in either order: an Or whose operands may throw keeps the order it was written in
     private InstanceOf isNegationOfInstanceOf(Expression expression) {
         Or or;
-        Equals equals;
-        Negation negation;
-        InstanceOf instance;
-        return expression != null
-               && (or = expression.asInstanceOf(Or.class)) != null
-               && or.expressions().size() == 2
-               && (equals = or.expressions().get(0).asInstanceOf(Equals.class)) != null
-               && equals.lhs().isNullConstant()
-               && (negation = or.expressions().get(1).asInstanceOf(Negation.class)) != null
-               && (instance = negation.expression().asInstanceOf(InstanceOf.class)) != null
-               && instance.expression().equals(equals.rhs()) ? instance : null;
+        if (expression == null || (or = expression.asInstanceOf(Or.class)) == null || or.expressions().size() != 2) {
+            return null;
+        }
+        for (int i = 0; i < 2; i++) {
+            Equals equals;
+            Negation negation;
+            InstanceOf instance;
+            if ((equals = or.expressions().get(i).asInstanceOf(Equals.class)) != null
+                && equals.lhs().isNullConstant()
+                && (negation = or.expressions().get(1 - i).asInstanceOf(Negation.class)) != null
+                && (instance = negation.expression().asInstanceOf(InstanceOf.class)) != null
+                && instance.expression().equals(equals.rhs())) {
+                return instance;
+            }
+        }
+        return null;
     }
 
     private List<Expression> components(Expression value) {

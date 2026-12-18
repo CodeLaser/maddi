@@ -233,18 +233,17 @@ public class EvalOr {
     private R twoAnds(Expression prev, Expression value, ArrayList<Expression> newConcat) {
         if (value instanceof And and2 && and2.expressions().size() == 2
             && prev instanceof And and1 && and1.expressions().size() == 2) {
-            Expression and10 = and1.expressions().get(0);
-            Expression and20 = and2.expressions().get(0);
-            Expression and11 = and1.expressions().get(1);
-            if (and10.equals(and20) && runtime.isNegationOf(and11, and2.expressions().get(1))) {
-                // A && B  ||  A && !B  ==  A
-                newConcat.set(newConcat.size() - 1, and10);
-                return CHANGE;
-            }
-            if (and11.equals(and2.expressions().get(1)) && and10.equals(runtime.negate(and20))) {
-                // A && B  ||  !A && B  ==  B
-                newConcat.set(newConcat.size() - 1, and11);
-                return CHANGE;
+            // A && B  ||  A && !B  ==  A, in either order: an And whose operands may throw keeps the order it was
+            // written in
+            for (int i = 0; i < 2; i++) {
+                for (int j = 0; j < 2; j++) {
+                    Expression common = and1.expressions().get(i);
+                    if (common.equals(and2.expressions().get(j))
+                        && runtime.isNegationOf(and1.expressions().get(1 - i), and2.expressions().get(1 - j))) {
+                        newConcat.set(newConcat.size() - 1, common);
+                        return CHANGE;
+                    }
+                }
             }
         }
         return NO_CHANGE;

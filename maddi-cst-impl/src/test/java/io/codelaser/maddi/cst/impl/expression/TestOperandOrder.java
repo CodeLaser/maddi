@@ -13,7 +13,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import io.codelaser.maddi.cst.api.expression.*;
+import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
+import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.api.variable.DependentVariable;
 
@@ -87,6 +89,49 @@ public class TestOperandOrder extends CommonTest {
         assertEquals("i>=0&&1==arr[i]", and(ge(i, 0), or(compare(i, r.lessOperatorInt(), 0), eq(at(i), 1))).toString());
         assertEquals("i>=0&&1==arr[i]", and(or(compare(i, r.lessOperatorInt(), 0), eq(at(i), 1)), ge(i, 0)).toString(),
                 "the array is read only when i>=0");
+    }
+
+    // td.exception: a field of another object, so reading it may throw, and an Or of two such reads keeps its order
+    private Expression fieldOfOther(String name) {
+        TypeInfo owner = r.newTypeInfo(r.stringTypeInfo(), "TD");
+        FieldInfo fieldInfo = r.newFieldInfo(name, false, r.objectParameterizedType(), owner);
+        Expression td = r.newVariableExpression(createVariable("td", owner.asParameterizedType()));
+        return r.newVariableExpression(r.newFieldReference(fieldInfo, td, r.objectParameterizedType()));
+    }
+
+    // two classes, neither a subtype of the other
+    private ParameterizedType newClass(String name) {
+        TypeInfo typeInfo = r.newTypeInfo(r.stringTypeInfo(), name);
+        typeInfo.builder().setTypeNature(r.typeNatureClass()).setParentClass(r.objectParameterizedType())
+                .setAccess(r.accessPublic()).commit();
+        return typeInfo.asParameterizedType();
+    }
+
+    @DisplayName("the rules that recognize a shape do so whatever the order of its operands")
+    @Test
+    public void shapesInEitherOrder() {
+        Expression x = fieldOfOther("exception");
+        ParameterizedType runtimeException = newClass("RuntimeException");
+        ParameterizedType ioException = newClass("IOException");
+        Expression isRuntime = newInstanceOf(x, runtimeException);
+        Expression isIo = newInstanceOf(x, ioException);
+        Expression nullCheck = r.equals(r.nullConstant(), x);
+        // !(x instanceof IOException) is written null==x||!(x instanceof IOException), and may come in the other order
+        Expression notIo = r.or(nullCheck, r.negate(isIo));
+        Expression notIoSwapped = r.or(r.negate(isIo), nullCheck);
+        assertNotEquals(notIo, notIoSwapped);
+        assertEquals(isRuntime.toString(), and(notIo, isRuntime).toString());
+        assertEquals(isRuntime.toString(), and(notIoSwapped, isRuntime).toString());
+        assertEquals(isRuntime.toString(), and(isRuntime, notIoSwapped).toString());
+        // with an operand between them in the sort: the Or is sorted as its sorted form
+        assertEquals("!a&&" + isRuntime, and(notIoSwapped, r.negate(a), isRuntime).toString());
+        assertEquals("!a&&" + isRuntime, and(notIo, r.negate(a), isRuntime).toString());
+
+        // A&&B || A&&!B is A, with A and B in either order in each And
+        Expression y = fieldOfOther("flag");
+        Expression yIs1 = simplify(eq(y, 1));
+        assertEquals(yIs1.toString(), or(r.and(yIs1, b), r.and(r.negate(b), yIs1)).toString());
+        assertEquals(yIs1.toString(), or(r.and(b, yIs1), r.and(yIs1, r.negate(b))).toString());
     }
 
     // ---- random conditions: where the original has a value, the normal form has the same one
