@@ -183,6 +183,15 @@ public class PropertyValueMapImpl implements PropertyValueMap, AnalysisAccessRec
 
     @SuppressWarnings("unchecked")
     @Override
+    public synchronized <V extends Value> V getOrNullAs(Property property, Class<? extends V> clazz,
+                                                        java.util.function.Function<Object, Object> view) {
+        Value v = get(property);
+        if (AnalysisAccessRecorder.active()) AnalysisAccessRecorder.readAs(this, property, v, view);
+        return (V) v;
+    }
+
+    @SuppressWarnings("unchecked")
+    @Override
     public synchronized <V extends Value> V getOrCreate(Property property, Supplier<V> computeValue) {
         V v = (V) get(property);
         if (v != null) {

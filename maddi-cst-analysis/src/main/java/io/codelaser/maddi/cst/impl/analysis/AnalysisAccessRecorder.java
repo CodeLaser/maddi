@@ -20,6 +20,7 @@ package io.codelaser.maddi.cst.impl.analysis;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.function.Function;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -105,8 +106,35 @@ public final class AnalysisAccessRecorder {
         return same(slot.owner, slot.key, a, b);
     }
 
+    /*
+     A read through a view (readAs): the computation used only view.apply(value) of the slot ('is this type mutable?'),
+     so a later value with the same view is no change for it. One canonical instance per (view, seen): views are
+     constants, their results few, so a recording holds no more than a reference per slot. A raw read of the same
+     slot in the same computation replaces it with the value (raw reads decide).
+     */
+    public record Viewed(Function<Object, Object> view, Object seen) {
+        private static final Map<Viewed, Viewed> CANONICAL = new java.util.concurrent.ConcurrentHashMap<>();
+
+        static Viewed of(Function<Object, Object> view, Object value) {
+            Viewed v = new Viewed(view, view.apply(value));
+            Viewed c = CANONICAL.putIfAbsent(v, v);
+            return c == null ? v : c;
+        }
+
+        boolean sees(Object value) {
+            return Objects.equals(view.apply(value == ABSENT ? null : value), seen);
+        }
+
+        @Override
+        public String toString() {
+            return "seen as " + seen;
+        }
+    }
+
     private static boolean same(Owner owner, Object key, Object a, Object b) {
         if (a == b) return true;
+        if (a instanceof Viewed va) return b instanceof Viewed vb ? va.equals(vb) : va.sees(b);
+        if (b instanceof Viewed vb) return vb.sees(a);
         if (a == ABSENT || b == ABSENT) return false;
         return owner.sameValue(key, a, b);
     }
@@ -171,6 +199,8 @@ public final class AnalysisAccessRecorder {
         private final Map<Slot, Object> writes = new HashMap<>();
         // REPRODUCEDTRACE: where a slot that was read first was then written
         private Map<Slot, String> writeSites;
+        // REPRODUCEDTRACE: where a slot was first read
+        private Map<Slot, String> readSites;
         private String unusable;
         private Object context;
         // filled by stop(): one entry per slot, in parallel (see KEY_INDEX)
@@ -203,6 +233,19 @@ public final class AnalysisAccessRecorder {
             for (int i = 0; i < owners.length; i++) {
                 Object key = keyAt(keys[i]);
                 if (!same(owners[i], key, peek(owners[i], key), values[i])) return keyName(key);
+            }
+            return null;
+        }
+
+        /** diagnostics: the first changed slot as 'key owner: recorded -> now', null as firstChange */
+        public String firstChangeDetail(Object context) {
+            if (unusable != null || !Objects.equals(this.context, context)) return null;
+            for (int i = 0; i < owners.length; i++) {
+                Object key = keyAt(keys[i]);
+                Object now = peek(owners[i], key);
+                if (!same(owners[i], key, now, values[i])) {
+                    return keyName(key) + " " + owners[i] + ": " + values[i] + " -> " + now;
+                }
             }
             return null;
         }
@@ -277,7 +320,27 @@ public final class AnalysisAccessRecorder {
         }
 
         private void read(Slot slot, Object value) {
-            if (!writes.containsKey(slot)) reads.putIfAbsent(slot, value == null ? ABSENT : value);
+            if (writes.containsKey(slot)) return;
+            Object raw = value == null ? ABSENT : value;
+            Object before = reads.putIfAbsent(slot, raw);
+            if (REPRODUCED_TRACE && before == null) {
+                if (readSites == null) readSites = new HashMap<>();
+                readSites.put(slot, callers(AnalysisAccessRecorder.class.getName(), 6));
+            }
+            if (before instanceof Viewed v) {
+                // a raw read decides; the value moved between the two reads when the view no longer agrees
+                if (!v.sees(raw) && unusable == null) unusable = "moved under a view: " + keyName(slot.key);
+                reads.put(slot, raw);
+            }
+        }
+
+        private void readAs(Slot slot, Object value, Function<Object, Object> view) {
+            if (writes.containsKey(slot)) return;
+            Object before = reads.putIfAbsent(slot, Viewed.of(view, value));
+            if (before != null && !(before instanceof Viewed) && !same(slot.owner, slot.key, value == null ? ABSENT : value, before)
+                && unusable == null) {
+                unusable = "moved under a view: " + keyName(slot.key);
+            }
         }
 
         private void freeze() {
@@ -289,7 +352,8 @@ public final class AnalysisAccessRecorder {
                 if (alsoWritten && !same(slot, slot.peek(), then) && unusable == null) {
                     unusable = "reproduced:" + keyName(slot.key);
                     if (REPRODUCED_TRACE) traceReproduced(slot, then, slot.peek(),
-                            writeSites == null ? "?" : writeSites.getOrDefault(slot, "?"));
+                            (writeSites == null ? "?" : writeSites.getOrDefault(slot, "?")) + "\n      read at "
+                            + (readSites == null ? "?" : readSites.getOrDefault(slot, "?")));
                 }
                 list.add(slot);
                 vals.add(then);
@@ -322,6 +386,7 @@ public final class AnalysisAccessRecorder {
             reads.clear();
             writes.clear();
             writeSites = null;
+            readSites = null;
         }
     }
 
@@ -351,12 +416,46 @@ public final class AnalysisAccessRecorder {
         recording.unusable = "abandoned";
     }
 
+    // READSITETRACE=<property key>: count the recorded reads of that property by value and call site (diagnostics)
+    private static final String READ_SITE_TRACE = System.getenv("READSITETRACE");
+    private static final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.LongAdder> READ_SITES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** READSITETRACE: the counts since the last call, "value @ site" to count; empty when the gate is off */
+    public static Map<String, Long> drainReadSites() {
+        Map<String, Long> copy = new HashMap<>();
+        READ_SITES.forEach((k, v) -> copy.put(k, v.sumThenReset()));
+        copy.values().removeIf(v -> v == 0L);
+        return copy;
+    }
+
     /** {@code key} is compared by identity: a constant, such as a {@link Property} */
     public static void read(Owner owner, Object key, Object value) {
         Recording r = CURRENT.get();
         if (r == null) return;
+        if (READ_SITE_TRACE != null && READ_SITE_TRACE.equals(keyName(key))) {
+            READ_SITES.computeIfAbsent((value == null ? "<absent>" : String.valueOf(value)) + " @ "
+                    + callers(AnalysisAccessRecorder.class.getName(), 3),
+                    _ -> new java.util.concurrent.atomic.LongAdder()).increment();
+        }
         Slot slot = new Slot(owner, key);
         for (; r != null; r = r.enclosing) r.read(slot, value);
+    }
+
+    /**
+     * A read of which the computation uses only {@code view.apply(value)} (value null when absent): the slot counts
+     * as unchanged while the view of its value is. {@code view} must be a constant: recordings keep it.
+     */
+    public static void readAs(Owner owner, Object key, Object value, Function<Object, Object> view) {
+        Recording r = CURRENT.get();
+        if (r == null) return;
+        if (READ_SITE_TRACE != null && READ_SITE_TRACE.equals(keyName(key))) {
+            READ_SITES.computeIfAbsent("viewed " + (value == null ? "<absent>" : String.valueOf(value)) + " @ "
+                    + callers(AnalysisAccessRecorder.class.getName(), 3),
+                    _ -> new java.util.concurrent.atomic.LongAdder()).increment();
+        }
+        Slot slot = new Slot(owner, key);
+        for (; r != null; r = r.enclosing) r.readAs(slot, value, view);
     }
 
     public static void write(Owner owner, Object key) {
