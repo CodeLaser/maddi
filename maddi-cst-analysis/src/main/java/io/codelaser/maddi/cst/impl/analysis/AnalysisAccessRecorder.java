@@ -416,12 +416,14 @@ public final class AnalysisAccessRecorder {
         recording.unusable = "abandoned";
     }
 
-    // READSITETRACE=<property key>: count the recorded reads of that property by value and call site (diagnostics)
-    private static final String READ_SITE_TRACE = System.getenv("READSITETRACE");
+    // READSITETRACE=<property key>[,<key>...]: count the recorded reads of those properties by property, value and
+    // call site (diagnostics)
+    private static final java.util.Set<String> READ_SITE_TRACE = System.getenv("READSITETRACE") == null ? null
+            : java.util.Set.of(System.getenv("READSITETRACE").split(","));
     private static final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.LongAdder> READ_SITES =
             new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** READSITETRACE: the counts since the last call, "value @ site" to count; empty when the gate is off */
+    /** READSITETRACE: the counts since the last call, "property value @ site" to count; empty when the gate is off */
     public static Map<String, Long> drainReadSites() {
         Map<String, Long> copy = new HashMap<>();
         READ_SITES.forEach((k, v) -> copy.put(k, v.sumThenReset()));
@@ -433,8 +435,8 @@ public final class AnalysisAccessRecorder {
     public static void read(Owner owner, Object key, Object value) {
         Recording r = CURRENT.get();
         if (r == null) return;
-        if (READ_SITE_TRACE != null && READ_SITE_TRACE.equals(keyName(key))) {
-            READ_SITES.computeIfAbsent((value == null ? "<absent>" : String.valueOf(value)) + " @ "
+        if (READ_SITE_TRACE != null && READ_SITE_TRACE.contains(keyName(key))) {
+            READ_SITES.computeIfAbsent(keyName(key) + " " + (value == null ? "<absent>" : String.valueOf(value)) + " @ "
                     + callers(AnalysisAccessRecorder.class.getName(), 3),
                     _ -> new java.util.concurrent.atomic.LongAdder()).increment();
         }
@@ -449,8 +451,8 @@ public final class AnalysisAccessRecorder {
     public static void readAs(Owner owner, Object key, Object value, Function<Object, Object> view) {
         Recording r = CURRENT.get();
         if (r == null) return;
-        if (READ_SITE_TRACE != null && READ_SITE_TRACE.equals(keyName(key))) {
-            READ_SITES.computeIfAbsent("viewed " + (value == null ? "<absent>" : String.valueOf(value)) + " @ "
+        if (READ_SITE_TRACE != null && READ_SITE_TRACE.contains(keyName(key))) {
+            READ_SITES.computeIfAbsent(keyName(key) + " viewed " + (value == null ? "<absent>" : String.valueOf(value)) + " @ "
                     + callers(AnalysisAccessRecorder.class.getName(), 3),
                     _ -> new java.util.concurrent.atomic.LongAdder()).increment();
         }
