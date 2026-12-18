@@ -207,6 +207,19 @@ public final class AnalysisAccessRecorder {
             return null;
         }
 
+        /** diagnostics: the first changed slot as 'key owner: recorded -> now', null as firstChange */
+        public String firstChangeDetail(Object context) {
+            if (unusable != null || !Objects.equals(this.context, context)) return null;
+            for (int i = 0; i < owners.length; i++) {
+                Object key = keyAt(keys[i]);
+                Object now = peek(owners[i], key);
+                if (!same(owners[i], key, now, values[i])) {
+                    return keyName(key) + " " + owners[i] + ": " + values[i] + " -> " + now;
+                }
+            }
+            return null;
+        }
+
         /** the number of slots kept, after stop() */
         public int size() {
             return owners == null ? 0 : owners.length;
