@@ -199,6 +199,8 @@ public final class AnalysisAccessRecorder {
         private final Map<Slot, Object> writes = new HashMap<>();
         // REPRODUCEDTRACE: where a slot that was read first was then written
         private Map<Slot, String> writeSites;
+        // REPRODUCEDTRACE: where a slot was first read
+        private Map<Slot, String> readSites;
         private String unusable;
         private Object context;
         // filled by stop(): one entry per slot, in parallel (see KEY_INDEX)
@@ -321,6 +323,10 @@ public final class AnalysisAccessRecorder {
             if (writes.containsKey(slot)) return;
             Object raw = value == null ? ABSENT : value;
             Object before = reads.putIfAbsent(slot, raw);
+            if (REPRODUCED_TRACE && before == null) {
+                if (readSites == null) readSites = new HashMap<>();
+                readSites.put(slot, callers(AnalysisAccessRecorder.class.getName(), 6));
+            }
             if (before instanceof Viewed v) {
                 // a raw read decides; the value moved between the two reads when the view no longer agrees
                 if (!v.sees(raw) && unusable == null) unusable = "moved under a view: " + keyName(slot.key);
@@ -346,7 +352,8 @@ public final class AnalysisAccessRecorder {
                 if (alsoWritten && !same(slot, slot.peek(), then) && unusable == null) {
                     unusable = "reproduced:" + keyName(slot.key);
                     if (REPRODUCED_TRACE) traceReproduced(slot, then, slot.peek(),
-                            writeSites == null ? "?" : writeSites.getOrDefault(slot, "?"));
+                            (writeSites == null ? "?" : writeSites.getOrDefault(slot, "?")) + "\n      read at "
+                            + (readSites == null ? "?" : readSites.getOrDefault(slot, "?")));
                 }
                 list.add(slot);
                 vals.add(then);
@@ -379,6 +386,7 @@ public final class AnalysisAccessRecorder {
             reads.clear();
             writes.clear();
             writeSites = null;
+            readSites = null;
         }
     }
 
