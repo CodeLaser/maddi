@@ -364,10 +364,28 @@ public final class AnalysisAccessRecorder {
         recording.unusable = "abandoned";
     }
 
+    // READSITETRACE=<property key>: count the recorded reads of that property by value and call site (diagnostics)
+    private static final String READ_SITE_TRACE = System.getenv("READSITETRACE");
+    private static final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.LongAdder> READ_SITES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** READSITETRACE: the counts since the last call, "value @ site" to count; empty when the gate is off */
+    public static Map<String, Long> drainReadSites() {
+        Map<String, Long> copy = new HashMap<>();
+        READ_SITES.forEach((k, v) -> copy.put(k, v.sumThenReset()));
+        copy.values().removeIf(v -> v == 0L);
+        return copy;
+    }
+
     /** {@code key} is compared by identity: a constant, such as a {@link Property} */
     public static void read(Owner owner, Object key, Object value) {
         Recording r = CURRENT.get();
         if (r == null) return;
+        if (READ_SITE_TRACE != null && READ_SITE_TRACE.equals(keyName(key))) {
+            READ_SITES.computeIfAbsent((value == null ? "<absent>" : String.valueOf(value)) + " @ "
+                    + callers(AnalysisAccessRecorder.class.getName(), 3),
+                    _ -> new java.util.concurrent.atomic.LongAdder()).increment();
+        }
         Slot slot = new Slot(owner, key);
         for (; r != null; r = r.enclosing) r.read(slot, value);
     }
