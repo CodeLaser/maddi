@@ -2071,7 +2071,8 @@ public class JavaUtil {
         Date$(@NotNull String s) { }
         //override from java.lang.Object
         //@Immutable(hc=true)[T] @Independent(hc=true)[T]
-        protected Object clone() { return null; }
+        // copies this, and gives the copy its own copy of the internal calendar field; this is only read
+        @NotModified protected Object clone() { return null; }
         static long UTC(int year, int month, int date, int hrs, int min, int sec) { return 0L; }
         static long parse(@NotNull String s) { return 0L; }
         @NotModified int getYear() { return 0; }

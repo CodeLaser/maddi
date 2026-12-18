@@ -17,6 +17,9 @@
 
 package io.codelaser.maddi.aapi.archive.jdk;
 
+import java.util.Date;
+
+import io.codelaser.maddi.annotation.Independent;
 import io.codelaser.maddi.annotation.NotModified;
 
 /*
@@ -24,6 +27,14 @@ import io.codelaser.maddi.annotation.NotModified;
  */
 public class JavaText {
     public static final String PACKAGE_NAME = "java.text";
+
+    //public abstract class java.text.DateFormat extends java.text.Format
+    class DateFormat$ {
+        // final here, so also the method a SimpleDateFormat call reaches. SimpleDateFormat reads the date
+        // (calendar.setTime(date)) and writes its own calendar field: the formatter stays modified. The date is not
+        // kept: independent, or the formatter's modification would be the date's (as for Calendar.setTime)
+        String format(@NotModified @Independent Date date) { return null; }
+    }
 
     //public class java.text.MessageFormat extends java.text.Format
     class MessageFormat$ {
