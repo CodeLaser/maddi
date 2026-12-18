@@ -243,6 +243,9 @@ public interface ParameterizedType {
      *
      * @return empty for every type that is not a union
      */
+    // TRUSTED LEAF, as parameters(): List.copyOf-backed in ParameterizedTypeImpl's constructor, so the list shares
+    // only hidden content -- a fact the analyzer cannot compute from the declared java.util.List.
+    @Independent(hc = true)
     default List<ParameterizedType> alternatives() {
         return List.of();
     }
