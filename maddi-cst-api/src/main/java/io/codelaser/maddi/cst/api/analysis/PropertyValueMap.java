@@ -55,6 +55,15 @@ public interface PropertyValueMap {
 
     <V extends Value> V getOrNull(Property property, Class<? extends V> clazz);
 
+    /**
+     * As getOrNull, for a caller that uses only {@code view.apply(value)} of the result (null when absent): a link
+     * cache treats the read as unchanged while that view is. {@code view} must be a constant.
+     */
+    default <V extends Value> V getOrNullAs(Property property, Class<? extends V> clazz,
+                                            java.util.function.Function<Object, Object> view) {
+        return getOrNull(property, clazz);
+    }
+
     <V extends Value> V getOrCreate(Property property, Supplier<V> createDefaultValue);
 
     boolean haveAnalyzedValueFor(Property property);
