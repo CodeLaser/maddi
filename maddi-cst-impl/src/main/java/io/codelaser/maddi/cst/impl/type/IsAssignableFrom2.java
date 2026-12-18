@@ -52,6 +52,17 @@ public record IsAssignableFrom2(Predefined runtime) {
         Pair key = new Pair(to, from);
         if (!visitedNotNull.add(key)) return true;
         try {
+            /*
+             Before everything else: a union's other parts are its common supertype, which would accept too much as a
+             target and decide too little as a source. A union is assignable to a type when every alternative is;
+             a union accepts what any alternative accepts (#258). The dual of typeIntersection below.
+             */
+            if (from.isUnionType() && from.arrays() == 0) {
+                return from.alternatives().stream().allMatch(a -> test(to, a, visitedNotNull));
+            }
+            if (to.isUnionType() && to.arrays() == 0) {
+                return to.alternatives().stream().anyMatch(a -> test(a, from, visitedNotNull));
+            }
             if (testBoxUnbox(to, from, visitedNotNull)) return true;
             if (testArrayAssignability(to, from, visitedNotNull)) return true;
             if (testHierarchy(to, from, visitedNotNull)) return true;

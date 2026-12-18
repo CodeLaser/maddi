@@ -234,6 +234,23 @@ public interface ParameterizedType {
 
     int numericIsAssignableFrom(Predefined runtime, ParameterizedType other);
 
+    /**
+     * A union type {@code A | B} (#258): the alternatives, in the order written, without duplicates, nested unions
+     * or null (a null alternative makes the union {@link NullableState#NULLABLE}). Every other part of a union is
+     * its common supertype, so code that does not ask sees that supertype, as for a Java multi-catch variable:
+     * {@link #typeInfo()}, {@link #parameters()}, {@link #bestTypeInfo()}, and {@link #isIntersectionType()} when the
+     * common supertype is one. {@link #erased()} drops the alternatives. Equality ignores their order.
+     *
+     * @return empty for every type that is not a union
+     */
+    default List<ParameterizedType> alternatives() {
+        return List.of();
+    }
+
+    default boolean isUnionType() {
+        return !alternatives().isEmpty();
+    }
+
     default boolean isIntersectionType() {
         return !parameters().isEmpty() && typeInfo() == null
                && (typeParameter() == null || wildcard() != null && wildcard().isExtendsIntersection());

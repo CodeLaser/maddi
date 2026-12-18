@@ -71,6 +71,12 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     private final ParameterizedType component;
     // C#'s pointer levels, before the arrays (pointers()); 0 for every other type
     private final int pointers;
+    /*
+     A union type's alternatives (#258), in the order written, normalized by union(): flattened, no duplicates, no
+     null alternative, at least two. Empty for every other type. Every other part of a union is its common supertype,
+     so code that does not ask isUnionType() sees that supertype, conservatively, as for a Java multi-catch variable.
+     */
+    private final List<ParameterizedType> alternatives;
     // hashCode(), cached once every part of it is final (hashStable()); String.hash's race-safe scheme
     @IgnoreModifications
     private int hash;
@@ -133,7 +139,7 @@ public class ParameterizedTypeImpl implements ParameterizedType {
                                  Wildcard wildcard,
                                  NullableState nullable,
                                  List<AnnotationExpression> annotations) {
-        this(typeInfo, typeParameter, parameters, arrays, wildcard, nullable, annotations, null, 0);
+        this(typeInfo, typeParameter, parameters, arrays, wildcard, nullable, annotations, null, 0, List.of());
     }
 
     private ParameterizedTypeImpl(TypeInfo typeInfo,
@@ -144,8 +150,10 @@ public class ParameterizedTypeImpl implements ParameterizedType {
                                   NullableState nullable,
                                   List<AnnotationExpression> annotations,
                                   ParameterizedType component,
-                                  int pointers) {
+                                  int pointers,
+                                  List<ParameterizedType> alternatives) {
         assert pointers >= 0;
+        this.alternatives = List.copyOf(alternatives);
         this.component = component;
         this.pointers = pointers;
         this.annotations = List.copyOf(annotations);
@@ -167,7 +175,7 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     public ParameterizedType withNullable(NullableState nullable) {
         if (this.nullable == nullable) return this;
         return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard, nullable,
-                annotations, component, pointers);
+                annotations, component, pointers, alternatives);
     }
 
     @Override
@@ -180,7 +188,7 @@ public class ParameterizedTypeImpl implements ParameterizedType {
         if (this.pointers == pointers) return this;
         assert pointers >= 0;
         return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard, nullable,
-                annotations, component, pointers);
+                annotations, component, pointers, alternatives);
     }
 
     // no array and no pointer: what the predicates of a single type (isInt(), isPrimitiveExcludingVoid()) need
@@ -201,7 +209,7 @@ public class ParameterizedTypeImpl implements ParameterizedType {
         ParameterizedType c = componentType.equals(plain) ? null : componentType;
         if (Objects.equals(c, component)) return this;
         return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard, nullable,
-                annotations, c, pointers);
+                annotations, c, pointers, alternatives);
     }
 
     @Override
@@ -213,7 +221,7 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     public ParameterizedType withAnnotations(List<AnnotationExpression> annotations) {
         if (this.annotations.equals(annotations)) return this;
         return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard, nullable,
-                annotations, component, pointers);
+                annotations, component, pointers, alternatives);
     }
 
     @Override
@@ -229,7 +237,14 @@ public class ParameterizedTypeImpl implements ParameterizedType {
                && Objects.equals(parameters, that.parameters)
                && nullable == that.nullable
                && Objects.equals(annotations, that.annotations)
-               && Objects.equals(component, that.component);
+               && Objects.equals(component, that.component)
+               && sameAlternatives(alternatives, that.alternatives);
+    }
+
+    // the order of a union's alternatives is not part of its identity: A | B equals B | A (#258)
+    private static boolean sameAlternatives(List<ParameterizedType> a1, List<ParameterizedType> a2) {
+        if (a1.size() != a2.size()) return false;
+        return a1.equals(a2) || new HashSet<>(a1).equals(new HashSet<>(a2));
     }
 
     @Override
@@ -263,6 +278,12 @@ public class ParameterizedTypeImpl implements ParameterizedType {
         h = 31 * h + parameters.hashCode();
         // only where there are pointers: every other type's hash stays what it was
         if (pointers != 0) h = 31 * h + pointers;
+        // only for a union, and independent of the order of its alternatives
+        if (!alternatives.isEmpty()) {
+            int ha = 0;
+            for (ParameterizedType a : alternatives) ha += a.hashCode();
+            h = 31 * h + ha;
+        }
         if (hashParts()) {
             if (h == 0) hashIsZero = true;
             else hash = h;
@@ -278,6 +299,9 @@ public class ParameterizedTypeImpl implements ParameterizedType {
         if (typeParameter != null && !(typeParameter instanceof TypeParameterImpl tp && tp.hashStable())) return false;
         for (ParameterizedType p : parameters) {
             if (!(p instanceof ParameterizedTypeImpl pti && pti.hashStable())) return false;
+        }
+        for (ParameterizedType a : alternatives) {
+            if (!(a instanceof ParameterizedTypeImpl pti && pti.hashStable())) return false;
         }
         return true;
     }
@@ -381,6 +405,13 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     public Stream<Element.TypeReference> typesReferenced(Element.TypeReferenceNature typeReferenceNature,
                                                          DetailedSources detailedSources,
                                                          Set<TypeParameter> visited) {
+        if (!alternatives.isEmpty()) {
+            // a union: its common supertype, which a printer may write instead, and each alternative
+            ParameterizedType common = withAlternatives(List.of());
+            return Stream.concat(common.typesReferenced(typeReferenceNature, detailedSources, visited),
+                    alternatives.stream().flatMap(a -> a.typesReferenced(typeReferenceNature, detailedSources,
+                            visited)));
+        }
         if (typeInfo != null) {
             TypeInfo qualifier = detailedSources != null && typeReferenceNature.isExplicit()
                     ? detailedSources.qualifier(typeInfo) : typeInfo;
@@ -432,9 +463,9 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     // FIXME add runtime, so that we can inject JLO; and update
     @Override
     public ParameterizedType erased() {
-        if (arrays == 0 && wildcard == null && parameters.isEmpty()) return this;
+        if (arrays == 0 && wildcard == null && parameters.isEmpty() && alternatives.isEmpty()) return this;
         return new ParameterizedTypeImpl(typeInfo, typeParameter, List.of(), arrays, null,
-                NullableState.UNSPECIFIED, List.of(), null, pointers);
+                NullableState.UNSPECIFIED, List.of(), null, pointers, List.of());
     }
 
     @Override
@@ -446,9 +477,9 @@ public class ParameterizedTypeImpl implements ParameterizedType {
             return first.erasedForFQN().copyWithArrays(arrays);
         }
         // simple type
-        if (arrays == 0 && wildcard == null && parameters.isEmpty()) return this;
+        if (arrays == 0 && wildcard == null && parameters.isEmpty() && alternatives.isEmpty()) return this;
         return new ParameterizedTypeImpl(typeInfo, null, List.of(), arrays, null,
-                NullableState.UNSPECIFIED, List.of(), null, pointers);
+                NullableState.UNSPECIFIED, List.of(), null, pointers, List.of());
     }
 
     @Override
@@ -467,20 +498,20 @@ public class ParameterizedTypeImpl implements ParameterizedType {
         if (arrays == this.arrays) return this;
         assert arrays >= 0;
         return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard,
-                nullable, annotations, null, pointers);
+                nullable, annotations, null, pointers, alternatives);
     }
 
     @Override
     public ParameterizedType copyWithOneFewerArrays() {
         assert arrays > 0;
         return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays - 1, wildcard,
-                NullableState.UNSPECIFIED, List.of(), null, pointers);
+                NullableState.UNSPECIFIED, List.of(), null, pointers, alternatives);
     }
 
     @Override
     public ParameterizedType copyWithOneMoreArray() {
         return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays + 1, wildcard,
-                NullableState.UNSPECIFIED, List.of(), null, pointers);
+                NullableState.UNSPECIFIED, List.of(), null, pointers, alternatives);
     }
 
     @Override
@@ -495,13 +526,13 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     public ParameterizedType copyWithFewerArrays(int n) {
         assert arrays >= n;
         return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays - n, wildcard,
-                NullableState.UNSPECIFIED, List.of(), null, pointers);
+                NullableState.UNSPECIFIED, List.of(), null, pointers, alternatives);
     }
 
     @Override
     public ParameterizedType copyWithoutArrays() {
         return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, 0, wildcard,
-                NullableState.UNSPECIFIED, List.of(), null, pointers);
+                NullableState.UNSPECIFIED, List.of(), null, pointers, alternatives);
     }
 
     @Override
@@ -845,6 +876,59 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     }
 
     @Override
+    public boolean isUnionType() {
+        return !alternatives.isEmpty();
+    }
+
+    @Override
+    public List<ParameterizedType> alternatives() {
+        return alternatives;
+    }
+
+    // this type with other alternatives; an empty list gives the common supertype alone
+    ParameterizedType withAlternatives(List<ParameterizedType> alternatives) {
+        if (this.alternatives.equals(alternatives)) return this;
+        return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard, nullable,
+                annotations, component, pointers, alternatives);
+    }
+
+    /**
+     * A union type {@code A | B} (#258). Normalized: nested unions are flattened, duplicates dropped, a null
+     * alternative makes the union {@link NullableState#NULLABLE} rather than being one, and a single remaining
+     * alternative is that type itself. Every part but the alternatives is {@code commonSupertype}'s, typically
+     * {@code runtime.commonType} of the alternatives: code that does not ask {@link #isUnionType()} sees that
+     * supertype.
+     */
+    public static ParameterizedType union(List<ParameterizedType> alternatives,
+                                          java.util.function.BinaryOperator<ParameterizedType> commonType) {
+        LinkedHashSet<ParameterizedType> flat = new LinkedHashSet<>();
+        boolean nullable = false;
+        for (ParameterizedType a : alternatives) {
+            if (a.isTypeOfNullConstant()) {
+                nullable = true;
+            } else if (a.isUnionType()) {
+                flat.addAll(a.alternatives());
+                if (a.nullable() == NullableState.NULLABLE) nullable = true;
+            } else {
+                flat.add(a);
+            }
+        }
+        if (flat.isEmpty()) throw new IllegalArgumentException("A union needs at least one alternative besides null");
+        List<ParameterizedType> list = List.copyOf(flat);
+        ParameterizedType result;
+        if (list.size() == 1) {
+            result = list.getFirst();
+        } else {
+            ParameterizedType common = list.stream().map(a -> (ParameterizedType) ((ParameterizedTypeImpl) a)
+                    .withAlternatives(List.of())).reduce(commonType).orElseThrow();
+            ParameterizedTypeImpl c = (ParameterizedTypeImpl) common;
+            result = new ParameterizedTypeImpl(c.typeInfo, c.typeParameter, c.parameters, c.arrays, c.wildcard,
+                    c.nullable, List.of(), null, c.pointers, list);
+        }
+        return nullable ? result.withNullable(NullableState.NULLABLE) : result;
+    }
+
+    @Override
     public String toString() {
         return (typeInfo != null ? "Type " : typeParameter != null ? "Type param " : "") + detailedString();
     }
@@ -936,6 +1020,13 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     @Override
     public ParameterizedType applyTranslation(PredefinedWithoutParameterizedType predefined,
                                               Map<NamedType, ParameterizedType> translate) {
+        if (!alternatives.isEmpty()) {
+            // a union: its common supertype and each alternative (#258)
+            ParameterizedType common = withAlternatives(List.of()).applyTranslation(predefined, translate);
+            List<ParameterizedType> translatedAlternatives = alternatives.stream()
+                    .map(a -> a.applyTranslation(predefined, translate)).toList();
+            return ((ParameterizedTypeImpl) common).withAlternatives(translatedAlternatives);
+        }
         Map<NamedType, ParameterizedType> translateExpanded = expandSToU(translate);
         ParameterizedType translated = applyTranslation(predefined, translateExpanded, new HashSet<>());
         TypeParameter ttp = translated.typeParameter();
@@ -1032,7 +1123,7 @@ public class ParameterizedTypeImpl implements ParameterizedType {
             throw new UnsupportedOperationException("? input " + stablePt + " has no type");
         }
         return new ParameterizedTypeImpl(stablePt.typeInfo(), null, recursivelyMappedParameters, arrays, wildcard,
-                NullableState.UNSPECIFIED, List.of(), null, pointers);
+                NullableState.UNSPECIFIED, List.of(), null, pointers, List.of());
     }
 
     private static ParameterizedType selfReference(PredefinedWithoutParameterizedType primitives, Map<NamedType, ParameterizedType> translate, ParameterizedType pt, ParameterizedType newPt) {
@@ -1079,12 +1170,14 @@ public class ParameterizedTypeImpl implements ParameterizedType {
                 .map(ae -> (AnnotationExpression) ae.rewire(infoMap)).toList();
         ParameterizedType rewiredComponent = component == null ? null
                 : component.rewire(infoMap, rewiredTypeParameters);
+        List<ParameterizedType> rewiredAlternatives = alternatives.isEmpty() ? alternatives : alternatives.stream()
+                .map(a -> a.rewire(infoMap, rewiredTypeParameters)).toList();
         if (typeInfo != null) {
             TypeInfo rewired = infoMap.typeInfo(typeInfo);
             List<ParameterizedType> rewiredParameters = parameters.stream()
                     .map(pt -> pt.rewire(infoMap, rewiredTypeParameters)).toList();
             return new ParameterizedTypeImpl(rewired, null, rewiredParameters, arrays, wildcard, nullable,
-                    rewiredAnnotations, rewiredComponent, pointers);
+                    rewiredAnnotations, rewiredComponent, pointers, rewiredAlternatives);
         }
         if (typeParameter != null) {
             assert parameters.isEmpty();
@@ -1099,7 +1192,14 @@ public class ParameterizedTypeImpl implements ParameterizedType {
             TypeParameter rewiredTp = Objects.requireNonNullElseGet(rewiredTypeParameters.get(typeParameter),
                     () -> typeParameter.rewire(infoMap, rewiredTypeParameters));
             return new ParameterizedTypeImpl(null, rewiredTp, List.of(), arrays, wildcard, nullable,
-                    rewiredAnnotations, rewiredComponent, pointers);
+                    rewiredAnnotations, rewiredComponent, pointers, rewiredAlternatives);
+        }
+        if (!alternatives.isEmpty()) {
+            // a union whose common supertype is an intersection: rewire both
+            List<ParameterizedType> rewiredParameters = parameters.stream()
+                    .map(pt -> pt.rewire(infoMap, rewiredTypeParameters)).toList();
+            return new ParameterizedTypeImpl(null, null, rewiredParameters, arrays, wildcard, nullable,
+                    rewiredAnnotations, rewiredComponent, pointers, rewiredAlternatives);
         }
         return this;
     }
@@ -1117,13 +1217,13 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     @Override
     public ParameterizedType withWildcard(Wildcard wildcard) {
         return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard,
-                nullable, annotations, null, pointers);
+                nullable, annotations, null, pointers, alternatives);
     }
 
     @Override
     public ParameterizedType withParameters(List<ParameterizedType> parameters) {
         return new ParameterizedTypeImpl(typeInfo, typeParameter, parameters, arrays, wildcard,
-                nullable, annotations, null, pointers);
+                nullable, annotations, null, pointers, alternatives);
     }
 
     @Override
@@ -1206,7 +1306,7 @@ public class ParameterizedTypeImpl implements ParameterizedType {
     @Override
     public ParameterizedType replaceTypeParameter(TypeParameter oldTp, TypeParameter newPt) {
         if (oldTp.equals(typeParameter)) return new ParameterizedTypeImpl(null, newPt, List.of(), arrays, null,
-                NullableState.UNSPECIFIED, List.of(), null, pointers);
+                NullableState.UNSPECIFIED, List.of(), null, pointers, List.of());
         if (!parameters.isEmpty()) {
             return withParameters(parameters.stream().map(pt -> pt.replaceTypeParameter(oldTp, newPt)).toList());
         }

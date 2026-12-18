@@ -214,6 +214,19 @@ public interface DetailedSources {
     Object INDEX_ACCESS = new Object();
     /** A non-null assertion (e.g. Kotlin {@code a!!}) on the asserted expression. */
     Object NON_NULL_ASSERTION = new Object();
+    /**
+     * A member of a union written as a member of the union, {@code x.name} of an {@code x: A | B} (maddi#258), on what
+     * it expands to: the {@code InlineConditional} {@code x instanceof A a ? a.name : ((B) x).name}, or, for an
+     * assignment {@code x.name = v}, the {@code IfElseStatement}. A printer of the language writes {@code x.name}
+     * again. The value is the position of the member's name.
+     */
+    Object UNION_MEMBER = new Object();
+    /**
+     * A member of one part of an intersection written as a member of the intersection, {@code x.name} of an
+     * {@code x: A & B} (maddi#258), on the cast it expands to, {@code ((A) x).name}. A printer of the language leaves
+     * the cast out again. The value is the position of the member's name.
+     */
+    Object INTERSECTION_MEMBER = new Object();
 
     /**
      * Returns the single {@link Source} associated with {@code object}, or {@code null} if absent.

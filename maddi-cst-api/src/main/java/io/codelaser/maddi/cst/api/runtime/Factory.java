@@ -416,6 +416,17 @@ public interface Factory {
      */
     ParameterizedType newIntersectionType(@Nullable TypeParameter typeParameter, List<ParameterizedType> intersectionTypes);
 
+    /**
+     * Create a union type {@code A | B} (#258), see {@link ParameterizedType#alternatives()}. Normalized: nested
+     * unions are flattened, duplicates are dropped, a null alternative makes the result
+     * {@link io.codelaser.maddi.cst.api.type.NullableState#NULLABLE}, and a single alternative gives that type. Its
+     * common supertype is {@link #commonType(ParameterizedType, ParameterizedType)} of the alternatives.
+     *
+     * @param alternatives at least one type that is not the null type
+     * @return a union type, or the single alternative
+     */
+    ParameterizedType newUnionType(List<ParameterizedType> alternatives);
+
     ParameterizedType newParameterizedType(TypeInfo typeInfo, int arrays, Wildcard wildCard,
                                            List<ParameterizedType> parameters);
 

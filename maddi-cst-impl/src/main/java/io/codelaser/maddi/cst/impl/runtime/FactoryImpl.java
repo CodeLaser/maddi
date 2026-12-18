@@ -917,6 +917,11 @@ public class FactoryImpl extends PredefinedImpl implements Factory {
     }
 
     @Override
+    public ParameterizedType newUnionType(List<ParameterizedType> alternatives) {
+        return ParameterizedTypeImpl.union(alternatives, this::commonType);
+    }
+
+    @Override
     public ParameterizedType newIntersectionType(@Nullable TypeParameter typeParameter,
                                                  List<ParameterizedType> intersectionTypes) {
         return new ParameterizedTypeImpl(null, typeParameter, intersectionTypes, 0,
