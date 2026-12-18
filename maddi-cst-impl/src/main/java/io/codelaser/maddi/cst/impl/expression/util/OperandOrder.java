@@ -202,23 +202,48 @@ public class OperandOrder {
         return found[0];
     }
 
-    /** The survivors, every one in its place, with the sorted order between operands that may trade places. */
+    /**
+     * The survivors, every one in its place, with the sorted order between operands that may trade places: those that
+     * can neither throw nor have a side effect, and adjacent ones that may throw only through the variables they read,
+     * when they read the same variables, so that they throw under the same condition.
+     */
     public List<Expression> restore(List<Expression> survivors) {
         List<Expression> inPlace = new ArrayList<>(survivors);
         inPlace.sort(Comparator.comparingLong(this::place)); // stable
         List<Expression> result = new ArrayList<>(inPlace.size());
         List<Expression> free = new ArrayList<>();
+        List<Expression> sameReads = new ArrayList<>();
+        Set<Variable> read = null;
         for (Expression e : inPlace) {
-            if (evaluation(e) == Evaluation.FREE) {
+            Evaluation evaluation = evaluation(e);
+            if (evaluation == Evaluation.FREE) {
+                flush(sameReads, result);
                 free.add(e);
+                continue;
+            }
+            flush(free, result);
+            if (evaluation == Evaluation.READS && !hasConditionalPart(e)) {
+                Set<Variable> variables = variables(e);
+                if (!variables.equals(read)) {
+                    flush(sameReads, result);
+                    read = variables;
+                }
+                sameReads.add(e);
             } else {
-                result.addAll(AndOrSorter.sort(free));
-                free.clear();
+                flush(sameReads, result);
+                read = null;
                 result.add(e);
             }
         }
-        result.addAll(AndOrSorter.sort(free));
+        flush(sameReads, result);
+        flush(free, result);
         return List.copyOf(result);
+    }
+
+    private static void flush(List<Expression> tradePlaces, List<Expression> result) {
+        if (tradePlaces.isEmpty()) return;
+        result.addAll(tradePlaces.size() == 1 ? tradePlaces : AndOrSorter.sort(tradePlaces));
+        tradePlaces.clear();
     }
 
     private Evaluation evaluation(Expression expression) {

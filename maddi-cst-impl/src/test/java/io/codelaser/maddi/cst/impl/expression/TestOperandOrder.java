@@ -71,9 +71,11 @@ public class TestOperandOrder extends CommonTest {
         assertEquals("k>=0&&1==arr[i]", and(ge(k, 0), eq(at(i), 1)).toString(), "a guard on another variable");
     }
 
-    @DisplayName("what can throw is not the same in another order, what cannot is")
+    @DisplayName("what can throw is not the same in another order, what cannot is, nor what reads the same variables")
     @Test
     public void equality() {
+        assertEquals(and(eq(at(i), 1), ge(at(i), 0)), and(ge(at(i), 0), eq(at(i), 1)), "both read arr[i]");
+        assertNotEquals(and(eq(at(i), 1), eq(at(j), 1)), and(eq(at(j), 1), eq(at(i), 1)), "arr[i], arr[j]");
         assertNotEquals(and(ge(k, 0), eq(at(i), 1)), and(eq(at(i), 1), ge(k, 0)));
         assertEquals(and(ge(k, 0), eq(i, 1)), and(eq(i, 1), ge(k, 0)));
         assertEquals(or(a, b, c), or(c, a, b));
@@ -116,10 +118,12 @@ public class TestOperandOrder extends CommonTest {
         Expression isRuntime = newInstanceOf(x, runtimeException);
         Expression isIo = newInstanceOf(x, ioException);
         Expression nullCheck = r.equals(r.nullConstant(), x);
-        // !(x instanceof IOException) is written null==x||!(x instanceof IOException), and may come in the other order
+        // !(x instanceof IOException) is written null==x||!(x instanceof IOException); both operands read x and
+        // nothing else, so they throw under the same condition, and the other order has the same normal form
         Expression notIo = r.or(nullCheck, r.negate(isIo));
         Expression notIoSwapped = r.or(r.negate(isIo), nullCheck);
-        assertNotEquals(notIo, notIoSwapped);
+        assertEquals(notIo, notIoSwapped);
+        assertEquals("null==td.exception||!(td.exception instanceof IOException)", notIoSwapped.toString());
         assertEquals(isRuntime.toString(), and(notIo, isRuntime).toString());
         assertEquals(isRuntime.toString(), and(notIoSwapped, isRuntime).toString());
         assertEquals(isRuntime.toString(), and(isRuntime, notIoSwapped).toString());
