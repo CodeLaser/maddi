@@ -192,6 +192,21 @@ public record GenericsHelperImpl(Runtime runtime) implements GenericsHelper {
             // String <-- String, no translation map
             return Map.of();
         }
+        if (formalType.typeInfo() == null && formalType.isIntersectionType()) {
+            /*
+             maddi#260: an intersection A & B as a declared type, which Java only allows as a bound, but a front end for
+             another language may give a parameter. A concrete type assignable to A & B is assignable to A and to B:
+             merge the maps of the parts, each against the same concrete type. The first part to map a type parameter
+             wins, as for the leftmost bound.
+             */
+            Map<NamedType, ParameterizedType> merged = new HashMap<>();
+            for (ParameterizedType part : formalType.parameters()) {
+                translateMap(part, concreteType, concreteTypeIsAssignableToThis, infiniteLoopProtection, visited)
+                        .forEach(merged::putIfAbsent);
+            }
+            if (formalType.typeParameter() != null) merged.putIfAbsent(formalType.typeParameter(), concreteType);
+            return merged;
+        }
         assert formalType.typeInfo() != null;
         // no hope if Object or unbound wildcard is the best we have
         if (concreteType.typeInfo() == null || concreteType.isJavaLangObject()) return Map.of();

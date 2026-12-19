@@ -1,6 +1,7 @@
 package io.codelaser.maddi.inspection.integration.java.genericshelper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
@@ -46,6 +47,40 @@ public class TestGenericsHelper extends CommonTest {
         GenericsHelper genericsHelper = new GenericsHelperImpl(runtime);
         var map = genericsHelper.translateMap(listFormal, listString, false);
         assertEquals("{E=TP#0 in List=Type String}", map.toString());
+    }
+
+    /*
+     maddi#260: an intersection as a parameter's declared type, which Java cannot write but a front end for another
+     language can build. translateMap merges the maps of its parts; applyTranslation gives the intersection of the
+     translated parts. Both used to fail: an assertion on typeInfo(), and "has no type".
+     */
+    @DisplayName("an intersection as a declared type")
+    @Test
+    public void intersection() {
+        TypeInfo list = javaInspector.compiledTypesManager().type(List.class);
+        TypeInfo arrayList = javaInspector.compiledTypesManager().type(java.util.ArrayList.class);
+        TypeInfo randomAccess = javaInspector.compiledTypesManager().type(java.util.RandomAccess.class);
+        Runtime runtime = javaInspector.runtime();
+        ParameterizedType listAndRandomAccess = runtime.newIntersectionType(null,
+                List.of(list.asParameterizedType(), randomAccess.asParameterizedType()));
+        assertTrue(listAndRandomAccess.isIntersectionType());
+        ParameterizedType arrayListString = runtime.newParameterizedType(arrayList,
+                List.of(runtime.stringParameterizedType()));
+        GenericsHelper genericsHelper = new GenericsHelperImpl(runtime);
+
+        var map = genericsHelper.translateMap(listAndRandomAccess, arrayListString, true);
+        assertEquals("{E=TP#0 in List=Type String}", map.toString());
+
+        // no part mentions a type parameter
+        ParameterizedType runnableAndRandomAccess = runtime.newIntersectionType(null,
+                List.of(javaInspector.compiledTypesManager().type(Runnable.class).asParameterizedType(),
+                        randomAccess.asParameterizedType()));
+        assertEquals("{}", genericsHelper.translateMap(runnableAndRandomAccess, arrayListString, true).toString());
+
+        ParameterizedType translated = listAndRandomAccess.applyTranslation(runtime, map);
+        assertTrue(translated.isIntersectionType());
+        assertEquals(List.of(runtime.newParameterizedType(list, List.of(runtime.stringParameterizedType())),
+                randomAccess.asParameterizedType()), translated.parameters());
     }
 
     @Language("java")

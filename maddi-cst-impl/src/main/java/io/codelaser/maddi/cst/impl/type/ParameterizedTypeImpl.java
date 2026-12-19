@@ -1119,6 +1119,16 @@ public class ParameterizedTypeImpl implements ParameterizedType {
                 })
                 .map(x -> x.ensureBoxed(primitives))
                 .collect(Collectors.toList());
+        if (stablePt.typeInfo() == null && stablePt.isIntersectionType()) {
+            /*
+             maddi#260: an intersection as a declared type (a front end for another language may give a parameter
+             A & B), or one a type parameter translated into: the intersection of its translated parts, with the type
+             parameter and wildcard it had.
+             */
+            return new ParameterizedTypeImpl(null, stablePt.typeParameter(), recursivelyMappedParameters,
+                    stablePt.arrays(), stablePt.wildcard(), NullableState.UNSPECIFIED, List.of(), null,
+                    stablePt.pointers(), List.of());
+        }
         if (stablePt.typeInfo() == null) {
             throw new UnsupportedOperationException("? input " + stablePt + " has no type");
         }
