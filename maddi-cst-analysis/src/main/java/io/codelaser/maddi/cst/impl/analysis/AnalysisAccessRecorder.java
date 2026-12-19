@@ -250,6 +250,12 @@ public final class AnalysisAccessRecorder {
             return null;
         }
 
+        /** visits every slot kept by stop(): the value read (or left, for a written slot) and whether it was written */
+        public void forEachSlot(SlotVisitor visitor) {
+            if (owners == null) return;
+            for (int i = 0; i < owners.length; i++) visitor.visit(owners[i], keyAt(keys[i]), values[i], written[i]);
+        }
+
         /** the number of slots kept, after stop() */
         public int size() {
             return owners == null ? 0 : owners.length;
@@ -546,6 +552,24 @@ public final class AnalysisAccessRecorder {
                 .map(f -> f.getClassName().substring(f.getClassName().lastIndexOf('.') + 1) + "." + f.getMethodName()
                           + ":" + f.getLineNumber())
                 .reduce((x, y) -> x + " < " + y).orElse("?"));
+    }
+
+    public interface SlotVisitor {
+        void visit(Owner owner, Object key, Object value, boolean written);
+    }
+
+    /** the current value of a slot, without recording the access; a marker object when absent */
+    public static Object now(Owner owner, Object key) {
+        return peek(owner, key);
+    }
+
+    /** does the slot's current value {@code now} count as the recorded {@code recorded} (both as given by now())? */
+    public static boolean unchanged(Owner owner, Object key, Object recorded, Object now) {
+        return same(owner, key, recorded, now);
+    }
+
+    public static String nameOf(Object key) {
+        return keyName(key);
     }
 
     public static boolean active() {
