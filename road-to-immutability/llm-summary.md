@@ -437,12 +437,14 @@ immutability verdicts are derived.
   computed by the ownership pass, see §Ownership.) Not in the
   book at all, but live (read by `AnnotationToProperty`): `@Commutable`, `@GetSet`, `@Docstring(s)`. `@NotNull`/`@Nullable` left the chapter on 2026-10-23: they ARE computed, by the nullability
   pass (chapter 085 below).
-- **The reachability pass (MODREACH) follows no element link for a parameter**: its E1/E2 projections walk
-  assignment links only, so under MODREACH the published DEEP `UNMODIFIED_PARAMETER` of a walkable body never
-  records an element-only modification (`for (Item i : items) i.touch()` reads unmodified); the fixpoint's
-  FALSE is reverse-upgraded at the cutover. Fields keep that evidence through the statement-level seeds.
-  Measured 2026-10-10 (`TestStructuralModification`), not changed: the structural twins make the distinction
-  explicit instead.
+- **The reachability pass (MODREACH) follows an element link to its container, deep-only** (maddi-mod 02498dd6e,
+  2026-10-24): a local's element link (`for (Item i : items) i.touch()`) and a call result that is an element of
+  the callee's receiver or argument (`m.get(k).touch()`, `items.iterator().next()` handed to a modifying method)
+  project onto the container as a deep-only node. The deep closure takes those edges, the structural closure skips
+  them: an element-only modification of a parameter is published as `UNMODIFIED_PARAMETER` FALSE with
+  `STRUCTURALLY_UNMODIFIED_PARAMETER` TRUE, as the fixpoint has it (`TestStructuralModification`: the two modes'
+  columns are equal, `touchAll=false/true`). Until 2026-10-24 the pass followed no element link and wrote
+  true/true.
 - **`@Finalizer`'s modification semantics ARE implemented and load-bearing** (its two
   sequencing rules are checked by the ownership pass only, as `finalizer-violation` warnings; the old rule 1, on the
   finality of fields, left the book on 2026-11-24: an owner may replace what it holds): a call to a finalizer NEVER marks the receiver modified — the guard
