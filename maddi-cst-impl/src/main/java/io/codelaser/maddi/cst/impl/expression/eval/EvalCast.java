@@ -20,6 +20,7 @@ package io.codelaser.maddi.cst.impl.expression.eval;
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
+import io.codelaser.maddi.cst.impl.expression.CastImpl;
 import io.codelaser.maddi.cst.impl.type.IsAssignableFrom;
 import io.codelaser.maddi.util.IntUtil;
 
@@ -35,13 +36,22 @@ public class EvalCast {
         IsAssignableFrom isAssignableFrom = new IsAssignableFrom(runtime, castType, e.parameterizedType());
         int score = isAssignableFrom.execute(false, true,
                 IsAssignableFrom.Mode.COVARIANT);
-        if (score >= 0) return e;
-        if (!(e instanceof ConstantExpression<?>)) return cast;
-        Expression ee = redundantIntegerCast(e, castType);
-        if (ee != null) return ee;
-        Expression eee = redundantDoubleCast(e, castType);
-        if (eee != null) return eee;
-        return cast;
+        /*
+         maddi#261: a cast to another primitive type is a conversion, even where the operand's type is assignable to
+         it: (double) a / (double) b divides doubles, a / b ints; (long) i * j multiplies longs; "" + (int) c prints a
+         number, "" + c a character. Only a reference cast, or a cast to the operand's own type, goes when assignable.
+         */
+        boolean conversion = castType.isPrimitiveExcludingVoid() && !castType.equals(e.parameterizedType());
+        if (score >= 0 && !conversion) return e;
+        if (e instanceof ConstantExpression<?>) {
+            Expression ee = redundantIntegerCast(e, castType);
+            if (ee != null) return ee;
+            Expression eee = redundantDoubleCast(e, castType);
+            if (eee != null) return eee;
+        }
+        // the cast stays, around the evaluated operand rather than the one it was written with
+        if (e == cast.expression()) return cast;
+        return new CastImpl(cast.comments(), cast.source(), castType, e);
     }
 
     private Expression redundantDoubleCast(Expression e, ParameterizedType castType) {
@@ -60,6 +70,7 @@ public class EvalCast {
         else if (e instanceof ShortConstant sc) l = sc.constant();
         else if (e instanceof IntConstant ic) l = ic.constant();
         else if (e instanceof LongConstant lc) l = lc.constant();
+        else if (e instanceof CharConstant cc) l = cc.constant();
         else if (e instanceof DoubleConstant dc && IntUtil.isMathematicalInteger(dc.constant()))
             l = (long) dc.doubleValue();
         else if (e instanceof FloatConstant fc && IntUtil.isMathematicalInteger(fc.doubleValue()))
@@ -69,6 +80,12 @@ public class EvalCast {
         if (castType.isShort()) return runtime.newShort((short) l);
         if (castType.isInt()) return runtime.newInt((int) l);
         if (castType.isLong()) return runtime.newLong(l);
+        // maddi#261: an integer constant cast to a floating point type, (double) 1, is 1.0, not 1. Not for a constant
+        // that came from a double or float: redundantDoubleCast folds those, exactly.
+        if (!(e instanceof DoubleConstant) && !(e instanceof FloatConstant)) {
+            if (castType.isDouble()) return runtime.newDouble((double) l);
+            if (castType.isFloat() == Boolean.TRUE) return runtime.newFloat((float) l);
+        }
         return null;
     }
 }
