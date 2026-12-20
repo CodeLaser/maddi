@@ -22,6 +22,7 @@ import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.annotation.NotNull;
 import io.codelaser.maddi.annotation.Nullable;
 import io.codelaser.maddi.annotation.rare.AllowsInterrupt;
+import io.codelaser.maddi.annotation.rare.ExternalEffects;
 import io.codelaser.maddi.annotation.rare.IgnoreModifications;
 
 import java.io.*;
@@ -45,18 +46,18 @@ public class JavaNioFile {
 
         //@Independent[T]
         @AllowsInterrupt
-        static OutputStream newOutputStream(@NotNull Path path, @NotNull @NotModified OpenOption ... options) { return null; }
+        @ExternalEffects("fileSystem") static OutputStream newOutputStream(@NotNull Path path, @NotNull @NotModified OpenOption ... options) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static SeekableByteChannel newByteChannel(
+        @ExternalEffects("fileSystem") static SeekableByteChannel newByteChannel(
             @NotNull Path path,
             @NotNull @NotModified Set<? extends OpenOption> options,
             @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static SeekableByteChannel newByteChannel(@NotNull Path path, @NotNull @NotModified OpenOption ... options) { return null; }
+        @ExternalEffects("fileSystem") static SeekableByteChannel newByteChannel(@NotNull Path path, @NotNull @NotModified OpenOption ... options) { return null; }
 
         //@Independent[T]
         @NotModified
@@ -77,51 +78,51 @@ public class JavaNioFile {
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path createFile(@NotNull Path path, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
+        @ExternalEffects("fileSystem") static Path createFile(@NotNull Path path, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
 
         //frequency 1
         //@Independent[T]
         @AllowsInterrupt
-        static Path createDirectory(@NotNull Path dir, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
+        @ExternalEffects("fileSystem") static Path createDirectory(@NotNull Path dir, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path createDirectories(@NotNull Path dir, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
+        @ExternalEffects("fileSystem") static Path createDirectories(@NotNull Path dir, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path createTempFile(@NotNull Path dir, @Nullable String prefix, @Nullable String suffix, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
+        @ExternalEffects("fileSystem") static Path createTempFile(@NotNull Path dir, @Nullable String prefix, @Nullable String suffix, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path createTempFile(@Nullable String prefix, @Nullable String suffix, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
+        @ExternalEffects("fileSystem") static Path createTempFile(@Nullable String prefix, @Nullable String suffix, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path createTempDirectory(@NotNull Path dir, @Nullable String prefix, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
+        @ExternalEffects("fileSystem") static Path createTempDirectory(@NotNull Path dir, @Nullable String prefix, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path createTempDirectory(@Nullable String prefix, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
+        @ExternalEffects("fileSystem") static Path createTempDirectory(@Nullable String prefix, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path createSymbolicLink(@NotNull Path link, @NotNull Path target, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
+        @ExternalEffects("fileSystem") static Path createSymbolicLink(@NotNull Path link, @NotNull Path target, @NotNull @NotModified FileAttribute<?> ... attrs) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path createLink(@NotNull Path link, @NotNull Path existing) { return null; }
+        @ExternalEffects("fileSystem") static Path createLink(@NotNull Path link, @NotNull Path existing) { return null; }
         @AllowsInterrupt
-        static void delete(@NotNull Path path) { }
+        @ExternalEffects("fileSystem") static void delete(@NotNull Path path) { }
         @AllowsInterrupt
-        static boolean deleteIfExists(@NotNull Path path) { return false; }
+        @ExternalEffects("fileSystem") static boolean deleteIfExists(@NotNull Path path) { return false; }
         //@Independent[T]
         @AllowsInterrupt
-        static Path copy(@NotNull Path source, @NotNull Path target, @NotNull @NotModified CopyOption ... options) { return null; }
+        @ExternalEffects("fileSystem") static Path copy(@NotNull Path source, @NotNull Path target, @NotNull @NotModified CopyOption ... options) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path move(@NotNull Path source, @NotNull Path target, @NotNull @NotModified CopyOption ... options) { return null; }
+        @ExternalEffects("fileSystem") static Path move(@NotNull Path source, @NotNull Path target, @NotNull @NotModified CopyOption ... options) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt @NotModified
@@ -152,7 +153,7 @@ public class JavaNioFile {
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path setAttribute(
+        @ExternalEffects("fileSystem") static Path setAttribute(
             @NotNull Path path,
             @NotNull String attribute,
             /*@Immutable(hc=true)[T] @Independent(hc=true)[T] @NotModified[T]*/ @NotNull Object value,
@@ -172,7 +173,7 @@ public class JavaNioFile {
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path setPosixFilePermissions(@NotNull Path path, @NotNull @NotModified Set<PosixFilePermission> perms) { return null; }
+        @ExternalEffects("fileSystem") static Path setPosixFilePermissions(@NotNull Path path, @NotNull @NotModified Set<PosixFilePermission> perms) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt @NotModified
@@ -180,7 +181,7 @@ public class JavaNioFile {
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path setOwner(@NotNull Path path, @NotNull UserPrincipal owner) { return null; }
+        @ExternalEffects("fileSystem") static Path setOwner(@NotNull Path path, @NotNull UserPrincipal owner) { return null; }
         @AllowsInterrupt @NotModified
         static boolean isSymbolicLink(@NotNull Path path) { return false; }
         @AllowsInterrupt @NotModified
@@ -193,7 +194,7 @@ public class JavaNioFile {
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path setLastModifiedTime(@NotNull Path path, @NotNull FileTime time) { return null; }
+        @ExternalEffects("fileSystem") static Path setLastModifiedTime(@NotNull Path path, @NotNull FileTime time) { return null; }
         @AllowsInterrupt @NotModified
         static long size(@NotNull Path path) { return 0L; }
         //frequency 1
@@ -230,15 +231,15 @@ public class JavaNioFile {
 
         //@Independent[T]
         @AllowsInterrupt
-        static BufferedWriter newBufferedWriter(@NotNull Path path, @NotNull Charset cs, @NotNull @NotModified OpenOption ... options) { return null; }
+        @ExternalEffects("fileSystem") static BufferedWriter newBufferedWriter(@NotNull Path path, @NotNull Charset cs, @NotNull @NotModified OpenOption ... options) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static BufferedWriter newBufferedWriter(@NotNull Path path, @NotNull @NotModified OpenOption ... options) { return null; }
+        @ExternalEffects("fileSystem") static BufferedWriter newBufferedWriter(@NotNull Path path, @NotNull @NotModified OpenOption ... options) { return null; }
 
         //frequency 1
         @AllowsInterrupt
-        static long copy(@NotNull InputStream in, @NotNull Path target, @NotNull @NotModified CopyOption ... options) { return 0L; }
+        @ExternalEffects("fileSystem") static long copy(@NotNull InputStream in, @NotNull Path target, @NotNull @NotModified CopyOption ... options) { return 0L; }
         @AllowsInterrupt
         static long copy(@NotNull Path source, @NotNull OutputStream out) { return 0L; }
         //@Independent[T]
@@ -258,28 +259,28 @@ public class JavaNioFile {
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path write(@NotNull Path path, @NotNull @NotModified byte [] bytes, @NotNull @NotModified OpenOption ... options) { return null; }
+        @ExternalEffects("fileSystem") static Path write(@NotNull Path path, @NotNull @NotModified byte [] bytes, @NotNull @NotModified OpenOption ... options) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path write(@NotNull Path path, @NotNull @NotModified Iterable<? extends CharSequence> lines, @NotNull Charset cs, @NotNull @NotModified OpenOption ... options) {
+        @ExternalEffects("fileSystem") static Path write(@NotNull Path path, @NotNull @NotModified Iterable<? extends CharSequence> lines, @NotNull Charset cs, @NotNull @NotModified OpenOption ... options) {
             return null;
         }
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path write(@NotNull Path path, @NotNull @NotModified Iterable<? extends CharSequence> lines, @NotNull @NotModified OpenOption ... options) { return null; }
+        @ExternalEffects("fileSystem") static Path write(@NotNull Path path, @NotNull @NotModified Iterable<? extends CharSequence> lines, @NotNull @NotModified OpenOption ... options) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path writeString(
+        @ExternalEffects("fileSystem") static Path writeString(
             @NotNull Path path,
             /*@Immutable(hc=true)[T] @Independent(hc=true)[T] @NotModified[T]*/ @NotNull CharSequence csq,
             @NotNull @NotModified OpenOption ... options) { return null; }
 
         //@Independent[T]
         @AllowsInterrupt
-        static Path writeString(
+        @ExternalEffects("fileSystem") static Path writeString(
             @NotNull Path path,
             /*@Immutable(hc=true)[T] @Independent(hc=true)[T] @NotModified[T]*/ @NotNull CharSequence csq,
             @NotNull Charset cs,

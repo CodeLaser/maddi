@@ -35,6 +35,7 @@ import io.codelaser.maddi.annotation.Independent;
 import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.annotation.NotNull;
 import io.codelaser.maddi.annotation.rare.AllowsInterrupt;
+import io.codelaser.maddi.annotation.rare.ExternalEffects;
 public class JavaIo {
     public static final String PACKAGE_NAME = "java.io";
     //public class BufferedReader extends Reader
@@ -258,10 +259,10 @@ public class JavaIo {
         @NotModified boolean isHidden() { return false; }
         @NotModified long lastModified() { return 0L; }
         @NotModified long length() { return 0L; }
-        boolean createNewFile() { return false; }
+        @ExternalEffects("fileSystem") boolean createNewFile() { return false; }
         //frequency 3
-        boolean delete() { return false; }
-        void deleteOnExit() { }
+        @ExternalEffects("fileSystem") boolean delete() { return false; }
+        @ExternalEffects("fileSystem") void deleteOnExit() { }
         //@Independent[O]
         @Nullable @NotModified
         String [] list() { return null; }
@@ -281,18 +282,18 @@ public class JavaIo {
         //@Independent[O]
         @Nullable @NotModified
         File [] listFiles(/*@Independent[M]*/ @Nullable FileFilter filter) { return null; }
-        boolean mkdir() { return false; }
-        boolean mkdirs() { return false; }
+        @ExternalEffects("fileSystem") boolean mkdir() { return false; }
+        @ExternalEffects("fileSystem") boolean mkdirs() { return false; }
         //frequency 1
-        boolean renameTo(/*@Independent[T]*/ @NotNull File dest) { return false; }
-        boolean setLastModified(long time) { return false; }
-        boolean setReadOnly() { return false; }
-        boolean setWritable(boolean writable, boolean ownerOnly) { return false; }
-        boolean setWritable(boolean writable) { return false; }
-        boolean setReadable(boolean readable, boolean ownerOnly) { return false; }
-        boolean setReadable(boolean readable) { return false; }
-        boolean setExecutable(boolean executable, boolean ownerOnly) { return false; }
-        boolean setExecutable(boolean executable) { return false; }
+        @ExternalEffects("fileSystem") boolean renameTo(/*@Independent[T]*/ @NotNull File dest) { return false; }
+        @ExternalEffects("fileSystem") boolean setLastModified(long time) { return false; }
+        @ExternalEffects("fileSystem") boolean setReadOnly() { return false; }
+        @ExternalEffects("fileSystem") boolean setWritable(boolean writable, boolean ownerOnly) { return false; }
+        @ExternalEffects("fileSystem") boolean setWritable(boolean writable) { return false; }
+        @ExternalEffects("fileSystem") boolean setReadable(boolean readable, boolean ownerOnly) { return false; }
+        @ExternalEffects("fileSystem") boolean setReadable(boolean readable) { return false; }
+        @ExternalEffects("fileSystem") boolean setExecutable(boolean executable, boolean ownerOnly) { return false; }
+        @ExternalEffects("fileSystem") boolean setExecutable(boolean executable) { return false; }
         @NotModified boolean canExecute() { return false; }
         //@Independent[O]
         @Nullable @NotModified
@@ -301,10 +302,10 @@ public class JavaIo {
         @NotModified long getFreeSpace() { return 0L; }
         @NotModified long getUsableSpace() { return 0L; }
         //@Independent[O]
-        static File createTempFile(@NotNull String prefix, @Nullable String suffix, /*@Independent[T]*/ @Nullable File directory) { return null; }
+        @ExternalEffects("fileSystem") static File createTempFile(@NotNull String prefix, @Nullable String suffix, /*@Independent[T]*/ @Nullable File directory) { return null; }
 
         //@Independent[O]
-        static File createTempFile(@NotNull String prefix, @Nullable String suffix) { return null; }
+        @ExternalEffects("fileSystem") static File createTempFile(@NotNull String prefix, @Nullable String suffix) { return null; }
 
         //override from java.lang.Comparable
         //@NotModified[H]
@@ -381,16 +382,16 @@ public class JavaIo {
     //public class FileWriter extends OutputStreamWriter
     @Independent
     class FileWriter$ {
-        FileWriter$(@NotNull String fileName) { }
-        FileWriter$(@NotNull String fileName, boolean append) { }
+        @ExternalEffects("fileSystem") FileWriter$(@NotNull String fileName) { }
+        @ExternalEffects("fileSystem") FileWriter$(@NotNull String fileName, boolean append) { }
         //frequency 3
-        FileWriter$(/*@Independent[T]*/ @NotNull File file) { }
-        FileWriter$(/*@Independent[T]*/ @NotNull File file, boolean append) { }
+        @ExternalEffects("fileSystem") FileWriter$(/*@Independent[T]*/ @NotNull File file) { }
+        @ExternalEffects("fileSystem") FileWriter$(/*@Independent[T]*/ @NotNull File file, boolean append) { }
         FileWriter$(/*@Independent[T]*/ @NotNull FileDescriptor fd) { }
-        FileWriter$(@NotNull String fileName, /*@Independent[T]*/ @NotNull Charset charset) { }
-        FileWriter$(@NotNull String fileName, /*@Independent[T]*/ @NotNull Charset charset, boolean append) { }
-        FileWriter$(/*@Independent[T]*/ @NotNull File file, /*@Independent[T]*/ @NotNull Charset charset) { }
-        FileWriter$(/*@Independent[T]*/ @NotNull File file, /*@Independent[T]*/ @NotNull Charset charset, boolean append) { }
+        @ExternalEffects("fileSystem") FileWriter$(@NotNull String fileName, /*@Independent[T]*/ @NotNull Charset charset) { }
+        @ExternalEffects("fileSystem") FileWriter$(@NotNull String fileName, /*@Independent[T]*/ @NotNull Charset charset, boolean append) { }
+        @ExternalEffects("fileSystem") FileWriter$(/*@Independent[T]*/ @NotNull File file, /*@Independent[T]*/ @NotNull Charset charset) { }
+        @ExternalEffects("fileSystem") FileWriter$(/*@Independent[T]*/ @NotNull File file, /*@Independent[T]*/ @NotNull Charset charset, boolean append) { }
     }
 
     //public class FilterOutputStream extends OutputStream
@@ -528,12 +529,12 @@ public class JavaIo {
         PrintStream$(@NotNull OutputStream out, boolean autoFlush) { }
         PrintStream$(@NotNull OutputStream out, boolean autoFlush, @NotNull String encoding) { }
         PrintStream$(@NotNull OutputStream out, boolean autoFlush, @NotNull Charset charset) { }
-        PrintStream$(@NotNull String fileName) { }
-        PrintStream$(@NotNull String fileName, @NotNull String csn) { }
-        PrintStream$(@NotNull String fileName, @NotNull Charset charset) { }
-        PrintStream$(@NotNull File file) { }
-        PrintStream$(@NotNull File file, @NotNull String csn) { }
-        PrintStream$(@NotNull File file, @NotNull Charset charset) { }
+        @ExternalEffects("fileSystem") PrintStream$(@NotNull String fileName) { }
+        @ExternalEffects("fileSystem") PrintStream$(@NotNull String fileName, @NotNull String csn) { }
+        @ExternalEffects("fileSystem") PrintStream$(@NotNull String fileName, @NotNull Charset charset) { }
+        @ExternalEffects("fileSystem") PrintStream$(@NotNull File file) { }
+        @ExternalEffects("fileSystem") PrintStream$(@NotNull File file, @NotNull String csn) { }
+        @ExternalEffects("fileSystem") PrintStream$(@NotNull File file, @NotNull Charset charset) { }
         //override from java.io.FilterOutputStream, java.io.Flushable, java.io.OutputStream
         //@AllowsInterrupt[H]
         @Modified void flush() { }
@@ -604,8 +605,8 @@ public class JavaIo {
     //public class RandomAccessFile implements DataOutput, DataInput, Closeable
     @Independent
     class RandomAccessFile$ {
-        RandomAccessFile$(@NotNull String pathname, @NotNull String mode) { }
-        RandomAccessFile$(@NotNull File file, @NotNull String mode) { }
+        @ExternalEffects("fileSystem") RandomAccessFile$(@NotNull String pathname, @NotNull String mode) { }
+        @ExternalEffects("fileSystem") RandomAccessFile$(@NotNull File file, @NotNull String mode) { }
         @NotModified
         FileDescriptor getFD() { return null; }
         @NotModified
@@ -974,11 +975,11 @@ public class JavaIo {
     //public java.io.FileOutputStream (shadow created for its nullability, generated)
     class FileOutputStream$ {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
-        FileOutputStream$(@NotNull java.io.File p0) { }
-        FileOutputStream$(@NotNull java.io.File p0, boolean p1) { }
+        @ExternalEffects("fileSystem") FileOutputStream$(@NotNull java.io.File p0) { }
+        @ExternalEffects("fileSystem") FileOutputStream$(@NotNull java.io.File p0, boolean p1) { }
         FileOutputStream$(@NotNull java.io.FileDescriptor p0) { }
-        FileOutputStream$(@NotNull java.lang.String p0) { }
-        FileOutputStream$(@NotNull java.lang.String p0, boolean p1) { }
+        @ExternalEffects("fileSystem") FileOutputStream$(@NotNull java.lang.String p0) { }
+        @ExternalEffects("fileSystem") FileOutputStream$(@NotNull java.lang.String p0, boolean p1) { }
         @Modified void write(@NotNull byte[] p0) { }
         @Modified void write(@NotNull byte[] p0, int p1, int p2) { }
 
@@ -1279,15 +1280,15 @@ public class JavaIo {
     //public java.io.PrintWriter (shadow created for its nullability, generated)
     class PrintWriter$ {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
-        PrintWriter$(@NotNull java.io.File p0) { }
-        PrintWriter$(@NotNull java.io.File p0, @NotNull java.nio.charset.Charset p1) { }
-        PrintWriter$(@NotNull java.io.File p0, @NotNull java.lang.String p1) { }
+        @ExternalEffects("fileSystem") PrintWriter$(@NotNull java.io.File p0) { }
+        @ExternalEffects("fileSystem") PrintWriter$(@NotNull java.io.File p0, @NotNull java.nio.charset.Charset p1) { }
+        @ExternalEffects("fileSystem") PrintWriter$(@NotNull java.io.File p0, @NotNull java.lang.String p1) { }
         PrintWriter$(@NotNull java.io.OutputStream p0) { }
         PrintWriter$(@NotNull java.io.OutputStream p0, boolean p1) { }
         PrintWriter$(@NotNull java.io.OutputStream p0, boolean p1, @NotNull java.nio.charset.Charset p2) { }
-        PrintWriter$(@NotNull java.lang.String p0) { }
-        PrintWriter$(@NotNull java.lang.String p0, @NotNull java.nio.charset.Charset p1) { }
-        PrintWriter$(@NotNull java.lang.String p0, @NotNull java.lang.String p1) { }
+        @ExternalEffects("fileSystem") PrintWriter$(@NotNull java.lang.String p0) { }
+        @ExternalEffects("fileSystem") PrintWriter$(@NotNull java.lang.String p0, @NotNull java.nio.charset.Charset p1) { }
+        @ExternalEffects("fileSystem") PrintWriter$(@NotNull java.lang.String p0, @NotNull java.lang.String p1) { }
         PrintWriter$(@NotNull java.io.Writer p0) { }
         PrintWriter$(@NotNull java.io.Writer p0, boolean p1) { }
         @Modified java.io.PrintWriter append(@Nullable java.lang.CharSequence p0) { return null; }
