@@ -115,6 +115,15 @@ public class PropertyImpl implements Property {
     public static final Property STATIC_STATE_MODIFIED_METHOD = new PropertyImpl("staticStateModifiedMethod",
             ValueImpl.SetOfTypeInfoImpl.EMPTY);
     /**
+     * The kinds of effect outside the heap the method has, directly or through the methods and constructors it calls
+     * ({@code io.codelaser.maddi.annotation.rare.ExternalEffects}: fileSystem, process, network, classInit).
+     * Contracted on library methods, computed for source methods; empty when none. Modification is about the heap:
+     * {@code File.delete()} is non-modifying and has {@code fileSystem}, so a call of it is not removable when its
+     * result is unused (CodeLaser/deduplication#13).
+     */
+    public static final Property EXTERNAL_EFFECTS_METHOD = new PropertyImpl("externalEffectsMethod",
+            ValueImpl.SetOfStringsImpl.EMPTY_SET);
+    /**
      * Why {@link #STATIC_SIDE_EFFECTS_METHOD} is true: the first statement modifying another type's static state,
      * followed into the callees. Written only when a run asks for culprits (the IDE daemon does); absent otherwise.
      */

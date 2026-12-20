@@ -49,6 +49,7 @@ import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.annotation.NotNull;
 import io.codelaser.maddi.annotation.rare.IgnoreModifications;
 import io.codelaser.maddi.annotation.rare.StaticSideEffects;
+import io.codelaser.maddi.annotation.rare.ExternalEffects;
 import io.codelaser.maddi.annotation.type.UtilityClass;
 public class JavaLang {
     public static final String PACKAGE_NAME = "java.lang";
@@ -262,15 +263,15 @@ public class JavaLang {
         String toGenericString() { return null; }
 
         //@NotModified[T]
-        static Class<?> forName(@NotNull String className) { return null; }
+        @ExternalEffects("classInit") static Class<?> forName(@NotNull String className) { return null; }
 
         //@NotModified[T]
-        static Class<?> forName(@NotNull String name, boolean initialize, /*@Independent[T] @NotModified[O]*/ @Nullable ClassLoader loader) {
+        @ExternalEffects("classInit") static Class<?> forName(@NotNull String name, boolean initialize, /*@Independent[T] @NotModified[O]*/ @Nullable ClassLoader loader) {
             return null;
         }
 
         //@NotModified[T]
-        @Nullable static Class<?> forName(/*@Independent[T] @NotModified[O]*/ @NotNull Module module, @NotNull String name) { return null; }
+        @ExternalEffects("classInit") @Nullable static Class<?> forName(/*@Independent[T] @NotModified[O]*/ @NotNull Module module, @NotNull String name) { return null; }
 
         //@NotModified[T]
         @Nullable static Class<?> forPrimitiveName(@NotNull String primitiveName) { return null; }
@@ -2776,7 +2777,7 @@ public class JavaLang {
 
         //frequency 1
         @IgnoreModifications
-        static void exit(int status) { }
+        @ExternalEffects("process") static void exit(int status) { }
         static void gc() { }
         static void runFinalization() { }
         static void load(@NotNull String filename) { }
@@ -2820,7 +2821,7 @@ public class JavaLang {
                 return null;
             }
             Thread unstarted(@NotNull Runnable runnable) { return null; }
-            @Modified Thread start(@NotNull Runnable runnable) { return null; }
+            @ExternalEffects("process") @Modified Thread start(@NotNull Runnable runnable) { return null; }
             ThreadFactory factory() { return null; }
         }
 
@@ -2872,7 +2873,7 @@ public class JavaLang {
         static Thread.Builder.OfVirtual ofVirtual() { return null; }
         static Thread startVirtualThread(@NotNull Runnable task) { return null; }
         @NotModified boolean isVirtual() { return false; }
-        @Modified void start() { }
+        @ExternalEffects("process") @Modified void start() { }
         //override from java.lang.Runnable
         void run() { }
         //frequency 3
@@ -3364,7 +3365,7 @@ public class JavaLang {
         java.lang.ProcessBuilder redirectInput(@NotModified @NotNull java.lang.ProcessBuilder.Redirect p0) { return null; }
         java.lang.ProcessBuilder redirectOutput(@NotNull java.io.File p0) { return null; }
         java.lang.ProcessBuilder redirectOutput(@NotModified @NotNull java.lang.ProcessBuilder.Redirect p0) { return null; }
-        static java.util.List<java.lang.Process> startPipeline(@NotModified @NotNull java.util.List<java.lang.ProcessBuilder> p0) { return null; }
+        @ExternalEffects("process") static java.util.List<java.lang.Process> startPipeline(@NotModified @NotNull java.util.List<java.lang.ProcessBuilder> p0) { return null; }
 
         //public java.lang.ProcessBuilder.Redirect (shadow created for its nullability, generated)
         class Redirect {
@@ -3376,7 +3377,7 @@ public class JavaLang {
         }
 
         // a query of this object, not a change of it (java.lang audit, 2026-10-29: the unannotated default is modifying)
-        @NotModified java.lang.Process start() { return null; }
+        @ExternalEffects("process") @NotModified java.lang.Process start() { return null; }
         @NotModified boolean redirectErrorStream() { return false; }
         @NotModified java.util.Map<java.lang.String, java.lang.String> environment() { return null; }
         @NotModified java.util.List<java.lang.String> command() { return null; }
@@ -3397,12 +3398,12 @@ public class JavaLang {
     class Runtime$ {
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         @Modified void addShutdownHook(@NotNull java.lang.Thread p0) { }
-        @NotModified java.lang.Process exec(@NotNull java.lang.String p0) { return null; }
-        @NotModified java.lang.Process exec(@NotNull java.lang.String p0, @NotModified @Nullable java.lang.String[] p1) { return null; }
-        @NotModified java.lang.Process exec(@NotNull java.lang.String p0, @NotModified @Nullable java.lang.String[] p1, @Nullable java.io.File p2) { return null; }
-        @NotModified java.lang.Process exec(@NotModified @NotNull java.lang.String[] p0) { return null; }
-        @NotModified java.lang.Process exec(@NotModified @NotNull java.lang.String[] p0, @NotModified @Nullable java.lang.String[] p1) { return null; }
-        @NotModified java.lang.Process exec(@NotModified @NotNull java.lang.String[] p0, @NotModified @Nullable java.lang.String[] p1, @Nullable java.io.File p2) { return null; }
+        @ExternalEffects("process") @NotModified java.lang.Process exec(@NotNull java.lang.String p0) { return null; }
+        @ExternalEffects("process") @NotModified java.lang.Process exec(@NotNull java.lang.String p0, @NotModified @Nullable java.lang.String[] p1) { return null; }
+        @ExternalEffects("process") @NotModified java.lang.Process exec(@NotNull java.lang.String p0, @NotModified @Nullable java.lang.String[] p1, @Nullable java.io.File p2) { return null; }
+        @ExternalEffects("process") @NotModified java.lang.Process exec(@NotModified @NotNull java.lang.String[] p0) { return null; }
+        @ExternalEffects("process") @NotModified java.lang.Process exec(@NotModified @NotNull java.lang.String[] p0, @NotModified @Nullable java.lang.String[] p1) { return null; }
+        @ExternalEffects("process") @NotModified java.lang.Process exec(@NotModified @NotNull java.lang.String[] p0, @NotModified @Nullable java.lang.String[] p1, @Nullable java.io.File p2) { return null; }
         @Modified void load(@NotNull java.lang.String p0) { }
         @Modified void loadLibrary(@NotNull java.lang.String p0) { }
         @Modified boolean removeShutdownHook(@NotNull java.lang.Thread p0) { return false; }
