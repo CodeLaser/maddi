@@ -159,6 +159,13 @@ io.codelaser.maddi.annotation.method.GetSet$TrueFalseIgnore public static final 
 io.codelaser.maddi.annotation.rare.AllowsInterrupt @interface @java.lang.annotation.Retention(CLASS) @java.lang.annotation.Target({METHOD, CONSTRUCTOR})
 io.codelaser.maddi.annotation.rare.AllowsInterrupt public abstract boolean io.codelaser.maddi.annotation.rare.AllowsInterrupt.value() default true
 io.codelaser.maddi.annotation.rare.AllowsInterrupt public abstract java.lang.String io.codelaser.maddi.annotation.rare.AllowsInterrupt.comment() default ""
+io.codelaser.maddi.annotation.rare.ExternalEffects @interface @java.lang.annotation.Retention(CLASS) @java.lang.annotation.Target({METHOD, CONSTRUCTOR})
+io.codelaser.maddi.annotation.rare.ExternalEffects public abstract java.lang.String io.codelaser.maddi.annotation.rare.ExternalEffects.comment() default ""
+io.codelaser.maddi.annotation.rare.ExternalEffects public abstract java.lang.String[] io.codelaser.maddi.annotation.rare.ExternalEffects.value()
+io.codelaser.maddi.annotation.rare.ExternalEffects public static final java.lang.String io.codelaser.maddi.annotation.rare.ExternalEffects.CLASS_INIT
+io.codelaser.maddi.annotation.rare.ExternalEffects public static final java.lang.String io.codelaser.maddi.annotation.rare.ExternalEffects.FILE_SYSTEM
+io.codelaser.maddi.annotation.rare.ExternalEffects public static final java.lang.String io.codelaser.maddi.annotation.rare.ExternalEffects.NETWORK
+io.codelaser.maddi.annotation.rare.ExternalEffects public static final java.lang.String io.codelaser.maddi.annotation.rare.ExternalEffects.PROCESS
 io.codelaser.maddi.annotation.rare.Finalizer @interface @java.lang.annotation.Retention(CLASS) @java.lang.annotation.Target({METHOD})
 io.codelaser.maddi.annotation.rare.Finalizer public abstract java.lang.String io.codelaser.maddi.annotation.rare.Finalizer.comment() default ""
 io.codelaser.maddi.annotation.rare.IgnoreModifications @interface @java.lang.annotation.Retention(CLASS) @java.lang.annotation.Target({TYPE, FIELD, PARAMETER, METHOD})
