@@ -109,6 +109,21 @@ public class TestOperandOrder extends CommonTest {
         return typeInfo.asParameterizedType();
     }
 
+    /*
+     The case of the comment on #257 (2026-12-18): a catch inside 'if (in != null)', where td is only assigned under
+     the check. Each written order is kept: the order in which the caller combines the conditions decides.
+     */
+    @DisplayName("a guard on a local and a field read of another object keep their written order")
+    @Test
+    public void guardOnLocal() {
+        Expression x = fieldOfOther("exception");
+        Expression isIo = newInstanceOf(x, newClass("IOException"));
+        Expression in = r.newVariableExpression(createVariable("in", r.objectParameterizedType()));
+        Expression inNotNull = r.negate(r.equals(r.nullConstant(), in));
+        assertEquals("null!=in&&td.exception instanceof IOException", and(inNotNull, isIo).toString());
+        assertEquals("td.exception instanceof IOException&&null!=in", and(isIo, inNotNull).toString());
+    }
+
     @DisplayName("the rules that recognize a shape do so whatever the order of its operands")
     @Test
     public void shapesInEitherOrder() {
