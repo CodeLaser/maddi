@@ -1732,6 +1732,13 @@ public class JavaInspectorImpl implements JavaInspector {
                     }
                 }
             }
+            // ⚠ THE SOURCE SETS' CLASS FILES COME FIRST, before every jar, as on the class path Maven and Gradle give
+            // a test compilation: javac takes a type from the first entry holding it. A jar that brings a released
+            // copy of the project itself (commons-lang's tests -> commons-text -> commons-lang3-3.20.0.jar) otherwise
+            // shadows the project's own, newer type, and every member added since the release is unresolved.
+            // TestSourceSetBeforeJar.
+            List<File> sourceSetClasses = new ArrayList<>();
+            List<File> sourceSetModules = new ArrayList<>();
             for (SourceSet dependency : sourceSet.dependencies()) {
                 if (!dependency.externalLibrary()) {
                     // A source-set dependency (e.g. test -> main): its types are parsed from source in this same
@@ -1742,12 +1749,14 @@ public class JavaInspectorImpl implements JavaInspector {
                     if (file == null) continue;
                     // Same as above: only a modular consumer resolves a source-set dependency via the module path.
                     if (ignoreModule || !hasModuleInfo || !dependency.isModule()) {
-                        jarsAndClassDirectories.add(file);
+                        sourceSetClasses.add(file);
                     } else {
-                        moduleJars.add(file);
+                        sourceSetModules.add(file);
                     }
                 }
             }
+            jarsAndClassDirectories.addAll(0, sourceSetClasses);
+            moduleJars.addAll(0, sourceSetModules);
             setCompileClassPath(fm, jarsAndClassDirectories, sourceSet);
             if (!moduleJars.isEmpty()) {
                 fm.setLocation(StandardLocation.MODULE_PATH, moduleJars);
