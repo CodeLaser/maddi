@@ -2031,12 +2031,18 @@ public class JavaInspectorImpl implements JavaInspector {
         return options;
     }
 
-    // Set javac's compile class path for this source set. With no file dependencies we leave javac's default
-    // (process) class path untouched -- that is what carries jar-on-classpath libraries. As soon as we override it
-    // with file dependencies, that default is gone, so the jar-on-classpath libraries are added back explicitly.
+    // Set javac's compile class path for this source set. With no file dependencies javac would fall back to the
+    // process class path -- that is what carries jar-on-classpath libraries, and the test protocol's JUnit and
+    // annotations -- so we give it that class path ourselves, minus the build tool's own jars (processClassPath). As
+    // soon as we set file dependencies, that default is gone, so the jar-on-classpath libraries are added back
+    // explicitly.
     private void setCompileClassPath(StandardJavaFileManager fm, List<File> fileDependencies, SourceSet sourceSet)
             throws IOException {
-        if (fileDependencies.isEmpty()) return;
+        if (fileDependencies.isEmpty()) {
+            List<File> process = processClassPath(System.getProperty("java.class.path"));
+            if (!process.isEmpty()) fm.setLocation(StandardLocation.CLASS_PATH, process);
+            return;
+        }
         List<File> classPath = new ArrayList<>(fileDependencies);
         classPath.addAll(resolveJarOnClassPathDependencies(sourceSet));
         fm.setLocation(StandardLocation.CLASS_PATH, classPath);
@@ -2251,6 +2257,33 @@ public class JavaInspectorImpl implements JavaInspector {
     }
 
     // jar-on-classpath dependencies resolved to their real jar files (see ClassSymbolScanner#jarOnClassPathFile)
+    /**
+     * The process class path as javac would take it by default, without the build tool's own worker jars.
+     * <p>
+     * ⛔ GRADLE'S {@code gradle-worker.jar} IS NOT FOR JAVAC. A Gradle test JVM starts its class path with
+     * {@code <GRADLE_USER_HOME>/caches/<version>/workerMain/gradle-worker.jar}, which holds Gradle's own worker
+     * classes and nothing an analysed source refers to. It is shared by every Gradle process using that home, and
+     * one of them may be rewriting it: javac then reads an empty zip, reports "cannot access" for the package it was
+     * listing, and fails in TypeEnter with "tree.starImportScope is null". That made random maddi-mod tests fail
+     * once on laser3 (2026-12-21, test-protocol source sets, which have no file dependencies). TestProcessClassPath.
+     *
+     * @return empty when the property is unset or empty: javac's default then stays as it was
+     */
+    static List<File> processClassPath(String javaClassPath) {
+        if (javaClassPath == null || javaClassPath.isEmpty()) return List.of();
+        List<File> files = new ArrayList<>();
+        for (String entry : javaClassPath.split(File.pathSeparator)) {
+            if (entry.isEmpty()) continue;
+            File file = new File(entry);
+            File parent = file.getParentFile();
+            if ("gradle-worker.jar".equals(file.getName()) && parent != null && "workerMain".equals(parent.getName())) {
+                continue;
+            }
+            files.add(file);
+        }
+        return files;
+    }
+
     private List<File> resolveJarOnClassPathDependencies(SourceSet sourceSet) {
         List<File> jars = new ArrayList<>();
         for (SourceSet dependency : sourceSet.dependencies()) {
