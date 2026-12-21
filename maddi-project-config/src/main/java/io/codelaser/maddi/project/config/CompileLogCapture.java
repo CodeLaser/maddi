@@ -68,6 +68,7 @@ public final class CompileLogCapture {
         Pattern pattern = Pattern.compile(spec.patternOrDefault());
         int compilations;
         Path buildLog;
+        BuildFailure failure = null;
         if (spec.command().isEmpty()) {
             buildLog = null;
             try (BufferedReader reader = Files.newBufferedReader(spec.existingLog(), StandardCharsets.UTF_8);
@@ -97,7 +98,14 @@ public final class CompileLogCapture {
                 listener.process(null);
             }
             int exit = process.waitFor();
-            if (exit != 0) throw new CaptureException("the build failed (exit " + exit + ")", exit, buildLog);
+            // ⚠ A BUILD THAT FAILED AFTER COMPILING IS NOT REFUSED: the javac lines it printed are kept, and the
+            // result says which modules failed. openmrs with `clean test-compile -fae` compiled every module, then
+            // one test module failed in maven-dependency-plugin:unpack-dependencies (MDEP-98), and the exit code
+            // threw every module's javac lines away. A build that compiled nothing still fails here.
+            if (exit != 0 && compilations == 0) {
+                throw new CaptureException("the build failed (exit " + exit + ")", exit, buildLog);
+            }
+            if (exit != 0) failure = BuildFailure.of(exit, buildLog);
             if (compilations == 0) {
                 throw new CaptureException("the build compiled no Java source set: no line of its output is a javac"
                                            + " invocation (pattern " + pattern + ")", 0, buildLog);
@@ -107,7 +115,7 @@ public final class CompileLogCapture {
         InputConfiguration configuration = fromCompileLog(compileLog, spec.root(), spec.buildFileGlobs(), extraJmods,
                 output);
         return new CaptureResult(compilations, compileLog, buildLog, output, configuration.buildFiles(),
-                configuration.sourceSets().size());
+                configuration.sourceSets().size(), failure);
     }
 
     /**

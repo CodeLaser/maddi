@@ -25,7 +25,15 @@ import io.codelaser.maddi.inspection.api.resource.BuildFiles;
  * What a capture made.
  *
  * @param buildLog null when the capture read an existing log, and so ran nothing
+ * @param failure  null when the build passed; else it exited with an error after compiling at least one source set,
+ *                 and the configuration holds only what it compiled
  */
 public record CaptureResult(int compilations, Path compileLog, Path buildLog, Path inputConfiguration,
-                            BuildFiles buildFiles, int sourceSets) {
+                            BuildFiles buildFiles, int sourceSets, BuildFailure failure) {
+
+    /** a build that passed */
+    public CaptureResult(int compilations, Path compileLog, Path buildLog, Path inputConfiguration,
+                         BuildFiles buildFiles, int sourceSets) {
+        this(compilations, compileLog, buildLog, inputConfiguration, buildFiles, sourceSets, null);
+    }
 }

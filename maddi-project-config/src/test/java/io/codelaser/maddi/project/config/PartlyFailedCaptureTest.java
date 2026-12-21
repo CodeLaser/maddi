@@ -1,0 +1,100 @@
+package io.codelaser.maddi.project.config;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * A build that compiled source sets and then failed: the configuration is made from what it compiled, and the
+ * failure says which modules failed, each with its first error line.
+ * <p>
+ * Found on openmrs with {@code clean test-compile -fae}: every module compiled, then one test module failed in
+ * {@code maven-dependency-plugin:unpack-dependencies} ("Artifact has not been packaged yet", MDEP-98), a goal that
+ * has nothing to do with compiling. The capture threw on the exit code, so the javac lines of every module were
+ * thrown away and the whole configuration was refused, with only the tail of Maven's output.
+ */
+public class PartlyFailedCaptureTest {
+
+    private static final String MAVEN_FAILURE =
+            "[ERROR] Failed to execute goal org.apache.maven.plugins:maven-dependency-plugin:3.6.1:unpack-dependencies"
+            + " (unpack) on project openmrs-test-omod: Artifact has not been packaged yet. When used on reactor"
+            + " artifact, unpack should be executed after packaging: see MDEP-98. -> [Help 1]";
+
+    /** a build that compiles x.A, then fails in another module the way openmrs did */
+    private static CaptureSpec failingAfterCompiling(Path root) {
+        return CaptureSpec.compileLog(root, CompileLogCaptureTest.printing(
+                "echo '" + CompileLogCaptureTest.javacLine(root) + "'; "
+                + "echo '[INFO] BUILD FAILURE'; "
+                + "echo '" + MAVEN_FAILURE + "'; "
+                + "echo '[ERROR] Failed to execute goal org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test"
+                + " (default-test) on project openmrs-test-omod: a second error of the same module'; "
+                + "echo '[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile"
+                + " (default-compile) on project openmrs-web: Compilation failure'; "
+                + "echo '[ERROR] -> [Help 1]'; exit 1"), null, null, List.of("build.txt"));
+    }
+
+    @Test
+    public void configurationFromWhatCompiled(@TempDir Path dir) throws Exception {
+        Path root = CompileLogCaptureTest.project(dir);
+        CaptureResult result = CompileLogCapture.capture(failingAfterCompiling(root), dir.resolve("work"), List.of(),
+                CaptureListener.NONE);
+        assertEquals(1, result.sourceSets(), "x.A compiled before the failure: its source set is configured");
+        assertTrue(Files.isRegularFile(result.inputConfiguration()));
+
+        BuildFailure failure = result.failure();
+        assertNotNull(failure, "the build exited with 1: the result must say so");
+        assertEquals(1, failure.exitCode());
+        assertEquals(result.buildLog(), failure.buildLog());
+        assertEquals(List.of(
+                        "openmrs-test-omod: " + MAVEN_FAILURE.substring("[ERROR] ".length()),
+                        "openmrs-web: Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.13.0:compile"
+                        + " (default-compile) on project openmrs-web: Compilation failure"),
+                failure.failedModules(),
+                "per failed module, its first [ERROR] line: openmrs-test-omod's second error is not repeated");
+    }
+
+    @Test
+    public void gradleTasks(@TempDir Path dir) throws Exception {
+        Path root = CompileLogCaptureTest.project(dir);
+        CaptureSpec spec = CaptureSpec.compileLog(root, CompileLogCaptureTest.printing(
+                "echo '" + CompileLogCaptureTest.javacLine(root) + "'; "
+                + "echo '> Task :app:compileTestJava FAILED'; echo 'FAILURE: Build failed with an exception.'; exit 1"),
+                null, null, List.of());
+        CaptureResult result = CompileLogCapture.capture(spec, dir.resolve("work"), List.of(), CaptureListener.NONE);
+        assertEquals(List.of(":app: > Task :app:compileTestJava FAILED"), result.failure().failedModules());
+    }
+
+    @Test
+    public void aBuildThatPassedHasNoFailure(@TempDir Path dir) throws Exception {
+        Path root = CompileLogCaptureTest.project(dir);
+        CaptureSpec spec = CaptureSpec.compileLog(root,
+                CompileLogCaptureTest.printing("echo '" + CompileLogCaptureTest.javacLine(root) + "'"), null, null,
+                List.of());
+        assertNull(CompileLogCapture.capture(spec, dir.resolve("work"), List.of(), CaptureListener.NONE).failure());
+    }
+
+    @Test
+    public void configureSaysWhatFailed(@TempDir Path dir) throws Exception {
+        Path root = CompileLogCaptureTest.project(dir);
+        ProjectConfiguratorTest.MemoryRecords store = new ProjectConfiguratorTest.MemoryRecords(dir.resolve("work"));
+        ProjectConfigurator configurator = new ProjectConfigurator(store);
+        ProjectConfigurator.Configured configured = configurator.configured("p",
+                new ProjectConfigurator.FromCapture(failingAfterCompiling(root)), CaptureListener.NONE);
+        assertEquals(ConfiguredBy.COMPILE_LOG, configured.record().configuredBy());
+        assertEquals(1, configured.failure().exitCode());
+        assertEquals(2, configured.failure().failedModules().size(), configured.failure()::toString);
+
+        // making it again after a change to the build: a failed build is refused, as before, rather than silently
+        // narrowing a configuration that was complete
+        Files.writeString(root.resolve("build.txt"), "version 2\n");
+        CaptureException e = assertThrows(CaptureException.class,
+                () -> configurator.open("p", false, CaptureListener.NONE));
+        assertEquals(1, e.exitCode());
+        assertTrue(e.getMessage().contains("exit 1"), e.getMessage());
+    }
+}
