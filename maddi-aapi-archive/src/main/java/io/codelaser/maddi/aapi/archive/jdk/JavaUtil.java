@@ -1119,35 +1119,35 @@ public class JavaUtil {
             /*@IgnoreModifications[T] @Independent[M]*/ @NotNull IntToDoubleFunction generator) { }
 
         //@Independent[O] @NotModified[T]
-        static <T> Spliterator<T> spliterator(/*@Independent[M]*/ @NotNull T [] array) { return null; }
+        static <T> Spliterator<T> spliterator(@NotNull @Independent(hc = true) @NotModified T [] array) { return null; }
 
         //@Independent[O] @NotModified[T]
-        static <T> Spliterator<T> spliterator(/*@Independent[M]*/ @NotNull T [] array, int startInclusive, int endExclusive) {
+        static <T> Spliterator<T> spliterator(@NotNull @Independent(hc = true) @NotModified T [] array, int startInclusive, int endExclusive) {
             return null;
         }
 
         //@Independent[O] @NotModified[T]
-        static Spliterator.OfInt spliterator(/*@Independent[M]*/ @NotNull int [] array) { return null; }
+        static Spliterator.OfInt spliterator(@NotNull @Independent @NotModified int [] array) { return null; }
 
         //@Independent[O] @NotModified[T]
-        static Spliterator.OfInt spliterator(/*@Independent[M]*/ @NotNull int [] array, int startInclusive, int endExclusive) {
+        static Spliterator.OfInt spliterator(@NotNull @Independent @NotModified int [] array, int startInclusive, int endExclusive) {
             return null;
         }
 
         //@Independent[O] @NotModified[T]
-        static Spliterator.OfLong spliterator(/*@Independent[M]*/ @NotNull long [] array) { return null; }
+        static Spliterator.OfLong spliterator(@NotNull @Independent @NotModified long [] array) { return null; }
 
         //@Independent[O] @NotModified[T]
-        static Spliterator.OfLong spliterator(/*@Independent[M]*/ @NotNull long [] array, int startInclusive, int endExclusive) {
+        static Spliterator.OfLong spliterator(@NotNull @Independent @NotModified long [] array, int startInclusive, int endExclusive) {
             return null;
         }
 
         //@Independent[O] @NotModified[T]
-        static Spliterator.OfDouble spliterator(/*@Independent[M]*/ @NotNull double [] array) { return null; }
+        static Spliterator.OfDouble spliterator(@NotNull @Independent @NotModified double [] array) { return null; }
 
         //@Independent[O] @NotModified[T]
         static Spliterator.OfDouble spliterator(
-            /*@Independent[M]*/ @NotNull double [] array,
+            @NotNull @Independent @NotModified double [] array,
             int startInclusive,
             int endExclusive) { return null; }
 
@@ -1157,13 +1157,13 @@ public class JavaUtil {
         static <T> Stream<T> stream(@NotNull @Independent(hc = true) @NotModified T [] array) { return null; }
 
         //@Independent[O] @NotModified[T]
-        static <T> Stream<T> stream(/*@Independent[M]*/ @NotNull T [] array, int startInclusive, int endExclusive) { return null; }
+        static <T> Stream<T> stream(@NotNull @Independent(hc = true) @NotModified T [] array, int startInclusive, int endExclusive) { return null; }
 
         //@Independent[O] @NotModified[T]
-        static IntStream stream(/*@Independent[M]*/ @NotNull int [] array) { return null; }
+        static IntStream stream(@NotNull @Independent @NotModified int [] array) { return null; }
 
         //@Independent[O] @NotModified[T]
-        static IntStream stream(/*@Independent[M]*/ @NotNull int [] array, int startInclusive, int endExclusive) { return null; }
+        static IntStream stream(@NotNull @Independent @NotModified int [] array, int startInclusive, int endExclusive) { return null; }
 
         //frequency 1
         //@Independent[O]
@@ -1171,13 +1171,13 @@ public class JavaUtil {
         static LongStream stream(@NotNull @Independent @NotModified long [] array) { return null; }
 
         //@Independent[O] @NotModified[T]
-        static LongStream stream(/*@Independent[M]*/ @NotNull long [] array, int startInclusive, int endExclusive) { return null; }
+        static LongStream stream(@NotNull @Independent @NotModified long [] array, int startInclusive, int endExclusive) { return null; }
 
         //@Independent[O] @NotModified[T]
-        static DoubleStream stream(/*@Independent[M]*/ @NotNull double [] array) { return null; }
+        static DoubleStream stream(@NotNull @Independent @NotModified double [] array) { return null; }
 
         //@Independent[O] @NotModified[T]
-        static DoubleStream stream(/*@Independent[M]*/ @NotNull double [] array, int startInclusive, int endExclusive) {
+        static DoubleStream stream(@NotNull @Independent @NotModified double [] array, int startInclusive, int endExclusive) {
             return null;
         }
 
