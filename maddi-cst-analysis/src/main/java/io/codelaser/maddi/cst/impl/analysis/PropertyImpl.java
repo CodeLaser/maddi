@@ -260,6 +260,11 @@ public class PropertyImpl implements Property {
      *  {@link #IMPLEMENTATIONS} so the abstract batches never write onto jar methods. */
     public static final Property EXTERNAL_IMPLEMENTATIONS = new PropertyImpl("externalImplementations",
             ValueImpl.SetOfMethodInfoImpl.EMPTY, AnalysisTier.INTRINSIC); // as IMPLEMENTATIONS
+    /** CodeLaser/maddi-mod#282: the methods that method references implementing this source single abstract method
+     *  point to ({@code X::m}, {@code expr::m}, {@code T::m}, {@code T::new}). Not among {@link #IMPLEMENTATIONS}: the
+     *  target's type does not implement the interface, and its parameters align by position only for some kinds. */
+    public static final Property METHOD_REFERENCE_IMPLEMENTATIONS = new PropertyImpl("methodReferenceImplementations",
+            ValueImpl.SetOfMethodInfoImpl.EMPTY, AnalysisTier.INTRINSIC); // as IMPLEMENTATIONS
 
     // parameter
     public static final Property UNMODIFIED_PARAMETER = new PropertyImpl("unmodifiedParameter");

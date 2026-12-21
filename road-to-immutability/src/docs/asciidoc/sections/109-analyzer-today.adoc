@@ -100,6 +100,8 @@ default, and `--ownership`, or the environment variable `OWNERSHIP`, switches it
 In a closed world, the third condition for an owned field is also relaxed: a non-private field qualifies when no code
 outside its primary type mentions it.
 For nullability (<<null-who-calls>>), the closed world is the default.
+The modification analysis takes the same setting: in a closed world, an abstract method that no analysed class
+implements is {nm}; in the open world, the default, it is {modified} (<<analyzer-today-gaps>>).
 
 *Nullability* is one configuration switch, `nullability`: the link engine then keeps the null markers in the method
 summaries and records the argument links at every call (<<null-in-the-link-graph>>).
@@ -203,12 +205,16 @@ concern an example are marked as such in the test.
 
 === Immutability
 
-* `Counters` in <<accessible-hidden-content>> is computed {immutableContainerHC}, where the text concludes
-{finalFields}.
-The cause is the interface `Counter`, which has no implementation in the example: an abstract method of a source
-interface is computed from its implementations, and with none it comes out {nm}, where <<abstract-methods>> assumes
-{modified}. `Counter` is then immutable, and nothing dependent is left.
-With a mutable class in the place of the interface, `Counters` is computed {finalFields}, as the text says.
+* An abstract method of a source type is computed from its implementations. When the analysed code has none, the
+analyzer follows <<abstract-methods>> and takes the method to be {modified}, with its parameters of a mutable type, as
+outside code may still implement it (CodeLaser/maddi-mod#168): `Counters` in <<accessible-hidden-content>> is
+{finalFields}, as the text concludes.
+It does not when no implementation can be added: the type is effectively private, declared in a method body, or
+sealed without a `non-sealed` subtype.
+Annotation members, bodiless re-declarations of `equals`, `hashCode`, `toString` and `compareTo`, and annotated
+elements keep their contract.
+In a closed world, where the analysed code is the whole program, such a method never runs, and it is computed {nm}.
+The switch is the one of ownership's closed world; `NOIMPLLESSMODIFIED` turns the rule off.
 * `SetBasedContainer4` in <<immutability>> is computed {finalFields}: rule 2 is decided on the declared type of the
 public field, `Set`, and not on the immutable object that `Set.copyOf` puts there.
 * The convention that a parameter of function type is {ignoreModifications} (<<function-types>>) is applied in the
