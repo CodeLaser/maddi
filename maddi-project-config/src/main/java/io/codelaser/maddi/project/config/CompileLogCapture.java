@@ -59,10 +59,24 @@ public final class CompileLogCapture {
      * into {@code workDirectory}.
      *
      * @param extraJmods JDK modules to add to those the invocations name
-     * @throws CaptureException when the build fails, or no line holds a javac invocation
+     * @throws CaptureException when the build compiled nothing, or no line holds a javac invocation; a build that
+     *                          failed after compiling is configured from what it compiled ({@link CaptureResult#failure})
      */
     public static CaptureResult capture(CaptureSpec spec, Path workDirectory, List<String> extraJmods,
                                         CaptureListener listener) throws IOException, InterruptedException {
+        return capture(spec, workDirectory, extraJmods, listener, true);
+    }
+
+    /**
+     * As {@link #capture(CaptureSpec, Path, List, CaptureListener)}, choosing whether a build that failed after
+     * compiling is configured from what it compiled.
+     *
+     * @param acceptPartial false: any failed build throws {@link CaptureException}, before anything is written to
+     *                      {@link #INPUT_CONFIGURATION}, so a configuration already there stays as it was
+     */
+    public static CaptureResult capture(CaptureSpec spec, Path workDirectory, List<String> extraJmods,
+                                        CaptureListener listener, boolean acceptPartial)
+            throws IOException, InterruptedException {
         Files.createDirectories(workDirectory);
         Path compileLog = workDirectory.resolve(COMPILE_LOG);
         Pattern pattern = Pattern.compile(spec.patternOrDefault());
@@ -98,11 +112,13 @@ public final class CompileLogCapture {
                 listener.process(null);
             }
             int exit = process.waitFor();
-            // ⚠ A BUILD THAT FAILED AFTER COMPILING IS NOT REFUSED: the javac lines it printed are kept, and the
-            // result says which modules failed. openmrs with `clean test-compile -fae` compiled every module, then
-            // one test module failed in maven-dependency-plugin:unpack-dependencies (MDEP-98), and the exit code
-            // threw every module's javac lines away. A build that compiled nothing still fails here.
-            if (exit != 0 && compilations == 0) {
+            // ⚠ A BUILD THAT FAILED AFTER COMPILING IS NOT REFUSED, when acceptPartial: the javac lines it printed
+            // are kept, and the result says which modules failed. openmrs (`clean compile test-compile`) compiled 11
+            // of its 13 modules, then a test module failed in maven-dependency-plugin:unpack-dependencies (MDEP-98),
+            // and the exit code threw every module's javac lines away. A build that compiled nothing still fails.
+            // ⚠ Without acceptPartial, refuse HERE, before INPUT_CONFIGURATION is written: it is the file a stored
+            // project points to, and a narrowed one left behind would be opened next time as up to date.
+            if (exit != 0 && (compilations == 0 || !acceptPartial)) {
                 throw new CaptureException("the build failed (exit " + exit + ")", exit, buildLog);
             }
             if (exit != 0) failure = BuildFailure.of(exit, buildLog);

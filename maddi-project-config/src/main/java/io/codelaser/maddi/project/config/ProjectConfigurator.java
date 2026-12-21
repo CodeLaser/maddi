@@ -172,15 +172,11 @@ public final class ProjectConfigurator {
         Path workDirectory = store.workDirectory(record.name());
         Path file = record.inputConfiguration();
         if (regenerate.isCapture()) {
-            CaptureResult result = CompileLogCapture.capture(regenerate.capture(), workDirectory, List.of(), listener);
             // made again after a change to the build, a failed build is refused, as it always was: a configuration
-            // narrowed to what still compiles would replace a complete one without anyone asking for it
-            BuildFailure failed = result.failure();
-            if (failed != null) {
-                throw new CaptureException("the build failed (exit " + failed.exitCode() + ")", failed.exitCode(),
-                        failed.buildLog());
-            }
-            file = result.inputConfiguration();
+            // narrowed to what still compiles would replace a complete one without anyone asking for it. The capture
+            // refuses it before writing, so the stored configuration stays as it was.
+            file = CompileLogCapture.capture(regenerate.capture(), workDirectory, List.of(), listener, false)
+                    .inputConfiguration();
         } else {
             runCommand(regenerate, workDirectory.resolve(REGENERATE_LOG), listener);
             if (!Files.isRegularFile(file)) {

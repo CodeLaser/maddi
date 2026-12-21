@@ -13,7 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
  * A build that compiled source sets and then failed: the configuration is made from what it compiled, and the
  * failure says which modules failed, each with its first error line.
  * <p>
- * Found on openmrs with {@code clean test-compile -fae}: every module compiled, then one test module failed in
+ * Found on openmrs with {@code clean compile test-compile}: 11 of its 13 modules compiled, then a test module failed in
  * {@code maven-dependency-plugin:unpack-dependencies} ("Artifact has not been packaged yet", MDEP-98), a goal that
  * has nothing to do with compiling. The capture threw on the exit code, so the javac lines of every module were
  * thrown away and the whole configuration was refused, with only the tail of Maven's output.
@@ -91,10 +91,18 @@ public class PartlyFailedCaptureTest {
 
         // making it again after a change to the build: a failed build is refused, as before, rather than silently
         // narrowing a configuration that was complete
+        Path stored = configured.record().inputConfiguration();
+        String before = Files.readString(stored);
         Files.writeString(root.resolve("build.txt"), "version 2\n");
         CaptureException e = assertThrows(CaptureException.class,
                 () -> configurator.open("p", false, CaptureListener.NONE));
         assertEquals(1, e.exitCode());
         assertTrue(e.getMessage().contains("exit 1"), e.getMessage());
+
+        // and the refusal leaves the stored configuration as it was: written over, it would hash today's build files,
+        // and the next open would take the narrowed one as up to date
+        assertEquals(before, Files.readString(stored), "a refused regeneration must not write the configuration");
+        assertThrows(CaptureException.class, () -> configurator.open("p", false, CaptureListener.NONE),
+                "still stale, so made again, and refused again");
     }
 }
