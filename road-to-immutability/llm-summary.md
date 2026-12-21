@@ -140,10 +140,14 @@ Rules (each level requires the previous):
   carry nothing. `Consumer.accept(@Modified T t)`, `Function.apply(@Modified T t)` are written out in the archive.
   The argument passed to a functional parameter stays unmodified in that method; the call site supplying a concrete
   function gets the modification (`PassedFunction`).
-- **An abstract method of a source interface with NO implementation is computed `@NotModified`**, and such an
-  interface `@Immutable(hc=true)`: the fold runs over zero implementations. The book's "abstract methods are
-  `@Modified` unless annotated" describes the annotated APIs. This, not hidden content, is why the book's `Counters`
-  (045) is computed immutable in `TestBook045Linking`; with a concrete mutable element class it is `@FinalFields`.
+- **An abstract method of a source type that NO analysed class implements depends on the world**
+  (CodeLaser/maddi-mod#168). Open world, the default: `@Modified`, as the book's "abstract methods are `@Modified`
+  unless annotated" has it, and so is each of its parameters of a non-immutable type (the reachability pass seeds
+  them; `Configuration.implLessModified`, opt-out `NOIMPLLESSMODIFIED`). Not when no implementation can be added
+  (an effectively private type, one declared in a method body, a sealed hierarchy without a non-sealed member), nor
+  for annotation members, bodiless re-declarations of `equals`/`hashCode`/`toString`/`compareTo`, or an element
+  carrying a maddi annotation. Closed world (`ownershipClosedWorld`, one switch for both): `@NotModified`, the method
+  never runs. So the book's `Counters` (045) is `@FinalFields` (`TestBook045Linking`).
 - **Level 2 vs 3 (hidden content)**: `@Immutable` (hc-free, level 3) additionally requires that every
   instance field's type is itself deeply immutable (level 3) -- INHERITED instance fields included, of source
   and jar superclasses alike (a superclass's own hc verdict is not consulted: `Record`/`Enum` are hc because
@@ -507,4 +511,4 @@ appendix A annotation overview. (090/100 exist on disk but are excluded: pre-sv 
 - CodeLaser/maddi-mod#160: the function-type convention (implicit `@IgnoreModifications`) in source code.
 - CodeLaser/maddi-mod#161: an explicit `@IgnoreModifications` on a parameter of a bodiless source method is read
   as `@Modified`.
-- Book 045 `Counters` and 080 `Leaf`/`Bag`/`reset` still disagree until #159 is decided.
+- Book 080 `Leaf`/`Bag`/`reset` still disagree until #159 is decided (045 `Counters` agrees since #168).
