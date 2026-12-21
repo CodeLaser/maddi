@@ -82,10 +82,28 @@ public final class ProjectConfigurator {
         return store;
     }
 
+    /**
+     * What {@link #configured} made.
+     *
+     * @param failure null unless a capture's build failed after compiling: then the record holds only what it compiled
+     */
+    public record Configured(ProjectRecord record, BuildFailure failure) {
+    }
+
     /** Configure {@code name} anew, replacing what was stored under it. */
     public ProjectRecord configure(String name, Way way, CaptureListener listener)
             throws IOException, InterruptedException {
+        return configured(name, way, listener).record();
+    }
+
+    /**
+     * Configure {@code name} anew, replacing what was stored under it, and say whether the build failed part of the
+     * way: a capture whose build exited with an error after compiling is configured from what it compiled.
+     */
+    public Configured configured(String name, Way way, CaptureListener listener)
+            throws IOException, InterruptedException {
         Instant now = Instant.now();
+        BuildFailure[] failure = new BuildFailure[1];
         ProjectRecord record = switch (way) {
             case FromFile f -> {
                 Path file = f.inputConfiguration().toAbsolutePath().normalize();
@@ -102,12 +120,13 @@ public final class ProjectConfigurator {
             case FromCapture c -> {
                 CaptureResult result = CompileLogCapture.capture(c.spec(), store.workDirectory(name), List.of(),
                         listener);
+                failure[0] = result.failure();
                 yield new ProjectRecord(name, c.spec().kind(), result.inputConfiguration(),
                         Regenerate.capture(c.spec()), now);
             }
         };
         store.save(record);
-        return record;
+        return new Configured(record, failure[0]);
     }
 
     /**
@@ -153,8 +172,15 @@ public final class ProjectConfigurator {
         Path workDirectory = store.workDirectory(record.name());
         Path file = record.inputConfiguration();
         if (regenerate.isCapture()) {
-            file = CompileLogCapture.capture(regenerate.capture(), workDirectory, List.of(), listener)
-                    .inputConfiguration();
+            CaptureResult result = CompileLogCapture.capture(regenerate.capture(), workDirectory, List.of(), listener);
+            // made again after a change to the build, a failed build is refused, as it always was: a configuration
+            // narrowed to what still compiles would replace a complete one without anyone asking for it
+            BuildFailure failed = result.failure();
+            if (failed != null) {
+                throw new CaptureException("the build failed (exit " + failed.exitCode() + ")", failed.exitCode(),
+                        failed.buildLog());
+            }
+            file = result.inputConfiguration();
         } else {
             runCommand(regenerate, workDirectory.resolve(REGENERATE_LOG), listener);
             if (!Files.isRegularFile(file)) {
