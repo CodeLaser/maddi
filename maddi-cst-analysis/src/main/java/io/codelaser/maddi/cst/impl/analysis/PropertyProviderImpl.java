@@ -71,6 +71,7 @@ public class PropertyProviderImpl {
                 IMMUTABLE_TYPE_INDEPENDENT_OF_TYPE_PARAMETERS,
                 IMPLEMENTATIONS,
                 EXTERNAL_IMPLEMENTATIONS,
+                METHOD_REFERENCE_IMPLEMENTATIONS,
                 INDEPENDENT_FIELD,
                 INDEPENDENT_METHOD,
                 INDEPENDENT_PARAMETER,
