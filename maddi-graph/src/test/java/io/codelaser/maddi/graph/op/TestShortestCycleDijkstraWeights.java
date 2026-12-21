@@ -73,4 +73,14 @@ public class TestShortestCycleDijkstraWeights {
     public void aSelfLoopIsNoCycleOfTwo() {
         assertNull(ShortestCycleDijkstraWeights.shortestCycle(graph(), new V<>(5), 2));
     }
+
+    /** a start vertex without outgoing edges is in no cycle: null, not a NullPointerException */
+    @Test
+    public void startWithoutOutgoingEdges() {
+        G.Builder<String> gb = new ImmutableGraph.Builder<>(Long::sum);
+        gb.mergeEdge("A", "B", 1L);
+        G<String> graph = gb.build();
+        assertNull(ShortestCycleDijkstraWeights.shortestCycle(graph, graph.vertex("B"), 2));
+        assertNull(ShortestCycleDijkstraWeights.shortestCycle(graph, graph.vertex("A"), 2));
+    }
 }

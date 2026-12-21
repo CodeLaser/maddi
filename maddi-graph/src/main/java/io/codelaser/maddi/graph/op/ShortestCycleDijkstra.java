@@ -38,12 +38,19 @@ public class ShortestCycleDijkstra {
         return shortestCycle(graph, startVertex, 3);
     }
 
+    /**
+     * The shortest cycle through {@code startVertex} of at least {@code minCycleSize} vertices; null when there is
+     * none, which includes a start vertex without outgoing edges.
+     */
     public static <T> Cycle<T> shortestCycle(G<T> graph, V<T> startVertex, int minCycleSize) {
         int minPathSize = minCycleSize + 1; // end vertex == begin vertex, so a cycle of 2 types is a path of 3
         PriorityQueue<PathState<T>> pq = new PriorityQueue<>(Comparator.comparing(ps -> ps.distance));
         Map<TwoVertices<T>, Long> visited = new HashMap<>();
         Cycle<T> shortest = null;
-        for (Map.Entry<V<T>, Long> edge : graph.edges(startVertex).entrySet()) {
+        // any vertex may be asked: one without outgoing edges (edges returns null) is in no cycle
+        Map<V<T>, Long> startEdges = graph.edges(startVertex);
+        if (startEdges == null) return null;
+        for (Map.Entry<V<T>, Long> edge : startEdges.entrySet()) {
             List<V<T>> initialPath = List.of(startVertex, edge.getKey());
             PathState<T> initialState = new PathState<>(edge.getKey(), edge.getValue(), initialPath, edge.getKey());
             pq.add(initialState);

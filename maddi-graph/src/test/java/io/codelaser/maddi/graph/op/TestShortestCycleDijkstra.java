@@ -90,4 +90,14 @@ public class TestShortestCycleDijkstra {
         assertEquals("[1, 2, 3, 4]", cycle.vertices().stream().map(Object::toString).sorted().toList().toString());
         assertEquals("[0]", res.attachedToCycles().sortedStream(Integer::compareTo).toList().toString());
     }
+
+    /** a start vertex without outgoing edges is in no cycle: null, not a NullPointerException */
+    @Test
+    public void startWithoutOutgoingEdges() {
+        G.Builder<String> gb = new ImmutableGraph.Builder<>(Long::sum);
+        gb.mergeEdge("A", "B", 1L);
+        G<String> graph = gb.build();
+        assertNull(ShortestCycleDijkstra.shortestCycle(graph, graph.vertex("B"), 2));
+        assertNull(ShortestCycleDijkstra.shortestCycle(graph, graph.vertex("A"), 2));
+    }
 }
