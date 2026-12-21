@@ -120,7 +120,9 @@ public class CommonType {
             return runtime.objectParameterizedType();
         }
         if (common.size() > 1) {
-            common.sort(Comparator.comparingInt(hierarchy::get));
+            // nearest first; at the same distance (String's Serializable, Comparable, CharSequence, Constable...)
+            // by name, so that the choice does not depend on the order of a hash map
+            common.sort(Comparator.<TypeInfo>comparingInt(hierarchy::get).thenComparing(TypeInfo::fullyQualifiedName));
         }
         TypeInfo commonSuperType = common.getFirst();
         if (commonSuperType.equals(bestType)) {
