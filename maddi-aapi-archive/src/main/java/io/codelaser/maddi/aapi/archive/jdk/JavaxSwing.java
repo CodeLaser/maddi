@@ -586,6 +586,36 @@ public class JavaxSwing {
         @NotModified <T extends java.util.EventListener> T[] getListeners(Class<T> p0) { return null; }
     }
 
+    //public interface ButtonModel extends ItemSelectable
+    // getSelectedObjects, addItemListener and removeItemListener are declared in java.awt.ItemSelectable$ (JavaAwt).
+    // DefaultButtonModel: the is/get methods only read the state mask, mnemonic, action command and group fields;
+    // the set/add/remove methods write those fields or the listener list, and fire events.
+    class ButtonModel$ {
+        @Modified void setArmed(boolean b) { }
+        @Modified void setSelected(boolean b) { }
+        @Modified void setEnabled(boolean b) { }
+        @Modified void setPressed(boolean b) { }
+        @Modified void setRollover(boolean b) { }
+        @Modified void setMnemonic(int key) { }
+        @Modified void setActionCommand(String s) { }
+        @Modified void setGroup(ButtonGroup group) { }
+        @Modified void addActionListener(ActionListener l) { }
+        @Modified void removeActionListener(ActionListener l) { }
+        @Modified void addItemListener(ItemListener l) { }
+        @Modified void removeItemListener(ItemListener l) { }
+        @Modified void addChangeListener(ChangeListener l) { }
+        @Modified void removeChangeListener(ChangeListener l) { }
+
+        @NotModified boolean isArmed() { return false; }
+        @NotModified boolean isSelected() { return false; }
+        @NotModified boolean isEnabled() { return false; }
+        @NotModified boolean isPressed() { return false; }
+        @NotModified boolean isRollover() { return false; }
+        @NotModified int getMnemonic() { return 0; }
+        @NotModified String getActionCommand() { return null; }
+        @NotModified ButtonGroup getGroup() { return null; }
+    }
+
     class ComboBoxModel$<E> {
         // a modifying method, declared so (generated from the assumed-defaults list)
         @Modified void setSelectedItem(Object p0) { }
