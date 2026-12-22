@@ -124,6 +124,13 @@ public class PropertyImpl implements Property {
     public static final Property EXTERNAL_EFFECTS_METHOD = new PropertyImpl("externalEffectsMethod",
             ValueImpl.SetOfStringsImpl.EMPTY_SET);
     /**
+     * Why {@link #EXTERNAL_EFFECTS_METHOD} is not empty: the first statement that brings in an effect, followed into
+     * the callees down to the contracted method, whose step names the kind. Written only when a run asks for culprits
+     * (the IDE daemon does); absent otherwise.
+     */
+    public static final Property EXTERNAL_EFFECTS_CULPRIT_METHOD = new PropertyImpl(
+            "externalEffectsCulpritMethod", ValueImpl.CulpritImpl.EMPTY);
+    /**
      * Why {@link #STATIC_SIDE_EFFECTS_METHOD} is true: the first statement modifying another type's static state,
      * followed into the callees. Written only when a run asks for culprits (the IDE daemon does); absent otherwise.
      */
