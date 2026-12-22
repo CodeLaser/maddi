@@ -793,7 +793,7 @@ public class ParseExpression extends CommonParse {
             } else {
                 throw new UnsupportedOperationException();
             }
-            ParameterizedType pt = runtime.widestTypeUnbox(accumulated.parameterizedType(), rhs.parameterizedType());
+            ParameterizedType pt = promote(accumulated.parameterizedType(), rhs.parameterizedType());
             accumulated = runtime.newBinaryOperatorBuilder()
                     .setOperator(operator)
                     .setLhs(accumulated).setRhs(rhs)
@@ -846,7 +846,10 @@ public class ParseExpression extends CommonParse {
             } else {
                 throw new UnsupportedOperationException();
             }
-            ParameterizedType pt = runtime.widestTypeUnbox(accumulated.parameterizedType(), rhs.parameterizedType());
+            // JLS 15.19: the type of a shift is that of its left operand; the right one takes no part
+            boolean shift = token.equals(LSHIFT) || token.equals(RSIGNEDSHIFT) || token.equals(RUNSIGNEDSHIFT);
+            ParameterizedType left = accumulated.parameterizedType();
+            ParameterizedType pt = promote(left, shift ? left : rhs.parameterizedType());
             accumulated = runtime.newBinaryOperatorBuilder()
                     .setOperator(operator)
                     .setLhs(accumulated).setRhs(rhs)
@@ -858,6 +861,16 @@ public class ParseExpression extends CommonParse {
             i += 2;
         }
         return accumulated;
+    }
+
+    // JLS 5.6, numeric promotion: byte + byte is an int, long * float a float (maddi#269)
+    private ParameterizedType promote(ParameterizedType left, ParameterizedType right) {
+        ParameterizedType l = runtime.widestTypeUnbox(left, left);
+        ParameterizedType r = runtime.widestTypeUnbox(right, right);
+        ParameterizedType widest = runtime.widestTypeUnbox(l, r);
+        if (!l.isNumeric() || !r.isNumeric() || widest.isDouble()) return widest;
+        if (l.isFloat() || r.isFloat()) return runtime.floatParameterizedType();
+        return widest.isLong() ? widest : runtime.intParameterizedType();
     }
 
     private Expression parseRelational(Context context, String index, RelationalExpression re) {

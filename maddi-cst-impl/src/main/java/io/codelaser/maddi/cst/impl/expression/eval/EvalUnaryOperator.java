@@ -33,13 +33,14 @@ public class EvalUnaryOperator {
 
         // !!, ~~
         if (value instanceof UnaryOperator second && second.operator() == operator) {
-            return second.expression();
+            // - -b is an int, for a byte b
+            return new ResultType(runtime).widen(second.expression(), unaryOperator.parameterizedType());
         }
         if (runtime.bitWiseNotOperatorInt() == operator) {
             return runtime.newBitwiseNegation(unaryOperator.comments(), unaryOperator.source(), value);
         }
         if (runtime.unaryPlusOperatorInt() == operator) {
-            return value;
+            return new ResultType(runtime).widen(value, unaryOperator.parameterizedType());
         }
         assert runtime.unaryMinusOperatorInt() == operator || runtime.logicalNotOperatorBool() == operator;
         return runtime.negate(value);

@@ -59,7 +59,15 @@ public class EvalBinaryOperator {
             return keptComparison(lhs, rhs, operator.operator(), operator);
         }
         Expression evaluated = determineValue(lhs, rhs, operator.operator());
-        return evaluated != null ? evaluated : operator;
+        if (evaluated == null) return operator;
+        return isArithmetic(operator.operator())
+                ? new ResultType(runtime).ofArithmetic(evaluated, lhs, rhs, operator.parameterizedType()) : evaluated;
+    }
+
+    private boolean isArithmetic(MethodInfo operator) {
+        return operator == runtime.plusOperatorInt() || operator == runtime.minusOperatorInt()
+               || operator == runtime.multiplyOperatorInt() || operator == runtime.divideOperatorInt()
+               || operator == runtime.remainderOperatorInt();
     }
 
     private boolean isKept(Expression lhs, Expression rhs) {

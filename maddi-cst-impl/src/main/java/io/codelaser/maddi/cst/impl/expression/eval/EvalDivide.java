@@ -40,8 +40,9 @@ public class EvalDivide {
         if (lhs instanceof IntConstant li && rhs instanceof IntConstant ri && ri.constant() != 0)
             return runtime.newInt(li.constant() / ri.constant());
 
-        // a/n1/n2 = a/n1*n2
-        if (lhs instanceof Divide d2) {
+        // a/n1/n2 = a/(n1*n2), but i/j/2.5 divides ints first
+        if (lhs instanceof Divide d2 && d2.parameterizedType().isMathematicallyInteger()
+                                        == rhs.parameterizedType().isMathematicallyInteger()) {
             return new DivideImpl(runtime, d2.lhs(), runtime.product(d2.rhs(), rhs));
         }
         // any unknown lingering

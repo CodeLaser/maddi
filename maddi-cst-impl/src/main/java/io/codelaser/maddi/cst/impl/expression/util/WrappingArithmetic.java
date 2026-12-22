@@ -67,6 +67,8 @@ public class WrappingArithmetic {
         if (e instanceof Numeric n) return Double.isNaN(n.doubleValue());
         if (e instanceof Sum sum) return mayBeNaN(sum.lhs()) || mayBeNaN(sum.rhs());
         if (e instanceof Negation negation) return mayBeNaN(negation.expression());
+        // (double) i is never NaN
+        if (e instanceof Cast cast && cast.expression().parameterizedType().isMathematicallyInteger()) return false;
         return isFloatingPoint(e);
     }
 

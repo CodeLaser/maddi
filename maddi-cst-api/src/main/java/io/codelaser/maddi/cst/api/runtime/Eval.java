@@ -125,12 +125,12 @@ public interface Eval {
         if (expression instanceof Sum sum) {
             Expression lhs = recurse ? sortAndSimplify(true, sum.lhs()) : sum.lhs();
             Expression rhs = recurse ? sortAndSimplify(true, sum.rhs()) : sum.rhs();
-            return sum(lhs, rhs);
+            return binaryOperator(lhs, rhs, sum); // keeps its type
         }
         if (expression instanceof Product product) {
             Expression lhs = recurse ? sortAndSimplify(true, product.lhs()) : product.lhs();
             Expression rhs = recurse ? sortAndSimplify(true, product.rhs()) : product.rhs();
-            return product(lhs, rhs);
+            return binaryOperator(lhs, rhs, product);
         }
         if (expression instanceof InlineConditional i) {
             Expression condition = recurse ? sortAndSimplify(true, i.condition()) : i.condition();
@@ -171,7 +171,7 @@ public interface Eval {
         if (expression instanceof Divide divide) {
             Expression lhs = recurse ? sortAndSimplify(true, divide.lhs()) : divide.lhs();
             Expression rhs = recurse ? sortAndSimplify(true, divide.rhs()) : divide.rhs();
-            return divide(lhs, rhs);
+            return binaryOperator(lhs, rhs, divide);
         }
         if (expression instanceof BinaryOperator binaryOperator) {
             Expression lhs = recurse ? sortAndSimplify(true, binaryOperator.lhs()) : binaryOperator.lhs();

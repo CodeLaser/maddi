@@ -149,12 +149,12 @@ public class TestNaNComparison extends CommonTest {
     @Test
     public void zeroWithoutNaN() {
         assertEquals("0", arithmetic(r.intZero(), r.multiplyOperatorInt(), i).toString());
-        assertEquals("0", arithmetic(r.newDouble(0.0), r.multiplyOperatorInt(), i).toString());
-        assertEquals("0", arithmetic(r.intZero(), r.multiplyOperatorInt(), r.newDouble(2.5)).toString());
+        assertEquals("0.0", arithmetic(r.newDouble(0.0), r.multiplyOperatorInt(), i).toString());
+        assertEquals("0.0", arithmetic(r.intZero(), r.multiplyOperatorInt(), r.newDouble(2.5)).toString());
         assertEquals("0", arithmetic(r.intZero(), r.divideOperatorInt(), i).toString());
         assertEquals("0", arithmetic(r.intZero(), r.remainderOperatorInt(), i).toString());
-        assertEquals("0", arithmetic(r.intZero(), r.divideOperatorInt(), r.newDouble(2.5)).toString());
-        assertEquals("0", arithmetic(r.intZero(), r.remainderOperatorInt(), r.newDouble(2.5)).toString());
+        assertEquals("0.0", arithmetic(r.intZero(), r.divideOperatorInt(), r.newDouble(2.5)).toString());
+        assertEquals("0.0", arithmetic(r.intZero(), r.remainderOperatorInt(), r.newDouble(2.5)).toString());
     }
 
     @DisplayName("0*x in a comparison or a sum")
