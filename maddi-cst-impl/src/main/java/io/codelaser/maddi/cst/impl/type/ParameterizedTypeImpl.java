@@ -1221,6 +1221,8 @@ public class ParameterizedTypeImpl implements ParameterizedType {
                 typeInfo.isShort() || typeInfo.isBoxedShort() ||
                 typeInfo.isInt() || typeInfo.isInteger() ||
                 typeInfo.isLong() || typeInfo.isBoxedLong() ||
+                // maddi#266: their arithmetic wraps too, so that u - v > 0 is not u > v
+                typeInfo.isUnsigned() || typeInfo.isUnsignedBox() ||
                 typeInfo.isChar() || typeInfo.isCharacter());
     }
 
