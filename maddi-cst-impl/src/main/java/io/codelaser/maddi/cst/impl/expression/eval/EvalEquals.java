@@ -23,7 +23,9 @@ import java.util.stream.Stream;
 
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
+import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.impl.expression.EqualsImpl;
+import io.codelaser.maddi.cst.impl.expression.util.NumericWidth;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalEquals {
@@ -75,11 +77,18 @@ public class EvalEquals {
             if (result != null) return result;
         }
 
+        // both sides are compared in the wider of the two types: n == i+j is not n-j == i (maddi#273)
         EvalSum evalSum = new EvalSum(runtime);
+        ParameterizedType width = lhs.isNumeric() && rhs.isNumeric()
+                ? NumericWidth.common(runtime, lhs.parameterizedType(), rhs.parameterizedType()) : null;
+        if (width != null) {
+            lhs = NumericWidth.asTerm(lhs, width);
+            rhs = NumericWidth.asTerm(rhs, width);
+        }
         Expression[] terms = Stream.concat(evalSum.expandTerms(lhs, false),
                 evalSum.expandTerms(rhs, true)).toArray(Expression[]::new);
         Arrays.sort(terms);
-        Expression[] termsOfProducts = evalSum.makeProducts(terms);
+        Expression[] termsOfProducts = evalSum.makeProducts(terms, width);
 
         if (termsOfProducts.length == 0) {
             return runtime.constantTrue();
@@ -109,7 +118,7 @@ public class EvalEquals {
         if (d != null) {
             // -4 + -x --> -4 == x
             if (d < 0 && termsOfProducts[1].isInstanceOf(Negation.class)) {
-                newLeft = termsOfProducts[0];
+                newLeft = constant(termsOfProducts[0]);
                 newRight = wrapSum(termsOfProducts, true);
                 // 4 + i == 0 --> -4 == i
             } else if (d > 0 && !(termsOfProducts[1].isInstanceOf(Negation.class))) {
@@ -120,7 +129,7 @@ public class EvalEquals {
                 newLeft = runtime.intOrDouble(-d);
                 newRight = wrapSum(termsOfProducts, false);
             } else {
-                newLeft = termsOfProducts[0];
+                newLeft = constant(termsOfProducts[0]);
                 newRight = wrapSum(termsOfProducts, true);
             }
         } else if ((neg = termsOfProducts[0].asInstanceOf(Negation.class)) != null) {
@@ -131,8 +140,19 @@ public class EvalEquals {
             newRight = wrapSum(termsOfProducts, true);
         }
 
+        if (width != null) {
+            // what is left of n+i == n+j+k is i == j+k, with a long sum
+            newLeft = evalSum.inWidth(newLeft, width);
+            newRight = evalSum.inWidth(newRight, width);
+        }
         // recurse
         return new EqualsImpl(runtime, newLeft, newRight);
+    }
+
+    // 3L==n and 3==n are the same condition: an int where it fits, as intOrDouble gives in the other cases
+    private Expression constant(Expression e) {
+        Long l = WrappingArithmetic.integralConstant(e);
+        return l != null && l == l.intValue() ? runtime.newInt(l.intValue()) : e;
     }
 
     private Expression wrapSum(Expression[] termsOfProducts,

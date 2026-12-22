@@ -30,6 +30,7 @@ import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.translate.TranslationMap;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.impl.expression.util.ExpressionComparator;
+import io.codelaser.maddi.cst.impl.expression.util.NumericWidth;
 import io.codelaser.maddi.cst.impl.output.OutputBuilderImpl;
 import io.codelaser.maddi.cst.impl.output.SymbolEnum;
 
@@ -38,7 +39,7 @@ public class SumImpl extends BinaryOperatorImpl implements Sum {
 
     public SumImpl(Runtime runtime, Expression lhs, Expression rhs) {
         super(List.of(), null, runtime.plusOperatorInt(), runtime.precedenceAdditive(), lhs, rhs,
-                runtime.widestTypeUnbox(lhs.parameterizedType(), rhs.parameterizedType()));
+                NumericWidth.common(runtime, lhs.parameterizedType(), rhs.parameterizedType()));
         assert lhs.isNumeric() : "Have " + lhs + ", " + lhs.parameterizedType(); // and definitely not StringConstant!
         assert rhs.isNumeric() : "Have " + rhs + ", " + rhs.parameterizedType();
     }

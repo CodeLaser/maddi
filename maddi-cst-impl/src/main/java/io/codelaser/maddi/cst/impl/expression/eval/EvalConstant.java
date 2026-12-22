@@ -21,6 +21,7 @@ import java.util.Objects;
 
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
+import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 import io.codelaser.maddi.util.IntUtil;
 
 public class EvalConstant {
@@ -51,8 +52,11 @@ public class EvalConstant {
             return runtime.newBoolean((int) lc.doubleValue() == rc.constant());
         }
         if (l instanceof Numeric ln && r instanceof Numeric rn) {
-            // Double.equals holds for NaN, == does not
-            return runtime.newBoolean(!Double.isNaN(ln.doubleValue()) && ln.number().equals(rn.number()));
+            // by value, whatever their types: 0L == 0, 1 == 1.0; and NaN is not equal to itself
+            Long l1 = WrappingArithmetic.integralConstant(ln);
+            Long l2 = WrappingArithmetic.integralConstant(rn);
+            return runtime.newBoolean(l1 != null && l2 != null ? l1.longValue() == l2.longValue()
+                    : ln.doubleValue() == rn.doubleValue());
         }
         throw new UnsupportedOperationException("l = " + l + ", r = " + r);
     }

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import io.codelaser.maddi.cst.api.expression.Expression;
 
+// i and k are ints, l, m and n doubles: a product of ints in a sum of doubles is computed as a double (maddi#273)
 public class TestProduct extends CommonTest {
 
     @Test
@@ -46,20 +47,22 @@ public class TestProduct extends CommonTest {
         assertEquals("2+k", s2.toString());
 
         Expression all = r.sum(r.sum(s1, s2), p1);
-        assertEquals("2+i+k+k*l+m*n", all.toString());
+        assertEquals("2+k*l+i+k+m*n", all.toString());
         Expression product = r.product(all, all);
-        assertEquals(140, product.complexity());
-        assertEquals("4+4*i+i*i+4*k+k*k+2*i*k+4*k*l+k*l*k*l+2*k*k*l+4*m*n+m*n*m*n+2*i*k*l+2*i*m*n+2*k*m*n+2*k*l*m*n",
+        assertEquals(145, product.complexity());
+        assertEquals("4+4*(double)i+(double)i*i+4*(double)k+(double)k*k+2*(double)i*k+4*(k*l)+k*l*k*l+2*(k*(k*l))"
+                     + "+4*m*n+m*n*m*n+2*(i*(k*l))+2*(i*m*n)+2*(k*m*n)+2*k*l*m*n",
                 product.toString());
     }
 
     @Test
     public void test2() {
         Expression all = r.sum(r.sum(r.sum(r.product(k, l), i), r.sum(k, r.newInt(2))), m);
-        assertEquals("2+i+k+m+k*l", all.toString());
+        assertEquals("2+m+i+k+k*l", all.toString());
         Expression product = r.product(all, all);
-        assertEquals(122, product.complexity());
-        assertEquals("4+4*i+i*i+4*k+k*k+4*m+m*m+2*i*k+2*i*m+4*k*l+k*l*k*l+2*k*k*l+2*k*m+2*i*k*l+2*m*k*l",
+        assertEquals(127, product.complexity());
+        assertEquals("4+4*(double)i+(double)i*i+4*(double)k+(double)k*k+4*m+m*m+2*(double)i*k+2*(i*m)+4*(k*l)+k*l*k*l"
+                     + "+2*(k*(k*l))+2*(k*m)+2*(i*(k*l))+2*m*k*l",
                 product.toString());
     }
 

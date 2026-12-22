@@ -28,6 +28,7 @@ import io.codelaser.maddi.cst.api.info.InfoMapView;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
+import io.codelaser.maddi.cst.impl.expression.util.NumericWidth;
 
 public class RemainderImpl extends BinaryOperatorImpl implements Remainder {
 
@@ -38,7 +39,7 @@ public class RemainderImpl extends BinaryOperatorImpl implements Remainder {
 
     public RemainderImpl(Runtime runtime, Expression lhs, Expression rhs) {
         super(List.of(), null, runtime.remainderOperatorInt(), runtime.precedenceMultiplicative(), lhs,
-                rhs, runtime.widestTypeUnbox(lhs.parameterizedType(), rhs.parameterizedType()));
+                rhs, NumericWidth.common(runtime, lhs.parameterizedType(), rhs.parameterizedType()));
     }
 
     @Override

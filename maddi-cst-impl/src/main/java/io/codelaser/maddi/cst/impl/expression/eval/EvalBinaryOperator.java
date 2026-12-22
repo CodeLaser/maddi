@@ -22,6 +22,7 @@ import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.expression.Numeric;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
+import io.codelaser.maddi.cst.impl.expression.util.NumericWidth;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalBinaryOperator {
@@ -57,6 +58,12 @@ public class EvalBinaryOperator {
             // comparison stays the comparison as written, over the evaluated operands. Sums themselves are safe:
             // wrapping addition and multiplication keep the ring laws, only the ORDER breaks.
             return keptComparison(lhs, rhs, operator.operator(), operator);
+        }
+        if (operator.operator() == runtime.plusOperatorInt() || operator.operator() == runtime.minusOperatorInt()
+            || operator.operator() == runtime.multiplyOperatorInt()) {
+            // maddi#273: an int sum inside a long one is a single term
+            lhs = NumericWidth.asTerm(lhs, operator.parameterizedType());
+            rhs = NumericWidth.asTerm(rhs, operator.parameterizedType());
         }
         Expression evaluated = determineValue(lhs, rhs, operator.operator());
         if (evaluated == null) return operator;

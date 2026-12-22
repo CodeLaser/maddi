@@ -73,6 +73,38 @@ public class TestOperatorResultType extends CommonTest {
         }).collect(Collectors.joining("\n")));
     }
 
+    @Language("java")
+    private static final String MIXED = """
+            package a.b;
+            class C {
+              static long intsFirst(int i, int j, long n) { return i + j + n; }
+              static long longs(int i, int j, long n) { return n + i + j; }
+              static boolean order(int i, int j, long n) { return i + j + n == n + i + j; }
+              static long cancel(int i, int j, long n) { return i + j + n - i; }
+              static boolean equal(int i, int j, long n) { return n == i + j; }
+              static boolean noContradiction(int i, int j, long n) { return n == i + j && n - j != i; }
+              static long product(int i, int j, long n) { return i * j * n; }
+              static boolean zero(long n) { return n - n == 0; }
+            }
+            """;
+
+    @DisplayName("ints inside longs: their sum may wrap (maddi#273)")
+    @Test
+    public void mixed() {
+        TypeInfo C = scan("a.b.C", MIXED);
+        assertEquals("""
+                intsFirst: (long)(i+j)+n
+                longs: n+i+j
+                order: (long)(i+j)==(long)i+j
+                cancel: (long)(i+j)-i+n
+                equal: (long)(i+j)==n
+                noContradiction: i!=-j+n&&(long)(i+j)==n
+                product: (long)(i*j)*n
+                zero: true\
+                """, C.methods().stream().map(m -> m.name() + ": " + runtime.sortAndSimplify(true,
+                ((ReturnStatement) m.methodBody().statements().getLast()).expression())).collect(Collectors.joining("\n")));
+    }
+
     private static String typed(Expression e) {
         return e.parameterizedType().typeInfo().simpleName() + " " + e;
     }

@@ -43,6 +43,7 @@ import io.codelaser.maddi.cst.api.variable.DescendMode;
 import io.codelaser.maddi.cst.api.variable.Variable;
 import io.codelaser.maddi.cst.impl.element.ElementImpl;
 import io.codelaser.maddi.cst.impl.expression.util.ExpressionComparator;
+import io.codelaser.maddi.cst.impl.expression.util.NumericWidth;
 import io.codelaser.maddi.cst.impl.output.OutputBuilderImpl;
 import io.codelaser.maddi.cst.impl.output.SymbolEnum;
 
@@ -255,6 +256,10 @@ public class BinaryOperatorImpl extends ExpressionImpl implements BinaryOperator
                                || "&&".equals(op) || "||".equals(op));
         if (!regroups) return true;
         boolean bitwiseOrLogical = !"+".equals(op) && !"*".equals(op);
+        // maddi#273: i*(j*n) multiplies longs, i*j*n ints first
+        if (!bitwiseOrLogical && Math.max(NumericWidth.of(bo.lhs()), NumericWidth.of(rhs.lhs())) < NumericWidth.of(rhs)) {
+            return true;
+        }
         // the evaluator's own sums and products are algebraic (it types an int product as double, too)
         boolean algebraic = (rhs instanceof io.codelaser.maddi.cst.api.expression.Sum
                              || rhs instanceof io.codelaser.maddi.cst.api.expression.Product)

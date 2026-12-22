@@ -20,10 +20,13 @@ package io.codelaser.maddi.cst.impl.expression.eval;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.cst.api.expression.Expression;
+import io.codelaser.maddi.cst.api.expression.Numeric;
 import io.codelaser.maddi.cst.api.expression.Product;
 import io.codelaser.maddi.cst.api.expression.Sum;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
+import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.impl.expression.ProductImpl;
+import io.codelaser.maddi.cst.impl.expression.util.NumericWidth;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalProduct {
@@ -53,16 +56,23 @@ public class EvalProduct {
         if (l.isEmpty() || r.isEmpty()) throw new UnsupportedOperationException();
 
         if (r instanceof Sum sum) {
-            Expression p1 = runtime.product(l, sum.lhs());
-            Expression p2 = runtime.product(l, sum.rhs());
-            return runtime.sum(p1, p2);
+            return distribute(l, sum);
         }
         if (l instanceof Sum sum) {
-            Expression p1 = runtime.product(sum.lhs(), r);
-            Expression p2 = runtime.product(sum.rhs(), r);
-            return runtime.sum(p1, p2);
+            return distribute(r, sum);
         }
-        return l.compareTo(r) < 0 ? new ProductImpl(runtime, l, r) : new ProductImpl(runtime, r, l);
+        // a constant factor is always on the left, also of (long) i
+        boolean swap = r instanceof Numeric || !(l instanceof Numeric) && l.compareTo(r) >= 0;
+        return swap ? new ProductImpl(runtime, r, l) : new ProductImpl(runtime, l, r);
+    }
+
+    // 2*(n+i) is 2*n+2*(long)i, for a long n and an int i (maddi#273)
+    private Expression distribute(Expression e, Sum sum) {
+        ParameterizedType width = NumericWidth.common(runtime, e.parameterizedType(), sum.parameterizedType());
+        EvalSum evalSum = new EvalSum(runtime);
+        Expression p1 = evalSum.inWidth(runtime.product(e, sum.lhs()), width);
+        Expression p2 = evalSum.inWidth(runtime.product(e, sum.rhs()), width);
+        return runtime.sum(p1, p2);
     }
 
     // methods used externally

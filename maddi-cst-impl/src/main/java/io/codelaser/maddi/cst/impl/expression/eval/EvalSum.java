@@ -25,7 +25,9 @@ import java.util.stream.Stream;
 
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
+import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.impl.expression.SumImpl;
+import io.codelaser.maddi.cst.impl.expression.util.NumericWidth;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalSum {
@@ -65,28 +67,76 @@ public class EvalSum {
         Expression[] terms = Stream.concat(expandTerms(l, false),
                 expandTerms(r, false)).toArray(Expression[]::new);
         Arrays.sort(terms);
-        Expression[] termsOfProducts = makeProducts(terms);
+        ParameterizedType width = NumericWidth.common(runtime, l.parameterizedType(), r.parameterizedType());
+        Expression[] termsOfProducts = makeProducts(terms, width);
+        if (termsOfProducts.length > 1 && tryAgain) {
+            // once more, to solve substitutions of variables to constants
+            terms = Arrays.stream(termsOfProducts).flatMap(e -> expandTerms(e, false)).toArray(Expression[]::new);
+            Arrays.sort(terms);
+            termsOfProducts = makeProducts(terms, width);
+        }
         if (termsOfProducts.length == 0) return runtime.intZero();
         if (termsOfProducts.length == 1) return termsOfProducts[0];
-        Expression newL, newR;
-        if (termsOfProducts.length == 2) {
-            newL = termsOfProducts[0];
-            newR = termsOfProducts[1];
-        } else {
-            newL = wrapInSum(termsOfProducts, termsOfProducts.length - 1);
-            newR = termsOfProducts[termsOfProducts.length - 1];
-        }
-
-        Sum s = new SumImpl(runtime, newL, newR);
-
-        // re-running the sum to solve substitutions of variables to constants
-        if (tryAgain) {
-            return eval(s.lhs(), s.rhs(), false);
-        }
-        return s;
+        widestFirst(termsOfProducts, width);
+        return nest(termsOfProducts);
     }
 
-    public Expression[] makeProducts(Expression[] terms) {
+    /*
+     The terms are sorted and combined already. Evaluating every partial sum again doubled the work with each term: a
+     product of three sums took 14 seconds.
+     */
+    private Sum nest(Expression[] terms) {
+        Sum sum = new SumImpl(runtime, terms[0], terms[1]);
+        for (int i = 2; i < terms.length; i++) sum = new SumImpl(runtime, sum, terms[i]);
+        return sum;
+    }
+
+    /*
+     The terms are added from left to right, so one of the first two must have the width of the whole: -1+n+i, for a long n
+     and an int i, not -1+i+n. When no term has it any more (n+i+j-n), the first one gets a cast. (maddi#273)
+     */
+    private void widestFirst(Expression[] terms, ParameterizedType type) {
+        int width = NumericWidth.of(type);
+        if (NumericWidth.of(terms[0]) >= width || NumericWidth.of(terms[1]) >= width) return;
+        int first = terms[0] instanceof Numeric ? 1 : 0;
+        int wide = 2;
+        while (wide < terms.length && NumericWidth.of(terms[wide]) < width) wide++;
+        if (wide == terms.length) {
+            terms[first] = widen(terms[first], type);
+            Arrays.sort(terms);
+            widestFirst(terms, type);
+        } else {
+            Expression term = terms[wide];
+            System.arraycopy(terms, first, terms, first + 1, wide - first);
+            terms[first] = term;
+        }
+    }
+
+    /** A sum or product with the value it has when computed in {@code type}: {@code (long)i+j} for {@code i+j}. */
+    Expression inWidth(Expression e, ParameterizedType type) {
+        if (NumericWidth.of(e) >= NumericWidth.of(type)) return e;
+        return switch (e) {
+            case Sum _ -> {
+                Expression[] terms = expandTerms(e, false).toArray(Expression[]::new);
+                terms = makeProducts(terms, type);
+                widestFirst(terms, type);
+                yield nest(terms);
+            }
+            case Product p when p.lhs() instanceof Numeric -> runtime.product(p.lhs(), widen(p.rhs(), type));
+            case Product p -> runtime.product(widen(p.lhs(), type), p.rhs());
+            default -> e;
+        };
+    }
+
+    // one term of a sum, or one factor of a product
+    private Expression widen(Expression e, ParameterizedType type) {
+        if (NumericWidth.of(e) >= NumericWidth.of(type)) return e;
+        if (e instanceof Negation negation) return runtime.negate(widen(negation.expression(), type));
+        if (e instanceof Sum || e instanceof Product) return inWidth(e, type);
+        return NumericWidth.cast(e, type);
+    }
+
+    public Expression[] makeProducts(Expression[] terms, ParameterizedType width) {
         List<Expression> result = new ArrayList<>(terms.length);
         int pos = 1;
         Expression term0 = terms[0];
@@ -128,7 +178,14 @@ public class EvalSum {
             Numeric n;
             return (n = e.asInstanceOf(Numeric.class)) != null && n.doubleValue() == 0;
         });
+        if (width != null) result.replaceAll(e -> productInWidth(e, width));
         return result.toArray(Expression[]::new);
+    }
+
+    // n+i+i is n+2*(long)i
+    private Expression productInWidth(Expression e, ParameterizedType width) {
+        if (e instanceof Negation n && n.expression() instanceof Product p) return runtime.negate(inWidth(p, width));
+        return e instanceof Product ? inWidth(e, width) : e;
     }
 
     protected record Factor(double factor, Expression term) {
@@ -141,9 +198,9 @@ public class EvalSum {
             return new Factor(-f.factor, f.term);
         }
         if (term instanceof Product p && p.lhs() instanceof Numeric n) {
-            return new Factor(n.doubleValue(), p.rhs());
+            return new Factor(n.doubleValue(), NumericWidth.withoutWidening(runtime, p.rhs()));
         }
-        return new Factor(1, term);
+        return new Factor(1, NumericWidth.withoutWidening(runtime, term));
     }
 
     // we have more than 2 terms, that's a sum of sums...

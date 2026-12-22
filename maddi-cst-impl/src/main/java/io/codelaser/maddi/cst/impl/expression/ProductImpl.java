@@ -29,12 +29,13 @@ import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.translate.TranslationMap;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
+import io.codelaser.maddi.cst.impl.expression.util.NumericWidth;
 
 public class ProductImpl extends BinaryOperatorImpl implements Product {
 
     public ProductImpl(Runtime runtime, Expression lhs, Expression rhs) {
         super(List.of(), null, runtime.multiplyOperatorInt(), runtime.precedenceMultiplicative(), lhs, rhs,
-                runtime.widestTypeUnbox(lhs.parameterizedType(), rhs.parameterizedType()));
+                NumericWidth.common(runtime, lhs.parameterizedType(), rhs.parameterizedType()));
     }
 
     public ProductImpl(List<Comment> comments, Source source, MethodInfo operator,
