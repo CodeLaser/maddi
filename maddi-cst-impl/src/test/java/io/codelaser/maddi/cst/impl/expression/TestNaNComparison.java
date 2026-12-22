@@ -124,4 +124,49 @@ public class TestNaNComparison extends CommonTest {
         }
         assertEquals("2*l", r.sum(l, l).toString());
     }
+
+    private Expression arithmetic(Expression lhs, MethodInfo operator, Expression rhs) {
+        return r.sortAndSimplify(true, r.newBinaryOperatorBuilder().setLhs(lhs).setRhs(rhs).setOperator(operator)
+                .setPrecedence(r.precedenceOfBinaryOperator(operator))
+                .setParameterizedType(r.widestType(lhs.parameterizedType(), rhs.parameterizedType())).build());
+    }
+
+    @DisplayName("0*x, 0/x and 0%x are not always 0 (maddi#272)")
+    @Test
+    public void zero() {
+        Expression zero = r.newDouble(0.0);
+        assertEquals("0*l", arithmetic(r.intZero(), r.multiplyOperatorInt(), l).toString());
+        assertEquals("0*l", arithmetic(l, r.multiplyOperatorInt(), r.intZero()).toString());
+        assertEquals("0/l", arithmetic(r.intZero(), r.divideOperatorInt(), l).toString());
+        assertEquals("0%l", arithmetic(r.intZero(), r.remainderOperatorInt(), l).toString());
+        assertEquals("0.0/i", arithmetic(zero, r.divideOperatorInt(), i).toString(), "i may be 0");
+        assertEquals("0.0%i", arithmetic(zero, r.remainderOperatorInt(), i).toString());
+        assertEquals("0.0/0.0", arithmetic(zero, r.divideOperatorInt(), zero).toString(), "this is how to write NaN");
+        assertEquals("0.0%0.0", arithmetic(zero, r.remainderOperatorInt(), zero).toString());
+    }
+
+    @DisplayName("where no NaN can come out, the result is 0")
+    @Test
+    public void zeroWithoutNaN() {
+        assertEquals("0", arithmetic(r.intZero(), r.multiplyOperatorInt(), i).toString());
+        assertEquals("0", arithmetic(r.newDouble(0.0), r.multiplyOperatorInt(), i).toString());
+        assertEquals("0", arithmetic(r.intZero(), r.multiplyOperatorInt(), r.newDouble(2.5)).toString());
+        assertEquals("0", arithmetic(r.intZero(), r.divideOperatorInt(), i).toString());
+        assertEquals("0", arithmetic(r.intZero(), r.remainderOperatorInt(), i).toString());
+        assertEquals("0", arithmetic(r.intZero(), r.divideOperatorInt(), r.newDouble(2.5)).toString());
+        assertEquals("0", arithmetic(r.intZero(), r.remainderOperatorInt(), r.newDouble(2.5)).toString());
+    }
+
+    @DisplayName("0*x in a comparison or a sum")
+    @Test
+    public void zeroTimesInContext() {
+        Expression zeroL = r.product(r.intZero(), l);
+        assertEquals("0==0*l", r.equals(zeroL, r.intZero()).toString(), "not 0==l");
+        assertEquals("l+0*l", r.sum(l, zeroL).toString(), "NaN when l is infinite");
+        Expression ge = r.greater(zeroL, m, true);
+        assertEquals(3, r.and(r.greater(l, r.newInt(2), true), r.greater(m, r.newInt(2), true), ge)
+                .toString().split("&&").length, "the solver accepts it");
+        assertEquals(2, r.and(r.greater(l, r.newInt(2), true), r.greater(zeroL, r.newInt(1), true))
+                .toString().split("&&").length);
+    }
 }

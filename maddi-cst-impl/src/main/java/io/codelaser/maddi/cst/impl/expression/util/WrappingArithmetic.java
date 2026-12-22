@@ -67,6 +67,16 @@ public class WrappingArithmetic {
         if (e instanceof Numeric n) return Double.isNaN(n.doubleValue());
         if (e instanceof Sum sum) return mayBeNaN(sum.lhs()) || mayBeNaN(sum.rhs());
         if (e instanceof Negation negation) return mayBeNaN(negation.expression());
+        return isFloatingPoint(e);
+    }
+
+    /** {@code 0 / d} and {@code 0 % d} are NaN when the arithmetic is floating-point, and d is 0 or NaN (maddi#272). */
+    public static boolean zeroOverMayBeNaN(Expression zero, Expression d) {
+        if (!isFloatingPoint(zero) && !isFloatingPoint(d)) return false;
+        return !(d instanceof Numeric n) || n.doubleValue() == 0 || Double.isNaN(n.doubleValue());
+    }
+
+    private static boolean isFloatingPoint(Expression e) {
         ParameterizedType type = e.parameterizedType();
         if (type == null || !type.isNumeric()) return false; // also excludes double[]
         TypeInfo typeInfo = type.typeInfo();

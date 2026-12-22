@@ -107,8 +107,9 @@ public class EvalSum {
                 Factor f1 = getFactor(latest);
                 Factor f2 = getFactor(e);
                 boolean cancel = f1.factor == -f2.factor;
-                // x - x is NaN when x is NaN: keep both terms (maddi#272)
-                if (f1.term.equals(f2.term) && !(cancel && WrappingArithmetic.mayBeNaN(f1.term))) {
+                // x - x is NaN when x is NaN: keep both terms (maddi#272); 0*x is only there because of that
+                boolean keep = (cancel || f1.factor == 0 || f2.factor == 0) && WrappingArithmetic.mayBeNaN(f1.term);
+                if (f1.term.equals(f2.term) && !keep) {
                     if (cancel) {
                         result.set(latestIndex, runtime.intZero());
                     } else {

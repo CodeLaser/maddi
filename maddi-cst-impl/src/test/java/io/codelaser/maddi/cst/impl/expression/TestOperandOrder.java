@@ -175,10 +175,25 @@ public class TestOperandOrder extends CommonTest {
         MethodInfo operator = operators[random.nextInt(operators.length)];
         if (random.nextInt(5) == 0) {
             Expression bound = random.nextInt(3) == 0 ? m : r.newDouble(random.nextInt(5) / 2.0);
-            return binary(random.nextInt(3) == 0 ? m : l, operator, bound, r.booleanParameterizedType());
+            Expression d = random.nextInt(3) == 0 ? m : l;
+            return binary(floatingPoint(random, d), operator, bound, r.booleanParameterizedType());
         }
         if (random.nextInt(4) == 0) return binary(v, operator, w, r.booleanParameterizedType());
         return compare(operand, operator, random.nextInt(4) - 1);
+    }
+
+    // maddi#272: 0*d, 0/d, 0%d, d-d are not always 0; 0.0/v is NaN for an int v that is 0
+    private Expression floatingPoint(Random random, Expression d) {
+        ParameterizedType type = r.doubleParameterizedType();
+        return switch (random.nextInt(12)) {
+            case 0 -> binary(r.intZero(), r.multiplyOperatorInt(), d, type);
+            case 1 -> binary(r.intZero(), r.divideOperatorInt(), d, type);
+            case 2 -> binary(r.intZero(), r.remainderOperatorInt(), d, type);
+            case 3 -> binary(d, r.minusOperatorInt(), d, type);
+            case 4 -> binary(r.newDouble(0.0), r.divideOperatorInt(), i, type);
+            case 5 -> binary(d, r.plusOperatorInt(), binary(r.intZero(), r.multiplyOperatorInt(), d, type), type);
+            default -> d;
+        };
     }
 
     private Expression condition(Random random, int depth) {
@@ -237,11 +252,25 @@ public class TestOperandOrder extends CommonTest {
             case Negation n -> -value(n.expression(), env);
             case Sum s -> value(s.lhs(), env) + value(s.rhs(), env);
             case Product p -> value(p.lhs(), env) * value(p.rhs(), env);
+            case BinaryOperator bo when bo.operator() == r.divideOperatorInt() && isDouble(bo) ->
+                    value(bo.lhs(), env) / value(bo.rhs(), env);
+            case BinaryOperator bo when bo.operator() == r.remainderOperatorInt() && isDouble(bo) ->
+                    value(bo.lhs(), env) % value(bo.rhs(), env);
+            case BinaryOperator bo when bo.operator() == r.multiplyOperatorInt() && isDouble(bo) ->
+                    value(bo.lhs(), env) * value(bo.rhs(), env);
+            case BinaryOperator bo when bo.operator() == r.plusOperatorInt() && isDouble(bo) ->
+                    value(bo.lhs(), env) + value(bo.rhs(), env);
+            case BinaryOperator bo when bo.operator() == r.minusOperatorInt() && isDouble(bo) ->
+                    value(bo.lhs(), env) - value(bo.rhs(), env);
             case Divide d -> divide(value(d.lhs(), env), value(d.rhs(), env));
             case BinaryOperator bo when bo.operator() == r.divideOperatorInt() ->
                     divide(value(bo.lhs(), env), value(bo.rhs(), env));
             default -> throw new UnsupportedOperationException(e.getClass() + " " + e);
         };
+    }
+
+    private boolean isDouble(Expression e) {
+        return e.parameterizedType().equals(r.doubleParameterizedType());
     }
 
     private static double divide(double lhs, double rhs) {

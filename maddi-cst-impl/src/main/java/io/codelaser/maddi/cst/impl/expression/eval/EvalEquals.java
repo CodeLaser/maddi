@@ -92,9 +92,10 @@ public class EvalEquals {
             if ((neg = termsOfProducts[0].asInstanceOf(Negation.class)) != null) {
                 return new EqualsImpl(runtime, runtime.intZero(), neg.expression());
             }
-            // 0 == 3*x --> 0 == x
+            // 0 == 3*x --> 0 == x, but not for 0*x, kept because x may be NaN
             Product p;
-            if ((p = termsOfProducts[0].asInstanceOf(Product.class)) != null && p.lhs().numericValue() != null) {
+            if ((p = termsOfProducts[0].asInstanceOf(Product.class)) != null && p.lhs().numericValue() != null
+                && p.lhs().numericValue() != 0) {
                 return new EqualsImpl(runtime, runtime.intZero(), p.rhs());
             }
             return new EqualsImpl(runtime, runtime.intZero(), termsOfProducts[0]);
