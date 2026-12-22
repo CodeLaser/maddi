@@ -51,7 +51,8 @@ public class EvalConstant {
             return runtime.newBoolean((int) lc.doubleValue() == rc.constant());
         }
         if (l instanceof Numeric ln && r instanceof Numeric rn) {
-            return runtime.newBoolean(ln.number().equals(rn.number()));
+            // Double.equals holds for NaN, == does not
+            return runtime.newBoolean(!Double.isNaN(ln.doubleValue()) && ln.number().equals(rn.number()));
         }
         throw new UnsupportedOperationException("l = " + l + ", r = " + r);
     }

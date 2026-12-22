@@ -24,6 +24,7 @@ import io.codelaser.maddi.cst.api.expression.Product;
 import io.codelaser.maddi.cst.api.expression.Sum;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.impl.expression.ProductImpl;
+import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalProduct {
 
@@ -38,7 +39,9 @@ public class EvalProduct {
         Double ln = l.numericValue();
         Double rn = r.numericValue();
 
-        if (ln != null && ln == 0 || rn != null && rn == 0) {
+        // 0*x is NaN when x is NaN or infinite (maddi#272)
+        if (ln != null && ln == 0 && !WrappingArithmetic.mayBeNaN(r)
+            || rn != null && rn == 0 && !WrappingArithmetic.mayBeNaN(l)) {
             return runtime.intZero();
         }
 

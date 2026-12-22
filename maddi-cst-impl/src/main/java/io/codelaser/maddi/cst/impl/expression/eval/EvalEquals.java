@@ -24,6 +24,7 @@ import java.util.stream.Stream;
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.impl.expression.EqualsImpl;
+import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalEquals {
     private final Runtime runtime;
@@ -52,7 +53,8 @@ public class EvalEquals {
     }
 
     public Expression eval(Expression lhs, Expression rhs) {
-        if (lhs.equals(rhs)) return runtime.constantTrue();
+        // x == x is false when x is NaN (maddi#272); the terms below do not cancel then either
+        if (lhs.equals(rhs) && !WrappingArithmetic.mayBeNaN(lhs)) return runtime.constantTrue();
 
         ConstantExpression<?> lc, rc;
         if ((lc = lhs.asInstanceOf(ConstantExpression.class)) != null
@@ -90,9 +92,10 @@ public class EvalEquals {
             if ((neg = termsOfProducts[0].asInstanceOf(Negation.class)) != null) {
                 return new EqualsImpl(runtime, runtime.intZero(), neg.expression());
             }
-            // 0 == 3*x --> 0 == x
+            // 0 == 3*x --> 0 == x, but not for 0*x, kept because x may be NaN
             Product p;
-            if ((p = termsOfProducts[0].asInstanceOf(Product.class)) != null && p.lhs().numericValue() != null) {
+            if ((p = termsOfProducts[0].asInstanceOf(Product.class)) != null && p.lhs().numericValue() != null
+                && p.lhs().numericValue() != 0) {
                 return new EqualsImpl(runtime, runtime.intZero(), p.rhs());
             }
             return new EqualsImpl(runtime, runtime.intZero(), termsOfProducts[0]);

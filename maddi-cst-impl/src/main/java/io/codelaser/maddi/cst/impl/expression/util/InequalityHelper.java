@@ -37,6 +37,8 @@ public class InequalityHelper {
         double c = withoutVariable.isEmpty() ? 0.0 : withoutVariable.get(0).a;
 
         List<Term> withVariable = terms.stream().filter(t -> t.v != null).toList();
+        // 0*x, kept because x may be NaN (maddi#272)
+        if (withVariable.stream().anyMatch(t -> t.a == 0)) return null;
         if (withVariable.size() == 1) {
             Term t1 = withVariable.get(0);
             return new LinearInequalityInOneVariable(t1.a, t1.v, c, gt0.allowEquals());
@@ -44,6 +46,8 @@ public class InequalityHelper {
         if (withVariable.size() == 2) {
             Term t1 = withVariable.get(0);
             Term t2 = withVariable.get(1);
+            // x>=x, kept because x may be NaN (maddi#272): nothing to solve
+            if (t1.v.equals(t2.v)) return null;
             return new LinearInequalityInTwoVariables(t1.a, t1.v, t2.a, t2.v, c, gt0.allowEquals());
         }
         // not recognized

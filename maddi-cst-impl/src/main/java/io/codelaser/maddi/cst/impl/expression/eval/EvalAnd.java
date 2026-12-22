@@ -447,7 +447,8 @@ public class EvalAnd {
                     && ev2.rhs().equals(remainder.lhs())) {
                     // let's evaluate x == y%r; if true, we can skip; if false, we can bail out
                     Expression yModR = runtime.remainder(ev2.lhs(), remainder.rhs());
-                    if (yModR.isNumeric() && ev1.lhs().isNumeric()) {
+                    // both must be constants: isNumeric() also holds for the unevaluated k%3, and for 5%0
+                    if (yModR instanceof Numeric && ev1.lhs() instanceof Numeric) {
                         if (yModR.equals(ev1.lhs())) {
                             return Action.REPLACE;
                         }

@@ -22,6 +22,7 @@ import io.codelaser.maddi.cst.api.expression.IntConstant;
 import io.codelaser.maddi.cst.api.expression.Numeric;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.impl.expression.RemainderImpl;
+import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalRemainder {
     private final Runtime runtime;
@@ -31,9 +32,14 @@ public class EvalRemainder {
     }
 
     public Expression remainder(Expression lhs, Expression rhs) {
-        if (lhs instanceof Numeric ln && ln.doubleValue() == 0) return lhs;
-        if (rhs instanceof Numeric rn && rn.doubleValue() == 1) return lhs;
-        if (lhs instanceof IntConstant li && rhs instanceof IntConstant ri)
+        if (lhs instanceof Numeric ln && ln.doubleValue() == 0
+            && !WrappingArithmetic.zeroOverMayBeNaN(lhs, rhs)) return lhs;
+        // not for a double: 2.5 % 1 is 0.5
+        if (rhs instanceof Numeric rn && rn.doubleValue() == 1 && lhs.parameterizedType().isMathematicallyInteger()) {
+            return runtime.intZero();
+        }
+        // 5 % 0 throws when it is executed, not here
+        if (lhs instanceof IntConstant li && rhs instanceof IntConstant ri && ri.constant() != 0)
             return runtime.newInt(li.constant() % ri.constant());
 
         // any unknown lingering
