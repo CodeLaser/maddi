@@ -29,6 +29,7 @@ import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.variable.LocalVariable;
 import io.codelaser.maddi.cst.impl.expression.NegationImpl;
+import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalNegation {
     private final Runtime runtime;
@@ -203,7 +204,9 @@ public class EvalNegation {
         if (v instanceof Sum sum) {
             return negate(sum);
         }
-        if (v instanceof GreaterThanZero greaterThanZero) {
+        // ⛔ maddi#270: with an operand that may be NaN, !(a < b) is not a >= b, and stays a Negation
+        if (v instanceof GreaterThanZero greaterThanZero
+            && !WrappingArithmetic.mayBeNaN(greaterThanZero.expression())) {
             return negate(greaterThanZero);
         }
         if (v instanceof BinaryOperator comparison) {
@@ -229,7 +232,8 @@ public class EvalNegation {
         return runtime.sum(runtime.negate(sum.lhs()), runtime.negate(sum.rhs()));
     }
 
-    public Expression negate(GreaterThanZero gt0) {
+    // only when no operand can be NaN
+    private Expression negate(GreaterThanZero gt0) {
         Expression negated = new EvalInequality(runtime).negateExactly(gt0.expression());
         return runtime.greater(negated, runtime.intZero(), !gt0.allowEquals());
     }

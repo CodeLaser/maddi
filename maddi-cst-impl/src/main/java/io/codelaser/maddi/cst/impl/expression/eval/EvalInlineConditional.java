@@ -23,6 +23,7 @@ import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.variable.Variable;
 import io.codelaser.maddi.cst.impl.expression.util.LhsRhs;
+import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalInlineConditional {
     private final Runtime runtime;
@@ -200,7 +201,8 @@ public class EvalInlineConditional {
              */
             boolean lhsNegative = sum.lhs().isNegatedOrNumericNegative();
             boolean rhsNegative = sum.rhs().isNegatedOrNumericNegative();
-            if (!lhsNegative && rhsNegative) {
+            // not for operands that may be NaN: there, the negation is no comparison (maddi#270)
+            if (!lhsNegative && rhsNegative && !WrappingArithmetic.mayBeNaN(sum)) {
                 Expression newCondition = runtime.negate(condition);
                 return runtime.newInlineConditional(newCondition, ifFalse, ifTrue);
             }

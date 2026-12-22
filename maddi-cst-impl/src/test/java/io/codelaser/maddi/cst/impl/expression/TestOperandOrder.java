@@ -175,7 +175,9 @@ public class TestOperandOrder extends CommonTest {
         MethodInfo operator = operators[random.nextInt(operators.length)];
         if (random.nextInt(5) == 0) {
             Expression bound = random.nextInt(3) == 0 ? m : r.newDouble(random.nextInt(5) / 2.0);
-            return binary(random.nextInt(3) == 0 ? m : l, operator, bound, r.booleanParameterizedType());
+            // not m against itself: m == m evaluates to true, also for NaN
+            Expression left = random.nextInt(3) == 0 && bound != m ? m : l;
+            return binary(left, operator, bound, r.booleanParameterizedType());
         }
         if (random.nextInt(4) == 0) return binary(v, operator, w, r.booleanParameterizedType());
         return compare(operand, operator, random.nextInt(4) - 1);
@@ -249,6 +251,12 @@ public class TestOperandOrder extends CommonTest {
         return (int) lhs / (int) rhs; // ints only
     }
 
+    // maddi#270: comparisons with NaN are false, their negations true
+    private static double doubleOrNaN(Random random) {
+        int value = random.nextInt(6);
+        return value == 5 ? Double.NaN : value / 2.0;
+    }
+
     private String outcome(Expression e, Map<String, Double> env) {
         try {
             return String.valueOf(isTrue(e, env));
@@ -268,7 +276,7 @@ public class TestOperandOrder extends CommonTest {
                     for (int arrays = 0; arrays < 9; arrays++) {
                         envs.add(Map.of("i", (double) vi, "j", (double) vj, "k", (double) vk,
                                 "arr0", (double) (arrays / 3), "arr1", (double) (arrays % 3),
-                                "l", doubles.nextInt(5) / 2.0, "m", doubles.nextInt(5) / 2.0));
+                                "l", doubleOrNaN(doubles), "m", doubleOrNaN(doubles)));
                     }
                 }
             }
