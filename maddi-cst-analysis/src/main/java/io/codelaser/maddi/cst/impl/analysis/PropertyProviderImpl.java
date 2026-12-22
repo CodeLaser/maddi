@@ -84,6 +84,7 @@ public class PropertyProviderImpl {
                 STATIC_STATE_MODIFIED_METHOD,
                 STATIC_SIDE_EFFECTS_CULPRIT_METHOD,
                 EXTERNAL_EFFECTS_METHOD,
+                EXTERNAL_EFFECTS_CULPRIT_METHOD,
                 MODIFIED_CULPRIT,
                 DEPENDENT_CULPRIT,
                 NULLABLE_CULPRIT,
