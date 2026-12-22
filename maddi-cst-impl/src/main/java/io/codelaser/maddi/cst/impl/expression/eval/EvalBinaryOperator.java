@@ -166,8 +166,7 @@ public class EvalBinaryOperator {
             return runtime.equals(l, r);
         }
         if (operator == runtime.equalsOperatorInt()) {
-            if (l.equals(r)) return runtime.constantTrue();
-            return runtime.equals(l, r);
+            return runtime.equals(l, r); // true for equal operands, unless they may be NaN
         }
         if (operator == runtime.notEqualsOperatorObject()) {
             if (l.equals(r)) return runtime.constantFalse();
@@ -178,7 +177,6 @@ public class EvalBinaryOperator {
             return runtime.negate(runtime.equals(l, r));
         }
         if (operator == runtime.notEqualsOperatorInt()) {
-            if (l.equals(r)) return runtime.constantFalse();
             return runtime.negate(runtime.equals(l, r));
         }
 

@@ -19,7 +19,9 @@ package io.codelaser.maddi.cst.impl.expression.util;
 
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
+import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.runtime.Predefined;
+import io.codelaser.maddi.cst.api.type.ParameterizedType;
 
 /**
  * Where Java's integral arithmetic and the comparison normal form part ways (#252): a {@link GreaterThanZero} reads
@@ -56,15 +58,19 @@ public class WrappingArithmetic {
     }
 
     /**
-     * Can this operand of a comparison be NaN? Every ordering comparison with NaN is false, so for such an operand
-     * {@code !(a < b)} is not {@code a >= b}, and {@code a < b || a >= b} is not always true (maddi#270). A sum is
-     * looked into: {@code -2.5 + i} is a double, but holds no NaN when {@code i} is an int.
+     * Can this value be NaN? Every ordering comparison with NaN is false, so for such an operand {@code !(a < b)} is
+     * not {@code a >= b}, and {@code a < b || a >= b} is not always true (maddi#270). NaN is not equal to itself, and
+     * {@code a - a} is not 0 (maddi#272). A sum is looked into: {@code -2.5 + i} is a double, but holds no NaN when
+     * {@code i} is an int.
      */
     public static boolean mayBeNaN(Expression e) {
         if (e instanceof Numeric n) return Double.isNaN(n.doubleValue());
         if (e instanceof Sum sum) return mayBeNaN(sum.lhs()) || mayBeNaN(sum.rhs());
         if (e instanceof Negation negation) return mayBeNaN(negation.expression());
-        return !e.parameterizedType().isMathematicallyInteger();
+        ParameterizedType type = e.parameterizedType();
+        if (type == null || !type.isNumeric()) return false; // also excludes double[]
+        TypeInfo typeInfo = type.typeInfo();
+        return typeInfo.isDouble() || typeInfo.isBoxedDouble() || typeInfo.isFloat() || typeInfo.isBoxedFloat();
     }
 
     /** {@code -Integer.MIN_VALUE} is {@code Integer.MIN_VALUE} in Java: its exact negation needs a long. */

@@ -175,9 +175,7 @@ public class TestOperandOrder extends CommonTest {
         MethodInfo operator = operators[random.nextInt(operators.length)];
         if (random.nextInt(5) == 0) {
             Expression bound = random.nextInt(3) == 0 ? m : r.newDouble(random.nextInt(5) / 2.0);
-            // not m against itself: m == m evaluates to true, also for NaN
-            Expression left = random.nextInt(3) == 0 && bound != m ? m : l;
-            return binary(left, operator, bound, r.booleanParameterizedType());
+            return binary(random.nextInt(3) == 0 ? m : l, operator, bound, r.booleanParameterizedType());
         }
         if (random.nextInt(4) == 0) return binary(v, operator, w, r.booleanParameterizedType());
         return compare(operand, operator, random.nextInt(4) - 1);

@@ -24,6 +24,7 @@ import java.util.stream.Stream;
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.impl.expression.EqualsImpl;
+import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalEquals {
     private final Runtime runtime;
@@ -52,7 +53,8 @@ public class EvalEquals {
     }
 
     public Expression eval(Expression lhs, Expression rhs) {
-        if (lhs.equals(rhs)) return runtime.constantTrue();
+        // x == x is false when x is NaN (maddi#272); the terms below do not cancel then either
+        if (lhs.equals(rhs) && !WrappingArithmetic.mayBeNaN(lhs)) return runtime.constantTrue();
 
         ConstantExpression<?> lc, rc;
         if ((lc = lhs.asInstanceOf(ConstantExpression.class)) != null

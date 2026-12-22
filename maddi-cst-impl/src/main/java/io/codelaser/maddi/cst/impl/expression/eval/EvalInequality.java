@@ -40,6 +40,7 @@ public class EvalInequality {
     }
 
     public Expression greater(Expression lhs, Expression rhs, boolean allowEquals) {
+        if (!allowEquals && lhs.equals(rhs)) return runtime.constantFalse(); // also for NaN, whose terms do not cancel
         Expression sum = runtime.sum(lhs, negateExactly(rhs));
         return compute(sum, allowEquals);
     }

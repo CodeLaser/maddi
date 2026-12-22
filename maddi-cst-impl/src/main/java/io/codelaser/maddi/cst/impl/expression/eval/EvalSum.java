@@ -26,6 +26,7 @@ import java.util.stream.Stream;
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.impl.expression.SumImpl;
+import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalSum {
 
@@ -54,8 +55,8 @@ public class EvalSum {
         if (ln != null && ln == 0.0) return r;
         if (rn != null && rn == 0.0) return l;
 
-        if (l instanceof Negation nl && nl.expression().equals(r) ||
-            r instanceof Negation nr && nr.expression().equals(l)) {
+        if ((l instanceof Negation nl && nl.expression().equals(r) ||
+             r instanceof Negation nr && nr.expression().equals(l)) && !WrappingArithmetic.mayBeNaN(l)) {
             return runtime.intZero();
         }
 
@@ -105,8 +106,10 @@ public class EvalSum {
             } else {
                 Factor f1 = getFactor(latest);
                 Factor f2 = getFactor(e);
-                if (f1.term.equals(f2.term)) {
-                    if (f1.factor == -f2.factor) {
+                boolean cancel = f1.factor == -f2.factor;
+                // x - x is NaN when x is NaN: keep both terms (maddi#272)
+                if (f1.term.equals(f2.term) && !(cancel && WrappingArithmetic.mayBeNaN(f1.term))) {
+                    if (cancel) {
                         result.set(latestIndex, runtime.intZero());
                     } else {
                         Expression f = runtime.intOrDouble(f1.factor + f2.factor);
