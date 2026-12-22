@@ -29,6 +29,7 @@ import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.impl.expression.OrImpl;
 import io.codelaser.maddi.cst.impl.expression.util.AndOrSorter;
 import io.codelaser.maddi.cst.impl.expression.util.OperandOrder;
+import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 import io.codelaser.maddi.util.IntUtil;
 
 public class EvalOr {
@@ -258,10 +259,12 @@ public class EvalOr {
             && (gt0 = prev.asInstanceOf(GreaterThanZero.class)) != null) {
             GreaterThanZero.XB xb0 = gt0.extract(runtime);
             GreaterThanZero.XB xb1 = gt1.extract(runtime);
+            // x<=a || x>a is false when x is NaN (maddi#270)
+            boolean mayBeNaN = WrappingArithmetic.mayBeNaN(xb0.x());
             if (xb0.x().equals(xb1.x())) {
 
                 // x>=a || x <= a-1
-                if (xb0.lessThan() == !xb1.lessThan()
+                if (!mayBeNaN && xb0.lessThan() == !xb1.lessThan()
                     && orComparisonTrue(xb0.lessThan(), xb0.b(), xb1.b(), gt0.allowEquals(), gt1.allowEquals(),
                         xb0.x().parameterizedType().isMathematicallyInteger())) {
                     return new R(true, runtime.constantTrue());
@@ -290,7 +293,7 @@ public class EvalOr {
                 boolean integer = xb0.x().parameterizedType().isMathematicallyInteger();
                 boolean lessThan1 = !xb1.lessThan();
                 double b1 = -xb1.b();
-                if (xb0.lessThan() == !lessThan1) {
+                if (!mayBeNaN && xb0.lessThan() == !lessThan1) {
                     boolean included0 = gt0.allowEquals() || xb0.lessThan() && integer;
                     boolean included1 = gt1.allowEquals() || xb1.lessThan() && integer;
                     // orComparisonTrue takes the upper bound on an integer to be included
@@ -330,6 +333,7 @@ public class EvalOr {
      For a mathematically integer x with integer bounds, GreaterThanZero.extract has folded a strict upper bound into
      the bound (x < 4 is x <= 3), so the upper side is non-strict; a strict lower bound (x > 3) is x >= 4. The pair
      covers everything when the lower bound is at most one above the upper.
+     Never asked for an x that may be NaN: no pair covers that (maddi#270).
      Otherwise, x is a real (or a bound is not an integer, so nothing was folded): only touching bounds, d0 == d1,
      with at least one side admitting equality. Two strict comparisons on the same bound, l < 2.5 || l > 2.5, miss
      2.5 itself (maddi#170); before, they evaluated to true, and so did l <= 3.0 || l >= 4.0, which took the integer

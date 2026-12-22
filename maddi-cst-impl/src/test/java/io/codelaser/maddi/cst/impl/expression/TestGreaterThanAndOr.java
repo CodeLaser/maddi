@@ -89,14 +89,14 @@ public class TestGreaterThanAndOr extends CommonTest {
       // FIXME  assertEquals("l+m>=0", r.or(e1, e23).toString());
     }
 
-    // l>m  || l<=m  === true
+    // l>m  || l<=m is false when l or m is NaN (maddi#270)
     @Test
     public void test5f() {
         Expression e1 = r.greater(l, m, false);
         assertEquals("l>m", e1.toString());
         Expression e2 = r.less(l, m, true);
         assertEquals("m>=l", e2.toString());
-        assertEquals("true", r.or(e1, e2).toString());
+        assertEquals("l>m||m>=l", r.or(e1, e2).toString());
     }
 
     // l>m  && l<=m  === false
@@ -129,14 +129,14 @@ public class TestGreaterThanAndOr extends CommonTest {
         assertEquals("l==m", r.and(e1, e2).toString());
     }
 
-    // l>m  || l<m  === l!=m
+    // l>m  || l<m is not l!=m: that is true when l or m is NaN (maddi#270)
     @Test
     public void test5j() {
         Expression e1 = r.greater(l, m, false);
         assertEquals("l>m", e1.toString());
         Expression e2 = r.less(l, m, false);
         assertEquals("m>l", e2.toString());
-        assertEquals("l!=m", r.or(e1, e2).toString());
+        assertEquals("l>m||m>l", r.or(e1, e2).toString());
     }
 
     // l>m || l>=m   ===   l>=m
@@ -191,12 +191,15 @@ public class TestGreaterThanAndOr extends CommonTest {
         assertEquals("l<3.0||l>3", r.or(lt3, gt3).toString());
     }
 
-    // maddi#170: one side admitting equality closes the gap
+    // maddi#170: one side admitting equality closes the gap at the bound, but NaN is in neither (maddi#270)
     @Test
-    public void nonStrictPairOnDoubleIsATautology() {
-        assertEquals("true", r.or(r.less(l, r.newDouble(2.5), true), r.greater(l, r.newDouble(2.5), false)).toString());
-        assertEquals("true", r.or(r.less(l, r.newDouble(2.5), false), r.greater(l, r.newDouble(2.5), true)).toString());
-        assertEquals("true", r.or(r.less(l, r.newDouble(2.5), true), r.greater(l, r.newDouble(2.5), true)).toString());
+    public void nonStrictPairOnDoubleIsNotATautology() {
+        Expression bound = r.newDouble(2.5);
+        assertEquals("l<=2.5||l>2.5", r.or(r.less(l, bound, true), r.greater(l, bound, false)).toString());
+        assertEquals("l<2.5||l>=2.5", r.or(r.less(l, bound, false), r.greater(l, bound, true)).toString());
+        assertEquals("l<=2.5||l>=2.5", r.or(r.less(l, bound, true), r.greater(l, bound, true)).toString());
+        // an int is never NaN
+        assertEquals("true", r.or(r.less(k, bound, true), r.greater(k, bound, false)).toString());
     }
 
     // maddi#170: integer-valued bounds on a double do not get the integer rule: 3.5 lies between 3.0 and 4.0
