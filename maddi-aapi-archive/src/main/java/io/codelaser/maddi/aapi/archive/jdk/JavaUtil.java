@@ -1880,43 +1880,43 @@ public class JavaUtil {
         static <T> Enumeration<T> emptyEnumeration() { return null; }
 
         //frequency 15
-        //@Independent[O] @NotModified[T]
+        @ImmutableContainer @NotModified
         static <T> Set<T> emptySet() { return null; }
 
-        //@Independent[O] @NotModified[T]
+        @ImmutableContainer @NotModified
         static <E> SortedSet<E> emptySortedSet() { return null; }
 
-        //@Independent[O] @NotModified[T]
+        @ImmutableContainer @NotModified
         static <E> NavigableSet<E> emptyNavigableSet() { return null; }
 
         //frequency 13
-        //@Independent[O] @NotModified[T]
+        @ImmutableContainer @NotModified
         static <T> List<T> emptyList() { return null; }
 
         //frequency 1
-        //@Independent[O] @NotModified[T]
+        @ImmutableContainer @NotModified
         static <K, V> Map<K, V> emptyMap() { return null; }
 
-        //@Independent[O] @NotModified[T]
+        @ImmutableContainer @NotModified
         static <K, V> SortedMap<K, V> emptySortedMap() { return null; }
 
-        //@Independent[O] @NotModified[T]
+        @ImmutableContainer @NotModified
         static <K, V> NavigableMap<K, V> emptyNavigableMap() { return null; }
 
         //frequency 83
-        //@Independent[O] @NotModified[T]
+        @ImmutableContainer(hc = true) @NotModified
         static <T> Set<T> singleton(/*@Independent[M] @NotModified[T]*/ @Independent(hc = true) T o) { return null; }
 
         //frequency 27
-        //@Independent[O] @NotModified[T]
+        @ImmutableContainer(hc = true) @NotModified
         static <T> List<T> singletonList(/*@Independent[M] @NotModified[T]*/ @Independent(hc = true) T o) { return null; }
 
-        //@Independent[O] @NotModified[T]
+        @ImmutableContainer(hc = true) @NotModified
         static <K, V> Map<K, V> singletonMap(
             /*@Independent[M] @NotModified[T]*/ @Independent(hc = true) K key,
             /*@Independent[M] @NotModified[T]*/ @Independent(hc = true) V value) { return null; }
 
-        //@Independent[O] @NotModified[T]
+        @ImmutableContainer(hc = true) @NotModified
         static <T> List<T> nCopies(int n, /*@Independent[M] @NotModified[T]*/ @Independent(hc = true) T o) { return null; }
 
         //@Immutable(hc=true)[T] @Independent[O] @NotModified[T]
