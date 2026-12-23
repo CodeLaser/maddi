@@ -17,6 +17,8 @@
 
 package io.codelaser.maddi.aapi.archive.jdk;
 
+import io.codelaser.maddi.annotation.Independent;
+import io.codelaser.maddi.annotation.Modified;
 import io.codelaser.maddi.annotation.NotModified;
 
 /*
@@ -58,5 +60,19 @@ public class JavaNio {
         @NotModified double getDouble(int index) { return 0; }
         @NotModified int compareTo(@NotModified java.nio.ByteBuffer that) { return 0; }
         @NotModified int mismatch(@NotModified java.nio.ByteBuffer that) { return 0; }
+
+        // the bulk puts and gets copy: neither side sees a later change of the other (CodeLaser/maddi#275).
+        // relative: the position of this buffer moves, and so does that of the source buffer
+        @Modified java.nio.ByteBuffer put(@Independent @Modified java.nio.ByteBuffer src) { return null; }
+        @Modified java.nio.ByteBuffer put(@Independent @NotModified byte[] src) { return null; }
+        @Modified java.nio.ByteBuffer put(@Independent @NotModified byte[] src, int offset, int length) { return null; }
+        @Modified java.nio.ByteBuffer get(@Independent @Modified byte[] dst) { return null; }
+        @Modified java.nio.ByteBuffer get(@Independent @Modified byte[] dst, int offset, int length) { return null; }
+        // absolute: no position moves
+        @Modified java.nio.ByteBuffer put(int index, @Independent @NotModified java.nio.ByteBuffer src, int offset, int length) { return null; }
+        @Modified java.nio.ByteBuffer put(int index, @Independent @NotModified byte[] src) { return null; }
+        @Modified java.nio.ByteBuffer put(int index, @Independent @NotModified byte[] src, int offset, int length) { return null; }
+        @NotModified java.nio.ByteBuffer get(int index, @Independent @Modified byte[] dst) { return null; }
+        @NotModified java.nio.ByteBuffer get(int index, @Independent @Modified byte[] dst, int offset, int length) { return null; }
     }
 }
