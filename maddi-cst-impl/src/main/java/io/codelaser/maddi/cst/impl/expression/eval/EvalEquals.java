@@ -27,6 +27,7 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.impl.expression.EqualsImpl;
 import io.codelaser.maddi.cst.impl.expression.util.NumericWidth;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
+import io.codelaser.maddi.util.IntUtil;
 
 public class EvalEquals {
     private final Runtime runtime;
@@ -77,6 +78,13 @@ public class EvalEquals {
             if (result != null) return result;
         }
 
+        // x == 3 is 3 == x. On the right, the constant would be negated twice, as a double: Long.MIN_VALUE and 1e30 change
+        if (rhs.isInstanceOf(Numeric.class)) {
+            Expression constant = rhs;
+            rhs = lhs;
+            lhs = constant;
+        }
+
         // both sides are compared in the wider of the two types: n == i+j is not n-j == i (maddi#273)
         EvalSum evalSum = new EvalSum(runtime);
         ParameterizedType width = lhs.isNumeric() && rhs.isNumeric()
@@ -99,15 +107,15 @@ public class EvalEquals {
             }
             Negation neg;
             if ((neg = termsOfProducts[0].asInstanceOf(Negation.class)) != null) {
-                return new EqualsImpl(runtime, constant(0, lhs, rhs), neg.expression());
+                return new EqualsImpl(runtime, zero(lhs), neg.expression());
             }
             // 0 == 3*x --> 0 == x, but not for 0*x, kept because x may be NaN
             Product p;
             if ((p = termsOfProducts[0].asInstanceOf(Product.class)) != null && p.lhs().numericValue() != null
                 && p.lhs().numericValue() != 0) {
-                return new EqualsImpl(runtime, constant(0, lhs, rhs), p.rhs());
+                return new EqualsImpl(runtime, zero(lhs), p.rhs());
             }
-            return new EqualsImpl(runtime, constant(0, lhs, rhs), termsOfProducts[0]);
+            return new EqualsImpl(runtime, zero(lhs), termsOfProducts[0]);
         }
         Expression newLeft;
         Expression newRight;
@@ -122,11 +130,11 @@ public class EvalEquals {
                 newRight = wrapSum(termsOfProducts, true);
                 // 4 + i == 0 --> -4 == i
             } else if (d > 0 && !(termsOfProducts[1].isInstanceOf(Negation.class))) {
-                newLeft = constant(-d, lhs, rhs);
+                newLeft = runtime.intOrDouble(-d);
                 newRight = wrapSum(termsOfProducts, false);
                 // -4 + x == 0 --> 4 == x
             } else if (d < 0) {
-                newLeft = constant(-d, lhs, rhs);
+                newLeft = runtime.intOrDouble(-d);
                 newRight = wrapSum(termsOfProducts, false);
             } else {
                 newLeft = constant(termsOfProducts[0]);
@@ -149,24 +157,31 @@ public class EvalEquals {
         return new EqualsImpl(runtime, newLeft, newRight);
     }
 
-    // 3L==n and 3==n are the same condition: an int where it fits, as intOrDouble gives in the other cases.
-    // An int stays the object it is, and a constant that is rebuilt keeps its comments and its source
-    private Expression constant(Expression e) {
+    // 3L==n and 3==n are the same condition, and so are 1.5F==f and 1.5==f: an int or else a long where the value is one,
+    // a double otherwise. A constant that has that form stays the object it is, a rebuilt one keeps its comments and its
+    // source. One made without a source gets the empty one, as a computed constant has
+    private Expression constant(Expression constant) {
+        Expression e = constant.source() == null ? constant.withSource(runtime.noSource()) : constant;
         if (e.isInstanceOf(IntConstant.class)) return e;
         Long l = WrappingArithmetic.integralConstant(e);
-        return l != null && l == l.intValue() ? runtime.newInt(e.comments(), e.source(), l.intValue()) : e;
+        if (l == null && (e.isInstanceOf(FloatConstant.class) || e.isInstanceOf(DoubleConstant.class))) {
+            double d = e.numericValue();
+            // 1e30 is a mathematical integer, but not a long
+            if (!IntUtil.isMathematicalInteger(d) || Math.abs(d) >= 0x1p63) {
+                return e.isInstanceOf(DoubleConstant.class) ? e : runtime.newDouble(e.comments(), e.source(), d);
+            }
+            l = (long) d;
+        }
+        if (l == null) return e;
+        if (l == l.intValue()) return runtime.newInt(e.comments(), e.source(), l.intValue());
+        return e.isInstanceOf(LongConstant.class) ? e : runtime.newLong(e.comments(), e.source(), l);
     }
 
-    // The constant in x==1 is computed as -(-1), and the one in x==0 is not among the terms: when one side is that same
-    // number, the result has its source. The 2 in 2==i, from i+1==3, is not in the source and does not get one.
-    private Expression constant(double value, Expression lhs, Expression rhs) {
-        Expression constant = runtime.intOrDouble(value);
-        for (Expression side : new Expression[]{lhs, rhs}) {
-            if (side.isInstanceOf(Numeric.class) && side.source() != null && side.numericValue() == value) {
-                return constant.withSource(side.source());
-            }
-        }
-        return constant;
+    // The zero in 0==x is not among the terms: when it is in the source, the result has its source
+    private Expression zero(Expression lhs) {
+        Expression zero = runtime.intZero();
+        return lhs.isInstanceOf(Numeric.class) && lhs.source() != null && lhs.numericValue() == 0
+                ? zero.withSource(lhs.source()) : zero;
     }
 
     private Expression wrapSum(Expression[] termsOfProducts,
