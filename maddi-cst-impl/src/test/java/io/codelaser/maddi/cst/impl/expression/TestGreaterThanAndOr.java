@@ -20,6 +20,7 @@ package io.codelaser.maddi.cst.impl.expression;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import io.codelaser.maddi.cst.api.expression.Expression;
@@ -217,5 +218,22 @@ public class TestGreaterThanAndOr extends CommonTest {
         assertEquals("true", r.or(r.less(k, r.newInt(4), true), r.greater(k, r.newInt(5), true)).toString());
         assertEquals("true", r.or(r.less(k, r.newInt(5), false), r.greater(k, r.newInt(4), false)).toString());
         assertEquals("true", r.or(r.less(k, r.newInt(5), false), r.greater(k, r.newInt(5), true)).toString());
+    }
+
+    @DisplayName("two comparisons over the same variables have one order, whichever comes first")
+    @Test
+    public void orderOfComparisons() {
+        Expression sum = r.sum(i, j);
+        Expression[] comparisons = {r.greater(i, r.newInt(5), true), r.less(i, r.newInt(3), false),
+                r.greater(sum, r.newInt(7), true), r.less(sum, r.newInt(2), false),
+                r.greater(i, j, true), r.greater(j, i, true)};
+        for (Expression a : comparisons) {
+            for (Expression b : comparisons) {
+                assertEquals(Integer.signum(a.compareTo(b)), -Integer.signum(b.compareTo(a)), a + " and " + b);
+                assertEquals(a.equals(b), a.compareTo(b) == 0, a + " and " + b);
+                assertEquals(r.or(a, b), r.or(b, a));
+                assertEquals(r.and(a, b), r.and(b, a));
+            }
+        }
     }
 }

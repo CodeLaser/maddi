@@ -56,10 +56,10 @@ public class TestNaNComparison extends CommonTest {
     @DisplayName("l < m || l >= m is false for NaN")
     @Test
     public void disjunctionIsNoTautology() {
-        assertEquals("m>l||l>=m", r.or(r.less(l, m, false), r.greater(l, m, true)).toString());
+        assertEquals("l>=m||m>l", r.or(r.less(l, m, false), r.greater(l, m, true)).toString());
         assertEquals("l<=2.5||l>2.5",
                 r.or(r.less(l, r.newDouble(2.5), true), r.greater(l, r.newDouble(2.5), false)).toString());
-        assertEquals("m>l||l>m", r.or(r.less(l, m, false), r.greater(l, m, false)).toString(), "not l != m");
+        assertEquals("l>m||m>l", r.or(r.less(l, m, false), r.greater(l, m, false)).toString(), "not l != m");
     }
 
     @DisplayName("the guard x < min || x >= max")

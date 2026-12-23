@@ -161,11 +161,13 @@ public class GreaterThanZeroImpl extends ExpressionImpl implements GreaterThanZe
         if (expression instanceof BinaryOperator binary) {
             return -BinaryOperatorImpl.compareBinaryToGt0(binary, this);
         }
-        if (!(expression instanceof GreaterThanZero)) throw new InternalCompareToException();
+        if (!(expression instanceof GreaterThanZero other)) throw new InternalCompareToException();
 
         int c = BinaryOperatorImpl.compareVariables(this, expression);
         if (c != 0) return c;
-        return expression.compareTo(((GreaterThanZero) expression).expression());
+        // descending, which gives x<3||x>=5
+        int d = other.expression().compareTo(this.expression);
+        return d != 0 ? d : Boolean.compare(other.allowEquals(), allowEquals);
     }
 
     @Override

@@ -149,7 +149,7 @@ public class TestWrappingComparison extends CommonTest {
         Expression leMax = compare(i, r.lessEqualsOperatorInt(), max);
         assertEquals("i<2147483648L", leMax.toString());
         Expression iGe0 = compare(i, r.greaterEqualsOperatorInt(), r.intZero());
-        assertEquals("i<2147483648L&&i>=0", r.and(leMax, iGe0).toString());
+        assertEquals("i>=0&&i<2147483648L", r.and(leMax, iGe0).toString());
         assertEquals("i>=2147483648L", compare(i, r.greaterOperatorInt(), max).toString());
         assertEquals("i>=2147483648L", r.negate(leMax).toString());
         Expression geMin = compare(i, r.greaterEqualsOperatorInt(), min);

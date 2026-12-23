@@ -70,7 +70,7 @@ public class TestCombineComparisons extends CommonTest {
     @DisplayName("less or greater is not always true")
     @Test
     public void lessOrGreater() {
-        assertEquals("j>i||i>j", or(compare(i, lt, j), compare(i, gt, j)));
+        assertEquals("i>j||j>i", or(compare(i, lt, j), compare(i, gt, j)));
         assertEquals("true", or(compare(i, le, j), compare(i, gt, j)));
     }
 
