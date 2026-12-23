@@ -2569,6 +2569,9 @@ internal class KotlinBodyConverter(
     /** The @InlineOnly calls that are a STATEMENT once inlined (a throw, or `if (!c) throw`): see [inlineOnlyStatement]. */
     private val INLINE_ONLY_STATEMENTS = THROWING_CALLS + setOf("kotlin.require", "kotlin.check")
 
+    private val CHAR_SEQUENCES = setOf("kotlin.CharSequence", "kotlin.String", "kotlin.text.StringBuilder",
+        "java.lang.StringBuilder", "java.lang.CharSequence", "java.lang.AbstractStringBuilder")
+
     private val JVM_ARRAY_CLASSES = setOf("Array", "IntArray", "LongArray", "ShortArray", "ByteArray", "CharArray",
         "FloatArray", "DoubleArray", "BooleanArray")
 
@@ -4408,6 +4411,8 @@ internal class KotlinBodyConverter(
                 // a Java getter/setter pair Kotlin reads as a property is never the same-named (private) field
                 val field = receiverType?.takeUnless { syntheticJavaProperty(selector) != null }
                     ?.let { members(it) }?.fields()?.firstOrNull { it.name() == name }
+                    // ...and an inherited @JvmField is read before a method of the getter's name, as for a bare name
+                    ?: receiverType?.takeIf { readAsInheritedField(selector) }?.let { inheritedField(it, name) }
                 when {
                     // a WRITTEN getter runs on every read, so the field is not what `obj.x` reads (#82)
                     field != null && writtenGetterCall(selector, receiver, receiverType, name) != null ->
@@ -4966,6 +4971,9 @@ internal class KotlinBodyConverter(
             // the receiver cast to it as kotlinc's CHECKCAST does (Exposed's Referrers.getValue, maddi#220)
             ?: getSymbol?.callableId?.classId?.let { findClass(it) as? KaNamedClassSymbol }?.let { classTypeInfo(it) }
                 ?.let { owner -> resolveCallee(members(owner), "get", indices)?.also { castTo = owner } }
+            // `sb[i]` on another CharSequence than a String: Kotlin's `CharSequence.get` is the JVM's `charAt`
+            ?: arrayType?.takeIf { getSymbol?.callableId?.classId?.asFqNameString() in CHAR_SEQUENCES }
+                ?.let { resolveCallee(members(it), "charAt", indices) }
             ?: return indexOperatorExtension(expression, array, indices, method, locals)
                 ?: placeholder("k2-index-get-unresolved", expression)
         // use-site element type (List<Int>[i] -> Int), falling back to the declared (erased) return type
@@ -5116,7 +5124,8 @@ internal class KotlinBodyConverter(
                 lowered != null -> lowered.forEach { block.addStatement(it) }
                 resultElvis != null -> resultElvis.forEach { block.addStatement(it) }
                 // a lambda whose value is an `if` with a multi-statement branch: each branch returns the lambda's value
-                isResult && stmt is KtIfExpression && stmt.hasAMultiStatementBranch() ->
+                // or one that jumps: `{ s -> if (s == null) return@f 0 else return@f s.length }`
+                isResult && stmt is KtIfExpression && (stmt.hasAMultiStatementBranch() || stmt.`else` != null && stmt.hasAJumpBranch()) ->
                     block.addStatement(convertValueIf(stmt, method, bodyScope, index, returning = true, assignTo = null))
                 // `runCatching { try { a() } catch (_: E) { b() } }`: each arm returns the lambda's value
                 isResult && stmt is KtTryExpression ->
@@ -5391,7 +5400,7 @@ internal class KotlinBodyConverter(
      * A member of a Kotlin primitive, as the Java a human writes for it -- and as kotlinc compiles it, measured with
      * javap on 2.4.0, except where noted: `i.toString()` is `String.valueOf(i)`, `b.not()` is `!b`, `i.toLong()` a
      * primitive conversion (`i2l`), `i.hashCode()` `Integer.hashCode(i)`, `i.compareTo(j)` `Integer.compare(i, j)`
-     * (kotlinc: `Intrinsics.compare`), `i.equals(j)` `i == j` (kotlinc boxes both), and `i.plus(j)` `i + j`.
+     * (kotlinc: `Intrinsics.compare`), `i.equals(j)` `i == j` (kotlinc boxes both), `i.inv()` `~i`, and `i.plus(j)` `i + j`.
      * Overloads are chosen by the EXACT parameter type, so that no widening can pick `valueOf(char[])`; a shape not
      * listed here, or a mixed-type one (`i.compareTo(l)`), returns null and keeps its placeholder.
      */
@@ -5431,11 +5440,16 @@ internal class KotlinBodyConverter(
                 ?: if (primitive.isByte || primitive.isShort) static(runtime.stringTypeInfo(), "valueOf",
                     listOf(runtime.newCast(receiver, runtime.intParameterizedType()))) else null
             arguments.isEmpty() && name == "not" && type.isBooleanOrBoxedBoolean -> logicalNot(receiver)
+            arguments.isEmpty() && name == "inv" -> runtime.newUnaryOperator(listOf(), runtime.noSource(),
+                runtime.bitWiseNotOperatorInt(), receiver, runtime.precedenceUnary())
             arguments.isEmpty() && name == "hashCode" -> static(runtime.boxed(primitive), "hashCode", listOf(receiver))
             arguments.isEmpty() && name in PRIMITIVE_CONVERSIONS && resultType?.isPrimitiveExcludingVoid == true ->
                 if (resultType == type) receiver else runtime.newCast(receiver, resultType)
             sameType && name == "compareTo" -> static(runtime.boxed(primitive), "compare", listOf(receiver, argument!!))
             sameType && name == "equals" -> binary(runtime.equalsOperatorInt(), runtime.precedenceEquality())
+            // `i.equals(x)`, x an `Int?` or an `Any?`: equality of the boxed values, on a receiver that is not null
+            argument != null && memberOfPrimitive && name == "equals" ->
+                staticCallOn("java.util.Objects", "equals", listOf(receiver, argument))
             argument != null && type.isNumeric && argument.isNumeric -> when (name) {
                 "plus" -> binary(runtime.plusOperatorInt(), runtime.precedenceAdditive())
                 "minus" -> binary(runtime.minusOperatorInt(), runtime.precedenceAdditive())
@@ -6323,6 +6337,16 @@ internal class KotlinBodyConverter(
         }
         // `a.get(i)` / `a.set(i, v)` written as CALLS on a JVM array: the element load or store, as `a[i]` is
         jvmArrayCall(call, name, calleeSymbol, receiver?.first, arguments, method, locals)?.let { return it }
+
+        // `a.clone()` on a JVM array is Object's, returning the array's own type, as in Java
+        if (receiver != null && name == "clone" && arguments.isEmpty() && receiver.first.parameterizedType().arrays() > 0) {
+            members(runtime.objectTypeInfo()).methods().firstOrNull { it.name() == "clone" && it.parameters().isEmpty() }?.let { clone ->
+                return runtime.newMethodCallBuilder().setObject(receiver.first).setObjectIsImplicit(false)
+                    .setMethodInfo(clone).setParameterExpressions(listOf())
+                    .setConcreteReturnType(receiver.first.parameterizedType()).setTypeArguments(listOf())
+                    .setSource(runtime.noSource()).build()
+            }
+        }
 
         // `arrayOf(a, b)`: an intrinsic with no bytecode of its own -- `new T[]{a, b}`, as the Java front end builds it
         if (receiver == null) arrayLiteral(call, calleeSymbol, arguments, method)?.let { return it }

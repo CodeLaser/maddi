@@ -29,6 +29,9 @@ class InheritedJvmFieldTest : KotlinScanTestBase() {
                 fun subPlain(): St? = plain
                 fun subStats(): Int = stats.size
                 fun other(o: St): St? = o.first
+                fun qualified(): St? = this.first
+                fun otherDo(o: Do): St? = o.first
+                fun write(v: St?) { this.first = v }
             }
             """.trimIndent())
     }
@@ -37,7 +40,7 @@ class InheritedJvmFieldTest : KotlinScanTestBase() {
     fun anInheritedJvmFieldIsReadAsTheField() {
         val sb = StringBuilder()
         types.flatMap { it.recursiveSubTypeStream().toList() }.forEach { t ->
-            t.methods().filter { it.name() in setOf("own", "sub", "subPlain", "subStats", "other") }
+            t.methods().filter { it.name() in setOf("own", "sub", "subPlain", "subStats", "other", "qualified", "otherDo", "write") }
                 .forEach { sb.append(t.simpleName()).append('.').append(it.name()).append(": ").append(it.methodBody().statements().joinToString(" ")).append('\n') }
         }
         assertEquals("""
@@ -46,6 +49,9 @@ class InheritedJvmFieldTest : KotlinScanTestBase() {
             Do.subPlain: return this.plain;
             Do.subStats: return this.stats.size;
             Do.other: return o.first;
+            Do.qualified: return this.first;
+            Do.otherDo: return o.first;
+            Do.write: this.first=v;
             
         """.trimIndent(), sb.toString())
     }

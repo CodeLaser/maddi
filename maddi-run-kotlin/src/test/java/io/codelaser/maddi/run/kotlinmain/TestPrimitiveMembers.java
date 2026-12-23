@@ -78,6 +78,11 @@ public class TestPrimitiveMembers {
                     fun sg(s: String): Char = s.get(0)
                     fun si(s: String): Char = s[0]
                     fun ia(a: IntArray): Int { a[0] = 1; a[1] += 2; return a[1] }
+                    fun bi(b: StringBuilder): Char = b[b.length - 1]
+                    fun qi(q: CharSequence): Char = q[0]
+                    fun inv(i: Int): Int = i.inv()
+                    fun cl(a: IntArray): IntArray = a.clone()
+                    fun eb(i: Int?, j: Int?): Boolean = i!!.equals(j)
                 }
                 """);
         SourceSet javaSet = new SourceSetImpl.Builder().setName("java/main")
@@ -124,6 +129,11 @@ public class TestPrimitiveMembers {
                 sg: [return s.charAt(0);] -> java.lang.String.charAt(int)
                 si: [return s.charAt(0);] -> java.lang.String.charAt(int)
                 ia: [a[0]=1;, a[1]+=2;, return a[1];]
+                bi: [return b.charAt(b.length()-1);] -> java.lang.AbstractStringBuilder.charAt(int) -> java.lang.AbstractStringBuilder.length()
+                qi: [return q.charAt(0);] -> java.lang.CharSequence.charAt(int)
+                inv: [return ~i;]
+                cl: [return a.clone();] -> java.lang.Object.clone()
+                eb: [return Objects.equals(i,j);] -> java.util.Objects.equals(Object,Object)
                 """, actual.toString());
     }
 }
