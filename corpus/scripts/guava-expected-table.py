@@ -11,7 +11,8 @@ Rows are explicit (Guava's names do not fall into package families as Eclipse Co
 matching row wins, so the nested Builders come before their Immutable* owners' prefix rows. Member rows
 (`type#method`) state receiver modification where the computed verdict contradicts the method's name on a mutable
 or interface type: a mutator (add, put, clear, ...) computed @NotModified, a pure query (size, contains, ...)
-computed @Modified.
+computed @Modified. The view rows (STATIC_VIEWS, INSTANCE_VIEWS) are judged by hand and printed after the others, so
+that a regeneration keeps them; '--views' prints them alone, without a source run.
 
 USAGE
     python3 guava-expected-table.py <analysis-results-dir> [<guava/src/com/google/common/collect>]
@@ -69,6 +70,112 @@ MUTABLE = ['ArrayListMultimap', 'ArrayTable', 'ConcurrentHashMultiset', 'EnumBiM
 # the collection interfaces: a contract with mutators, shared by mutable and immutable implementations
 INTERFACES = ['BiMap', 'ClassToInstanceMap', 'ListMultimap', 'Multimap', 'Multiset', 'RangeMap', 'RangeSet',
               'RowSortedTable', 'SetMultimap', 'SortedMultiset', 'SortedSetMultimap', 'Table']
+
+
+# Views (CodeLaser/maddi#265), judged from Guava's documentation, not computed: the call changes nothing, a modification
+# through the result reaches the argument. Not here: copies, unmodifiable and read-only results (Sets.union, powerSet,
+# unmodifiable*, Iterables.partition), and overloads that return their immutable argument itself.
+JU, JL = 'java.util.', 'java.lang.'
+MAPS = [JU + 'Map', JU + 'SortedMap', JU + 'NavigableMap']
+ITERABLES = [JL + 'Iterable', JL + 'Iterable[]']
+ITERATORS = [JU + 'Iterator', JU + 'Iterator[]']
+
+
+def multimaps(names):
+    return [PKG + '.' + n for n in names.split()]
+
+
+STATIC_VIEWS = {
+    'Collections2': [('filter transform', [JU + 'Collection'])],
+    'FluentIterable': [('from', [JL + 'Iterable']), ('concat', ITERABLES)],
+    'Iterables': [('cycle filter transform skip limit', [JL + 'Iterable']), ('concat', ITERABLES)],
+    'Iterators': [('transform filter limit partition paddedPartition consumingIterator asEnumeration '
+                   'peekingIterator unmodifiableIterator', [JU + 'Iterator']), ('concat', ITERATORS),
+                  ('cycle', [JL + 'Iterable']), ('forEnumeration', [JU + 'Enumeration'])],
+    'Lists': [('transform reverse partition', [JU + 'List'])],
+    'Maps': [('asMap', [JU + 'Set', JU + 'SortedSet', JU + 'NavigableSet']),
+             ('filterKeys filterValues filterEntries', MAPS + [PKG + '.BiMap']),
+             ('transformValues transformEntries', MAPS), ('synchronizedBiMap', [PKG + '.BiMap']),
+             ('synchronizedNavigableMap subMap', [JU + 'NavigableMap'])],
+    'Multimaps': [('asMap', multimaps('Multimap ListMultimap SetMultimap SortedSetMultimap')),
+                  ('filterKeys', multimaps('Multimap ListMultimap SetMultimap')),
+                  ('filterValues filterEntries', multimaps('Multimap SetMultimap')),
+                  ('transformValues transformEntries', multimaps('Multimap ListMultimap')),
+                  ('synchronizedMultimap', multimaps('Multimap')),
+                  ('synchronizedListMultimap', multimaps('ListMultimap')),
+                  ('synchronizedSetMultimap', multimaps('SetMultimap')),
+                  ('synchronizedSortedSetMultimap', multimaps('SortedSetMultimap')),
+                  ('forMap newMultimap newListMultimap newSetMultimap newSortedSetMultimap', [JU + 'Map'])],
+    'Multisets': [('filter', [PKG + '.Multiset'])],
+    'Queues': [('synchronizedQueue', [JU + 'Queue']), ('synchronizedDeque', [JU + 'Deque'])],
+    'Sets': [('filter', [JU + 'Set', JU + 'SortedSet', JU + 'NavigableSet']), ('newSetFromMap', [JU + 'Map']),
+             ('subSet synchronizedNavigableSet', [JU + 'NavigableSet'])],
+    'Tables': [('transpose transformValues synchronizedTable', [PKG + '.Table']), ('newCustomTable', [JU + 'Map'])],
+}
+# the methods each type declares; what it inherits follows its supertype. Iterators are not here: as in the JDK's
+# hints, only their remove() reaches the object
+INSTANCE_VIEWS = {
+    'ArrayTable': 'cellSet column columnKeySet columnMap row rowKeySet rowMap values',
+    'BiMap': 'inverse values',
+    'FluentIterable': 'append cycle filter limit skip transform transformAndConcat',
+    'ForwardingList': 'subList',
+    'ForwardingListMultimap': 'get',
+    'ForwardingMap': 'entrySet keySet values',
+    'ForwardingMultimap': 'asMap entries get keySet keys values',
+    'ForwardingMultiset': 'elementSet entrySet',
+    'ForwardingNavigableMap': 'descendingKeySet descendingMap headMap navigableKeySet subMap tailMap',
+    'ForwardingNavigableSet': 'descendingSet headSet subSet tailSet',
+    'ForwardingSetMultimap': 'entries get',
+    'ForwardingSortedMap': 'headMap subMap tailMap',
+    'ForwardingSortedMultiset': 'descendingMultiset elementSet headMultiset subMultiset tailMultiset',
+    'ForwardingSortedSet': 'headSet subSet tailSet',
+    'ForwardingSortedSetMultimap': 'get',
+    'ForwardingTable': 'cellSet column columnKeySet columnMap row rowKeySet rowMap values',
+    'HashBiMap': 'inverse keySet values',
+    'LinkedHashMultimap': 'entries keySet values',
+    'LinkedListMultimap': 'entries get values',
+    'ListMultimap': 'asMap get',
+    'Multimap': 'asMap entries get keySet keys values',
+    'Multiset': 'elementSet entrySet',
+    'MutableClassToInstanceMap': 'entrySet',
+    'RangeMap': 'subRangeMap',
+    'RangeSet': 'complement subRangeSet',
+    'RowSortedTable': 'rowKeySet rowMap',
+    'SetMultimap': 'asMap entries get',
+    'SortedMultiset': 'descendingMultiset elementSet entrySet headMultiset subMultiset tailMultiset',
+    'SortedSetMultimap': 'asMap get',
+    'Table': 'cellSet column columnKeySet columnMap row rowKeySet rowMap values',
+    'TreeBasedTable': 'row',
+    'TreeMultimap': 'asMap get keySet',
+    'TreeMultiset': 'headMultiset tailMultiset',
+    'TreeRangeMap': 'subRangeMap',
+    'TreeRangeSet': 'complement subRangeSet',
+}
+# the terminal operations of FluentIterable read; now that from(list) shares list's modification, it matters
+FLUENT_READS = 'toList toMultiset toSet toSortedSet'
+
+
+def view_rows():
+    for c, entries in STATIC_VIEWS.items():
+        for names, parameter_types in entries:
+            for name in names.split():
+                for pt in parameter_types:
+                    yield (f'{PKG}.{c}#{name}({pt})', '@NotModified @Independent(dependentReturnValue = true)',
+                           'V1: the result is a view of the argument')
+    yield (f'{PKG}.Iterables#consumingIterable({JL}Iterable)', '@Modified', 'V3: iterating removes the elements')
+    for c, names in INSTANCE_VIEWS.items():
+        for name in names.split():
+            yield f'{PKG}.{c}#{name}', '@NotModified @Dependent', 'V2: the result is a view of the object'
+    for name in FLUENT_READS.split():
+        yield f'{PKG}.FluentIterable#{name}', '@NotModified', 'M2: a pure query'
+
+
+def print_view_rows():
+    print('\n### Views: stated, not computed\n')
+    print('| pattern | computed | expected | gap |')
+    print('|---|---|---|---|')
+    for pattern, expected, gap in view_rows():
+        print(f'| `{pattern}` | not compared | {expected} | {gap} |')
 
 
 def load(d):
@@ -178,6 +285,8 @@ def matches(pattern, fqn):
 
 
 def main():
+    if sys.argv[1:] == ['--views']:
+        return print_view_rows()
     types = load(sys.argv[1])
     public = public_types(sys.argv[2]) if len(sys.argv) > 2 else None
     rows, scope = rows_in_order(types, public)
@@ -210,6 +319,7 @@ def main():
             continue
         seen.add((t, name))
         print(f'| `{t}#{name}` | {comp} | {exp} | {gap} |')
+    print_view_rows()
     print(f'\n<!-- {len(claimed)} of {len(scope)} types in scope carry an expected row; '
           f'{len(seen)} member rows -->', file=sys.stderr)
 

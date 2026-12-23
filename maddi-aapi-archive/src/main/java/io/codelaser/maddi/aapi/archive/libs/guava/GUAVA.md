@@ -165,7 +165,8 @@ gained the parameter target for them.
    (maddi-mod) writes the results at a work ceiling of 30,000,000; about 5 minutes. The corpus config must be the
    current 6-source-set one.
 3. `python3 corpus/scripts/guava-expected-table.py <results> <guava/src/com/google/common/collect>` (the second
-   argument restricts the scope to the package's public types) and paste its rows over the table below.
+   argument restricts the scope to the package's public types) and paste its rows over the tables below; the view rows
+   come out unchanged.
 4. `./gradlew :maddi-aapi-parser:composeAnalysisHints -Dorg.gradle.offline=false`
    `-Pmaddi.compose.anchor=com.google.common.collect.ImmutableList,com.google.common.util.concurrent.internal.InternalFutureFailureAccess`
    `-Pmaddi.compose.packages=com.google.common.collect`
@@ -379,3 +380,228 @@ computed cell summarises the source run over the row's members (count in parenth
 | `com.google.common.collect.TreeRangeSet#asDescendingSetOfRanges` | @Modified | @NotModified | M2: a pure query |
 | `com.google.common.collect.TreeRangeSet#asRanges` | @Modified | @NotModified | M2: a pure query |
 | `com.google.common.collect.TreeRangeSet#complement` | @Modified | @NotModified | M2: a pure query |
+
+### Views: stated, not computed
+
+These rows (CodeLaser/maddi#265) come from Guava's documentation, not from the source run. The call changes nothing; a
+modification through the result reaches the argument (V1, `@Independent(dependentReturnValue = true)`, as the JDK's
+`Collections.synchronizedList`) or the object (V2, `@Dependent`). Before, `Lists.transform(p, f).clear()` and
+`table.row("a").clear()` left `p` and `table` unmodified. `guava-expected-table.py` prints them after the computed rows
+(`--views`: alone), `applyExpected` applies them, `TestGuavaViews` checks that the hints state them.
+
+Not here: copies; unmodifiable and read-only results (`Sets.union`, `powerSet`, `cartesianProduct`, `unmodifiable*`,
+`Iterables.partition`); overloads that return their immutable argument itself. An object's own iterators keep the
+computed verdict: `multiset.iterator().remove()` does not reach the multiset yet (the JDK's hints say
+`except = "remove"`, which these rows cannot state).
+
+| pattern | computed | expected | gap |
+|---|---|---|---|
+| `com.google.common.collect.Collections2#filter(java.util.Collection)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Collections2#transform(java.util.Collection)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.FluentIterable#from(java.lang.Iterable)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.FluentIterable#concat(java.lang.Iterable)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.FluentIterable#concat(java.lang.Iterable[])` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterables#cycle(java.lang.Iterable)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterables#filter(java.lang.Iterable)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterables#transform(java.lang.Iterable)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterables#skip(java.lang.Iterable)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterables#limit(java.lang.Iterable)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterables#concat(java.lang.Iterable)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterables#concat(java.lang.Iterable[])` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#transform(java.util.Iterator)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#filter(java.util.Iterator)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#limit(java.util.Iterator)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#partition(java.util.Iterator)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#paddedPartition(java.util.Iterator)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#consumingIterator(java.util.Iterator)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#asEnumeration(java.util.Iterator)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#peekingIterator(java.util.Iterator)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#unmodifiableIterator(java.util.Iterator)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#concat(java.util.Iterator)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#concat(java.util.Iterator[])` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#cycle(java.lang.Iterable)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterators#forEnumeration(java.util.Enumeration)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Lists#transform(java.util.List)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Lists#reverse(java.util.List)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Lists#partition(java.util.List)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#asMap(java.util.Set)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#asMap(java.util.SortedSet)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#asMap(java.util.NavigableSet)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#filterKeys(java.util.Map)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#filterKeys(java.util.SortedMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#filterKeys(java.util.NavigableMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#filterKeys(com.google.common.collect.BiMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#filterValues(java.util.Map)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#filterValues(java.util.SortedMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#filterValues(java.util.NavigableMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#filterValues(com.google.common.collect.BiMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#filterEntries(java.util.Map)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#filterEntries(java.util.SortedMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#filterEntries(java.util.NavigableMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#filterEntries(com.google.common.collect.BiMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#transformValues(java.util.Map)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#transformValues(java.util.SortedMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#transformValues(java.util.NavigableMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#transformEntries(java.util.Map)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#transformEntries(java.util.SortedMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#transformEntries(java.util.NavigableMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#synchronizedBiMap(com.google.common.collect.BiMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#synchronizedNavigableMap(java.util.NavigableMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Maps#subMap(java.util.NavigableMap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#asMap(com.google.common.collect.Multimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#asMap(com.google.common.collect.ListMultimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#asMap(com.google.common.collect.SetMultimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#asMap(com.google.common.collect.SortedSetMultimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#filterKeys(com.google.common.collect.Multimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#filterKeys(com.google.common.collect.ListMultimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#filterKeys(com.google.common.collect.SetMultimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#filterValues(com.google.common.collect.Multimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#filterValues(com.google.common.collect.SetMultimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#filterEntries(com.google.common.collect.Multimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#filterEntries(com.google.common.collect.SetMultimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#transformValues(com.google.common.collect.Multimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#transformValues(com.google.common.collect.ListMultimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#transformEntries(com.google.common.collect.Multimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#transformEntries(com.google.common.collect.ListMultimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#synchronizedMultimap(com.google.common.collect.Multimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#synchronizedListMultimap(com.google.common.collect.ListMultimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#synchronizedSetMultimap(com.google.common.collect.SetMultimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#synchronizedSortedSetMultimap(com.google.common.collect.SortedSetMultimap)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#forMap(java.util.Map)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#newMultimap(java.util.Map)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#newListMultimap(java.util.Map)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#newSetMultimap(java.util.Map)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multimaps#newSortedSetMultimap(java.util.Map)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Multisets#filter(com.google.common.collect.Multiset)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Queues#synchronizedQueue(java.util.Queue)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Queues#synchronizedDeque(java.util.Deque)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Sets#filter(java.util.Set)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Sets#filter(java.util.SortedSet)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Sets#filter(java.util.NavigableSet)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Sets#newSetFromMap(java.util.Map)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Sets#subSet(java.util.NavigableSet)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Sets#synchronizedNavigableSet(java.util.NavigableSet)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Tables#transpose(com.google.common.collect.Table)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Tables#transformValues(com.google.common.collect.Table)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Tables#synchronizedTable(com.google.common.collect.Table)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Tables#newCustomTable(java.util.Map)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
+| `com.google.common.collect.Iterables#consumingIterable(java.lang.Iterable)` | not compared | @Modified | V3: iterating removes the elements |
+| `com.google.common.collect.ArrayTable#cellSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ArrayTable#column` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ArrayTable#columnKeySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ArrayTable#columnMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ArrayTable#row` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ArrayTable#rowKeySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ArrayTable#rowMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ArrayTable#values` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.BiMap#inverse` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.BiMap#values` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.FluentIterable#append` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.FluentIterable#cycle` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.FluentIterable#filter` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.FluentIterable#limit` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.FluentIterable#skip` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.FluentIterable#transform` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.FluentIterable#transformAndConcat` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingList#subList` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingListMultimap#get` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingMap#entrySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingMap#keySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingMap#values` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingMultimap#asMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingMultimap#entries` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingMultimap#get` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingMultimap#keySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingMultimap#keys` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingMultimap#values` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingMultiset#elementSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingMultiset#entrySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingNavigableMap#descendingKeySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingNavigableMap#descendingMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingNavigableMap#headMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingNavigableMap#navigableKeySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingNavigableMap#subMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingNavigableMap#tailMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingNavigableSet#descendingSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingNavigableSet#headSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingNavigableSet#subSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingNavigableSet#tailSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSetMultimap#entries` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSetMultimap#get` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSortedMap#headMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSortedMap#subMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSortedMap#tailMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSortedMultiset#descendingMultiset` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSortedMultiset#elementSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSortedMultiset#headMultiset` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSortedMultiset#subMultiset` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSortedMultiset#tailMultiset` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSortedSet#headSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSortedSet#subSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSortedSet#tailSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingSortedSetMultimap#get` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingTable#cellSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingTable#column` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingTable#columnKeySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingTable#columnMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingTable#row` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingTable#rowKeySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingTable#rowMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ForwardingTable#values` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.HashBiMap#inverse` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.HashBiMap#keySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.HashBiMap#values` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.LinkedHashMultimap#entries` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.LinkedHashMultimap#keySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.LinkedHashMultimap#values` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.LinkedListMultimap#entries` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.LinkedListMultimap#get` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.LinkedListMultimap#values` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ListMultimap#asMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ListMultimap#get` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Multimap#asMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Multimap#entries` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Multimap#get` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Multimap#keySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Multimap#keys` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Multimap#values` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Multiset#elementSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Multiset#entrySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.MutableClassToInstanceMap#entrySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.RangeMap#subRangeMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.RangeSet#complement` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.RangeSet#subRangeSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.RowSortedTable#rowKeySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.RowSortedTable#rowMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.SetMultimap#asMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.SetMultimap#entries` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.SetMultimap#get` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.SortedMultiset#descendingMultiset` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.SortedMultiset#elementSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.SortedMultiset#entrySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.SortedMultiset#headMultiset` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.SortedMultiset#subMultiset` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.SortedMultiset#tailMultiset` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.SortedSetMultimap#asMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.SortedSetMultimap#get` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Table#cellSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Table#column` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Table#columnKeySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Table#columnMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Table#row` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Table#rowKeySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Table#rowMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.Table#values` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.TreeBasedTable#row` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.TreeMultimap#asMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.TreeMultimap#get` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.TreeMultimap#keySet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.TreeMultiset#headMultiset` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.TreeMultiset#tailMultiset` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.TreeRangeMap#subRangeMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.TreeRangeSet#complement` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.TreeRangeSet#subRangeSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.FluentIterable#toList` | not compared | @NotModified | M2: a pure query |
+| `com.google.common.collect.FluentIterable#toMultiset` | not compared | @NotModified | M2: a pure query |
+| `com.google.common.collect.FluentIterable#toSet` | not compared | @NotModified | M2: a pure query |
+| `com.google.common.collect.FluentIterable#toSortedSet` | not compared | @NotModified | M2: a pure query |
