@@ -99,15 +99,15 @@ public class EvalEquals {
             }
             Negation neg;
             if ((neg = termsOfProducts[0].asInstanceOf(Negation.class)) != null) {
-                return new EqualsImpl(runtime, runtime.intZero(), neg.expression());
+                return new EqualsImpl(runtime, constant(0, lhs, rhs), neg.expression());
             }
             // 0 == 3*x --> 0 == x, but not for 0*x, kept because x may be NaN
             Product p;
             if ((p = termsOfProducts[0].asInstanceOf(Product.class)) != null && p.lhs().numericValue() != null
                 && p.lhs().numericValue() != 0) {
-                return new EqualsImpl(runtime, runtime.intZero(), p.rhs());
+                return new EqualsImpl(runtime, constant(0, lhs, rhs), p.rhs());
             }
-            return new EqualsImpl(runtime, runtime.intZero(), termsOfProducts[0]);
+            return new EqualsImpl(runtime, constant(0, lhs, rhs), termsOfProducts[0]);
         }
         Expression newLeft;
         Expression newRight;
@@ -122,11 +122,11 @@ public class EvalEquals {
                 newRight = wrapSum(termsOfProducts, true);
                 // 4 + i == 0 --> -4 == i
             } else if (d > 0 && !(termsOfProducts[1].isInstanceOf(Negation.class))) {
-                newLeft = runtime.intOrDouble(-d);
+                newLeft = constant(-d, lhs, rhs);
                 newRight = wrapSum(termsOfProducts, false);
                 // -4 + x == 0 --> 4 == x
             } else if (d < 0) {
-                newLeft = runtime.intOrDouble(-d);
+                newLeft = constant(-d, lhs, rhs);
                 newRight = wrapSum(termsOfProducts, false);
             } else {
                 newLeft = constant(termsOfProducts[0]);
@@ -155,6 +155,18 @@ public class EvalEquals {
         if (e.isInstanceOf(IntConstant.class)) return e;
         Long l = WrappingArithmetic.integralConstant(e);
         return l != null && l == l.intValue() ? runtime.newInt(e.comments(), e.source(), l.intValue()) : e;
+    }
+
+    // The constant in x==1 is computed as -(-1), and the one in x==0 is not among the terms: when one side is that same
+    // number, the result has its source. The 2 in 2==i, from i+1==3, is not in the source and does not get one.
+    private Expression constant(double value, Expression lhs, Expression rhs) {
+        Expression constant = runtime.intOrDouble(value);
+        for (Expression side : new Expression[]{lhs, rhs}) {
+            if (side.isInstanceOf(Numeric.class) && side.source() != null && side.numericValue() == value) {
+                return constant.withSource(side.source());
+            }
+        }
+        return constant;
     }
 
     private Expression wrapSum(Expression[] termsOfProducts,
