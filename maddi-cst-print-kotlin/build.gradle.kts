@@ -52,6 +52,7 @@ dependencies {
 }
 
 tasks.test {
+    maxHeapSize = "2g" // kotlinc runs in this JVM
     jvmArgs(
         "--add-exports", "jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
         "--add-exports", "jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED",
@@ -60,7 +61,8 @@ tasks.test {
         "--add-exports", "jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED"
     )
 }
-// The snippet tests' judge: kotlinc 2.4.0, the ratchets' compiler (see maddi-run-openjdk), in a child JVM.
+// The snippet tests' judge: kotlinc 2.4.0, the ratchets' compiler (see maddi-run-openjdk), in the test JVM but in a
+// class loader of its own (KotlinCompiler).
 // CommonJavaToKotlin.compiles(kotlin) checks that the printed Kotlin compiles, not only that it reads as intended.
 val kotlinCompiler = configurations.create("kotlinCompiler") {
     isCanBeResolved = true

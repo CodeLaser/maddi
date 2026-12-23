@@ -170,7 +170,7 @@ public abstract class CommonJavaToKotlin {
      * stored verdict, not a list of names).
      */
     /**
-     * The printed Kotlin compiles: kotlinc 2.4.0, the J2K ratchets' compiler, in a child JVM, against the standard
+     * The printed Kotlin compiles: kotlinc 2.4.0, the J2K ratchets' compiler ({@link KotlinCompiler}), against the standard
      * library and the JDK only. A snippet test that checks the text with {@code contains} says what the printer wrote;
      * this says that kotlinc accepts it, which the text alone does not (an override that overrides nothing reads
      * fine). For self-contained snippets: one that uses a library needs that library, and is not judged here.
@@ -194,19 +194,14 @@ public abstract class CommonJavaToKotlin {
             Path dir = Files.createTempDirectory("maddi-kotlinc");
             Path source = dir.resolve("Snippet.kt");
             Files.writeString(source, kotlin);
-            Path javaBin = Path.of(System.getProperty("java.home"), "bin", "java");
-            Process process = new ProcessBuilder(javaBin.toString(), "-Xmx1g", "-cp", compilerClassPath,
-                    "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler", "-no-stdlib", "-no-reflect", "-jvm-target", "21",
-                    "-classpath", stdlib + libraryJars(libraryPackages), "-d", dir.resolve("classes").toString(),
-                    source.toString())
-                    .redirectErrorStream(true).start();
-            String output = new String(process.getInputStream().readAllBytes());
-            int exit = process.waitFor();
-            String errors = output.lines().filter(l -> l.contains("error:")).collect(Collectors.joining("\n"));
-            Assertions.assertTrue(exit == 0 && errors.isEmpty(),
+            KotlinCompiler.Result result = KotlinCompiler.compile(compilerClassPath, List.of("-no-stdlib", "-no-reflect",
+                    "-jvm-target", "21", "-classpath", stdlib + libraryJars(libraryPackages),
+                    "-d", dir.resolve("classes").toString(), source.toString()));
+            String errors = result.output().lines().filter(l -> l.contains("error:")).collect(Collectors.joining("\n"));
+            Assertions.assertTrue(result.exit() == 0 && errors.isEmpty(),
                     () -> "kotlinc rejects the printed Kotlin:\n" + errors + "\n--- in ---\n" + kotlin);
-        } catch (IOException | InterruptedException e) {
-            throw new AssertionError("kotlinc did not run", e);
+        } catch (IOException e) {
+            throw new AssertionError("cannot write the snippet for kotlinc", e);
         }
     }
 
