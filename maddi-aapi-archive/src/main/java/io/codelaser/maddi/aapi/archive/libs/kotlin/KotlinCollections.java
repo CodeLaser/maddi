@@ -1119,6 +1119,9 @@ public class KotlinCollections {
         static <T> void forEach(@NotModified T[] receiver, Function1<? super T, Unit> action) {
         }
 
+        static <T> void forEachIndexed(@NotModified T[] receiver, Function2<? super Integer, ? super T, Unit> action) {
+        }
+
         @Independent(hc = true)
         @NotNull
         static <T> List<T> filter(@NotModified T[] receiver, Function1<? super T, Boolean> predicate) {
