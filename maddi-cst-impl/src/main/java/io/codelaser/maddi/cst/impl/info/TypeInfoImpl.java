@@ -940,10 +940,12 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         }
         for (MethodInfo constructor : constructors()) {
             MethodInfo rewiredConstructor = new MethodInfoImpl(typeInfo, constructor.methodType());
+            rewiredConstructor.setIdentity(constructor.identity()); // as the type's, above
             infoMap.put(constructor, rewiredConstructor);
         }
         for (MethodInfo methodInfo : methods()) {
             MethodInfo rewiredMethod = new MethodInfoImpl(methodInfo.methodType(), methodInfo.name(), typeInfo);
+            rewiredMethod.setIdentity(methodInfo.identity());
             infoMap.put(methodInfo, rewiredMethod);
         }
         for (FieldInfo fieldInfo : fields()) {

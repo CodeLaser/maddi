@@ -41,6 +41,28 @@ import io.codelaser.maddi.cst.api.util.ParSeq;
  */
 public interface MethodInfo extends Info {
 
+    /**
+     * An identity a client gives this method, for a language that tells methods apart where Java's erased signature does
+     * not: two constructors {@code Guard(List<A>)} and {@code Guard(List<B>)}. When it has one, the method is equal
+     * exactly to the methods that carry an equal identity, and its hash is the identity's; without one (the default),
+     * equality is by name, source set and return type. Set once, before the method is used as a key anywhere: its hash
+     * changes with it.
+     * <p>
+     * ⛔ A front end must give the method the EQUAL identity each time it parses the type: a value (a string, a number, a
+     * record of them), never the identity of an object of one parse. After an incremental re-parse, the old method finds
+     * the new one by equality; when it does not, the old one stays in use, without an error.
+     * <p>
+     * For constructors: two methods of one name still cannot have the same erased parameters and return type.
+     */
+    default Object identity() {
+        return null;
+    }
+
+    /** @see #identity() */
+    default void setIdentity(Object identity) {
+        throw new UnsupportedOperationException();
+    }
+
     /** The internal name used for all constructors ({@code "<init>"}). */
     String CONSTRUCTOR_NAME = "<init>";
 

@@ -43,6 +43,7 @@ import io.codelaser.maddi.cst.impl.analysis.PropertyImpl;
 import io.codelaser.maddi.cst.impl.analysis.ValueImpl;
 import io.codelaser.maddi.cst.impl.translate.TranslationMapImpl;
 import io.codelaser.maddi.support.EventuallyFinal;
+import io.codelaser.maddi.support.SetOnce;
 
 public class MethodInfoImpl extends InfoImpl implements MethodInfo {
 
@@ -145,6 +146,9 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
     public boolean equals(Object o) {
         if (this == o) return true;
         if (!(o instanceof MethodInfoImpl that)) return false;
+        Object id = identity.getOrDefaultNull();
+        Object otherId = that.identity.getOrDefaultNull();
+        if (id != null || otherId != null) return id != null && id.equals(otherId);
         return fullyQualifiedName().equals(that.fullyQualifiedName())
                // note: the primitive types have no source set
                && Objects.equals(typeInfo.compilationUnit().sourceSet(), that.typeInfo.compilationUnit().sourceSet())
@@ -167,7 +171,26 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
 
     @Override
     public int hashCode() {
-        return Objects.hash(fullyQualifiedName());
+        Object id = identity.getOrDefaultNull();
+        return id != null ? id.hashCode() : Objects.hash(fullyQualifiedName());
+    }
+
+    // a client's identity (MethodInfo#identity), as FieldInfoImpl's: a SetOnce for the same reason
+    private final SetOnce<Object> identity = new SetOnce<>();
+
+    @Override
+    public Object identity() {
+        return identity.getOrDefaultNull();
+    }
+
+    @Override
+    public void setIdentity(Object identity) {
+        Object current = this.identity.getOrDefaultNull();
+        if (current != null) {
+            if (!current.equals(identity)) throw new IllegalStateException("identity of " + this + " already set");
+            return; // setting the same identity again is allowed
+        }
+        if (identity != null) this.identity.set(identity); // null on an unset element: nothing to set
     }
 
     @Override
@@ -728,6 +751,8 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
         TypeInfo translatedTypeInfo = translationMap == null ? typeInfo
                 : translationMap.translateType(typeInfo.asSimpleParameterizedType()).typeInfo();
         MethodInfo methodInfo = new MethodInfoImpl(methodType, name, translatedTypeInfo);
+        // the same method with, say, another body; in another type, it is another method
+        if (translatedTypeInfo.equals(typeInfo)) methodInfo.setIdentity(identity());
         MethodInfo.Builder builder = methodInfo.builder();
         builder.setAccess(access()).setSource(source()).setSynthetic(isSynthetic())
                 .setOverloadedOperator(overloadedOperator()).setIterator(isIterator()).setAsync(isAsync()).setExtension(isExtension())
@@ -768,6 +793,7 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
         if (methodType == this.methodType) return this;
         MethodInfoImpl mi = methodType.isConstructor() ? new MethodInfoImpl(typeInfo, methodType)
                 : new MethodInfoImpl(methodType, name, typeInfo);
+        mi.setIdentity(identity());
         if (inspection.isFinal()) mi.inspection.setFinal(inspection.get());
         else mi.inspection.setVariable(inspection.get());
         mi.analysis().setAll(analysis());
@@ -779,6 +805,7 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
         if (synthetic == isSynthetic()) return this;
         if (inspection.isFinal()) {
             MethodInfoImpl mii = new MethodInfoImpl(methodType, name, typeInfo);
+            mii.setIdentity(identity());
             // withSynthetic is no longer on MethodInspection; in this branch the field is final, so the
             // inspection is the committed product, whose withSynthetic returns a fresh copy
             mii.inspection.setFinal(((MethodInspectionImpl) inspection.get()).withSynthetic(synthetic));

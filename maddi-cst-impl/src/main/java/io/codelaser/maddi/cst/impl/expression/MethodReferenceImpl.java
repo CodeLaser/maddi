@@ -31,6 +31,7 @@ import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.expression.MethodReference;
 import io.codelaser.maddi.cst.api.expression.Precedence;
 import io.codelaser.maddi.cst.api.expression.TypeExpression;
+import io.codelaser.maddi.cst.api.info.InfoOrder;
 import io.codelaser.maddi.cst.api.info.InfoMapView;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.output.OutputBuilder;
@@ -158,7 +159,7 @@ public class MethodReferenceImpl extends ExpressionImpl implements MethodReferen
     @Override
     public int internalCompareTo(Expression expression) {
         if (expression instanceof MethodReference mr) {
-            int c = methodInfo.fullyQualifiedName().compareTo(mr.methodInfo().fullyQualifiedName());
+            int c = InfoOrder.INSTANCE.compare(methodInfo, mr.methodInfo());
             if (c == 0) return scope.compareTo(mr.scope());
             return c;
         }

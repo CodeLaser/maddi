@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory;
 
 import io.codelaser.maddi.cst.api.element.ModuleInfo;
 import io.codelaser.maddi.cst.api.info.Info;
+import io.codelaser.maddi.cst.api.info.InfoOrder;
 import io.codelaser.maddi.graph.G;
 import io.codelaser.maddi.graph.V;
 import io.codelaser.maddi.graph.op.Linearize;
@@ -56,7 +57,7 @@ public class ComputeAnalysisOrder {
         G<Info> subGraph = callGraph.subGraph(subSet, l -> l >= ComputeCallGraph.REFERENCES);
         LOGGER.info("Created subgraph, start linearization");
         Linearize.Result<Info> result = Linearize.linearize(subGraph, Linearize.LinearizationMode.ALL);
-        return result.asList(Comparator.comparing(Info::fullyQualifiedName));
+        return result.asList(InfoOrder.INSTANCE);
     }
 
     /**
@@ -115,7 +116,7 @@ public class ComputeAnalysisOrder {
                 .collect(Collectors.toUnmodifiableSet());
         G<Info> subGraph = callGraph.subGraph(subSet, l -> l >= ComputeCallGraph.REFERENCES);
         Linearize.Result<Info> result = Linearize.linearize(subGraph, Linearize.LinearizationMode.ALL);
-        Comparator<Info> cmp = Comparator.comparing(Info::fullyQualifiedName);
+        Comparator<Info> cmp = InfoOrder.INSTANCE;
         List<List<List<Info>>> waves = new ArrayList<>();
         for (Set<V<Info>> stratum : result.linearized().list()) {
             if (!stratum.isEmpty()) {
@@ -125,7 +126,7 @@ public class ComputeAnalysisOrder {
         List<List<Info>> cycleUnits = result.remainingCycles().cycles().stream()
                 .map(c -> (List<Info>) c.vertices().stream().map(V::t).sorted(cmp).toList())
                 .filter(u -> !u.isEmpty())
-                .sorted(Comparator.comparing(u -> u.getFirst().fullyQualifiedName()))
+                .sorted(Comparator.comparing(List::getFirst, cmp))
                 .flatMap(u -> splitLargeCycle(u).stream())
                 .toList();
         if (!cycleUnits.isEmpty()) waves.add(cycleUnits);

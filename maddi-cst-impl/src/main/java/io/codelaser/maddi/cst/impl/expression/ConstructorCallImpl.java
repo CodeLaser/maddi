@@ -29,6 +29,7 @@ import io.codelaser.maddi.cst.api.expression.ArrayInitializer;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
 import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.expression.Precedence;
+import io.codelaser.maddi.cst.api.info.InfoOrder;
 import io.codelaser.maddi.cst.api.info.InfoMapView;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
@@ -232,7 +233,7 @@ public class ConstructorCallImpl extends ExpressionImpl implements ConstructorCa
     @Override
     public int internalCompareTo(Expression expression) {
         if (expression instanceof ConstructorCall cc) {
-            int c = constructor.fullyQualifiedName().compareTo(cc.constructor().fullyQualifiedName());
+            int c = InfoOrder.INSTANCE.compare(constructor, cc.constructor());
             if (c != 0) return c;
             int d = ListUtil.compare(parameterExpressions, cc.parameterExpressions());
             if (d != 0) return d;
