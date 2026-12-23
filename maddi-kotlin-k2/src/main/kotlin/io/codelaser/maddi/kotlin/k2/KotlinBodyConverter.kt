@@ -243,7 +243,9 @@ private val NUMBER_CONVERSIONS = mapOf("toInt" to "intValue", "toLong" to "longV
     "toFloat" to "floatValue", "toShort" to "shortValue", "toByte" to "byteValue")
 
 /** Calls on a kotlin.Result whose inlined body reads the receiver twice (see readsItsReceiverTwice). */
-private val RESULT_READS_RECEIVER_TWICE = setOf("kotlin.Result.getOrNull", "kotlin.getOrDefault", "kotlin.getOrElse")
+/** The members whose inlined body is `if (isEmpty()) defaultValue() else this`: see inlineOnlyCall. */
+private val IF_EMPTY = setOf("kotlin.collections.ifEmpty", "kotlin.text.ifEmpty", "kotlin.text.ifBlank")
+private val READS_RECEIVER_TWICE = setOf("kotlin.Result.getOrNull", "kotlin.getOrDefault", "kotlin.getOrElse") + IF_EMPTY
 
 internal class KotlinBodyConverter(
     private val runtime: Runtime,
@@ -1139,11 +1141,11 @@ internal class KotlinBodyConverter(
     /** The index the hoisted statement itself takes, after [n] declarations. */
     private fun hoistedStatementIndex(index: String, n: Int): String = "$index.${pad(n, n + 1)}"
 
-    /** A call whose inlined body reads its receiver twice: `Result.getOrNull()`, `getOrDefault`, `getOrElse` (see
+    /** A call whose inlined body reads its receiver twice: `Result.getOrNull()`, `getOrDefault`, `getOrElse`, and `ifEmpty` (see
      *  inlineOnlyCall). In package `kotlin` only Result has the latter two; the collections' are `kotlin.collections`. */
     private fun KaSession.readsItsReceiverTwice(expression: KtDotQualifiedExpression): Boolean =
         (expression.selectorExpression as? KtCallExpression)?.resolveToCall()?.singleFunctionCallOrNull()?.symbol
-            ?.callableId?.asSingleFqName()?.asString() in RESULT_READS_RECEIVER_TWICE
+            ?.callableId?.asSingleFqName()?.asString() in READS_RECEIVER_TWICE
 
     /** Depth-first along the spine, so an inner receiver is bound before the outer one that reads it. */
     private fun KaSession.hoistSpineOf(expression: KtExpression, method: MethodInfo,
@@ -2975,6 +2977,23 @@ internal class KotlinBodyConverter(
                 && rereadable(receiver) && rereadable(arguments[0]) -> {
                 val value = instanceCall(receiver, "get", listOf(arguments[0])) ?: return null
                 orElse(value, instanceCall(arguments[1], "invoke", listOf()) ?: return null)
+            }
+            // `c.ifEmpty { … }` (collection, map, array, text), `s.ifBlank { … }`: kotlinc inlines
+            // `if (isEmpty()) defaultValue() else this`. As a call it had no contract, and its receiver, a `C` bounded by
+            // Collection, read as modified: Exposed's IdTable.idColumns (#276)
+            id in IF_EMPTY && receiver != null && n == 1 && rereadable(receiver) -> {
+                val empty = when {
+                    id == "kotlin.text.ifBlank" -> stdlibStatic("kotlin.text", "isBlank", "kotlin.CharSequence", listOf(receiver))
+                    id == "kotlin.text.ifEmpty" -> lengthIsZero(receiver) ?: instanceCall(receiver, "isEmpty", listOf())
+                    receiver.parameterizedType().arrays() > 0 -> runtime.newEquals(runtime.newArrayLengthBuilder()
+                        .setExpression(receiver).setSource(runtime.noSource()).build(), runtime.newInt(0))
+                    else -> instanceCall(receiver, "isEmpty", listOf())
+                } ?: return null
+                val type = call?.expressionType?.let { mapType(it, method.typeInfo(), method) } ?: return null
+                val defaultValue = instanceCall(arguments[0], "invoke", listOf()) ?: return null
+                runtime.newInlineConditionalBuilder().setCondition(empty)
+                    .setIfTrue(runtime.newCast(defaultValue, type)).setIfFalse(receiver)
+                    .setSource(runtime.noSource()).build(runtime)
             }
             // an ARRAY's isEmpty/isNotEmpty is `a.length == 0`: before the collection branch, which would ask an array
             // for an isEmpty() method and give up (#15)
