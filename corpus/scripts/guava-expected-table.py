@@ -112,8 +112,7 @@ STATIC_VIEWS = {
              ('subSet synchronizedNavigableSet', [JU + 'NavigableSet'])],
     'Tables': [('transpose transformValues synchronizedTable', [PKG + '.Table']), ('newCustomTable', [JU + 'Map'])],
 }
-# the methods each type declares; what it inherits follows its supertype. Iterators are not here: as in the JDK's
-# hints, only their remove() reaches the object
+# the methods each type declares; what it inherits follows its supertype
 INSTANCE_VIEWS = {
     'ArrayTable': 'cellSet column columnKeySet columnMap row rowKeySet rowMap values',
     'BiMap': 'inverse values',
@@ -151,6 +150,16 @@ INSTANCE_VIEWS = {
     'TreeRangeMap': 'subRangeMap',
     'TreeRangeSet': 'complement subRangeSet',
 }
+# an object's own iterators, as in the JDK's hints: only the methods named reach the object. Not a view (V2): next()
+# modifies the iterator, and every loop would modify the object. The Immutable* types' iterators have no remove()
+REMOVE = 'except = "remove"'
+LIST_ITERATOR = 'except = {"remove", "set", "add"}'
+OWN_ITERATORS = {
+    **{t: ('iterator', REMOVE) for t in ('ConcurrentHashMultiset', 'EnumMultiset', 'ForwardingCollection',
+                                         'MinMaxPriorityQueue', 'Multiset', 'SortedMultiset', 'TreeMultiset')},
+    **{t: ('descendingIterator', REMOVE) for t in ('ForwardingDeque', 'ForwardingNavigableSet')},
+    'ForwardingList': ('listIterator', LIST_ITERATOR),
+}
 # the terminal operations of FluentIterable read; now that from(list) shares list's modification, it matters
 FLUENT_READS = 'toList toMultiset toSet toSortedSet'
 
@@ -166,6 +175,9 @@ def view_rows():
     for c, names in INSTANCE_VIEWS.items():
         for name in names.split():
             yield f'{PKG}.{c}#{name}', '@NotModified @Dependent', 'V2: the result is a view of the object'
+    for c, (name, exceptions) in OWN_ITERATORS.items():
+        yield (f'{PKG}.{c}#{name}', f'@NotModified @Independent(hc = true, {exceptions})',
+               'V4: an iterator over the object')
     for name in FLUENT_READS.split():
         yield f'{PKG}.FluentIterable#{name}', '@NotModified', 'M2: a pure query'
 

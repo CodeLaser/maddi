@@ -424,7 +424,7 @@ public class ComGoogleCommonCollect {
         boolean isEmpty() { return false; }
 
         //override from com.google.common.collect.Multiset, java.lang.Iterable, java.util.AbstractCollection, java.util.Collection
-        @Fluent @Independent @NotModified
+        @Independent(hc = true, except = "remove") @NotModified
         Iterator<E> iterator() { return null; }
 
         //override from com.google.common.collect.AbstractMultiset, com.google.common.collect.Multiset
@@ -604,7 +604,7 @@ public class ComGoogleCommonCollect {
         void forEachEntry(@Independent @NotModified ObjIntConsumer<? super E> action) { }
 
         //override from com.google.common.collect.Multiset, java.lang.Iterable, java.util.AbstractCollection, java.util.Collection
-        @Fluent @Independent @NotModified
+        @Independent(hc = true, except = "remove") @NotModified
         Iterator<E> iterator() { return null; }
 
         //override from com.google.common.collect.AbstractMultiset, com.google.common.collect.Multiset
@@ -845,7 +845,7 @@ public class ComGoogleCommonCollect {
         boolean isEmpty() { return false; }
 
         //override from java.lang.Iterable, java.util.Collection
-        @Independent @NotModified
+        @Independent(hc = true, except = "remove") @NotModified
         Iterator<E> iterator() { return null; }
 
         //override from java.util.Collection
@@ -913,7 +913,7 @@ public class ComGoogleCommonCollect {
         void addLast(@Independent @NotModified E e) { }
 
         //override from java.util.Deque
-        @Independent @NotModified
+        @Independent(hc = true, except = "remove") @NotModified
         Iterator<E> descendingIterator() { return null; }
 
         //override from java.util.Deque, java.util.SequencedCollection
@@ -1024,11 +1024,11 @@ public class ComGoogleCommonCollect {
         int lastIndexOf(@Independent @NotModified Object element) { return 0; }
 
         //override from java.util.List
-        @Independent @NotModified
+        @Independent(hc = true, except = {"remove", "set", "add"}) @NotModified
         ListIterator<E> listIterator() { return null; }
 
         //override from java.util.List
-        @Independent @NotModified
+        @Independent(hc = true, except = {"remove", "set", "add"}) @NotModified
         ListIterator<E> listIterator(int index) { return null; }
 
         //override from java.util.List
@@ -1409,7 +1409,7 @@ public class ComGoogleCommonCollect {
         E ceiling(@Independent @NotModified E e) { return null; }
 
         //override from java.util.NavigableSet
-        @Independent @NotModified
+        @Independent(hc = true, except = "remove") @NotModified
         Iterator<E> descendingIterator() { return null; }
 
         //override from java.util.NavigableSet
@@ -5833,7 +5833,7 @@ public class ComGoogleCommonCollect {
         static MinMaxPriorityQueue.Builder<Comparable> expectedSize(int expectedSize) { return null; }
 
         //override from java.lang.Iterable, java.util.AbstractCollection, java.util.Collection
-        @Independent @NotModified
+        @Independent(hc = true, except = "remove") @NotModified
         Iterator<E> iterator() { return null; }
 
         @Independent @NotModified
@@ -6270,7 +6270,7 @@ public class ComGoogleCommonCollect {
         public int hashCode() { return 0; }
 
         //override from java.lang.Iterable, java.util.Collection
-        @Independent(hc = true) @NotModified @NotNull
+        @Independent(hc = true, except = "remove") @NotModified @NotNull
         Iterator<E> iterator() { return null; }
 
         //override from java.util.Collection
@@ -7066,7 +7066,7 @@ public class ComGoogleCommonCollect {
             @Immutable @Independent @NotModified BoundType boundType) { return null; }
 
         //override from com.google.common.collect.Multiset, com.google.common.collect.SortedIterable, java.lang.Iterable, java.util.Collection
-        @Independent @NotModified @NotNull
+        @Independent(hc = true, except = "remove") @NotModified @NotNull
         Iterator<E> iterator() { return null; }
         @Independent(hc = true) @Modified Multiset.Entry<E> lastEntry() { return null; }
         @Independent @Modified Multiset.Entry<E> pollFirstEntry() { return null; }
@@ -7443,7 +7443,7 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified BoundType boundType) { return null; }
 
         //override from com.google.common.collect.Multiset, com.google.common.collect.SortedIterable, com.google.common.collect.SortedMultiset, java.lang.Iterable, java.util.AbstractCollection, java.util.Collection
-        @Fluent @Independent @NotModified
+        @Independent(hc = true, except = "remove") @NotModified
         Iterator<E> iterator() { return null; }
 
         //override from com.google.common.collect.AbstractMultiset, com.google.common.collect.Multiset

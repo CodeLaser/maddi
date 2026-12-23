@@ -390,9 +390,10 @@ modification through the result reaches the argument (V1, `@Independent(dependen
 (`--views`: alone), `applyExpected` applies them, `TestGuavaViews` checks that the hints state them.
 
 Not here: copies; unmodifiable and read-only results (`Sets.union`, `powerSet`, `cartesianProduct`, `unmodifiable*`,
-`Iterables.partition`); overloads that return their immutable argument itself. An object's own iterators keep the
-computed verdict: `multiset.iterator().remove()` does not reach the multiset yet (the JDK's hints say
-`except = "remove"`, which these rows cannot state).
+`Iterables.partition`); overloads that return their immutable argument itself.
+
+An object's own iterators (V4, CodeLaser/maddi#280) are `@Independent(hc = true, except = "remove")`, as the JDK's:
+`multiset.iterator().remove()` modifies the multiset, a loop over it does not.
 
 | pattern | computed | expected | gap |
 |---|---|---|---|
@@ -601,6 +602,16 @@ computed verdict: `multiset.iterator().remove()` does not reach the multiset yet
 | `com.google.common.collect.TreeRangeMap#subRangeMap` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
 | `com.google.common.collect.TreeRangeSet#complement` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
 | `com.google.common.collect.TreeRangeSet#subRangeSet` | not compared | @NotModified @Dependent | V2: the result is a view of the object |
+| `com.google.common.collect.ConcurrentHashMultiset#iterator` | not compared | @NotModified @Independent(hc = true, except = "remove") | V4: an iterator over the object |
+| `com.google.common.collect.EnumMultiset#iterator` | not compared | @NotModified @Independent(hc = true, except = "remove") | V4: an iterator over the object |
+| `com.google.common.collect.ForwardingCollection#iterator` | not compared | @NotModified @Independent(hc = true, except = "remove") | V4: an iterator over the object |
+| `com.google.common.collect.MinMaxPriorityQueue#iterator` | not compared | @NotModified @Independent(hc = true, except = "remove") | V4: an iterator over the object |
+| `com.google.common.collect.Multiset#iterator` | not compared | @NotModified @Independent(hc = true, except = "remove") | V4: an iterator over the object |
+| `com.google.common.collect.SortedMultiset#iterator` | not compared | @NotModified @Independent(hc = true, except = "remove") | V4: an iterator over the object |
+| `com.google.common.collect.TreeMultiset#iterator` | not compared | @NotModified @Independent(hc = true, except = "remove") | V4: an iterator over the object |
+| `com.google.common.collect.ForwardingDeque#descendingIterator` | not compared | @NotModified @Independent(hc = true, except = "remove") | V4: an iterator over the object |
+| `com.google.common.collect.ForwardingNavigableSet#descendingIterator` | not compared | @NotModified @Independent(hc = true, except = "remove") | V4: an iterator over the object |
+| `com.google.common.collect.ForwardingList#listIterator` | not compared | @NotModified @Independent(hc = true, except = {"remove", "set", "add"}) | V4: an iterator over the object |
 | `com.google.common.collect.FluentIterable#toList` | not compared | @NotModified | M2: a pure query |
 | `com.google.common.collect.FluentIterable#toMultiset` | not compared | @NotModified | M2: a pure query |
 | `com.google.common.collect.FluentIterable#toSet` | not compared | @NotModified | M2: a pure query |
