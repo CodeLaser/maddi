@@ -82,11 +82,16 @@ public record Regenerate(List<String> command, Path directory, CaptureSpec captu
 
     /* the wrapper script nearest above the project, up to the build's root; else the tool on the PATH */
     private static String wrapper(Path from, Path root, String script, String tool) {
+        return wrapper(from, root, script, tool, CaptureSpec.WINDOWS);
+    }
+
+    static String wrapper(Path from, Path root, String wrapper, String tool, boolean windows) {
+        String script = CaptureSpec.scriptName(wrapper, windows);
         Path stop = root.toAbsolutePath().normalize();
         for (Path dir = from; dir != null; dir = dir.getParent()) {
             if (Files.isExecutable(dir.resolve(script))) return dir.resolve(script).toString();
             if (dir.equals(stop)) break;
         }
-        return tool;
+        return CaptureSpec.scriptName(tool, windows);
     }
 }

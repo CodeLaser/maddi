@@ -154,7 +154,25 @@ public record CaptureSpec(ConfiguredBy kind, Path root, List<String> command, Pa
 
     /* the build's wrapper, else the tool on the PATH */
     static String tool(Path root, String wrapper, String tool) {
-        Path script = root.resolve(wrapper);
-        return Files.isExecutable(script) ? script.toString() : tool;
+        return tool(root, wrapper, tool, WINDOWS);
+    }
+
+    static String tool(Path root, String wrapper, String tool, boolean windows) {
+        Path script = root.resolve(scriptName(wrapper, windows));
+        return Files.isExecutable(script) ? script.toString() : scriptName(tool, windows);
+    }
+
+    static final boolean WINDOWS = System.getProperty("os.name", "").startsWith("Windows");
+
+    /**
+     * The file that starts a build tool. On Windows, {@code mvnw} and {@code gradlew} are shell scripts, which it
+     * cannot start, and a process started without a shell finds {@code mvn} only as {@code mvn.exe}: Maven ships
+     * {@code mvn.cmd} and {@code mvnw.cmd}, Gradle {@code gradle.bat} and {@code gradlew.bat}.
+     *
+     * @param name {@code mvn}, {@code mvnw}, {@code gradle} or {@code gradlew}
+     */
+    static String scriptName(String name, boolean windows) {
+        if (!windows) return name;
+        return name + (name.startsWith("gradle") ? ".bat" : ".cmd");
     }
 }
