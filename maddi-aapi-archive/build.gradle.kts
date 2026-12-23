@@ -31,6 +31,7 @@ dependencies {
     implementation(project(":maddi-annotation"))
     // to express contracts for Kotlin library types (kotlin.Pair): parsed, never run -- hence compileOnly
     compileOnly("org.jetbrains.kotlin:kotlin-stdlib:2.4.0")
+    compileOnly("org.jetbrains.kotlin:kotlin-reflect:2.4.0") // libs/kotlin: kotlin.reflect.full (#268)
     // the side-loaded vavr hints (libs/vavr) name vavr types in their signatures; parsed, never run
     compileOnly("io.vavr:vavr:1.0.1")
     // the same for the side-loaded Eclipse Collections hints (libs/eclipsecollections)

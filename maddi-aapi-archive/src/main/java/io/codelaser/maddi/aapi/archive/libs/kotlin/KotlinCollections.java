@@ -60,6 +60,49 @@ public class KotlinCollections {
     caller's business, and its own contract's -- not this one's.
     */
     class CollectionsKt___CollectionsKt$ {
+
+        /* census 2026-12-23 (maddi#268): the receiver is read and never written */
+        @Independent(hc = true)
+        @NotNull
+        static <T> List<T> filterIndexed(@NotModified Iterable<? extends T> receiver,
+                                         Function2<? super Integer, ? super T, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <T, R> List<R> mapIndexedNotNull(@NotModified Iterable<? extends T> receiver,
+                                                Function2<? super Integer, ? super T, ? extends R> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <T, K, V> Map<K, V> associateBy(@NotModified Iterable<? extends T> receiver,
+                                               Function1<? super T, ? extends K> keySelector,
+                                               Function1<? super T, ? extends V> valueTransform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <T, K, V> Map<K, List<V>> groupBy(@NotModified Iterable<? extends T> receiver,
+                                                 Function1<? super T, ? extends K> keySelector,
+                                                 Function1<? super T, ? extends V> valueTransform) {
+            return null;
+        }
+
+        /* the destination is written and returned */
+        static <T, C extends Collection<? super T>> C filterTo(@NotModified Iterable<? extends T> receiver, @Modified C destination,
+                                                               Function1<? super T, Boolean> predicate) {
+            return null;
+        }
+
+        static <T, K, V, M extends Map<? super K, ? super V>> M associateTo(@NotModified Iterable<? extends T> receiver, @Modified M destination,
+                Function1<? super T, ? extends Pair<? extends K, ? extends V>> transform) {
+            return null;
+        }
+
         /* census 2026-11-16 (maddi-mod#15): fresh copies; the receiver is only read */
         @Independent(hc = true)
         @NotNull
@@ -751,6 +794,28 @@ public class KotlinCollections {
     Builds a map holding the pairs' contents as hidden content; it modifies none of them.
     */
     class MapsKt__MapsKt$ {
+
+        /* census 2026-12-23 (maddi#268): the receiver is read and never written */
+        @Independent(hc = true)
+        @NotNull
+        static <K, V> Map<K, V> filterNot(@NotModified Map<? extends K, ? extends V> receiver,
+                                          Function1<? super Map.Entry<? extends K, ? extends V>, Boolean> predicate) {
+            return null;
+        }
+
+        /* the map is written, the pairs are only read */
+        static <K, V> void putAll(@Modified Map<? super K, ? super V> receiver,
+                                  @NotModified Pair<? extends K, ? extends V>[] pairs) {
+        }
+
+        static <K, V> void putAll(@Modified Map<? super K, ? super V> receiver,
+                                  @NotModified Iterable<? extends Pair<? extends K, ? extends V>> pairs) {
+        }
+
+        static <K, V> void putAll(@Modified Map<? super K, ? super V> receiver,
+                                  @NotModified Sequence<? extends Pair<? extends K, ? extends V>> pairs) {
+        }
+
         /* census 2026-11-15 (maddi-mod#15): read-only, the receiver is read and never written */
         @Independent(hc = true)
         @NotNull
@@ -909,6 +974,23 @@ public class KotlinCollections {
     The read-only extensions on a Map: the receiver is read, never written.
     */
     class MapsKt___MapsKt$ {
+
+        /* census 2026-12-23 (maddi#268): the receiver is read and never written */
+        static <K, V> boolean none(@NotModified Map<? extends K, ? extends V> receiver) {
+            return false;
+        }
+
+        static <K, V> boolean none(@NotModified Map<? extends K, ? extends V> receiver,
+                                   Function1<? super Map.Entry<? extends K, ? extends V>, Boolean> predicate) {
+            return false;
+        }
+
+        /* the destination is written and returned */
+        static <K, V, R, C extends Collection<? super R>> C flatMapTo(@NotModified Map<? extends K, ? extends V> receiver, @Modified C destination,
+                Function1<? super Map.Entry<? extends K, ? extends V>, ? extends Iterable<? extends R>> transform) {
+            return null;
+        }
+
         /* census 2026-11-15 (maddi-mod#15): read-only, the receiver is read and never written */
         @Independent(hc = true)
         @NotNull
@@ -1003,6 +1085,36 @@ public class KotlinCollections {
     file, so javac does not see it and the contract is dropped ("Ignoring method … not found in target type").
     */
     class ArraysKt___ArraysKt$ {
+
+        /* census 2026-12-23 (maddi#268): the array is read and never written */
+        @Independent(hc = true)
+        @NotNull
+        static <T> List<T> filterIndexed(@NotModified T[] receiver, Function2<? super Integer, ? super T, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <T, K> Map<K, List<T>> groupBy(@NotModified T[] receiver, Function1<? super T, ? extends K> keySelector) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <T, K, V> Map<K, List<V>> groupBy(@NotModified T[] receiver, Function1<? super T, ? extends K> keySelector,
+                                                 Function1<? super T, ? extends V> valueTransform) {
+            return null;
+        }
+
+        /* as joinToString, into a buffer, which is written; returns the buffer */
+        static <T, A extends Appendable> A joinTo(@NotModified T[] receiver, @Modified A buffer,
+                                                  @NotModified CharSequence separator, @NotModified CharSequence prefix,
+                                                  @NotModified CharSequence postfix, int limit,
+                                                  @NotModified CharSequence truncated,
+                                                  Function1<? super T, ? extends CharSequence> transform) {
+            return null;
+        }
+
         /* census 2026-11-15 (maddi-mod#15): read-only, the receiver is read and never written */
         @Independent(hc = true)
         @NotNull

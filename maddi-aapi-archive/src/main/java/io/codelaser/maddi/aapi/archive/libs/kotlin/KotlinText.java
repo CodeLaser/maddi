@@ -19,6 +19,7 @@ package io.codelaser.maddi.aapi.archive.libs.kotlin;
 
 import io.codelaser.maddi.annotation.ImmutableContainer;
 import io.codelaser.maddi.annotation.Independent;
+import io.codelaser.maddi.annotation.Modified;
 import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.annotation.NotNull;
 import kotlin.sequences.Sequence;
@@ -43,6 +44,17 @@ import java.util.List;
  */
 public class KotlinText {
     public static final String PACKAGE_NAME = "kotlin.text";
+
+    /* census 2026-12-23 (maddi#268): `sb.append(*parts)`: the builder is written and returned, the array only read */
+    class StringsKt__StringBuilderKt$ {
+        static StringBuilder append(@Modified StringBuilder receiver, @NotModified String... value) {
+            return null;
+        }
+
+        static StringBuilder append(@Modified StringBuilder receiver, @NotModified Object... value) {
+            return null;
+        }
+    }
 
     /*
     public actual class Regex actual constructor(private val nativePattern: Pattern) : Serializable

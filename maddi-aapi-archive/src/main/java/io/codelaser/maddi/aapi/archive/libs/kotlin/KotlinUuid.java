@@ -27,6 +27,16 @@ public class KotlinUuid {
     public static final String PACKAGE_NAME = "kotlin.uuid";
 
     class Uuid$ {
+        /* census 2026-12-23 (maddi#268): the two longs; the array is a new one */
+        @NotModified
+        long getMostSignificantBits() { return 0L; }
+
+        @NotModified
+        long getLeastSignificantBits() { return 0L; }
+
+        @NotModified
+        byte[] toByteArray() { return null; }
+
         class Companion {
             @NotModified
             kotlin.uuid.Uuid parseHexOrNull(String hexString) { return null; }

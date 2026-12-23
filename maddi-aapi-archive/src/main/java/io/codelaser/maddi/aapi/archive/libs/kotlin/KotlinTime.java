@@ -25,6 +25,15 @@ import io.codelaser.maddi.annotation.NotModified;
 public class KotlinTime {
     public static final String PACKAGE_NAME = "kotlin.time";
 
+    /* census 2026-12-23 (maddi#268): `n.toDuration(unit)`; a Duration is a long in the class file */
+    class DurationKt$ {
+        static long toDuration(int receiver, @NotModified kotlin.time.DurationUnit unit) { return 0L; }
+
+        static long toDuration(long receiver, @NotModified kotlin.time.DurationUnit unit) { return 0L; }
+
+        static long toDuration(double receiver, @NotModified kotlin.time.DurationUnit unit) { return 0L; }
+    }
+
     class Instant$ {
         @NotModified
         long toEpochMilliseconds() { return 0L; }

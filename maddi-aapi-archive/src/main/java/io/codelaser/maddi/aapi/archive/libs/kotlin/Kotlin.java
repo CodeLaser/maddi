@@ -19,6 +19,7 @@ package io.codelaser.maddi.aapi.archive.libs.kotlin;
 
 import io.codelaser.maddi.annotation.ImmutableContainer;
 import io.codelaser.maddi.annotation.Independent;
+import io.codelaser.maddi.annotation.Modified;
 import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.annotation.NotNull;
 import kotlin.Lazy;
@@ -188,6 +189,10 @@ public class Kotlin {
 
     /* public fun Throwable.stackTraceToString(): String -- prints the trace into a fresh writer (maddi-mod#15) */
     class ExceptionsKt__ExceptionsKt$ {
+        /* the receiver holds the exception from now on; the exception is not written */
+        static void addSuppressed(@Modified Throwable receiver, @NotModified Throwable exception) {
+        }
+
         @NotNull
         static String stackTraceToString(@NotModified Throwable receiver) {
             return null;

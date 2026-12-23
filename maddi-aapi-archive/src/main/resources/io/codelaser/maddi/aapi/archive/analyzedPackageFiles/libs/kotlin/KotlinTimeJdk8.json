@@ -1,0 +1,9 @@
+[
+{"format": "maddi-analysis-results", "version": 2},
+
+{"name": "Tkotlin.time.jdk8.InstantConversionsJDK8Kt", "data":{"annotatedApi":1,"defaultsAnalyzer":1}, "subs":[
+ {"name": "MtoJavaInstant(0,kotlin.time.Instant)", "data":{"annotatedApi":1,"containerMethod":1,"defaultsAnalyzer":1,"immutableMethod":3,"independentMethod":2,"nonModifyingMethod":0}, "sub":
+  {"name": "P$this$toJavaInstant(0)", "data":{"annotatedApi":1,"unmodifiedParameter":1}}},
+ {"name": "MtoKotlinInstant(1,java.time.Instant)", "data":{"annotatedApi":1,"defaultsAnalyzer":1,"independentMethod":2,"nonModifyingMethod":0}, "sub":
+  {"name": "P$this$toKotlinInstant(0)", "data":{"annotatedApi":1,"containerParameter":1,"immutableParameter":3,"independentParameter":2,"unmodifiedParameter":1}}}]}
+]
