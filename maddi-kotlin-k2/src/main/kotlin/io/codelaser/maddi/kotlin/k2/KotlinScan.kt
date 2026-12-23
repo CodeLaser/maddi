@@ -216,6 +216,13 @@ class KotlinScan(
     // across its source sets; a standalone scan has its own.
     internal var references = KotlinReferenceRegistry()
 
+    /** The project's open library types, committed by the project when its last set is done; null for a scan on its own. */
+    internal var sharedShells: LibraryShells? = null
+        set(value) {
+            field = value
+            value?.let { typeMapper.shells = it }
+        }
+
     // > 0 while a body is being converted: a member built then (a local class's, an `object :` expression's)
     // records nothing, what is written in it is recorded on the member it is written in; a member built at 0 is a
     // reference host. Every member's commit waits in deferredCommits until every file's members exist
@@ -565,7 +572,8 @@ class KotlinScan(
         }
         drainDelegatedProperties() // a delegated property built while B2 converted a body is finished here
         commitDeferred() // ...and a member built there (an `object :` in a constructor argument, say)
-        typeMapper.commitShells() // the library types no body reached from a shallower depth
+        // the library types no body reached from a shallower depth: a later source set of the project still may
+        if (sharedShells == null) typeMapper.shells.commit()
         return perFile.flatMap { it.allTypes() }.distinct()
     }
 

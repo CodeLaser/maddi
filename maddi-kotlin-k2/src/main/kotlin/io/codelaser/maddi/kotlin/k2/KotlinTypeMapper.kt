@@ -62,7 +62,6 @@ import org.jetbrains.kotlin.analysis.api.symbols.KaNamedClassSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaNamedFunctionSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaPropertySymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolModality
-import org.jetbrains.kotlin.analysis.api.symbols.pointers.KaSymbolPointer
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolOrigin
 import org.jetbrains.kotlin.analysis.api.symbols.KaVariableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolVisibility
@@ -160,14 +159,8 @@ internal class KotlinTypeMapper(
     private var memberDepth = 0
     private val maxMemberDepth = 2 // load members this many levels deep; deeper co-loaded types stay shells
 
-    /**
-     * The library types first reached too deep to load their members, each with its symbol: left open, so that a later
-     * visit from a shallower depth can still give it members ([deepen]). Which visit came first used to decide for
-     * good: loading `java.lang.String` reaches `java.util.Iterator` at depth 2, through `Charset`, so a later
-     * `list.iterator().next()` found no `next()` -- unless something else happened to load `Iterator` sooner, as
-     * `kotlin.ByteArray`'s `ByteIterator` did while that was a type of its own. Committed by [commitShells].
-     */
-    private val shells = java.util.IdentityHashMap<TypeInfo, KaSymbolPointer<KaNamedClassSymbol>>()
+    /** The library types waiting for their members; the project's own when a [KotlinProjectScan] runs this scan. */
+    internal var shells = LibraryShells()
 
     /**
      * The library types whose members [loadLibraryMembers] is loading right now: see [nestedInLoading].
@@ -215,15 +208,6 @@ internal class KotlinTypeMapper(
         val compilationUnit = type.compilationUnit()
         if (!compilationUnit.externalLibrary() || compilationUnit.sourceSet() == librarySourceSet) return type
         return compiledTypesManager.typeWithMembers(type.fullyQualifiedName(), compilationUnit.sourceSet()) ?: type
-    }
-
-    /**
-     * Commit every library type still waiting in [shells], memberless: its visits are over. Not one the Java front
-     * end's `CompiledTypesManager` has completed in the meantime, from its class file.
-     */
-    internal fun commitShells() {
-        shells.keys.filterNot { it.hasBeenInspected() }.forEach { it.builder().commit() }
-        shells.clear()
     }
 
     /**
@@ -961,7 +945,7 @@ internal class KotlinTypeMapper(
      * receiver holds the `T`s its lambda is handed (#276).
      *
      * ⚠ A JAVA method's stay UNBOUNDED, deliberately: such a bound loads its type from the members of the core JDK
-     * types, past maxMemberDepth, as a shell; commitShells then freezes it memberless at the end of the scan, and the
+     * types, past maxMemberDepth, as a shell; [LibraryShells.commit] then freezes it memberless at the end of the scan, and the
      * next scan finds it committed and cannot deepen it -- measured: TypeResolutionTest's `java.io.File` lost every
      * member. Only a parse without the Java front end builds Java types here; class files give them their bounds.
      */

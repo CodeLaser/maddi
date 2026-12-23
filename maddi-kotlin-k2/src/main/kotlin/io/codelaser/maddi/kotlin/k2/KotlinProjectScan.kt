@@ -175,6 +175,7 @@ class KotlinProjectScan(
 
         // one registry for the project: a set's members name the members of the sets upstream of it
         private val references = KotlinReferenceRegistry()
+        private val shells = LibraryShells()
         private val scans = LinkedHashMap<SourceSet, KotlinScan>()
         private val sourceSetOf = LinkedHashMap<KtFile, String>()
         private val declaredTypes = LinkedHashMap<SourceSet, List<TypeInfo>>()
@@ -207,6 +208,7 @@ class KotlinProjectScan(
             check(ss !in scans) { "source set ${ss.name()} declared twice" }
             val scan = KotlinScan(runtime, ss, infoByFqn, compiledTypesManager).also {
                 it.references = references
+                it.sharedShells = shells
                 it.javaSourceTypes = javaSourceTypes
             }
             scans[ss] = scan
@@ -260,7 +262,14 @@ class KotlinProjectScan(
                 .forEach { it.observe(runtime, sourceSetOf.keys.toList(), allTypes) { f -> sourceSetOf.getValue(f) } }
         }
 
-        override fun close() = Disposer.dispose(disposable)
+        /** Also commits the library types still waiting for members: no set is left that could reach them. */
+        override fun close() {
+            try {
+                shells.commit()
+            } finally {
+                Disposer.dispose(disposable)
+            }
+        }
     }
 }
 
