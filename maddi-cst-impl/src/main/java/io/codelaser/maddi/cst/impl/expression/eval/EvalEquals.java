@@ -149,10 +149,12 @@ public class EvalEquals {
         return new EqualsImpl(runtime, newLeft, newRight);
     }
 
-    // 3L==n and 3==n are the same condition: an int where it fits, as intOrDouble gives in the other cases
+    // 3L==n and 3==n are the same condition: an int where it fits, as intOrDouble gives in the other cases.
+    // An int stays the object it is, and a constant that is rebuilt keeps its comments and its source
     private Expression constant(Expression e) {
+        if (e.isInstanceOf(IntConstant.class)) return e;
         Long l = WrappingArithmetic.integralConstant(e);
-        return l != null && l == l.intValue() ? runtime.newInt(l.intValue()) : e;
+        return l != null && l == l.intValue() ? runtime.newInt(e.comments(), e.source(), l.intValue()) : e;
     }
 
     private Expression wrapSum(Expression[] termsOfProducts,
