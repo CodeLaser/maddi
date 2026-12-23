@@ -269,6 +269,18 @@ internal class KotlinTypeMapper(
         else base
     }
 
+    /**
+     * A FUNCTION's return type (#240). kotlinc compiles `Unit` to `void` there and nowhere else: a local, a field, a
+     * parameter, a property's getter, and a `Unit?` return are `kotlin.Unit`.
+     */
+    internal fun KaSession.mapReturnType(type: KaType, owner: TypeInfo, method: MethodInfo? = null): ParameterizedType =
+        if (isVoidReturn(type)) runtime.voidParameterizedType() else mapType(type, owner, method)
+
+    /** Whether a function returning [type] is `void` on the JVM: a `Unit` that is not nullable. */
+    internal fun KaSession.isVoidReturn(type: KaType): Boolean =
+        if (type is KaFlexibleType) isVoidReturn(type.lowerBound)
+        else type.isUnitType && type.nullability != KaTypeNullability.NULLABLE
+
     // method-local types (`class C {…}` in a body) have no stable ClassId, so they can't be keyed by FQN in
     // infoByFqn; the body converter registers each here by its PSI, and a use-site type resolves via its symbol.
     private val localTypesByPsi = mutableMapOf<PsiElement, TypeInfo>()
@@ -315,7 +327,8 @@ internal class KotlinTypeMapper(
             "kotlin.Char" -> return runtime.charParameterizedType()
             "kotlin.Float" -> return runtime.floatParameterizedType()
             "kotlin.Double" -> return runtime.doubleParameterizedType()
-            "kotlin.Unit" -> return runtime.voidParameterizedType()
+            // a value of type Unit is the `kotlin.Unit` object; `void` is a function's return type only: [mapReturnType]
+            "kotlin.Unit" -> return unitType() ?: runtime.voidParameterizedType()
             "kotlin.String" -> return runtime.stringParameterizedType()
             "kotlin.Any" -> return runtime.objectParameterizedType()
             "kotlin.ByteArray" -> return runtime.byteParameterizedType().copyWithArrays(1)
@@ -902,7 +915,7 @@ internal class KotlinTypeMapper(
         val parameters = listOfNotNull(type.receiverType) + type.parameterTypes
         val functionN = (findClass(org.jetbrains.kotlin.name.ClassId.fromString("kotlin/jvm/functions/Function${parameters.size + 1}"))
             as? KaNamedClassSymbol)?.let { loadLibraryClass(it) } ?: return null
-        val continuation = continuationType(mapType(type.returnType, owner, method)) ?: return null
+        val continuation = continuationType(mapReturnType(type.returnType, owner, method)) ?: return null
         val arguments = parameters.map { mapType(it, owner, method).ensureBoxed(runtime) } + continuation + runtime.objectParameterizedType()
         return runtime.newParameterizedType(functionN, arguments)
     }
@@ -978,7 +991,7 @@ internal class KotlinTypeMapper(
             val parameterType = if (p.isVararg) elementType.copyWithArrays(elementType.arrays() + 1) else elementType
             builder.addParameter(p.name.asString(), parameterType).builder().setVarArgs(p.isVararg)
         }
-        val returnType = mapType(function.returnType, owner, method)
+        val returnType = mapReturnType(function.returnType, owner, method)
         // a suspend function's JVM shape, as the class file has it: see continuationParameter
         val suspendReturn = if (function.isSuspend) continuationParameter(builder, returnType) else null
         builder

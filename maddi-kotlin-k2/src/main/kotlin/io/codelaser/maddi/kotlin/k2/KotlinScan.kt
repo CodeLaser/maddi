@@ -1546,7 +1546,7 @@ class KotlinScan(
                 }
             }
             builder.commitParameters()
-                .setReturnType(mapType(function.returnType, owner, method))
+                .setReturnType(mapReturnType(function.returnType, owner, method))
                 .setSource(runtime.noSource())
             visibilityMethodModifier(function)?.let { builder.addMethodModifier(it) }
             builder.addMethodModifier(when {
@@ -1633,7 +1633,7 @@ class KotlinScan(
             .map { function ->
                 val name = (function.psi as? KtNamedFunction)?.let { jvmNameOverride(it) } ?: function.name.asString()
                 signature(name, function.valueParameters.map { mapType(it.returnType, owner) },
-                    mapType(function.returnType, owner))
+                    mapReturnType(function.returnType, owner))
             }.toSet()
     }
 
@@ -2239,7 +2239,7 @@ class KotlinScan(
         // the KOTLIN return type: a suspend function's JVM one is Object, and `suspend fun f() = g()` still returns nothing
         val dataClassBody = dataClassMemberBody(function, method)
         method.builder().setMethodBody(dataClassBody ?: convertBody(function,
-            if (function.isSuspend) mapType(function.returnType, method.typeInfo(), method) else method.returnType(), method, outerLocals))
+            if (function.isSuspend) mapReturnType(function.returnType, method.typeInfo(), method) else method.returnType(), method, outerLocals))
         if (dataClassBody != null && function.name.asString() == "copy") copyDefaultsMethod(function, method)
         // nor does it host that PSI: references written there are the property's or the class's, not copy()'s (#38)
         commitOrDefer(method, if (isGenerated(function, false)) null else function.psi) { method.builder().commit() }
@@ -2496,12 +2496,12 @@ class KotlinScan(
         // [signature]: the member substituted through a delegated supertype, see addDelegatedMembers. Where the
         // interface says a type parameter, kotlinc's forwarder is boxed there: `Integer find(int)` for `E find(int)`
         // through `Repo<Int>` -- an `int` one does not override it, and its Java stub does not compile
-        fun forwarded(declared: KaType, substituted: KaType?): ParameterizedType {
-            val mapped = mapType(substituted ?: declared, owner, method)
+        fun forwarded(declared: KaType, substituted: KaType?, returned: Boolean = false): ParameterizedType {
+            val mapped = (substituted ?: declared).let { if (returned) mapReturnType(it, owner, method) else mapType(it, owner, method) }
             return if (substituted != null && declared is KaTypeParameterType && mapped.isPrimitiveExcludingVoid)
                 mapped.ensureBoxed(runtime) else mapped
         }
-        val returnType = forwarded(function.returnType, signature?.returnType).let { declared ->
+        val returnType = forwarded(function.returnType, signature?.returnType, returned = true).let { declared ->
             // an override returning a primitive where what it overrides does not (a type parameter, a nullable,
             // `Any`): kotlinc returns it BOXED, with a bridge for the erased signature -- javap on Exposed:
             // `java.lang.Short valueFromDB(Object)` in ShortColumnType : ColumnType<Short>
@@ -2580,11 +2580,11 @@ class KotlinScan(
             syntheticParameter(builder, p.name.asString(), type)
         }
         // kotlinc's `f$default(…, $completion, $mask0, …)`: the continuation stays the target's last parameter
-        val continuation = if (function.isSuspend) with(typeMapper) { continuationType(mapType(function.returnType, owner, method)) } else null
+        val continuation = if (function.isSuspend) with(typeMapper) { continuationType(mapReturnType(function.returnType, owner, method)) } else null
         continuation?.let { syntheticParameter(builder, "\$completion", it) }
         masks(function.valueParameters.size).forEach { syntheticParameter(builder, it, runtime.intParameterizedType()) }
         builder.commitParameters()
-            .setReturnType(if (continuation != null) runtime.objectParameterizedType() else mapType(function.returnType, owner, method))
+            .setReturnType(if (continuation != null) runtime.objectParameterizedType() else mapReturnType(function.returnType, owner, method))
             .setSource(runtime.noSource())
         visibilityMethodModifier(function)?.let { builder.addMethodModifier(it) }
         builder.addMethodModifier(when {
@@ -2769,6 +2769,9 @@ class KotlinScan(
 
     // --- Type mapping + library loading: delegated to KotlinTypeMapper (a clean bottom layer). The
     // KaSession-receiver forwarders use `with(typeMapper) { … }`; the plain ones call it directly. ---
+
+    private fun KaSession.mapReturnType(type: KaType, owner: TypeInfo, method: MethodInfo? = null): ParameterizedType =
+        with(typeMapper) { mapReturnType(type, owner, method) }
 
     private fun KaSession.mapType(type: KaType, owner: TypeInfo, method: MethodInfo? = null): ParameterizedType =
         with(typeMapper) { mapType(type, owner, method) }

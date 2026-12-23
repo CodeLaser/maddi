@@ -62,6 +62,7 @@ import org.jetbrains.kotlin.analysis.api.KaSession
 import com.intellij.psi.util.PsiTreeUtil
 import org.jetbrains.kotlin.analysis.api.analyze
 import org.jetbrains.kotlin.analysis.api.components.allOverriddenSymbols
+import org.jetbrains.kotlin.analysis.api.components.fakeOverrideOriginal
 import org.jetbrains.kotlin.analysis.api.components.resolveSymbol
 import org.jetbrains.kotlin.analysis.api.standalone.buildStandaloneAnalysisAPISession
 import org.jetbrains.kotlin.analysis.api.resolution.KaImplicitReceiverValue
@@ -312,6 +313,14 @@ internal class KotlinBodyConverter(
     var copyDefaultsOf: (PsiElement?) -> MethodInfo? = { null }
 
     // type mapping lives on the collaborator; it's a KaSession member extension, so reach it via with(…)
+    private fun KaSession.mapReturnType(type: KaType, owner: TypeInfo, method: MethodInfo? = null) =
+        with(typeMapper) { mapReturnType(type, owner, method) }
+
+    /** The concrete return type of [expression], a call of [callee]: `void` when the callee's is, whatever Kotlin's type (#240). */
+    private fun KaSession.callType(expression: KtExpression, callee: MethodInfo, method: MethodInfo): ParameterizedType =
+        if (callee.returnType().isVoid) callee.returnType()
+        else expression.expressionType?.let { mapType(it, method.typeInfo()) } ?: callee.returnType()
+
     private fun KaSession.mapType(type: KaType, owner: TypeInfo, method: MethodInfo? = null) =
         with(typeMapper) { mapType(type, owner, method) }
 
@@ -700,6 +709,7 @@ internal class KotlinBodyConverter(
     /** Whether [e] is itself lowered to statements; see [lowerNode]. */
     private fun KaSession.isNode(e: KtExpression, l: Linearization): Boolean {
         scopeCall(e)?.let { sc -> return (l.rootDiscarded && e === l.root) || yieldsAValue(sc) }
+        if (isUsedVoidCall(e, l)) return true
         return when (e) {
             is KtBinaryExpression -> when (e.operationToken) {
                 KtTokens.ELVIS -> if (hasNoExpressionForm(e.right))
@@ -722,8 +732,55 @@ internal class KotlinBodyConverter(
             is KtSafeQualifiedExpression -> (e.selectorExpression as? KtCallExpression)
                 ?.let { call -> argumentsOf(call).any { needsStatements(it, l) } } == true
                 && (l.rootDiscarded && e === l.root || e.expressionType?.isUnitType == false)
+                // `val u = r?.f()`, f returning Unit: the call, then the Unit value, where `r` is not null
+                || valueUsed(e, l) && isVoidCall(e.selectorExpression) && unitValue() != null
             else -> false
         }
+    }
+
+    private fun valueUsed(e: KtExpression, l: Linearization): Boolean =
+        e !== l.root || !l.rootDiscarded && l.rootValueUsed
+
+    /**
+     * <b>A call that is `void` on the JVM, whose Unit value is used</b> (#240): `val u = f(x)`, `g(f(x))`,
+     * `fun h(): Any = f(x)`. As kotlinc compiles it, the call is a statement and the value is `Unit.INSTANCE`:
+     * <pre>
+     *   val u = fs.touch(o)   ->   fs.touch(o);
+     *                              Unit u = Unit.INSTANCE;
+     * </pre>
+     * A call returning Unit through a type parameter (`cb.invoke()`, `id(Unit)`) returns the object, and is no node.
+     */
+    private fun KaSession.isUsedVoidCall(e: KtExpression, l: Linearization): Boolean =
+        valueUsed(e, l) && (e is KtCallExpression || e is KtDotQualifiedExpression && e.selectorExpression is KtCallExpression
+            || e is KtBinaryExpression && e.operationToken == KtTokens.IDENTIFIER) && isVoidCall(e) && unitValue() != null
+
+    private fun KaSession.isVoidCall(e: KtExpression?): Boolean {
+        val call = (e as? KtQualifiedExpression)?.selectorExpression ?: e
+        if (call !is KtCallExpression && !(call is KtBinaryExpression && call.operationToken == KtTokens.IDENTIFIER)) return false
+        val callee = call.resolveToCall()?.singleFunctionCallOrNull()?.symbol as? KaNamedFunctionSymbol ?: return false
+        return with(typeMapper) { isVoidReturn((callee.fakeOverrideOriginal as? KaNamedFunctionSymbol ?: callee).returnType) }
+    }
+
+    /** `Unit.INSTANCE`, the value of type Unit; null when the stdlib is not on the class path. */
+    private fun KaSession.unitValue(): Variable? {
+        val unit = with(typeMapper) { unitType() }?.typeInfo() ?: return null
+        return singleton(unit)?.let { runtime.newFieldReference(it, staticQualifier(unit), it.type()) }
+    }
+
+    private fun isUnitValue(e: Expression): Boolean = e is VariableExpression
+        && (e.variable() as? FieldReference)?.fieldInfo()
+            ?.let { it.name() == "INSTANCE" && it.typeInfo().fullyQualifiedName() == "kotlin.Unit" } == true
+
+    /**
+     * Whether the last statement of a block used as a value has Unit for its value, being none itself: an empty
+     * block, an assignment, a loop, a declaration, an `if` without `else`. Not a jump, which has no value.
+     */
+    private fun KaSession.isStatementWithUnitValue(last: KtExpression?): Boolean = when (last) {
+        null -> true
+        is KtBinaryExpression -> isAssignment(last.operationToken)
+        is KtForExpression, is KtWhileExpression, is KtDoWhileExpression, is KtDeclaration -> true
+        is KtIfExpression -> last.`else` == null
+        else -> false
     }
 
     /** A branch's value: the branch, or the single expression of a block. */
@@ -781,6 +838,12 @@ internal class KotlinBodyConverter(
         if (!isNode(e, l)) return false
         val sc = scopeCall(e)
         val value: Variable? = when {
+            sc == null && isUsedVoidCall(e, l) -> {
+                linearizeOperands(evaluationOrder(e), l)
+                hoistSpineOf(e, l.method, l.locals, l.index, l.out)
+                l.out.add(preservingHoistedReads { convertStatement(e, l.method, l.locals, "${l.index}.${l.out.size}") })
+                unitValue()
+            }
             sc != null -> {
                 val discarded = l.rootDiscarded && e === l.root
                 sc.receiver?.let { linearize(it, l) }
@@ -962,7 +1025,11 @@ internal class KotlinBodyConverter(
             unwrappedSafeCalls[e] = true
             try { convertExpression(e, l.method, l.locals) } finally { unwrappedSafeCalls.remove(e) }
         }
+        val unit = if (value != null && isVoidCall(call)) unitValue() else null
+        if (unit != null) branch.add(runtime.newExpressionAsStatement(converted))
         branch.add(if (value == null) runtime.newExpressionAsStatement(converted)
+            else if (unit != null) runtime.newExpressionAsStatement(runtime.newAssignment(
+                runtime.newVariableExpressionBuilder().setVariable(value).setSource(runtime.noSource()).build(), variableExpression(unit)))
             else runtime.newExpressionAsStatement(runtime.newAssignment(
                 runtime.newVariableExpressionBuilder().setVariable(value).setSource(runtime.noSource()).build(), converted)))
         val testedValue = tested?.let { runtime.newVariableExpressionBuilder().setVariable(it).setSource(runtime.noSource()).build() }
@@ -1444,7 +1511,7 @@ internal class KotlinBodyConverter(
      */
     private fun KaSession.directCall(function: KtExpression, arguments: List<Expression>, functionType: KaFunctionType,
                                      method: MethodInfo, locals: Map<String, Variable>): Expression? {
-        val returnType = mapType(functionType.returnType, method.typeInfo(), method)
+        val returnType = mapReturnType(functionType.returnType, method.typeInfo(), method)
         fun call(obj: Expression?, callee: MethodInfo, args: List<Expression>): Expression? {
             if (callee.parameters().size != args.size) return null
             return runtime.newMethodCallBuilder().setObject(obj ?: staticQualifier(callee.typeInfo()))
@@ -1981,7 +2048,8 @@ internal class KotlinBodyConverter(
                                             locals: MutableMap<String, Variable>,
                                             index: String): List<Statement>? {
         val s = unannotated(annotated)
-        return (controlFlowElvisLowering(s, method, locals, index)
+        return (unitReturnLowering(s, method, locals, index)
+            ?: controlFlowElvisLowering(s, method, locals, index)
             ?: unitScopeElvisLowering(s, method, locals, index)
             ?: arrayInitLowering(s, method, locals, index)
             ?: destructuringLowering(s, method, locals, index)
@@ -1992,6 +2060,25 @@ internal class KotlinBodyConverter(
             ?: safeCallAsStatementLowering(s, method, locals, index))
             ?.let { withRefInit(s, it, index) }
     }
+
+    /** `return f(x)` in a function that is `void` on the JVM: the statement `f(x)`, then `return` (#240). */
+    private fun KaSession.unitReturnLowering(statement: KtExpression, method: MethodInfo,
+                                             locals: MutableMap<String, Variable>, index: String): List<Statement>? {
+        if (statement !is KtReturnExpression || !returnsVoid(statement)) return null
+        val value = statement.returnedExpression ?: return null
+        if (value.expressionType?.isUnitType != true) return null // `return error("…")` has no value to drop
+        val evaluated = if (evaluatesNothing(value)) listOf()
+            else loweredStatements(value, method, locals, "$index.0") ?: convertHoisting(value, method, locals, "$index.0")
+        return evaluated + indexed(returnStatement(statement, runtime.newEmptyExpression()), "$index.1")
+    }
+
+    private fun KaSession.returnsVoid(statement: KtReturnExpression): Boolean =
+        (returnedLiteral(statement)?.let { ((it.parent as? KtLambdaExpression)?.expressionType as? KaFunctionType)?.returnType }
+            ?: (PsiTreeUtil.getParentOfType(statement, KtDeclarationWithBody::class.java, true, KtClassOrObject::class.java)
+                .let { if (it is KtFunctionLiteral) generateSequence<PsiElement>(it) { e -> e.parent }
+                    .firstOrNull { e -> e is KtDeclarationWithBody && e !is KtFunctionLiteral } else it }
+                as? KtDeclaration)?.let { (it.symbol as? KaCallableSymbol)?.returnType })
+            ?.let { with(typeMapper) { isVoidReturn(it) } } == true
 
     /**
      * `@Suppress("…") expr` -> `expr`: an annotation on an EXPRESSION is for the compiler and linters (detekt's 18 are
@@ -3144,7 +3231,7 @@ internal class KotlinBodyConverter(
         if (symbol.receiverParameter == null) {
             val callee = receiver.parameterizedType().typeInfo()?.let { resolveCallee(it, name, listOf(argument)) } ?: return null
             return runtime.newMethodCallBuilder().setObject(receiver).setObjectIsImplicit(false).setMethodInfo(callee)
-                .setParameterExpressions(listOf(argument)).setConcreteReturnType(returnType ?: callee.returnType())
+                .setParameterExpressions(listOf(argument)).setConcreteReturnType(returnType?.takeUnless { callee.returnType().isVoid } ?: callee.returnType())
                 .setTypeArguments(listOf()).setSource(source(statement, "-")).build()
         }
         if ((symbol.psi as? KtNamedFunction)?.containingClassOrObject != null) return null // a member extension
@@ -3153,7 +3240,7 @@ internal class KotlinBodyConverter(
         return runtime.newMethodCallBuilder()
             .setObject(staticQualifier(facade))
             .setObjectIsImplicit(false).setMethodInfo(callee).setParameterExpressions(listOf(receiver, argument))
-            .setConcreteReturnType(returnType ?: callee.returnType()).setTypeArguments(listOf())
+            .setConcreteReturnType(returnType?.takeUnless { callee.returnType().isVoid } ?: callee.returnType()).setTypeArguments(listOf())
             .setSource(source(statement, "-")).build()
     }
 
@@ -3181,7 +3268,8 @@ internal class KotlinBodyConverter(
                 convertTry(statement.returnedExpression as KtTryExpression, method, locals, index, returning = true)
             else runtime.newExpressionAsStatement(placeholder("k2-non-local-return-of-try", statement))
         statement is KtReturnExpression -> returnStatement(statement,
-            statement.returnedExpression?.let { convertExpression(it, method, locals) } ?: runtime.newEmptyExpression())
+            statement.returnedExpression?.let { convertExpression(it, method, locals) }
+                ?.takeUnless { isUnitValue(it) && returnsVoid(statement) } ?: runtime.newEmptyExpression())
         statement is KtIfExpression -> runtime.newIfElseBuilder()
             .setExpression(statement.condition?.let { convertExpression(it, method, locals) }
                 ?: placeholder("k2-absent-condition", statement))
@@ -3305,7 +3393,7 @@ internal class KotlinBodyConverter(
         val valueParameters = listOfNotNull(receiverType?.let { "\$receiver" to it }) +
             symbol.valueParameters.map { p -> p.name.asString() to mapType(p.returnType, enclosingType, method)
                 .let { if (p.isVararg) it.copyWithArrays(it.arrays() + 1) else it } } // `vararg t: T` is a T[]
-        val kotlinReturnType = mapType(symbol.returnType, enclosingType, method)
+        val kotlinReturnType = mapReturnType(symbol.returnType, enclosingType, method)
         // a SUSPEND local function is a suspend function value: `invoke(…, Continuation<R> $completion): Object`, as a
         // suspend lambda is; a call passes the caller's continuation (continuationArguments), a suspend call in its
         // body passes this one on (Exposed's `suspend fun S2.handleBatchException(…)` inside executeBatch)
@@ -3670,12 +3758,23 @@ internal class KotlinBodyConverter(
             }
             addAssigningTail(block, target, s, method, childLocals, childIndex)
         }
+        if (statements.isEmpty()) unitValue()?.let { block.addStatement(indexed(assignment(target, it), childIndexOf(total))) }
         return block.build()
     }
+
+    private fun assignment(target: Variable, value: Variable): Statement = runtime.newExpressionAsStatement(
+        runtime.newAssignment(variableExpression(target) as VariableExpression, variableExpression(value)))
 
     /** The TAIL [s] of a block whose value goes to [target], as [convertAssigningBlock] converts it. */
     private fun KaSession.addAssigningTail(block: Block.Builder, target: Variable, s: KtExpression, method: MethodInfo,
                                            childLocals: MutableMap<String, Variable>, childIndex: String) {
+        // `val u = if (c) { x = 1 } else { … }`: the statement, then the Unit value
+        if (isStatementWithUnitValue(s)) unitValue()?.let { unit ->
+            (loweredStatements(s, method, childLocals, "$childIndex.0") ?: convertHoisting(s, method, childLocals, "$childIndex.0"))
+                .forEach { block.addStatement(it) }
+            block.addStatement(indexed(assignment(target, unit), "$childIndex.1"))
+            return
+        }
         // `else inner ?: return false` in a value `if`: the guard, then the assignment
         if (isControlFlowElvis(s)) controlFlowElvisLowering(s, method, childLocals, childIndex, assignTo = target)
             ?.let { lowered -> return lowered.forEach { block.addStatement(it) } }
@@ -4800,7 +4899,7 @@ internal class KotlinBodyConverter(
         val invoke = value.parameterizedType().typeInfo()?.let { resolveCallee(members(it), "invoke", arguments) } ?: return null
         return runtime.newMethodCallBuilder().setObject(value).setObjectIsImplicit(false)
             .setMethodInfo(invoke).setParameterExpressions(arguments)
-            .setConcreteReturnType(call.expressionType?.let { mapType(it, method.typeInfo()) } ?: invoke.returnType())
+            .setConcreteReturnType(callType(call, invoke, method))
             .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
     }
 
@@ -4870,7 +4969,7 @@ internal class KotlinBodyConverter(
             ?: return indexOperatorExtension(expression, array, indices, method, locals)
                 ?: placeholder("k2-index-get-unresolved", expression)
         // use-site element type (List<Int>[i] -> Int), falling back to the declared (erased) return type
-        val returnType = expression.expressionType?.let { mapType(it, method.typeInfo()) } ?: get.returnType()
+        val returnType = callType(expression, get, method)
         val receiver = castTo?.takeIf { array.parameterizedType().typeInfo() != it }
             ?.let { runtime.newCast(array, it.asSimpleParameterizedType()) } ?: array
         // marked INDEX_ACCESS at the `[` so the engine knows this get() was written as indexing
@@ -4967,7 +5066,7 @@ internal class KotlinBodyConverter(
             // placeholder: nothing built a Lambda for a call that did not resolve, so nothing ever printed one.
             outputVariants.add(runtime.lambdaOutputVariantEmpty())
         }
-        val kotlinReturnType = functionType?.returnType?.let { mapType(it, enclosingType) } ?: runtime.objectParameterizedType()
+        val kotlinReturnType = functionType?.returnType?.let { mapReturnType(it, enclosingType) } ?: runtime.objectParameterizedType()
         // a SUSPEND lambda is `invoke(…, Continuation<R> $completion): Object`, the JVM shape of its function type; a
         // suspend call in its body passes that continuation on (continuationArguments)
         val returnType = if (functionType?.isSuspend == true && samType == null)
@@ -5219,7 +5318,7 @@ internal class KotlinBodyConverter(
         val callee = resolveCallee(type, getterName, listOf(receiver))
             ?: resolveCallee(type, name, listOf(receiver)) // an `is…` property keeps its name
             ?: return null
-        val returnType = selector.expressionType?.let { mapType(it, method.typeInfo()) } ?: callee.returnType()
+        val returnType = callType(selector, callee, method)
         return runtime.newMethodCallBuilder()
             .setObject(obj).setObjectIsImplicit(true).setMethodInfo(callee)
             .setParameterExpressions(listOf(receiver)).setConcreteReturnType(returnType)
@@ -5433,7 +5532,7 @@ internal class KotlinBodyConverter(
         return runtime.newMethodCallBuilder()
             .setObject(staticQualifier(reflection))
             .setObjectIsImplicit(false).setMethodInfo(callee).setParameterExpressions(listOf(classLiteral))
-            .setConcreteReturnType(expression.expressionType?.let { mapType(it, method.typeInfo()) } ?: callee.returnType())
+            .setConcreteReturnType(callType(expression, callee, method))
             .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
     }
 
@@ -5519,7 +5618,7 @@ internal class KotlinBodyConverter(
 
     /** The erased-FQN of a call's resolved result type, used to disambiguate return-type overloads. */
     private fun KaSession.callReturnFqn(call: KtCallExpression, method: MethodInfo): String? =
-        call.expressionType?.let { mapType(it, method.typeInfo(), method).erasedForFQN().fullyQualifiedName() }
+        call.expressionType?.let { mapReturnType(it, method.typeInfo(), method).erasedForFQN().fullyQualifiedName() }
 
     /**
      * The [TypeInfo] on which to resolve a member of [expr]'s value. Normally that is the expression's
@@ -5800,7 +5899,7 @@ internal class KotlinBodyConverter(
         val facade = extensionFacade(fn) ?: with(typeMapper) { loadLibraryFacadeFor(fn) } ?: return null
         val enclosingType = method.typeInfo()
         val parameters = fn.valueParameters.map { it.name.asString() to mapType(it.returnType, enclosingType, method) }
-        val returnType = mapType(fn.returnType, enclosingType, method)
+        val returnType = mapReturnType(fn.returnType, enclosingType, method)
         val functionN = (findClass(ClassId.fromString("kotlin/jvm/functions/Function${parameters.size}"))
             as? KaNamedClassSymbol)?.let { classTypeInfo(it) } ?: return null
         val boxedReturn = if (returnType == runtime.voidParameterizedType()) runtime.objectParameterizedType()
@@ -6206,7 +6305,7 @@ internal class KotlinBodyConverter(
                     fnValue.parameterizedType().typeInfo()?.let { resolveCallee(members(it), "invoke", invokeArgs) }?.let { invoke ->
                         return runtime.newMethodCallBuilder().setObject(variableExpression(fnValue)).setObjectIsImplicit(false)
                             .setMethodInfo(invoke).setParameterExpressions(invokeArgs)
-                            .setConcreteReturnType(call.expressionType?.let { mapType(it, method.typeInfo()) } ?: invoke.returnType())
+                            .setConcreteReturnType(callType(call, invoke, method))
                             .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
                     }
                 }
@@ -6235,7 +6334,7 @@ internal class KotlinBodyConverter(
                 holder.parameterizedType().typeInfo()?.let { resolveCallee(members(it), "invoke", arguments) }?.let { callee ->
                     return runtime.newMethodCallBuilder().setObject(holder).setObjectIsImplicit(false)
                         .setMethodInfo(callee).setParameterExpressions(arguments)
-                        .setConcreteReturnType(call.expressionType?.let { mapType(it, method.typeInfo()) } ?: callee.returnType())
+                        .setConcreteReturnType(callType(call, callee, method))
                         .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
                 }
             }
@@ -6331,8 +6430,7 @@ internal class KotlinBodyConverter(
                     return runtime.newMethodCallBuilder()
                         .setObject(variableExpression(lambdaReceiver)).setObjectIsImplicit(true)
                         .setMethodInfo(callee).setParameterExpressions(arguments)
-                        .setConcreteReturnType(call.expressionType?.let { mapType(it, method.typeInfo()) }
-                            ?: callee.returnType())
+                        .setConcreteReturnType(callType(call, callee, method))
                         .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
                 }
         }
@@ -6349,7 +6447,7 @@ internal class KotlinBodyConverter(
         val obj = receiver?.first
             ?: if (callee.isStatic) staticQualifier(callee.typeInfo())
             else self(method)
-        val returnType = call.expressionType?.let { mapType(it, method.typeInfo()) } ?: callee.returnType()
+        val returnType = callType(call, callee, method)
         // DetailedSources (layer 2), mirroring exactly what the Java parser records for a method call: the
         // closing parenthesis (END_OF_ARGUMENT_LIST) and the argument commas (ARGUMENT_COMMAS) -- both shared
         // marker singletons, hence language-unaware. Java reads these from its 2nd-pass scanResult; the K2
@@ -6478,7 +6576,7 @@ internal class KotlinBodyConverter(
         return runtime.newMethodCallBuilder()
             .setObject(obj).setObjectIsImplicit(true)
             .setMethodInfo(callee).setParameterExpressions(arguments)
-            .setConcreteReturnType(call.expressionType?.let { mapType(it, method.typeInfo()) } ?: callee.returnType())
+            .setConcreteReturnType(callType(call, callee, method))
             .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
     }
 
@@ -6567,7 +6665,7 @@ internal class KotlinBodyConverter(
         val facade = extensionFacade(symbol) ?: with(typeMapper) { loadLibraryFacadeFor(symbol) } ?: return null
         val facadeArgs = contexts + listOf(receiverExpr) + arguments
         val callee = defaults ?: resolveCallee(facade, name, facadeArgs, callReturnFqn(call, method)) ?: return null
-        val returnType = call.expressionType?.let { mapType(it, method.typeInfo()) } ?: callee.returnType()
+        val returnType = callType(call, callee, method)
         return runtime.newMethodCallBuilder()
             .setObject(staticQualifier(facade))
             .setObjectIsImplicit(false)
@@ -6605,7 +6703,7 @@ internal class KotlinBodyConverter(
         return runtime.newMethodCallBuilder()
             .setObject(obj).setObjectIsImplicit(singleton == null)
             .setMethodInfo(callee).setParameterExpressions(memberArgs)
-            .setConcreteReturnType(call.expressionType?.let { mapType(it, method.typeInfo()) } ?: callee.returnType())
+            .setConcreteReturnType(callType(call, callee, method))
             .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
     }
 
@@ -6667,7 +6765,7 @@ internal class KotlinBodyConverter(
     /** The `MethodCall` of a singleton member: object = a field access of [singletonField] on [holder]. */
     private fun KaSession.singletonMemberCall(holder: TypeInfo, singletonField: FieldInfo, callee: MethodInfo,
                                               arguments: List<Expression>, call: KtCallExpression, method: MethodInfo): Expression {
-        val returnType = call.expressionType?.let { mapType(it, method.typeInfo()) } ?: callee.returnType()
+        val returnType = callType(call, callee, method)
         // an object's `@JvmStatic` function is static (KotlinScan.isJvmStatic): called on the type, not the instance
         val scope = if (callee.isStatic) staticQualifier(callee.typeInfo())
                     else singletonAccess(holder, singletonField)
@@ -6700,7 +6798,7 @@ internal class KotlinBodyConverter(
             ?: with(typeMapper) { loadLibraryFacadeFor(calleeSymbol) }
             ?: return null
         val callee = defaults ?: resolveCallee(facade, name, arguments, callReturnFqn(call, method)) ?: return null
-        val returnType = call.expressionType?.let { mapType(it, method.typeInfo()) } ?: callee.returnType()
+        val returnType = callType(call, callee, method)
         return runtime.newMethodCallBuilder()
             .setObject(staticQualifier(facade))
             .setObjectIsImplicit(false).setMethodInfo(callee).setParameterExpressions(arguments)
@@ -6720,7 +6818,7 @@ internal class KotlinBodyConverter(
         return runtime.newMethodCallBuilder()
             .setObject(staticQualifier(type))
             .setObjectIsImplicit(false).setMethodInfo(method0).setParameterExpressions(arguments)
-            .setConcreteReturnType(call.expressionType?.let { mapType(it, method.typeInfo()) } ?: method0.returnType())
+            .setConcreteReturnType(callType(call, method0, method))
             .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
     }
 
@@ -6817,7 +6915,7 @@ internal class KotlinBodyConverter(
         return runtime.newMethodCallBuilder()
             .setObject(staticQualifier(type))
             .setObjectIsImplicit(false).setMethodInfo(callee).setParameterExpressions(all)
-            .setConcreteReturnType(psi.expressionType?.let { mapType(it, method.typeInfo()) } ?: callee.returnType())
+            .setConcreteReturnType(callType(psi, callee, method))
             .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
     }
 
@@ -6958,7 +7056,7 @@ internal class KotlinBodyConverter(
         val returnType = expression.expressionType?.let { mapType(it, method.typeInfo()) }
         fun call(obj: Expression, implicit: Boolean, callee: MethodInfo, arguments: List<Expression>) =
             runtime.newMethodCallBuilder().setObject(obj).setObjectIsImplicit(implicit).setMethodInfo(callee)
-                .setParameterExpressions(arguments).setConcreteReturnType(returnType ?: callee.returnType())
+                .setParameterExpressions(arguments).setConcreteReturnType(returnType?.takeUnless { callee.returnType().isVoid } ?: callee.returnType())
                 .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
         if (symbol.receiverParameter == null) {
             val callee = operand.parameterizedType().typeInfo()?.let { resolveCallee(it, name, listOf()) } ?: return null
@@ -7129,7 +7227,7 @@ internal class KotlinBodyConverter(
             else -> null
         } ?: return operatorFunctionCall(expression, left, right, method)
         val (operator, precedence) = opAndPrecedence
-        val resultType = expression.expressionType?.let { mapType(it, method.typeInfo()) } ?: operator.returnType()
+        val resultType = callType(expression, operator, method)
         return runtime.newBinaryOperatorBuilder()
             .setLhs(left).setRhs(right).setOperator(operator)
             .setPrecedence(precedence).setParameterizedType(resultType)
@@ -7232,7 +7330,7 @@ internal class KotlinBodyConverter(
             return runtime.newMethodCallBuilder()
                 .setObject(left).setObjectIsImplicit(false).setMethodInfo(callee)
                 .setParameterExpressions(listOf(right))
-                .setConcreteReturnType(returnType ?: callee.returnType())
+                .setConcreteReturnType(returnType?.takeUnless { callee.returnType().isVoid } ?: callee.returnType())
                 .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
         }
         // ⛔ An operator or infix function declared as an EXTENSION is not a member of the left operand's
@@ -7263,7 +7361,7 @@ internal class KotlinBodyConverter(
             .setObject(staticQualifier(facade))
             .setObjectIsImplicit(false).setMethodInfo(callee)
             .setParameterExpressions(facadeArgs)
-            .setConcreteReturnType(returnType ?: callee.returnType())
+            .setConcreteReturnType(returnType?.takeUnless { callee.returnType().isVoid } ?: callee.returnType())
             .setTypeArguments(listOf()).setSource(runtime.noSource()).build()
     }
 
