@@ -28,6 +28,7 @@ import io.codelaser.maddi.cst.api.info.FieldModifier
 import io.codelaser.maddi.cst.api.info.MethodModifier
 import io.codelaser.maddi.cst.api.info.ParameterInfo
 import io.codelaser.maddi.cst.api.info.TypeInfo
+import io.codelaser.maddi.cst.api.info.TypeParameter
 import io.codelaser.maddi.cst.api.info.Variance
 import io.codelaser.maddi.cst.api.runtime.Runtime
 import io.codelaser.maddi.cst.api.statement.Block
@@ -65,6 +66,7 @@ import org.jetbrains.kotlin.analysis.api.symbols.pointers.KaSymbolPointer
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolOrigin
 import org.jetbrains.kotlin.analysis.api.symbols.KaVariableSymbol
 import org.jetbrains.kotlin.analysis.api.symbols.KaSymbolVisibility
+import org.jetbrains.kotlin.analysis.api.symbols.KaTypeParameterSymbol
 import org.jetbrains.kotlin.analysis.api.types.KaClassType
 import org.jetbrains.kotlin.analysis.api.types.KaDefinitelyNotNullType
 import org.jetbrains.kotlin.analysis.api.types.KaCapturedType
@@ -620,12 +622,10 @@ internal class KotlinTypeMapper(
         if (receiver == null && (property as? KaKotlinPropertySymbol)?.isConst == true) return null
         val method = runtime.newMethod(owner, libraryGetterName(property), runtime.methodTypeStaticMethod())
         val builder = method.builder()
-        // a generic extension property (`val <T> List<T>.lastIndex`) is a generic static getter, its type parameters
-        // unbounded for the reason convertLibraryMethod gives
-        property.typeParameters.forEachIndexed { index, tp ->
-            runtime.newTypeParameter(index, tp.name.asString(), method)
-                .also { builder.addTypeParameter(it) }.builder().setTypeBounds(listOf()).setVariance(mapVariance(tp.variance)).commit()
-        }
+        // a generic extension property (`val <T> List<T>.lastIndex`) is a generic static getter
+        commitTypeParameters(property.typeParameters.mapIndexed { index, tp ->
+            runtime.newTypeParameter(index, tp.name.asString(), method).also { builder.addTypeParameter(it) } to tp
+        }, owner, method, property.origin)
         receiver?.let { builder.addParameter("\$receiver", mapType(it.returnType, owner, method)) }
         builder.setReturnType(mapType(property.returnType, owner, method))
             .setMethodBody(runtime.emptyBlock())
@@ -648,10 +648,9 @@ internal class KotlinTypeMapper(
         val name = property.javaSetterName?.asString() ?: ("set" + property.name.asString().replaceFirstChar { it.uppercaseChar() })
         val method = runtime.newMethod(owner, name, runtime.methodTypeStaticMethod())
         val builder = method.builder()
-        property.typeParameters.forEachIndexed { index, tp ->
-            runtime.newTypeParameter(index, tp.name.asString(), method)
-                .also { builder.addTypeParameter(it) }.builder().setTypeBounds(listOf()).setVariance(mapVariance(tp.variance)).commit()
-        }
+        commitTypeParameters(property.typeParameters.mapIndexed { index, tp ->
+            runtime.newTypeParameter(index, tp.name.asString(), method).also { builder.addTypeParameter(it) } to tp
+        }, owner, method, property.origin)
         property.receiverParameter?.let { builder.addParameter("\$receiver", mapType(it.returnType, owner, method)) }
         builder.addParameter("value", mapType(property.returnType, owner, method))
         builder.setReturnType(runtime.voidParameterizedType())
@@ -955,6 +954,27 @@ internal class KotlinTypeMapper(
         return runtime.newParameterizedType(continuation, listOf(argument))
     }
 
+    /**
+     * Commit a library function's own type parameters, all created before: a bound may name a sibling.
+     *
+     * A KOTLIN function's have their bounds, as in the class file: `onEach`'s `C : Iterable<T>` is what says that the
+     * receiver holds the `T`s its lambda is handed (#276).
+     *
+     * ⚠ A JAVA method's stay UNBOUNDED, deliberately: such a bound loads its type from the members of the core JDK
+     * types, past maxMemberDepth, as a shell; commitShells then freezes it memberless at the end of the scan, and the
+     * next scan finds it committed and cannot deepen it -- measured: TypeResolutionTest's `java.io.File` lost every
+     * member. Only a parse without the Java front end builds Java types here; class files give them their bounds.
+     */
+    private fun KaSession.commitTypeParameters(typeParameters: List<Pair<TypeParameter, KaTypeParameterSymbol>>,
+                                               owner: TypeInfo, method: MethodInfo, origin: KaSymbolOrigin) {
+        val java = origin == KaSymbolOrigin.JAVA_LIBRARY || origin == KaSymbolOrigin.JAVA_SOURCE
+        typeParameters.forEach { (cstTp, tp) ->
+            val bounds = if (java) listOf()
+                         else tp.upperBounds.map { mapType(it, owner, method) }.filterNot { it.isJavaLangObject }
+            cstTp.builder().setTypeBounds(bounds).setVariance(mapVariance(tp.variance)).commit()
+        }
+    }
+
     /** A library method: signature only (params + return type), no body (the analogue of a class-file method). */
     private fun KaSession.convertLibraryMethod(owner: TypeInfo, function: KaNamedFunctionSymbol,
                                                static: Boolean = false): MethodInfo {
@@ -973,14 +993,7 @@ internal class KotlinTypeMapper(
             runtime.newTypeParameter(index, tp.name.asString(), method)
                 .also { builder.addTypeParameter(it) } to tp
         }
-        // ⚠ UNBOUNDED, deliberately. Mapping `T : Comparable<T>` eagerly LOADS the bound's type while this type's
-        // members load, past maxMemberDepth, as a shell; commitShells then freezes it memberless at the end of the scan,
-        // and the next scan (the mixed pipeline runs one per source set) finds it committed and cannot deepen it --
-        // measured: TypeResolutionTest's `java.io.File` lost every member. What the identity buys (generics at the call
-        // site, contract tokens naming `T`) needs no bound; a bounded T still erases to Object, as it did before.
-        cstTypeParameters.forEach { (cstTp, tp) ->
-            cstTp.builder().setTypeBounds(listOf()).setVariance(mapVariance(tp.variance)).commit()
-        }
+        commitTypeParameters(cstTypeParameters, owner, method, function.origin)
         // an extension's receiver is its first JVM parameter, named as KotlinScan names a source extension's
         function.receiverParameter?.let { builder.addParameter("\$receiver", mapType(it.returnType, owner, method)) }
         function.valueParameters.forEach { p ->
