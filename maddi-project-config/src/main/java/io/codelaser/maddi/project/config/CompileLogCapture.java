@@ -97,8 +97,7 @@ public final class CompileLogCapture {
             buildLog = workDirectory.resolve(BUILD_LOG);
             List<String> command = spec.kind() == ConfiguredBy.GRADLE_CAPTURE
                     ? spec.gradleCommand(gradleInitScript(workDirectory)) : spec.command();
-            Process process = new ProcessBuilder(command).directory(spec.root().toFile()).redirectErrorStream(true)
-                    .start();
+            Process process = BuildProcess.builder(command, spec.root()).start();
             listener.process(process);
             try (BufferedReader reader = process.inputReader(StandardCharsets.UTF_8);
                  BufferedWriter compile = Files.newBufferedWriter(compileLog);
@@ -106,7 +105,7 @@ public final class CompileLogCapture {
                 build.write("$ " + String.join(" ", command) + "\n");
                 compilations = filter(reader, pattern, spec.root(), compile, build, listener);
             } catch (IOException | RuntimeException e) {
-                process.destroyForcibly();
+                BuildProcess.kill(process);
                 throw e;
             } finally {
                 listener.process(null);

@@ -192,9 +192,7 @@ public final class ProjectConfigurator {
     private static void runCommand(Regenerate regenerate, Path log, CaptureListener listener)
             throws IOException, InterruptedException {
         Files.createDirectories(log.toAbsolutePath().getParent());
-        Process process = new ProcessBuilder(regenerate.command())
-                .directory(regenerate.directory() == null ? null : regenerate.directory().toFile())
-                .redirectErrorStream(true).start();
+        Process process = BuildProcess.builder(regenerate.command(), regenerate.directory()).start();
         listener.process(process);
         try (BufferedReader reader = process.inputReader(StandardCharsets.UTF_8);
              BufferedWriter out = Files.newBufferedWriter(log)) {
@@ -205,7 +203,7 @@ public final class ProjectConfigurator {
                 out.write('\n');
             }
         } catch (IOException | RuntimeException e) {
-            process.destroyForcibly();
+            BuildProcess.kill(process);
             throw e;
         } finally {
             listener.process(null);

@@ -9,6 +9,8 @@ import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -195,21 +197,26 @@ public record Javac(int sourceRelease,
      * (where nothing exists), is left as it was.
      */
     static String[] rejoinPathsWithSpaces(String[] tokens) {
+        return rejoinPathsWithSpaces(tokens, File.pathSeparatorChar, Javac::exists);
+    }
+
+    /* the path separator and the file system as parameters: Windows paths are tested on every system */
+    static String[] rejoinPathsWithSpaces(String[] tokens, char pathSeparator, Predicate<String> exists) {
         List<String> result = new ArrayList<>(tokens.length);
         for (int i = 0; i < tokens.length; i++) {
             String t = tokens[i];
             // repeated: a class path can hold several split paths ("…/simple with space/target/test-classes:…/simple
             // with space/target/classes"), and the first join leaves the next one's start as its last element
-            while (looksLikeMissingAbsolutePath(t)) {
+            while (looksLikeMissingAbsolutePath(t, pathSeparator, exists)) {
                 int joined = 0;
                 StringBuilder candidate = new StringBuilder(t);
-                String prefix = lastElement(t); // the split path so far
+                String prefix = lastElement(t, pathSeparator); // the split path so far
                 for (int k = 1; k <= 8 && i + k < tokens.length && !tokens[i + k].startsWith("-"); k++) {
                     String word = tokens[i + k];
                     candidate.append(' ').append(word);
-                    int c = word.indexOf(File.pathSeparatorChar);
+                    int c = word.indexOf(pathSeparator);
                     String path = prefix + " " + (c < 0 ? word : word.substring(0, c));
-                    if (exists(path)) {
+                    if (exists.test(path)) {
                         joined = k;
                         t = candidate.toString();
                         break;
@@ -225,16 +232,19 @@ public record Javac(int sourceRelease,
         return result.toArray(String[]::new);
     }
 
-    private static boolean looksLikeMissingAbsolutePath(String token) {
+    private static boolean looksLikeMissingAbsolutePath(String token, char pathSeparator, Predicate<String> exists) {
         if (token.startsWith("-")) return false;
-        String last = lastElement(token);
-        if (!last.startsWith("/")) return false;
-        return !exists(last);
+        String last = lastElement(token, pathSeparator);
+        if (!last.startsWith("/") && !WINDOWS_ABSOLUTE.matcher(last).lookingAt()) return false;
+        return !exists.test(last);
     }
 
+    /* a drive (with either slash), or a network share */
+    private static final Pattern WINDOWS_ABSOLUTE = Pattern.compile("[A-Za-z]:[\\\\/]|\\\\\\\\");
+
     /** The last element of a path list ("a.jar:/x/simple" -> "/x/simple"). */
-    private static String lastElement(String token) {
-        int c = token.lastIndexOf(File.pathSeparatorChar);
+    private static String lastElement(String token, char pathSeparator) {
+        int c = token.lastIndexOf(pathSeparator);
         return c < 0 ? token : token.substring(c + 1);
     }
 

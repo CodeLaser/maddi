@@ -527,9 +527,11 @@ public class CompileListToSourceSets {
      * `file:` + [path], as before for an ordinary path; a path with characters a URI may not hold (quarkus's
      * "integration-tests/simple with space", rejoined by Javac.parse) is percent-encoded instead of aborting the
      * derivation ("Illegal character in path"). Not Path.toUri(): it would add `//` and, for an existing directory,
-     * a trailing slash, and these URIs are compared with others built here.
+     * a trailing slash, and these URIs are compared with others built here. A Windows path, {@code C:\x}, becomes
+     * {@code file:/C:/x}.
      */
     static URI fileUri(String path) {
+        if (WINDOWS_DRIVE.matcher(path).lookingAt()) return fileUri("/" + path.replace('\\', '/'));
         try {
             return URI.create("file:" + path);
         } catch (IllegalArgumentException e) {
@@ -540,6 +542,8 @@ public class CompileListToSourceSets {
             }
         }
     }
+
+    private static final Pattern WINDOWS_DRIVE = Pattern.compile("[A-Za-z]:[\\\\/]");
 
     private static void handleDirectoryInClasspath(Map<String, SourceSet> sourceSetsByPath,
                                                    String part,
@@ -602,13 +606,14 @@ public class CompileListToSourceSets {
      as the jars differ below it.
      */
     private static String distinguishingName(String part, Map<String, SourceSet> classPath) {
-        String quoted = Pattern.quote(SEPARATOR);
-        String[] components = part.split(quoted);
+        // as the URIs have it, with '/' on every system
+        String uriPath = Objects.requireNonNullElse(fileUri(part).getPath(), part);
+        String[] components = uriPath.split("/");
         String leaf = components[components.length - 1];
         List<String[]> others = classPath.values().stream()
                 .map(s -> s.uri().getPath())
-                .filter(p -> p != null && p.endsWith(SEPARATOR + leaf) && !p.equals(part))
-                .map(p -> p.split(quoted)).toList();
+                .filter(p -> p != null && p.endsWith("/" + leaf) && !p.equals(uriPath))
+                .map(p -> p.split("/")).toList();
         for (int k = 2; k <= components.length; k++) {
             String tail = tail(components, k);
             int kk = k;

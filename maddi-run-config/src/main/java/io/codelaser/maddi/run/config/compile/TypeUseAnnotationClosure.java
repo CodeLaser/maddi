@@ -19,6 +19,7 @@ package io.codelaser.maddi.run.config.compile;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -236,7 +237,9 @@ public class TypeUseAnnotationClosure {
 
     private void index(SourceSet location, Map<SourceSet, Set<String>> provides,
                        Map<SourceSet, Map<String, String>> carries, Set<SourceSet> modular) {
-        Path path = Path.of(location.uri().getPath());
+        URI uri = location.uri();
+        // not getPath() of a file: on Windows it is "/C:/x", which is no path
+        Path path = "file".equals(uri.getScheme()) ? Path.of(uri) : Path.of(uri.getPath());
         if (path.toString().endsWith(".jar")) {
             if (!Files.isRegularFile(path)) return;
             try (ZipFile zip = new ZipFile(path.toFile())) {

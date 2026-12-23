@@ -1,5 +1,6 @@
 package io.codelaser.maddi.run.config.javac;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -7,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,6 +41,22 @@ public class TestJavacPathWithSpace {
         assertEquals(List.of(source.toString()), javac.sourceFiles());
         assertEquals(17, javac.release());
         assertEquals("UTF-8", javac.encoding());
+    }
+
+    /** The same on Windows: a drive or a network share, and ';' between the elements. */
+    @Test
+    public void windowsPathsWithSpaces() {
+        String repository = "C:\\Users\\First Last\\.m2\\a.jar";
+        String classes = "C:\\Users\\First Last\\my project\\target\\classes";
+        String share = "\\\\server\\our files\\b.jar";
+        Set<String> files = Set.of(repository, classes, share, "D:/x/c.jar");
+        String line = "-d " + classes + " -classpath " + classes + ";" + repository + ";D:/x/c.jar;" + share
+                      + " --release 17";
+        assertArrayEquals(new String[]{"-d", classes, "-classpath",
+                        classes + ";" + repository + ";D:/x/c.jar;" + share, "--release", "17"},
+                Javac.rejoinPathsWithSpaces(line.split("\\s+"), ';', files::contains));
+        // nothing exists: nothing to tell it by
+        assertArrayEquals(line.split("\\s+"), Javac.rejoinPathsWithSpaces(line.split("\\s+"), ';', _ -> false));
     }
 
     /** A path that does not exist (a log read away from its build) is left as it was: nothing to tell it by. */
