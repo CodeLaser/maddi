@@ -1930,7 +1930,7 @@ public class JavaUtil {
         static <T> Enumeration<T> enumeration(/*@Independent[M]*/ @NotNull @NotModified @Independent(hc = true) Collection<T> c) { return null; }
 
         //@Independent[O] @NotModified[T]
-        static <T> ArrayList<T> list(/*@Independent[M]*/ @NotNull Enumeration<T> e) { return null; }
+        static <T> ArrayList<T> list(@Independent(hc = true) @NotNull Enumeration<T> e) { return null; }
 
         //@NotModified[T]
         static int frequency(
@@ -3555,7 +3555,7 @@ public class JavaUtil {
 
         static <T> T requireNonNullElse(
             /*@Independent[M] @NotModified[O]*/ @Nullable T obj,
-            /*@Independent[M] @NotModified[O]*/ @NotNull T defaultObj) { return null; }
+            @Independent(hc = true) /*@NotModified[O]*/ @NotNull T defaultObj) { return null; }
 
         //@Independent[O] @NotModified[T]
         @Identity @NotNull
