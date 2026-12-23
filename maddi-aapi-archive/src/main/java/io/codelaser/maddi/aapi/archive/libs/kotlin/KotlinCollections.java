@@ -1246,6 +1246,123 @@ public class KotlinCollections {
             return null;
         }
 
+        /*
+        public inline fun <R> ByteArray.map(transform: (Byte) -> R): List<R>, and joinToString: the primitive arrays'
+        overloads. Until the Kotlin front end picked by the receiver, a call on a ByteArray bound to the Array<T> one
+        and had its contract.
+        */
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> map(@NotModified boolean[] receiver, Function1<? super Boolean, ? extends R> transform) {
+            return null;
+        }
+
+        @NotNull
+        static String joinToString(@NotModified boolean[] receiver, @NotModified CharSequence separator,
+                                   @NotModified CharSequence prefix, @NotModified CharSequence postfix, int limit,
+                                   @NotModified CharSequence truncated,
+                                   Function1<? super Boolean, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> map(@NotModified byte[] receiver, Function1<? super Byte, ? extends R> transform) {
+            return null;
+        }
+
+        @NotNull
+        static String joinToString(@NotModified byte[] receiver, @NotModified CharSequence separator,
+                                   @NotModified CharSequence prefix, @NotModified CharSequence postfix, int limit,
+                                   @NotModified CharSequence truncated,
+                                   Function1<? super Byte, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> map(@NotModified char[] receiver, Function1<? super Character, ? extends R> transform) {
+            return null;
+        }
+
+        @NotNull
+        static String joinToString(@NotModified char[] receiver, @NotModified CharSequence separator,
+                                   @NotModified CharSequence prefix, @NotModified CharSequence postfix, int limit,
+                                   @NotModified CharSequence truncated,
+                                   Function1<? super Character, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> map(@NotModified short[] receiver, Function1<? super Short, ? extends R> transform) {
+            return null;
+        }
+
+        @NotNull
+        static String joinToString(@NotModified short[] receiver, @NotModified CharSequence separator,
+                                   @NotModified CharSequence prefix, @NotModified CharSequence postfix, int limit,
+                                   @NotModified CharSequence truncated,
+                                   Function1<? super Short, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> map(@NotModified int[] receiver, Function1<? super Integer, ? extends R> transform) {
+            return null;
+        }
+
+        @NotNull
+        static String joinToString(@NotModified int[] receiver, @NotModified CharSequence separator,
+                                   @NotModified CharSequence prefix, @NotModified CharSequence postfix, int limit,
+                                   @NotModified CharSequence truncated,
+                                   Function1<? super Integer, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> map(@NotModified long[] receiver, Function1<? super Long, ? extends R> transform) {
+            return null;
+        }
+
+        @NotNull
+        static String joinToString(@NotModified long[] receiver, @NotModified CharSequence separator,
+                                   @NotModified CharSequence prefix, @NotModified CharSequence postfix, int limit,
+                                   @NotModified CharSequence truncated,
+                                   Function1<? super Long, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> map(@NotModified float[] receiver, Function1<? super Float, ? extends R> transform) {
+            return null;
+        }
+
+        @NotNull
+        static String joinToString(@NotModified float[] receiver, @NotModified CharSequence separator,
+                                   @NotModified CharSequence prefix, @NotModified CharSequence postfix, int limit,
+                                   @NotModified CharSequence truncated,
+                                   Function1<? super Float, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> map(@NotModified double[] receiver, Function1<? super Double, ? extends R> transform) {
+            return null;
+        }
+
+        @NotNull
+        static String joinToString(@NotModified double[] receiver, @NotModified CharSequence separator,
+                                   @NotModified CharSequence prefix, @NotModified CharSequence postfix, int limit,
+                                   @NotModified CharSequence truncated,
+                                   Function1<? super Double, ? extends CharSequence> transform) {
+            return null;
+        }
+
         @Independent(hc = true)
         @NotNull
         static <T, R> List<R> mapNotNull(@NotModified T[] receiver, Function1<? super T, ? extends R> transform) {
