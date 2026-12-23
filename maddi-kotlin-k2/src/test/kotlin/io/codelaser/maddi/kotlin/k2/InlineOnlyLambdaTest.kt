@@ -23,8 +23,8 @@ import org.junit.jupiter.api.Test
 
 /**
  * The @InlineOnly stdlib calls with a lambda that the library-call census (2026-11-16) still read as modifying (#15):
- * `List`/`Map.getOrElse`, lowered to what kotlinc inlines. A receiver that is not free to read twice keeps the call as
- * it is. Result's getOrDefault/getOrElse need the stdlib on the class path: maddi-run-kotlin's TestResultGetOrNull.
+ * `List`/`Map.getOrElse`, lowered to what kotlinc inlines. A receiver that is not free to read twice is
+ * evaluated once, into a temporary (#268). Result's getOrDefault/getOrElse need the stdlib on the class path: maddi-run-kotlin's TestResultGetOrNull.
  */
 class InlineOnlyLambdaTest : KotlinScanTestBase() {
 
@@ -55,7 +55,7 @@ class InlineOnlyLambdaTest : KotlinScanTestBase() {
         assertEquals("""
             listOr: return i>=0&&i<xs.size()?xs.get(i):(it->"none").invoke(i);
             mapOr: return m.get(k)==null?(()->"none").invoke():m.get(k);
-            notRereadable: return CollectionsKt.getOrElse(xs.subList(0,1),i,it->"none");
+            notRereadable: List<String> ${'$'}nullSafe0=xs.subList(0,1); return i>=0&&i<${'$'}nullSafe0.size()?${'$'}nullSafe0.get(i):(it->"none").invoke(i);
             """.trimIndent(), listOf("listOr", "mapOr", "notRereadable")
             .joinToString("\n") { "$it: ${body(it)}" })
     }

@@ -49,6 +49,8 @@ public class TestResultGetOrNull {
                     fun of(r: Result<String>): String? = r.getOrNull()
                     fun orDefault(r: Result<String>): String = r.getOrDefault("none")
                     fun orElse(r: Result<String>): String = r.getOrElse { e -> e.toString() }
+                    fun folded(r: Result<String>): Int = r.fold(onFailure = { 0 }, onSuccess = { it.length })
+                    fun mapped(r: Result<String>): Result<Int> = r.map { it.length }
                     fun lenOr(k: String): Int = runCatching { k.length }.getOrDefault(0)
                 }
                 """);
@@ -67,6 +69,11 @@ public class TestResultGetOrNull {
         assertEquals("{return Result.isFailure-impl(r)?\"none\":(String)r;}", body(k, "orDefault"));
         assertEquals("{return Result.exceptionOrNull-impl(r)==null?(String)r:(e->e.toString()).invoke(Result.exceptionOrNull-impl(r));}",
                 body(k, "orElse"));
+        // fold, its named arguments in declaration order, and map (maddi#268)
+        assertEquals("{return Result.exceptionOrNull-impl(r)==null?(it->it.length()).invoke((String)r)"
+                     + ":(it->0).invoke(Result.exceptionOrNull-impl(r));}", body(k, "folded"));
+        assertEquals("{return Result.isSuccess-impl(r)?(Result<Integer>)Result.constructor-impl((it->it.length()).invoke((String)r))"
+                     + ":(Result<Integer>)r;}", body(k, "mapped"));
         // a runCatching receiver is hoisted into a temporary, as for getOrNull
         assertEquals("{Result<Integer> $nullSafe1=ResultKt.runCatching(this,$receiver->k.length());"
                      + "return Result.isFailure-impl($nullSafe1)?0:(int)$nullSafe1;}", body(k, "lenOr"));

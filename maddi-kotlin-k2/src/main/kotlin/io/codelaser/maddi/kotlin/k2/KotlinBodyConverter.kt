@@ -245,7 +245,8 @@ private val NUMBER_CONVERSIONS = mapOf("toInt" to "intValue", "toLong" to "longV
 /** Calls on a kotlin.Result whose inlined body reads the receiver twice (see readsItsReceiverTwice). */
 /** The members whose inlined body is `if (isEmpty()) defaultValue() else this`: see inlineOnlyCall. */
 private val IF_EMPTY = setOf("kotlin.collections.ifEmpty", "kotlin.text.ifEmpty", "kotlin.text.ifBlank")
-private val READS_RECEIVER_TWICE = setOf("kotlin.Result.getOrNull", "kotlin.getOrDefault", "kotlin.getOrElse") + IF_EMPTY
+private val READS_RECEIVER_TWICE = setOf("kotlin.Result.getOrNull", "kotlin.getOrDefault", "kotlin.getOrElse", "kotlin.fold",
+    "kotlin.map", "kotlin.collections.getOrElse") + IF_EMPTY
 
 internal class KotlinBodyConverter(
     private val runtime: Runtime,
@@ -1141,8 +1142,8 @@ internal class KotlinBodyConverter(
     /** The index the hoisted statement itself takes, after [n] declarations. */
     private fun hoistedStatementIndex(index: String, n: Int): String = "$index.${pad(n, n + 1)}"
 
-    /** A call whose inlined body reads its receiver twice: `Result.getOrNull()`, `getOrDefault`, `getOrElse`, and `ifEmpty` (see
-     *  inlineOnlyCall). In package `kotlin` only Result has the latter two; the collections' are `kotlin.collections`. */
+    /** A call whose inlined body reads its receiver twice: `Result.getOrNull()`, `getOrDefault`, `getOrElse`, `fold`, `map`,
+     *  a collection's `getOrElse` and `ifEmpty` (see inlineOnlyCall). In package `kotlin` only Result has these. */
     private fun KaSession.readsItsReceiverTwice(expression: KtDotQualifiedExpression): Boolean =
         (expression.selectorExpression as? KtCallExpression)?.resolveToCall()?.singleFunctionCallOrNull()?.symbol
             ?.callableId?.asSingleFqName()?.asString() in READS_RECEIVER_TWICE
@@ -2952,6 +2953,29 @@ internal class KotlinBodyConverter(
                     .setIfTrue(runtime.newCast(receiver, type)).setIfFalse(onFailure)
                     .setSource(runtime.noSource()).build(runtime)
             }
+            // `r.fold(onSuccess, onFailure)` on a kotlin.Result: kotlinc inlines
+            // `when (val e = exceptionOrNull()) { null -> onSuccess(value); else -> onFailure(e) }` (#268)
+            id == "kotlin.fold" && on == "kotlin.Result" && receiver != null && n == 2 && rereadable(receiver) -> {
+                val exception = { staticCallOn("kotlin.Result", "exceptionOrNull-impl", listOf(receiver)) }
+                val value = resultValue(receiver) ?: return null
+                runtime.newInlineConditionalBuilder()
+                    .setCondition(runtime.newEquals(exception() ?: return null, runtime.nullConstant()))
+                    .setIfTrue(instanceCall(arguments[0], "invoke", listOf(value)) ?: return null)
+                    .setIfFalse(instanceCall(arguments[1], "invoke", listOf(exception() ?: return null)) ?: return null)
+                    .setSource(runtime.noSource()).build(runtime)
+            }
+            // `r.map { … }` on a kotlin.Result: kotlinc inlines `isSuccess ? Result.success(transform(value)) : r`; a failure
+            // is the same object, whatever the type argument (#268)
+            id == "kotlin.map" && on == "kotlin.Result" && receiver != null && n == 1 && rereadable(receiver) -> {
+                val succeeded = staticCallOn("kotlin.Result", "isSuccess-impl", listOf(receiver)) ?: return null
+                val type = call?.expressionType?.let { mapType(it, method.typeInfo(), method) } ?: return null
+                val transformed = instanceCall(arguments[0], "invoke",
+                    listOf(resultValue(receiver) ?: return null)) ?: return null
+                val success = staticCallOn("kotlin.Result", "constructor-impl", listOf(transformed)) ?: return null
+                runtime.newInlineConditionalBuilder().setCondition(succeeded)
+                    .setIfTrue(runtime.newCast(success, type)).setIfFalse(runtime.newCast(receiver, type))
+                    .setSource(runtime.noSource()).build(runtime)
+            }
             // `list.getOrElse(i) { … }`: kotlinc inlines `i >= 0 && i <= lastIndex ? get(i) : defaultValue(i)` (#15)
             id == "kotlin.collections.getOrElse" && on == "kotlin.collections.List" && receiver != null && n == 2
                 && rereadable(receiver) && rereadable(arguments[0]) -> {
@@ -3012,11 +3036,13 @@ internal class KotlinBodyConverter(
                         .setRhs(empty).setOperator(runtime.orOperatorBool()).setPrecedence(runtime.precedenceLogicalOr())
                         .setParameterizedType(runtime.booleanParameterizedType()).setSource(runtime.noSource()).build() }
             // an ARRAY's orEmpty is REIFIED, so ACC_SYNTHETIC: `a ?: new T[0]`, which is what kotlinc inlines (#15)
-            id == "kotlin.collections.orEmpty" && on == "kotlin.Array" && receiver != null && n == 0 && rereadable(receiver) -> {
+            id == "kotlin.collections.orEmpty" && on == "kotlin.Array" && receiver != null && n == 0 -> {
                 val arrayType = receiver.parameterizedType().takeIf { it.arrays() > 0 } ?: return null
-                orElse(receiver, runtime.newConstructorCallBuilder().setSource(runtime.noSource())
+                val empty = runtime.newConstructorCallBuilder().setSource(runtime.noSource())
                     .setConstructor(arrayCreationConstructor(arrayType)).setConcreteReturnType(arrayType)
-                    .setDiamond(runtime.diamondNo()).setParameterExpressions(listOf(runtime.newInt(0))).build())
+                    .setDiamond(runtime.diamondNo()).setParameterExpressions(listOf(runtime.newInt(0))).build()
+                if (rereadable(receiver)) orElse(receiver, empty)
+                else staticCallOn("java.util.Objects", "requireNonNullElse", listOf(receiver, empty))
             }
             // a COLLECTION's toTypedArray is REIFIED, so ACC_SYNTHETIC: `c.toArray(new T[0])`, which is what kotlinc
             // inlines; the jdk archive contracts Collection.toArray(T[]) (#15)
@@ -3033,6 +3059,9 @@ internal class KotlinBodyConverter(
                 && (on == "kotlin.collections.Iterable" || on == "kotlin.Array") ->
                 stdlibStatic("kotlin.collections", "mapNotNull", on, listOf(receiver) + arguments)
                     ?.let { stdlibStatic("kotlin.collections", "firstOrNull", "kotlin.collections.Iterable", listOf(it)) }
+            id == "kotlin.sequences.firstNotNullOfOrNull" && receiver != null && n == 1 ->
+                stdlibStatic("kotlin.sequences", "mapNotNull", on, listOf(receiver) + arguments)
+                    ?.let { stdlibStatic("kotlin.sequences", "firstOrNull", on, listOf(it)) }
             id == "kotlin.collections.findLast" && receiver != null && n == 1
                 && (on == "kotlin.collections.Iterable" || on == "kotlin.collections.List" || on == "kotlin.Array") ->
                 stdlibStatic("kotlin.collections", "lastOrNull", on, listOf(receiver) + arguments)
@@ -3164,6 +3193,8 @@ internal class KotlinBodyConverter(
                 newInstance("java.io.BufferedReader", listOf(receiver) + arguments)
             id == "kotlin.io.inputStream" && on == "java.io.File" && receiver != null && n == 0 ->
                 newInstance("java.io.FileInputStream", listOf(receiver))
+            id == "kotlin.io.inputStream" && on == "kotlin.ByteArray" && receiver != null && (n == 0 || n == 2) ->
+                newInstance("java.io.ByteArrayInputStream", listOf(receiver) + arguments)
             id == "kotlin.io.byteInputStream" && on == "kotlin.String" && receiver != null && n == 1 ->
                 instanceCall(receiver, "getBytes", arguments)?.let { newInstance("java.io.ByteArrayInputStream", listOf(it)) }
             id.startsWith("kotlin.io.path.") && on == "java.nio.file.Path" && receiver != null -> when (id.removePrefix("kotlin.io.path.")) {
@@ -3213,6 +3244,12 @@ internal class KotlinBodyConverter(
 
     private fun lengthIsZero(receiver: Expression): Expression? =
         instanceCall(receiver, "length", listOf())?.let { runtime.newEquals(it, runtime.newInt(0)) }
+
+    /** The value of a successful kotlin.Result: [receiver] itself, unboxed, as the `T` it holds. */
+    private fun resultValue(receiver: Expression): Expression? {
+        val held = receiver.parameterizedType().parameters().singleOrNull() ?: return null
+        return runtime.newCast(receiver, held)
+    }
 
     /** `x != null ? x : fallback`, typed as the call. */
     private fun orElse(value: Expression, fallback: Expression): Expression =
@@ -6319,13 +6356,20 @@ internal class KotlinBodyConverter(
         // a conversion member of an unsigned type is @InlineOnly: the JVM arithmetic on its bits, see unsignedConversion
         if (arguments.isEmpty()) receiver?.first?.let { unsignedConversion(calleeSymbol, it, call, method) }?.let { return it }
         // an @InlineOnly stdlib member has no method in the class file: the call kotlinc inlines, see inlineOnlyCall
-        if (contexts.isEmpty() && call.valueArguments.none { it.getSpreadElement() != null || it.getArgumentName() != null }) {
+        // (named arguments, in declaration order, only for `Result.fold`, which is mostly written with them)
+        val inlineArguments = when {
+            call.valueArguments.any { it.getSpreadElement() != null } -> null
+            call.valueArguments.none { it.getArgumentName() != null } -> valueArgs
+            calleeSymbol?.callableId?.asSingleFqName()?.asString() == "kotlin.fold" && defaults == null -> ordered?.expressions
+            else -> null
+        }
+        if (contexts.isEmpty() && inlineArguments != null) {
             // an extension's receiver, or a MEMBER's (`uuid.toLongs { … }`, or `toLongs { … }` on an implicit `this`)
             val inlineReceiver = if (calleeSymbol?.receiverParameter != null) receiver?.first ?: implicitExtensionReceiver(call, method, locals)
                                  else if (calleeSymbol?.dispatchReceiverType != null) receiver?.first
                                      ?: implicitReceiverValue(call.resolveToCall()?.singleFunctionCallOrNull()?.partiallyAppliedSymbol?.dispatchReceiver, method, locals)
                                  else null
-            inlineOnlyCall(calleeSymbol, inlineReceiver, valueArgs, call, method, locals)?.let { return it }
+            inlineOnlyCall(calleeSymbol, inlineReceiver, inlineArguments, call, method, locals)?.let { return it }
         }
 
         // a call of a LOCAL function, `g(x)` or `x.g()` for a local extension: `g.invoke([x,] args)` on its variable
