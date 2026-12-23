@@ -571,15 +571,17 @@ internal class KotlinTypeMapper(
             .addTypeModifier(runtime.typeModifierPublic())
             .addTypeModifier(runtime.typeModifierFinal())
             .computeAccess() // now, not at the commit: a field's own computeAccess combines with it (a const field)
-        val seen = mutableSetOf<String>() // erased overloads can collide on the same signature
+        // flattened overloads can have one JVM signature. ⚠ As MethodInfo.equals has it, return type included: by name,
+        // `minOrNull`, `maxOf`, … (Double, Float, generic) kept their first overload only, and every call bound to it
+        val seen = mutableSetOf<MethodInfo>()
         functions.map { convertLibraryMethod(typeInfo, it, static = true) }
-            .forEach { if (seen.add(it.fullyQualifiedName())) builder.addMethod(it) }
+            .forEach { if (seen.add(it)) builder.addMethod(it) }
         properties.mapNotNull { convertLibraryPropertyGetter(typeInfo, it) }
-            .forEach { if (seen.add(it.fullyQualifiedName())) builder.addMethod(it) }
+            .forEach { if (seen.add(it)) builder.addMethod(it) }
         // ...and a `var`'s static SETTER: `p.isAccessible = true` is `KCallablesJvm.setAccessible(p, true)` (Exposed's
         // References.kt, maddi#220), which a facade of getters alone cannot resolve
         properties.mapNotNull { convertLibraryPropertySetter(typeInfo, it) }
-            .forEach { if (seen.add(it.fullyQualifiedName())) builder.addMethod(it) }
+            .forEach { if (seen.add(it)) builder.addMethod(it) }
         properties.filter { it.receiverParameter == null && (it as? KaKotlinPropertySymbol)?.isConst == true }
             .forEach { builder.addField(convertLibraryConstField(typeInfo, it)) }
         builder.computeAccess().commit()
@@ -783,24 +785,24 @@ internal class KotlinTypeMapper(
             if (symbol.classKind == KaClassKind.OBJECT && seenFields.add("INSTANCE")) {
                 builder.addField(convertLibrarySingletonField(typeInfo, "INSTANCE", typeInfo))
             }
-            // dedup by FQN: flattened overloads can erase to the same signature (e.g. printStackTrace
+            // dedup by equality (FQN and return type): flattened overloads can erase to the same signature (e.g. printStackTrace
             // (PrintStream)/(PrintWriter) both map to Object on a shell), which the type map rejects
-            val seen = mutableSetOf<String>()
+            val seen = mutableSetOf<MethodInfo>()
             symbol.memberScope.declarations
                 .filterIsInstance<KaNamedFunctionSymbol>()
                 .filterNot { inheritedFromLoadedSupertype(symbol, it) }
                 .map { convertLibraryMethod(typeInfo, it) }
-                .forEach { if (seen.add(it.fullyQualifiedName())) builder.addMethod(it) }
+                .forEach { if (seen.add(it)) builder.addMethod(it) }
             // a Java class's STATIC methods live in the static member scope, not the member scope: without them a
             // library type built here had none (`Reflection.getOrCreateKotlinClass`, which `X::class` compiles to)
             symbol.staticMemberScope.declarations
                 .filterIsInstance<KaNamedFunctionSymbol>()
                 .filter { it.isStatic }
                 .map { convertLibraryMethod(typeInfo, it, static = true) }
-                .forEach { if (seen.add(it.fullyQualifiedName())) builder.addMethod(it) }
+                .forEach { if (seen.add(it)) builder.addMethod(it) }
             // a KOTLIN enum's `entries` is a static property in K2, and a static `getEntries()` in the class file
             if (symbol.classKind == KaClassKind.ENUM_CLASS && symbol.origin == KaSymbolOrigin.LIBRARY) {
-                enumEntriesGetter(typeInfo)?.let { if (seen.add(it.fullyQualifiedName())) builder.addMethod(it) }
+                enumEntriesGetter(typeInfo)?.let { if (seen.add(it)) builder.addMethod(it) }
             }
             // ⛔ a Java class's INSTANCE fields: AbstractList.modCount, AssertJ's AbstractAssert.actual. They sit in
             // the member scope as KaJavaFieldSymbols, next to the functions, and only the static scope's were read:
@@ -821,11 +823,11 @@ internal class KotlinTypeMapper(
                         else convertLibraryField(typeInfo, it))
                 }
             // constructors (declared; not inherited) so `Foo(...)` resolves the called constructor
-            val seenCtors = mutableSetOf<String>()
+            val seenCtors = mutableSetOf<MethodInfo>()
             symbol.declaredMemberScope.declarations
                 .filterIsInstance<KaConstructorSymbol>()
                 .map { convertLibraryConstructor(typeInfo, it) }
-                .forEach { if (seenCtors.add(it.fullyQualifiedName())) builder.addConstructor(it) }
+                .forEach { if (seenCtors.add(it)) builder.addConstructor(it) }
         } finally {
             memberDepth--
             loadingMembers.remove(typeInfo)
@@ -1013,11 +1015,11 @@ internal class KotlinTypeMapper(
         if (objectType.hasBeenInspected()) return
         val symbol = findClass(ClassId.topLevel(FqName("java.lang.Object"))) as? KaNamedClassSymbol ?: return
         val builder = objectType.builder()
-        val seen = mutableSetOf<String>()
+        val seen = mutableSetOf<MethodInfo>()
         symbol.declaredMemberScope.declarations
             .filterIsInstance<KaNamedFunctionSymbol>()
             .map { convertLibraryMethod(objectType, it) }
-            .forEach { if (seen.add(it.fullyQualifiedName())) builder.addMethod(it) }
+            .forEach { if (seen.add(it)) builder.addMethod(it) }
         symbol.declaredMemberScope.declarations
             .filterIsInstance<KaConstructorSymbol>()
             .forEach { builder.addConstructor(convertLibraryConstructor(objectType, it)) }
@@ -1035,11 +1037,11 @@ internal class KotlinTypeMapper(
         if (stringType.hasBeenInspected()) return
         val symbol = findClass(ClassId.topLevel(FqName("java.lang.String"))) as? KaNamedClassSymbol ?: return
         val builder = stringType.builder()
-        val seen = mutableSetOf<String>()
+        val seen = mutableSetOf<MethodInfo>()
         symbol.declaredMemberScope.declarations
             .filterIsInstance<KaNamedFunctionSymbol>()
             .map { convertLibraryMethod(stringType, it) }
-            .forEach { if (seen.add(it.fullyQualifiedName())) builder.addMethod(it) }
+            .forEach { if (seen.add(it)) builder.addMethod(it) }
         symbol.declaredMemberScope.declarations
             .filterIsInstance<KaConstructorSymbol>()
             .forEach { builder.addConstructor(convertLibraryConstructor(stringType, it)) }
@@ -1058,7 +1060,7 @@ internal class KotlinTypeMapper(
         symbol.staticMemberScope.declarations
             .filterIsInstance<KaNamedFunctionSymbol>()
             .map { convertLibraryMethod(stringType, it, static = true) }
-            .forEach { if (seen.add(it.fullyQualifiedName())) builder.addMethod(it) }
+            .forEach { if (seen.add(it)) builder.addMethod(it) }
         symbol.staticMemberScope.declarations
             .filterIsInstance<KaJavaFieldSymbol>()
             .forEach { if (seenFields.add(it.name.asString())) builder.addField(convertLibraryStaticField(stringType, it)) }

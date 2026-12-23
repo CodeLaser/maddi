@@ -3080,7 +3080,7 @@ internal class KotlinBodyConverter(
                 stdlibStatic("kotlin.collections", "map", on, listOf(receiver) + arguments)?.let { mapped ->
                     val result = call?.expressionType?.let { mapType(it, method.typeInfo(), method) }
                     staticOnSameClass(mapped, if (id.endsWith("minOf")) "minOrThrow" else "maxOrThrow", listOf(mapped),
-                        result?.let { if (it.isPrimitiveExcludingVoid) it.erasedForFQN().fullyQualifiedName() else "java.lang.Comparable" })
+                        result?.erasedForFQN()?.fullyQualifiedName()?.let { if (it == "double" || it == "float") it else "Comparable" }) // as erased names have it: without java.lang
                 }
             // `x ?: emptyList()`; a receiver that cannot be read twice (`f().orEmpty()`) evaluates once through
             // Objects.requireNonNullElse, which the jdk archive contracts as @Identity
@@ -5636,18 +5636,24 @@ internal class KotlinBodyConverter(
         if (all.size == 1) return all.first()
         // overloads that share erased params but differ by return type (Kotlin inline numeric specializations,
         // e.g. maxOf((T)->Double):Double vs :Float vs :R): pick the one whose erased return type matches the
-        // resolved call. Then disambiguate any remainder by argument type, as before.
-        val candidates = returnTypeFqn
-            ?.let { rt -> all.filter { it.returnType().erasedForFQN().fullyQualifiedName() == rt }.ifEmpty { all } }
+        // resolved declaration, else of the resolved call (`minOrNull()` on a List<String> is a String, but no overload
+        // returns one: the generic one returns a Comparable). Then disambiguate any remainder by argument type.
+        val resolved = resolvedParameters?.takeIf { name in it.names }
+        val candidates = resolved?.let { d -> all.filter { erasure(it.returnType()) == d.returnType }.ifEmpty { null } }
+            ?: returnTypeFqn?.let { rt -> all.filter { it.returnType().erasedForFQN().fullyQualifiedName() == rt }.ifEmpty { null } }
             ?: all
         if (candidates.size == 1) return candidates.first()
         // the overload K2 resolved: its value parameters, in order, inside the candidate's (which may add a receiver
         // before them and a Continuation after them)
-        resolvedParameters?.takeIf { name in it.first }?.second?.let { wanted ->
-            candidates.singleOrNull { c ->
+        resolved?.let { d ->
+            fun List<MethodInfo>.having(wanted: List<String>) = filter { c ->
                 val have = c.parameters().map { erasure(it.parameterizedType()) }
                 (0..have.size - wanted.size).any { o -> have.subList(o, o + wanted.size) == wanted }
-            }?.let { return it }
+            }
+            val byParameters = candidates.having(d.parameters)
+            byParameters.singleOrNull()?.let { return it }
+            // `IntArray.maxOf { }` beside `Array<T>.maxOf { }`: only the receiver, a parameter of the static, differs
+            d.receiver?.let { r -> byParameters.having(listOf(r) + d.parameters).singleOrNull()?.let { return it } }
         }
         val argTypes = arguments.map { it.parameterizedType() }
         // indexed by ARGUMENT, not by parameter: a varargs candidate has fewer parameters than the call has
@@ -5892,7 +5898,7 @@ internal class KotlinBodyConverter(
         }
         val (scope, owner) = scopeAndOwner ?: return placeholder("k2-callable-ref-scope", expression)
         primitiveMemberReference(fn, owner, functionalType, expression)?.let { return it }
-        val callee = resolveCalleeByArity(owner, fn.name.asString(), fn.valueParameters.size)
+        val callee = resolveCalleeByArity(owner, fn.name.asString(), fn.valueParameters.size, declaredReturnErasure(fn, method))
             ?: return placeholder("k2-callable-ref-unresolved:${fn.name.asString()}", expression)
         return methodReference(scope, callee, functionalType, expression)
     }
@@ -6027,7 +6033,7 @@ internal class KotlinBodyConverter(
             ?: placeholder("k2-callable-ref-bound-extension", expression)
         val facade = extensionFacade(fn) ?: with(typeMapper) { loadLibraryFacadeFor(fn) }
             ?: return placeholder("k2-callable-ref-extension-facade", expression)
-        val callee = resolveCalleeByArity(facade, fn.name.asString(), fn.valueParameters.size + 1)
+        val callee = resolveCalleeByArity(facade, fn.name.asString(), fn.valueParameters.size + 1, declaredReturnErasure(fn, method))
             ?: return placeholder("k2-callable-ref-unresolved:${fn.name.asString()}", expression)
         return methodReference(staticQualifier(facade),
             callee, functionalType, expression)
@@ -6128,12 +6134,15 @@ internal class KotlinBodyConverter(
 
     /**
      * [resolveCallee] disambiguates overloads by ARGUMENT expressions; a callable reference has none, only an
-     * arity. Overloads that differ only in parameter types are therefore not distinguishable here.
+     * arity. Overloads that differ only in parameter types are therefore not distinguishable here; those that differ
+     * in return type are, by [returnErasure], the declared one's (`List<String>::minOrNull`).
      */
-    private fun resolveCalleeByArity(type: TypeInfo, name: String, arity: Int): MethodInfo? {
+    private fun resolveCalleeByArity(type: TypeInfo, name: String, arity: Int, returnErasure: String? = null): MethodInfo? {
         val all = mutableListOf<MethodInfo>()
         collectMethods(type, name, arity, mutableSetOf(), all)
         all.removeIf { m -> m.isSynthetic && all.any { !it.isSynthetic && it.typeInfo() === m.typeInfo() } }
+        if (all.size > 1 && returnErasure != null && all.any { erasure(it.returnType()) == returnErasure })
+            all.removeIf { erasure(it.returnType()) != returnErasure }
         if (all.size > 1) ++ambiguousBindings
         return all.firstOrNull()
     }
@@ -6264,11 +6273,10 @@ internal class KotlinBodyConverter(
         val symbol = call.resolveSymbol() as? KaCallableSymbol
         val savedResolved = resolvedParameters
         resolvedParameters = (symbol as? KaFunctionSymbol)?.let { f ->
-            val names = setOfNotNull(written, jvmNameOf(f))
-            names to f.valueParameters.map { p ->
+            ResolvedOverload(setOfNotNull(written, jvmNameOf(f)), f.valueParameters.map { p ->
                 val t = mapType(p.returnType, method.typeInfo(), method)
                 erasure(if (p.isVararg) t.copyWithArrays(t.arrays() + 1) else t)
-            }
+            }, f.receiverParameter?.let { declaredErasure(it.returnType, method) }, declaredReturnErasure(f, method))
         }
         try {
             return withJvmName(written, symbol) {
@@ -6286,7 +6294,25 @@ internal class KotlinBodyConverter(
      * first was taken: the Iterator overload, which drains (modifies) its argument (#15). Saved and restored per call,
      * so an argument's call never sees its enclosing call's.
      */
-    private var resolvedParameters: Pair<Set<String>, List<String>>? = null
+    private var resolvedParameters: ResolvedOverload? = null
+
+    /**
+     * [receiver] and [returnType] are the erasures of the DECLARED types: `fun <T : Comparable<T>> Iterable<T>.minOrNull(): T?`
+     * returns a Comparable, whatever T is in the call. The stdlib has it beside a Double and a Float one, which differ
+     * in nothing but that.
+     */
+    private class ResolvedOverload(val names: Set<String>, val parameters: List<String>, val receiver: String?,
+                                   val returnType: String)
+
+    /** The erasure of a type as a declaration writes it: a type parameter's is that of its first bound. */
+    private fun KaSession.declaredErasure(type: KaType, method: MethodInfo): String =
+        if (type is KaTypeParameterType) type.symbol.upperBounds.firstOrNull()?.let { declaredErasure(it, method) }
+            ?: erasure(runtime.objectParameterizedType())
+        else erasure(mapReturnType(type, method.typeInfo(), method))
+
+    private fun KaSession.declaredReturnErasure(function: KaFunctionSymbol, method: MethodInfo): String =
+        if ((function as? KaNamedFunctionSymbol)?.isSuspend == true) erasure(runtime.objectParameterizedType()) // see continuationParameter
+        else declaredErasure(function.returnType, method)
 
     private fun erasure(t: ParameterizedType): String = t.erasedForFQN().fullyQualifiedName() + "[]".repeat(t.arrays())
 
