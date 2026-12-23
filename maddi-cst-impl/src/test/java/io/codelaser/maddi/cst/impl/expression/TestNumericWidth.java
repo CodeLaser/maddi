@@ -1,6 +1,8 @@
 package io.codelaser.maddi.cst.impl.expression;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.*;
@@ -8,6 +10,7 @@ import java.util.*;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import io.codelaser.maddi.cst.api.element.Source;
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
@@ -65,6 +68,57 @@ public class TestNumericWidth extends CommonTest {
         assertEquals("i*(j*p)", simplify(binary(binary(p, times, j), times, i)));
         assertEquals("2*(long)i+2*p", simplify(binary(r.newInt(2), times, binary(p, plus, i))));
         assertEquals("k*i*j", simplify(binary(binary(i, times, j), times, k)));
+    }
+
+    @DisplayName("a constant compared with == keeps its place in the source")
+    @Test
+    public void constantKeepsItsSource() {
+        Source source = r.newParserSource("0", 3, 14, 3, 15);
+        // an int is not rebuilt: a transformation that turns 'case 1:' into 1==i can still find the label's position
+        Expression one = r.newInt(List.of(), source, 1);
+        Equals intEquals = (Equals) r.equals(one, i);
+        assertEquals("1==i", intEquals.toString());
+        assertSame(one, intEquals.lhs(), "the left side of 1==i against the constant 1 that was passed in");
+        // a negative one, compared with a negated term
+        Expression minusOne = r.newInt(List.of(), source, -1);
+        assertSame(minusOne, ((Equals) r.equals(minusOne, i)).lhs(),
+                "the left side of -1==i against the constant -1 that was passed in");
+        // a long that fits an int becomes one, at the same place
+        Equals longEquals = (Equals) r.equals(r.newLong(1).withSource(source), p);
+        assertInstanceOf(IntConstant.class, longEquals.lhs());
+        assertEquals(source, longEquals.lhs().source(), "the source of 1 in 1==p against that of 1L in 1L==p");
+    }
+
+    @DisplayName("a constant on the right of ==, and a zero on either side, keep their place in the source")
+    @Test
+    public void constantOnTheRightKeepsItsSource() {
+        Source source = r.newParserSource("0", 3, 14, 3, 15);
+        for (int value : new int[]{1, -1, 0}) {
+            Expression constant = r.newInt(List.of(), source, value);
+            for (Expression e : List.of(r.equals(i, constant), r.equals(constant, i))) {
+                assertEquals(value + "==i", e.toString());
+                assertEquals(source, ((Equals) e).lhs().source(), "the source of the constant in " + e);
+            }
+        }
+        // the result is an int or a double, as before; only its source is new
+        Equals longEquals = (Equals) r.equals(p, r.newLong(List.of(), source, 1));
+        assertInstanceOf(IntConstant.class, longEquals.lhs());
+        assertEquals(source, longEquals.lhs().source(), "the source of 1 in 1==p, from p==1L");
+        Equals doubleEquals = (Equals) r.equals(l, r.newDouble(List.of(), source, 1.5));
+        assertEquals("1.5==l", doubleEquals.toString());
+        assertEquals(source, doubleEquals.lhs().source(), "the source of 1.5 in 1.5==l, from l==1.5");
+    }
+
+    @DisplayName("a constant that is not in the source does not get the source of another one")
+    @Test
+    public void computedConstantHasNoPosition() {
+        Source source = r.newParserSource("0", 3, 14, 3, 15);
+        // i+1==3 is 2==i, and there is no 2 in the source
+        Equals equals = (Equals) r.equals(r.sum(i, r.intOne()), r.newInt(List.of(), source, 3));
+        assertEquals("2==i", equals.toString());
+        assertEquals(r.noSource(), equals.lhs().source(), "the source of the computed 2 in 2==i");
+        // a constant without a source does not take away the empty one
+        assertEquals(r.noSource(), ((Equals) r.equals(i, r.newInt(1))).lhs().source());
     }
 
     @DisplayName("constants are compared by value, whatever their types")
