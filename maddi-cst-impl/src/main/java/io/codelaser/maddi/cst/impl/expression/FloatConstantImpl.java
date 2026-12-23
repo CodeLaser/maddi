@@ -121,7 +121,7 @@ public class FloatConstantImpl extends ConstantExpressionImpl<Float> implements 
 
     @Override
     public Expression negate() {
-        return new FloatConstantImpl(comments(), source(), parameterizedType, value);
+        return new FloatConstantImpl(comments(), source(), parameterizedType, -value);
     }
 
     @Override
