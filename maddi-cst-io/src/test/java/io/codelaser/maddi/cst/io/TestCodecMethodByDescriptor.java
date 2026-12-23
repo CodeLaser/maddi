@@ -17,8 +17,10 @@
 
 package io.codelaser.maddi.cst.io;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Comparator;
 import java.util.List;
@@ -30,6 +32,7 @@ import io.codelaser.maddi.cst.api.analysis.Codec;
 import io.codelaser.maddi.cst.api.info.Info;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
+import io.codelaser.maddi.cst.api.type.ParameterizedType;
 
 /**
  * A method token carries the erased parameter types, {@code Mname(index,p1,p2)}, because for an OVERLOADED name a
@@ -152,5 +155,43 @@ public class TestCodecMethodByDescriptor extends CommonTest {
     public void testNoSuchOverload() {
         pushOverloadedType();
         assertThrows(Codec.DecoderException.class, () -> decode("Mmax(99,double)"));
+    }
+
+    /**
+     * Kotlin's stdlib has {@code minOrThrow(Iterable)} for Double, for Float and generic. The Kotlin front end's model of
+     * the class has fewer methods than the class file, so every index is stale, and the parameter types gave the
+     * contracts of all three to the first.
+     */
+    @DisplayName("methods of one name and one parameter list are told apart by their return type")
+    @Test
+    public void testReturnType() {
+        MethodInfo ofDouble = pick(runtime.doubleParameterizedType());
+        MethodInfo ofFloat = pick(runtime.floatParameterizedType());
+        context.push(typeInfo);
+        context.push(sub);
+        List<MethodInfo> sorted = sub.methods().stream()
+                .sorted(Comparator.comparing(MethodInfo::fullyQualifiedName)).toList();
+        for (MethodInfo m : List.of(ofDouble, ofFloat)) {
+            String token = codec.encodeInfoInContext(context, m, "" + sorted.indexOf(m)).toString();
+            assertTrue(token.contains(",int:" + m.returnType().typeInfo().simpleName() + ")"), token);
+        }
+        assertSame(ofDouble, decode("Mpick(99,int:double)"));
+        assertSame(ofFloat, decode("Mpick(99,int:float)"));
+        // the index lands on the other one
+        assertSame(ofFloat, decode("Mpick(" + sorted.indexOf(ofDouble) + ",int:float)"));
+        // no such method here, and two that could be meant
+        assertThrows(Codec.DecoderException.class, () -> decode("Mpick(99,int:long)"));
+        // a token of before the return type was written: the first, as it was
+        assertSame(sorted.get(Math.min(sorted.indexOf(ofDouble), sorted.indexOf(ofFloat))), decode("Mpick(99,int)"));
+        // 'max' shares its parameter list with no other: no return type
+        assertFalse(codec.encodeInfoInContext(context, max, "0").toString().contains(":"));
+    }
+
+    private MethodInfo pick(ParameterizedType returnType) {
+        MethodInfo method = runtime.newMethod(sub, "pick", runtime.methodTypeAbstractMethod());
+        method.builder().addParameter("p0", runtime.intParameterizedType()).builder().commit();
+        method.builder().setReturnType(returnType);
+        sub.builder().addMethod(method);
+        return method;
     }
 }

@@ -55,7 +55,8 @@ public class CodecImpl implements Codec {
     /**
      * {@code name(index)}, and for a method or constructor optionally {@code name(index,p1,p2)} — the erased
      * parameter types, which is the only thing that tells two overloads apart when the index is stale. Optional, so
-     * every token written before it existed still decodes; see {@link #decodeMethodInfo}.
+     * every token written before it existed still decodes; see {@link #decodeMethodInfo}. When two methods share those
+     * too, {@code name(index,p1,p2:r)}, with the return type; {@code name(index,:r)} without parameters.
      */
     private static final Pattern NAME_INDEX_PATTERN = Pattern.compile("(.+)\\((\\d+)(?:,([^)]*))?\\)");
     private static final Pattern NUM_PATTERN = Pattern.compile("-?\\.?[0-9]+");
@@ -493,8 +494,12 @@ public class CodecImpl implements Codec {
             // parameter types when the token carries them. The name alone is not enough: a stale index can land IN
             // RANGE on a neighbouring overload of the same name (a new JDK inserting String.encodedLength shifted
             // String.getBytes(int,int,byte[],int) onto getBytes(String); 38 JDK-26 tokens misresolved on JDK 27).
-            String parameters = m.group(3);
+            String types = m.group(3);
+            int colon = types == null ? -1 : types.indexOf(':');
+            String returnType = colon < 0 ? null : types.substring(colon + 1);
+            String parameters = colon < 0 ? types : colon == 0 ? null : types.substring(0, colon);
             if (index < sorted.size() && sorted.get(index).name().equals(name)
+                && (returnType == null || returnType.equals(typeName(sorted.get(index).returnType())))
                 && (parameters != null ? parameterTypes(sorted.get(index)).equals(parameters)
                     : sorted.get(index).parameters().isEmpty() || !overloaded(sorted, name))) {
                 return sorted.get(index);
@@ -504,6 +509,16 @@ public class CodecImpl implements Codec {
             // (the common case) resolves directly.
             List<MethodInfo> byName = sorted.stream().filter(mi -> mi.name().equals(name)).toList();
             if (byName.size() == 1) return byName.getFirst();
+            // Two methods of one name and one parameter list: the return type decides, unless this side has only one
+            if (returnType != null) {
+                String wanted = parameters == null ? "" : parameters;
+                List<MethodInfo> same = byName.stream().filter(mi -> parameterTypes(mi).equals(wanted)).toList();
+                if (same.size() == 1) return same.getFirst();
+                return same.stream().filter(mi -> returnType.equals(typeName(mi.returnType()))).findFirst()
+                        .orElseThrow(() -> new DecoderException("method '" + name + "(" + wanted + ")' returning "
+                                                                + returnType + " not found in " + typeAndSorted.typeInfo()
+                                                                + "; " + same.size() + " with other return types"));
+            }
             // Overloaded: only the erased parameter types tell them apart. A token written before they were carried
             // has none, and there is nothing to do but report it -- which is what a Kotlin stdlib contract for
             // `mapOf` hit, two overloads deep in a multifile part class.
@@ -539,12 +554,13 @@ public class CodecImpl implements Codec {
      * name, and neither side sees the other's type arguments.
      */
     static String parameterTypes(MethodInfo methodInfo) {
-        return methodInfo.parameters().stream().map(p -> {
-            ParameterizedType pt = p.parameterizedType();
-            String name = pt.typeInfo() != null ? pt.typeInfo().fullyQualifiedName()
-                    : pt.typeParameter() != null ? pt.typeParameter().simpleName() : "?";
-            return name + "[]".repeat(pt.arrays());
-        }).collect(Collectors.joining(","));
+        return methodInfo.parameters().stream().map(p -> typeName(p.parameterizedType())).collect(Collectors.joining(","));
+    }
+
+    private static String typeName(ParameterizedType pt) {
+        String name = pt.typeInfo() != null ? pt.typeInfo().fullyQualifiedName()
+                : pt.typeParameter() != null ? pt.typeParameter().simpleName() : "?";
+        return name + "[]".repeat(pt.arrays());
     }
 
     /**
@@ -554,10 +570,17 @@ public class CodecImpl implements Codec {
      * the DECODER's view, and the encoder cannot know it: `kotlin.collections.MapsKt__MapsKt.mapOf` is one method
      * in the bytecode the archive is built from, and two in the Kotlin front end's model of the same class. Writing
      * the types only when the encoder sees an overload is therefore exactly wrong for the case that needs them.
+     * <p>
+     * The return type too, for a method that shares its name and these types with another one of its type: the Kotlin
+     * stdlib's {@code minOrThrow(Iterable)} exists for Double, for Float and generic. Without it, a stale index gave the
+     * values of all three to the first. Both sides see such a pair, the class file having both.
      */
-    private static String methodToken(String index, MethodInfo methodInfo) {
+    private static String methodToken(String index, MethodInfo methodInfo, TypeAndSorted typeAndSorted) {
         String parameters = parameterTypes(methodInfo);
-        return parameters.isEmpty() ? index : index + "," + parameters;
+        boolean shared = !methodInfo.isConstructor() && typeAndSorted.sortedMethods().stream().anyMatch(mi ->
+                mi != methodInfo && mi.name().equals(methodInfo.name()) && parameterTypes(mi).equals(parameters));
+        String types = shared ? parameters + ":" + typeName(methodInfo.returnType()) : parameters;
+        return types.isEmpty() ? index : index + "," + types;
     }
 
     private ParameterInfo decodeParameterInfo(MethodInfo methodInfo, String nameIndex) {
@@ -849,10 +872,10 @@ public class CodecImpl implements Codec {
             // index without them
             if (methodInfo.isConstructor()) {
                 return "C" + MethodInfo.CONSTRUCTOR_NAME + "("
-                       + methodToken(index, methodInfo) + ")";
+                       + methodToken(index, methodInfo, context.currentType()) + ")";
             }
             return "M" + methodInfo.name() + "("
-                   + methodToken(index, methodInfo) + ")";
+                   + methodToken(index, methodInfo, context.currentType()) + ")";
         }
         if (info instanceof FieldInfo fieldInfo) {
             if (context.currentType().typeInfo() == fieldInfo.owner()) {
@@ -908,10 +931,10 @@ public class CodecImpl implements Codec {
                 prev = encodeInfoOutOfContextStream(context, typeAndSorted, methodInfo.typeInfo());
                 if (methodInfo.isConstructor()) {
                     s = "C" + MethodInfo.CONSTRUCTOR_NAME + "("
-                        + methodToken("" + typeAndSorted.constructorIndex(methodInfo), methodInfo) + ")";
+                        + methodToken("" + typeAndSorted.constructorIndex(methodInfo), methodInfo, typeAndSorted) + ")";
                 } else {
                     s = "M" + methodInfo.name() + "("
-                        + methodToken("" + typeAndSorted.methodIndex(methodInfo), methodInfo) + ")";
+                        + methodToken("" + typeAndSorted.methodIndex(methodInfo), methodInfo, typeAndSorted) + ")";
                 }
             }
             case FieldInfo fieldInfo -> {
