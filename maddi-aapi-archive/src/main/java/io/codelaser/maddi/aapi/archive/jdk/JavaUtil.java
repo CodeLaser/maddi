@@ -972,7 +972,7 @@ public class JavaUtil {
         @Fresh static boolean [] copyOf(/*@Independent[M]*/ @NotNull @NotModified boolean [] original, int newLength) { return null; }
 
         //@Independent[O] @NotModified[T]
-        @Fresh @NotNull(nullableArguments = 0) static <T> T [] copyOfRange(/*@Independent[M]*/ @NotNull(nullableArguments = 0) @NotModified T [] original, int from, int to) { return null; }
+        @Fresh @NotNull(nullableArguments = 0) static <T> T [] copyOfRange(@NotNull(nullableArguments = 0) @Independent(hcReturnValue = true) @NotModified T [] original, int from, int to) { return null; }
 
         //@Independent[O] @NotModified[T]
         @Fresh @NotNull(nullableArguments = 0) static <T, U> T [] copyOfRange(
@@ -1728,19 +1728,19 @@ public class JavaUtil {
             /*@Independent[M]*/ @NotNull @NotModified List<? extends T> src) { }
 
         //@Immutable(hc=true)[T] @Independent[O] @NotModified[T]
-        static <T extends Comparable<? super T>> T min(/*@Independent[M]*/ @NotNull @NotModified Collection<? extends T> coll) { return null; }
+        static <T extends Comparable<? super T>> T min(@Independent(hcReturnValue = true) @NotNull @NotModified Collection<? extends T> coll) { return null; }
 
         //@Independent[O] @NotModified[T]
         static <T> T min(
-            /*@Independent[M]*/ @NotNull @NotModified Collection<? extends T> coll,
+            @Independent(hcReturnValue = true) @NotNull @NotModified Collection<? extends T> coll,
             /*@Immutable(hc=true)[T] @Independent[M] @NotModified[T]*/ @Nullable Comparator<? super T> comp) { return null; }
 
         //@Immutable(hc=true)[T] @Independent[O] @NotModified[T]
-        static <T extends Comparable<? super T>> T max(/*@Independent[M]*/ @NotNull @NotModified Collection<? extends T> coll) { return null; }
+        static <T extends Comparable<? super T>> T max(@Independent(hcReturnValue = true) @NotNull @NotModified Collection<? extends T> coll) { return null; }
 
         //@Independent[O] @NotModified[T]
         static <T> T max(
-            /*@Independent[M]*/ @NotNull @NotModified Collection<? extends T> coll,
+            @Independent(hcReturnValue = true) @NotNull @NotModified Collection<? extends T> coll,
             /*@Immutable(hc=true)[T] @Independent[M] @NotModified[T]*/ @Nullable Comparator<? super T> comp) { return null; }
 
         //@NotModified[T]
