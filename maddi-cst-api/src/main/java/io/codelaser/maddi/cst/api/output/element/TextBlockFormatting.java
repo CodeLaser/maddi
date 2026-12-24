@@ -19,7 +19,11 @@ package io.codelaser.maddi.cst.api.output.element;
 
 import java.util.Set;
 
+import io.codelaser.maddi.annotation.Independent;
+
 public interface TextBlockFormatting {
+    // TRUSTED LEAF, as ParameterizedType.parameters(): Set.copyOf-backed in TextBlockFormattingImpl's constructor
+    @Independent(hc = true)
     Set<Integer> lineBreaks();
 
     boolean optOutWhiteSpaceStripping();

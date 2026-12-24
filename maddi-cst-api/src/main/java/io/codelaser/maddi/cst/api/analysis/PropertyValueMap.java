@@ -57,7 +57,7 @@ public interface PropertyValueMap {
 
     /**
      * As getOrNull, for a caller that uses only {@code view.apply(value)} of the result (null when absent): a link
-     * cache treats the read as unchanged while that view is. {@code view} must be a constant.
+     * cache treats the read as unchanged while that view is. {@code view} must be a constant, and only read the value.
      */
     default <V extends Value> V getOrNullAs(Property property, Class<? extends V> clazz,
                                             java.util.function.Function<Object, Object> view) {

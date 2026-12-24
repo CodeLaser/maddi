@@ -26,6 +26,10 @@ public record TextBlockFormattingImpl(Set<Integer> lineBreaks,
                                       boolean optOutWhiteSpaceStripping,
                                       boolean trailingClosingQuotes) implements TextBlockFormatting {
 
+    public TextBlockFormattingImpl {
+        lineBreaks = Set.copyOf(lineBreaks);
+    }
+
     public static class Builder implements TextBlockFormatting.Builder {
         private final Set<Integer> lineBreaks = new HashSet<>();
         private boolean optOutWhiteSpaceStripping;
@@ -51,7 +55,7 @@ public record TextBlockFormattingImpl(Set<Integer> lineBreaks,
 
         @Override
         public TextBlockFormatting build() {
-            return new TextBlockFormattingImpl(Set.copyOf(lineBreaks), optOutWhiteSpaceStripping, trailingClosingQuotes);
+            return new TextBlockFormattingImpl(lineBreaks, optOutWhiteSpaceStripping, trailingClosingQuotes);
         }
     }
 }

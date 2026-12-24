@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import io.codelaser.maddi.annotation.rare.IgnoreModifications;
 import io.codelaser.maddi.cst.api.analysis.Property;
 import io.codelaser.maddi.cst.api.analysis.Value;
 
@@ -112,10 +113,10 @@ public final class AnalysisAccessRecorder {
      constants, their results few, so a recording holds no more than a reference per slot. A raw read of the same
      slot in the same computation replaces it with the value (raw reads decide).
      */
-    public record Viewed(Function<Object, Object> view, Object seen) {
+    public record Viewed(@IgnoreModifications Function<Object, Object> view, Object seen) {
         private static final Map<Viewed, Viewed> CANONICAL = new java.util.concurrent.ConcurrentHashMap<>();
 
-        static Viewed of(Function<Object, Object> view, Object value) {
+        static Viewed of(@IgnoreModifications Function<Object, Object> view, Object value) {
             Viewed v = new Viewed(view, view.apply(value));
             Viewed c = CANONICAL.putIfAbsent(v, v);
             return c == null ? v : c;
@@ -340,7 +341,7 @@ public final class AnalysisAccessRecorder {
             }
         }
 
-        private void readAs(Slot slot, Object value, Function<Object, Object> view) {
+        private void readAs(Slot slot, Object value, @IgnoreModifications Function<Object, Object> view) {
             if (writes.containsKey(slot)) return;
             Object before = reads.putIfAbsent(slot, Viewed.of(view, value));
             if (before != null && !(before instanceof Viewed) && !same(slot.owner, slot.key, value == null ? ABSENT : value, before)
@@ -452,9 +453,10 @@ public final class AnalysisAccessRecorder {
 
     /**
      * A read of which the computation uses only {@code view.apply(value)} (value null when absent): the slot counts
-     * as unchanged while the view of its value is. {@code view} must be a constant: recordings keep it.
+     * as unchanged while the view of its value is. {@code view} must be a constant: recordings keep it. It must only
+     * read the value: that is what its {@code @IgnoreModifications} rests on.
      */
-    public static void readAs(Owner owner, Object key, Object value, Function<Object, Object> view) {
+    public static void readAs(Owner owner, Object key, Object value, @IgnoreModifications Function<Object, Object> view) {
         Recording r = CURRENT.get();
         if (r == null) return;
         if (READ_SITE_TRACE != null && READ_SITE_TRACE.contains(keyName(key))) {

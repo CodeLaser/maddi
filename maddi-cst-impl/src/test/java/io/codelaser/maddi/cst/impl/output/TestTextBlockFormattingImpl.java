@@ -19,6 +19,9 @@ package io.codelaser.maddi.cst.impl.output;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -78,5 +81,14 @@ public class TestTextBlockFormattingImpl {
     @Test
     public void test5() {
         assertEquals("abc\n\ndef\n\nghi\n", s5);
+    }
+
+    @DisplayName("the line breaks are the record's own: a later change of the argument does not reach them")
+    @Test
+    public void lineBreaksAreCopied() {
+        Set<Integer> lineBreaks = new HashSet<>(Set.of(3));
+        TextBlockFormattingImpl formatting = new TextBlockFormattingImpl(lineBreaks, false, false);
+        lineBreaks.add(14);
+        assertEquals(Set.of(3), formatting.lineBreaks());
     }
 }
