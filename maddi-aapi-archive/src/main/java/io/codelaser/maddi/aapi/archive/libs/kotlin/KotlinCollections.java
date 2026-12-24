@@ -1191,6 +1191,11 @@ public class KotlinCollections {
         }
 
         @Independent(hc = true)
+        static <T> T lastOrNull(@NotModified T[] receiver, Function1<? super T, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
         static <T> T singleOrNull(@NotModified T[] receiver) {
             return null;
         }
@@ -1465,6 +1470,1713 @@ public class KotlinCollections {
         static <T> Sequence<T> asSequence(@NotModified T[] receiver) {
             return null;
         }
+
+        /*
+        The primitive arrays' overloads of the functions above (CodeLaser/maddi-mod#308): the array is read and never
+        written. associateWith is @InlineOnly for them, mapNotNull does not exist, and contains and indexOf are
+        hidden for float[] and double[].
+        */
+        @Independent(hc = true)
+        @NotNull
+        static List<Boolean> filter(@NotModified boolean[] receiver, Function1<? super Boolean, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Boolean> filterNot(@NotModified boolean[] receiver,
+                                       Function1<? super Boolean, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Boolean> filterIndexed(@NotModified boolean[] receiver,
+                                           Function2<? super Integer, ? super Boolean, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Boolean> takeWhile(@NotModified boolean[] receiver,
+                                       Function1<? super Boolean, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Boolean> takeLastWhile(@NotModified boolean[] receiver,
+                                           Function1<? super Boolean, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Boolean> drop(@NotModified boolean[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Boolean> dropLast(@NotModified boolean[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Boolean> distinct(@NotModified boolean[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Boolean> toList(@NotModified boolean[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Boolean> toMutableList(@NotModified boolean[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Set<Boolean> toSet(@NotModified boolean[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static HashSet<Boolean> toHashSet(@NotModified boolean[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Pair<List<Boolean>, List<Boolean>> partition(@NotModified boolean[] receiver,
+                                                            Function1<? super Boolean, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> flatMap(@NotModified boolean[] receiver,
+                                   Function1<? super Boolean, ? extends Iterable<? extends R>> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K> Map<K, List<Boolean>> groupBy(@NotModified boolean[] receiver,
+                                                 Function1<? super Boolean, ? extends K> keySelector) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K, V> Map<K, List<V>> groupBy(@NotModified boolean[] receiver,
+                                              Function1<? super Boolean, ? extends K> keySelector,
+                                              Function1<? super Boolean, ? extends V> valueTransform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<Pair<Boolean, R>> zip(@NotModified boolean[] receiver, @NotModified R[] other) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Pair<Boolean, Boolean>> zip(@NotModified boolean[] receiver, @NotModified boolean[] other) {
+            return null;
+        }
+
+        static boolean first(@NotModified boolean[] receiver) {
+            return false;
+        }
+
+        static boolean first(@NotModified boolean[] receiver, Function1<? super Boolean, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean last(@NotModified boolean[] receiver) {
+            return false;
+        }
+
+        static Boolean firstOrNull(@NotModified boolean[] receiver) {
+            return null;
+        }
+
+        static Boolean firstOrNull(@NotModified boolean[] receiver, Function1<? super Boolean, Boolean> predicate) {
+            return null;
+        }
+
+        static Boolean lastOrNull(@NotModified boolean[] receiver) {
+            return null;
+        }
+
+        static Boolean lastOrNull(@NotModified boolean[] receiver, Function1<? super Boolean, Boolean> predicate) {
+            return null;
+        }
+
+        static Boolean singleOrNull(@NotModified boolean[] receiver) {
+            return null;
+        }
+
+        static Boolean singleOrNull(@NotModified boolean[] receiver, Function1<? super Boolean, Boolean> predicate) {
+            return null;
+        }
+
+        static Boolean getOrNull(@NotModified boolean[] receiver, int index) {
+            return null;
+        }
+
+        static boolean contains(@NotModified boolean[] receiver, boolean element) {
+            return false;
+        }
+
+        static int indexOf(@NotModified boolean[] receiver, boolean element) {
+            return 0;
+        }
+
+        static boolean any(@NotModified boolean[] receiver) {
+            return false;
+        }
+
+        static boolean any(@NotModified boolean[] receiver, Function1<? super Boolean, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean all(@NotModified boolean[] receiver, Function1<? super Boolean, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean none(@NotModified boolean[] receiver) {
+            return false;
+        }
+
+        static boolean none(@NotModified boolean[] receiver, Function1<? super Boolean, Boolean> predicate) {
+            return false;
+        }
+
+        static void forEach(@NotModified boolean[] receiver, Function1<? super Boolean, Unit> action) {
+        }
+
+        static void forEachIndexed(@NotModified boolean[] receiver,
+                                   Function2<? super Integer, ? super Boolean, Unit> action) {
+        }
+
+        static boolean reduce(@NotModified boolean[] receiver,
+                              Function2<? super Boolean, ? super Boolean, Boolean> operation) {
+            return false;
+        }
+
+        @NotNull
+        static IntRange getIndices(@NotModified boolean[] receiver) {
+            return null;
+        }
+
+        @NotNull
+        static Sequence<Boolean> asSequence(@NotModified boolean[] receiver) {
+            return null;
+        }
+
+        static <C extends Collection<? super Boolean>> C toCollection(@NotModified boolean[] receiver,
+                                                                      @Modified C destination) {
+            return null;
+        }
+
+        static <A extends Appendable> A joinTo(@NotModified boolean[] receiver, @Modified A buffer,
+                                               @NotModified CharSequence separator, @NotModified CharSequence prefix,
+                                               @NotModified CharSequence postfix, int limit,
+                                               @NotModified CharSequence truncated,
+                                               Function1<? super Boolean, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Byte> filter(@NotModified byte[] receiver, Function1<? super Byte, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Byte> filterNot(@NotModified byte[] receiver, Function1<? super Byte, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Byte> filterIndexed(@NotModified byte[] receiver,
+                                        Function2<? super Integer, ? super Byte, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Byte> takeWhile(@NotModified byte[] receiver, Function1<? super Byte, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Byte> takeLastWhile(@NotModified byte[] receiver, Function1<? super Byte, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Byte> drop(@NotModified byte[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Byte> dropLast(@NotModified byte[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Byte> distinct(@NotModified byte[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Byte> toList(@NotModified byte[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Byte> toMutableList(@NotModified byte[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Set<Byte> toSet(@NotModified byte[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static HashSet<Byte> toHashSet(@NotModified byte[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Pair<List<Byte>, List<Byte>> partition(@NotModified byte[] receiver,
+                                                      Function1<? super Byte, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> flatMap(@NotModified byte[] receiver,
+                                   Function1<? super Byte, ? extends Iterable<? extends R>> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K> Map<K, List<Byte>> groupBy(@NotModified byte[] receiver,
+                                              Function1<? super Byte, ? extends K> keySelector) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K, V> Map<K, List<V>> groupBy(@NotModified byte[] receiver,
+                                              Function1<? super Byte, ? extends K> keySelector,
+                                              Function1<? super Byte, ? extends V> valueTransform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<Pair<Byte, R>> zip(@NotModified byte[] receiver, @NotModified R[] other) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Pair<Byte, Byte>> zip(@NotModified byte[] receiver, @NotModified byte[] other) {
+            return null;
+        }
+
+        static byte first(@NotModified byte[] receiver) {
+            return 0;
+        }
+
+        static byte first(@NotModified byte[] receiver, Function1<? super Byte, Boolean> predicate) {
+            return 0;
+        }
+
+        static byte last(@NotModified byte[] receiver) {
+            return 0;
+        }
+
+        static Byte firstOrNull(@NotModified byte[] receiver) {
+            return null;
+        }
+
+        static Byte firstOrNull(@NotModified byte[] receiver, Function1<? super Byte, Boolean> predicate) {
+            return null;
+        }
+
+        static Byte lastOrNull(@NotModified byte[] receiver) {
+            return null;
+        }
+
+        static Byte lastOrNull(@NotModified byte[] receiver, Function1<? super Byte, Boolean> predicate) {
+            return null;
+        }
+
+        static Byte singleOrNull(@NotModified byte[] receiver) {
+            return null;
+        }
+
+        static Byte singleOrNull(@NotModified byte[] receiver, Function1<? super Byte, Boolean> predicate) {
+            return null;
+        }
+
+        static Byte getOrNull(@NotModified byte[] receiver, int index) {
+            return null;
+        }
+
+        static boolean contains(@NotModified byte[] receiver, byte element) {
+            return false;
+        }
+
+        static int indexOf(@NotModified byte[] receiver, byte element) {
+            return 0;
+        }
+
+        static boolean any(@NotModified byte[] receiver) {
+            return false;
+        }
+
+        static boolean any(@NotModified byte[] receiver, Function1<? super Byte, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean all(@NotModified byte[] receiver, Function1<? super Byte, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean none(@NotModified byte[] receiver) {
+            return false;
+        }
+
+        static boolean none(@NotModified byte[] receiver, Function1<? super Byte, Boolean> predicate) {
+            return false;
+        }
+
+        static void forEach(@NotModified byte[] receiver, Function1<? super Byte, Unit> action) {
+        }
+
+        static void forEachIndexed(@NotModified byte[] receiver,
+                                   Function2<? super Integer, ? super Byte, Unit> action) {
+        }
+
+        static byte reduce(@NotModified byte[] receiver, Function2<? super Byte, ? super Byte, Byte> operation) {
+            return 0;
+        }
+
+        @NotNull
+        static IntRange getIndices(@NotModified byte[] receiver) {
+            return null;
+        }
+
+        @NotNull
+        static Sequence<Byte> asSequence(@NotModified byte[] receiver) {
+            return null;
+        }
+
+        static <C extends Collection<? super Byte>> C toCollection(@NotModified byte[] receiver,
+                                                                   @Modified C destination) {
+            return null;
+        }
+
+        static <A extends Appendable> A joinTo(@NotModified byte[] receiver, @Modified A buffer,
+                                               @NotModified CharSequence separator, @NotModified CharSequence prefix,
+                                               @NotModified CharSequence postfix, int limit,
+                                               @NotModified CharSequence truncated,
+                                               Function1<? super Byte, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Character> filter(@NotModified char[] receiver, Function1<? super Character, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Character> filterNot(@NotModified char[] receiver,
+                                         Function1<? super Character, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Character> filterIndexed(@NotModified char[] receiver,
+                                             Function2<? super Integer, ? super Character, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Character> takeWhile(@NotModified char[] receiver,
+                                         Function1<? super Character, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Character> takeLastWhile(@NotModified char[] receiver,
+                                             Function1<? super Character, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Character> dropLast(@NotModified char[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Character> distinct(@NotModified char[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Character> toList(@NotModified char[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Character> toMutableList(@NotModified char[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Set<Character> toSet(@NotModified char[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static HashSet<Character> toHashSet(@NotModified char[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Pair<List<Character>, List<Character>> partition(@NotModified char[] receiver,
+                                                                Function1<? super Character, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> flatMap(@NotModified char[] receiver,
+                                   Function1<? super Character, ? extends Iterable<? extends R>> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K> Map<K, List<Character>> groupBy(@NotModified char[] receiver,
+                                                   Function1<? super Character, ? extends K> keySelector) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K, V> Map<K, List<V>> groupBy(@NotModified char[] receiver,
+                                              Function1<? super Character, ? extends K> keySelector,
+                                              Function1<? super Character, ? extends V> valueTransform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<Pair<Character, R>> zip(@NotModified char[] receiver, @NotModified R[] other) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Pair<Character, Character>> zip(@NotModified char[] receiver, @NotModified char[] other) {
+            return null;
+        }
+
+        static char first(@NotModified char[] receiver) {
+            return 0;
+        }
+
+        static char first(@NotModified char[] receiver, Function1<? super Character, Boolean> predicate) {
+            return 0;
+        }
+
+        static char last(@NotModified char[] receiver) {
+            return 0;
+        }
+
+        static Character firstOrNull(@NotModified char[] receiver) {
+            return null;
+        }
+
+        static Character firstOrNull(@NotModified char[] receiver, Function1<? super Character, Boolean> predicate) {
+            return null;
+        }
+
+        static Character lastOrNull(@NotModified char[] receiver) {
+            return null;
+        }
+
+        static Character lastOrNull(@NotModified char[] receiver, Function1<? super Character, Boolean> predicate) {
+            return null;
+        }
+
+        static Character singleOrNull(@NotModified char[] receiver) {
+            return null;
+        }
+
+        static Character singleOrNull(@NotModified char[] receiver, Function1<? super Character, Boolean> predicate) {
+            return null;
+        }
+
+        static Character getOrNull(@NotModified char[] receiver, int index) {
+            return null;
+        }
+
+        static boolean contains(@NotModified char[] receiver, char element) {
+            return false;
+        }
+
+        static int indexOf(@NotModified char[] receiver, char element) {
+            return 0;
+        }
+
+        static boolean any(@NotModified char[] receiver) {
+            return false;
+        }
+
+        static boolean any(@NotModified char[] receiver, Function1<? super Character, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean all(@NotModified char[] receiver, Function1<? super Character, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean none(@NotModified char[] receiver) {
+            return false;
+        }
+
+        static boolean none(@NotModified char[] receiver, Function1<? super Character, Boolean> predicate) {
+            return false;
+        }
+
+        static void forEach(@NotModified char[] receiver, Function1<? super Character, Unit> action) {
+        }
+
+        static void forEachIndexed(@NotModified char[] receiver,
+                                   Function2<? super Integer, ? super Character, Unit> action) {
+        }
+
+        static char reduce(@NotModified char[] receiver,
+                           Function2<? super Character, ? super Character, Character> operation) {
+            return 0;
+        }
+
+        @NotNull
+        static IntRange getIndices(@NotModified char[] receiver) {
+            return null;
+        }
+
+        @NotNull
+        static Sequence<Character> asSequence(@NotModified char[] receiver) {
+            return null;
+        }
+
+        static <C extends Collection<? super Character>> C toCollection(@NotModified char[] receiver,
+                                                                        @Modified C destination) {
+            return null;
+        }
+
+        static <A extends Appendable> A joinTo(@NotModified char[] receiver, @Modified A buffer,
+                                               @NotModified CharSequence separator, @NotModified CharSequence prefix,
+                                               @NotModified CharSequence postfix, int limit,
+                                               @NotModified CharSequence truncated,
+                                               Function1<? super Character, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Short> filter(@NotModified short[] receiver, Function1<? super Short, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Short> filterNot(@NotModified short[] receiver, Function1<? super Short, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Short> filterIndexed(@NotModified short[] receiver,
+                                         Function2<? super Integer, ? super Short, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Short> takeWhile(@NotModified short[] receiver, Function1<? super Short, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Short> takeLastWhile(@NotModified short[] receiver, Function1<? super Short, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Short> drop(@NotModified short[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Short> dropLast(@NotModified short[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Short> distinct(@NotModified short[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Short> toList(@NotModified short[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Short> toMutableList(@NotModified short[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Set<Short> toSet(@NotModified short[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static HashSet<Short> toHashSet(@NotModified short[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Pair<List<Short>, List<Short>> partition(@NotModified short[] receiver,
+                                                        Function1<? super Short, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> flatMap(@NotModified short[] receiver,
+                                   Function1<? super Short, ? extends Iterable<? extends R>> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K> Map<K, List<Short>> groupBy(@NotModified short[] receiver,
+                                               Function1<? super Short, ? extends K> keySelector) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K, V> Map<K, List<V>> groupBy(@NotModified short[] receiver,
+                                              Function1<? super Short, ? extends K> keySelector,
+                                              Function1<? super Short, ? extends V> valueTransform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<Pair<Short, R>> zip(@NotModified short[] receiver, @NotModified R[] other) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Pair<Short, Short>> zip(@NotModified short[] receiver, @NotModified short[] other) {
+            return null;
+        }
+
+        static short first(@NotModified short[] receiver) {
+            return 0;
+        }
+
+        static short first(@NotModified short[] receiver, Function1<? super Short, Boolean> predicate) {
+            return 0;
+        }
+
+        static short last(@NotModified short[] receiver) {
+            return 0;
+        }
+
+        static Short firstOrNull(@NotModified short[] receiver) {
+            return null;
+        }
+
+        static Short firstOrNull(@NotModified short[] receiver, Function1<? super Short, Boolean> predicate) {
+            return null;
+        }
+
+        static Short lastOrNull(@NotModified short[] receiver) {
+            return null;
+        }
+
+        static Short lastOrNull(@NotModified short[] receiver, Function1<? super Short, Boolean> predicate) {
+            return null;
+        }
+
+        static Short singleOrNull(@NotModified short[] receiver) {
+            return null;
+        }
+
+        static Short singleOrNull(@NotModified short[] receiver, Function1<? super Short, Boolean> predicate) {
+            return null;
+        }
+
+        static Short getOrNull(@NotModified short[] receiver, int index) {
+            return null;
+        }
+
+        static boolean contains(@NotModified short[] receiver, short element) {
+            return false;
+        }
+
+        static int indexOf(@NotModified short[] receiver, short element) {
+            return 0;
+        }
+
+        static boolean any(@NotModified short[] receiver) {
+            return false;
+        }
+
+        static boolean any(@NotModified short[] receiver, Function1<? super Short, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean all(@NotModified short[] receiver, Function1<? super Short, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean none(@NotModified short[] receiver) {
+            return false;
+        }
+
+        static boolean none(@NotModified short[] receiver, Function1<? super Short, Boolean> predicate) {
+            return false;
+        }
+
+        static void forEach(@NotModified short[] receiver, Function1<? super Short, Unit> action) {
+        }
+
+        static void forEachIndexed(@NotModified short[] receiver,
+                                   Function2<? super Integer, ? super Short, Unit> action) {
+        }
+
+        static short reduce(@NotModified short[] receiver, Function2<? super Short, ? super Short, Short> operation) {
+            return 0;
+        }
+
+        @NotNull
+        static IntRange getIndices(@NotModified short[] receiver) {
+            return null;
+        }
+
+        @NotNull
+        static Sequence<Short> asSequence(@NotModified short[] receiver) {
+            return null;
+        }
+
+        static <C extends Collection<? super Short>> C toCollection(@NotModified short[] receiver,
+                                                                    @Modified C destination) {
+            return null;
+        }
+
+        static <A extends Appendable> A joinTo(@NotModified short[] receiver, @Modified A buffer,
+                                               @NotModified CharSequence separator, @NotModified CharSequence prefix,
+                                               @NotModified CharSequence postfix, int limit,
+                                               @NotModified CharSequence truncated,
+                                               Function1<? super Short, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Integer> filter(@NotModified int[] receiver, Function1<? super Integer, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Integer> filterNot(@NotModified int[] receiver, Function1<? super Integer, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Integer> filterIndexed(@NotModified int[] receiver,
+                                           Function2<? super Integer, ? super Integer, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Integer> takeWhile(@NotModified int[] receiver, Function1<? super Integer, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Integer> takeLastWhile(@NotModified int[] receiver,
+                                           Function1<? super Integer, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Integer> drop(@NotModified int[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Integer> distinct(@NotModified int[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Integer> toList(@NotModified int[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Integer> toMutableList(@NotModified int[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Set<Integer> toSet(@NotModified int[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static HashSet<Integer> toHashSet(@NotModified int[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Pair<List<Integer>, List<Integer>> partition(@NotModified int[] receiver,
+                                                            Function1<? super Integer, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> flatMap(@NotModified int[] receiver,
+                                   Function1<? super Integer, ? extends Iterable<? extends R>> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K> Map<K, List<Integer>> groupBy(@NotModified int[] receiver,
+                                                 Function1<? super Integer, ? extends K> keySelector) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K, V> Map<K, List<V>> groupBy(@NotModified int[] receiver,
+                                              Function1<? super Integer, ? extends K> keySelector,
+                                              Function1<? super Integer, ? extends V> valueTransform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<Pair<Integer, R>> zip(@NotModified int[] receiver, @NotModified R[] other) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Pair<Integer, Integer>> zip(@NotModified int[] receiver, @NotModified int[] other) {
+            return null;
+        }
+
+        static int first(@NotModified int[] receiver) {
+            return 0;
+        }
+
+        static int first(@NotModified int[] receiver, Function1<? super Integer, Boolean> predicate) {
+            return 0;
+        }
+
+        static int last(@NotModified int[] receiver) {
+            return 0;
+        }
+
+        static Integer firstOrNull(@NotModified int[] receiver) {
+            return null;
+        }
+
+        static Integer firstOrNull(@NotModified int[] receiver, Function1<? super Integer, Boolean> predicate) {
+            return null;
+        }
+
+        static Integer lastOrNull(@NotModified int[] receiver) {
+            return null;
+        }
+
+        static Integer lastOrNull(@NotModified int[] receiver, Function1<? super Integer, Boolean> predicate) {
+            return null;
+        }
+
+        static Integer singleOrNull(@NotModified int[] receiver) {
+            return null;
+        }
+
+        static Integer singleOrNull(@NotModified int[] receiver, Function1<? super Integer, Boolean> predicate) {
+            return null;
+        }
+
+        static Integer getOrNull(@NotModified int[] receiver, int index) {
+            return null;
+        }
+
+        static boolean contains(@NotModified int[] receiver, int element) {
+            return false;
+        }
+
+        static int indexOf(@NotModified int[] receiver, int element) {
+            return 0;
+        }
+
+        static boolean any(@NotModified int[] receiver) {
+            return false;
+        }
+
+        static boolean any(@NotModified int[] receiver, Function1<? super Integer, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean all(@NotModified int[] receiver, Function1<? super Integer, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean none(@NotModified int[] receiver) {
+            return false;
+        }
+
+        static boolean none(@NotModified int[] receiver, Function1<? super Integer, Boolean> predicate) {
+            return false;
+        }
+
+        static void forEach(@NotModified int[] receiver, Function1<? super Integer, Unit> action) {
+        }
+
+        static void forEachIndexed(@NotModified int[] receiver,
+                                   Function2<? super Integer, ? super Integer, Unit> action) {
+        }
+
+        @NotNull
+        static Sequence<Integer> asSequence(@NotModified int[] receiver) {
+            return null;
+        }
+
+        static <C extends Collection<? super Integer>> C toCollection(@NotModified int[] receiver,
+                                                                      @Modified C destination) {
+            return null;
+        }
+
+        static <A extends Appendable> A joinTo(@NotModified int[] receiver, @Modified A buffer,
+                                               @NotModified CharSequence separator, @NotModified CharSequence prefix,
+                                               @NotModified CharSequence postfix, int limit,
+                                               @NotModified CharSequence truncated,
+                                               Function1<? super Integer, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Long> filter(@NotModified long[] receiver, Function1<? super Long, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Long> filterNot(@NotModified long[] receiver, Function1<? super Long, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Long> filterIndexed(@NotModified long[] receiver,
+                                        Function2<? super Integer, ? super Long, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Long> takeWhile(@NotModified long[] receiver, Function1<? super Long, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Long> takeLastWhile(@NotModified long[] receiver, Function1<? super Long, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Long> drop(@NotModified long[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Long> dropLast(@NotModified long[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Long> distinct(@NotModified long[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Long> toList(@NotModified long[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Long> toMutableList(@NotModified long[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Set<Long> toSet(@NotModified long[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static HashSet<Long> toHashSet(@NotModified long[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Pair<List<Long>, List<Long>> partition(@NotModified long[] receiver,
+                                                      Function1<? super Long, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> flatMap(@NotModified long[] receiver,
+                                   Function1<? super Long, ? extends Iterable<? extends R>> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K> Map<K, List<Long>> groupBy(@NotModified long[] receiver,
+                                              Function1<? super Long, ? extends K> keySelector) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K, V> Map<K, List<V>> groupBy(@NotModified long[] receiver,
+                                              Function1<? super Long, ? extends K> keySelector,
+                                              Function1<? super Long, ? extends V> valueTransform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<Pair<Long, R>> zip(@NotModified long[] receiver, @NotModified R[] other) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Pair<Long, Long>> zip(@NotModified long[] receiver, @NotModified long[] other) {
+            return null;
+        }
+
+        static long first(@NotModified long[] receiver) {
+            return 0;
+        }
+
+        static long first(@NotModified long[] receiver, Function1<? super Long, Boolean> predicate) {
+            return 0;
+        }
+
+        static long last(@NotModified long[] receiver) {
+            return 0;
+        }
+
+        static Long firstOrNull(@NotModified long[] receiver) {
+            return null;
+        }
+
+        static Long firstOrNull(@NotModified long[] receiver, Function1<? super Long, Boolean> predicate) {
+            return null;
+        }
+
+        static Long lastOrNull(@NotModified long[] receiver) {
+            return null;
+        }
+
+        static Long lastOrNull(@NotModified long[] receiver, Function1<? super Long, Boolean> predicate) {
+            return null;
+        }
+
+        static Long singleOrNull(@NotModified long[] receiver) {
+            return null;
+        }
+
+        static Long singleOrNull(@NotModified long[] receiver, Function1<? super Long, Boolean> predicate) {
+            return null;
+        }
+
+        static Long getOrNull(@NotModified long[] receiver, int index) {
+            return null;
+        }
+
+        static boolean contains(@NotModified long[] receiver, long element) {
+            return false;
+        }
+
+        static int indexOf(@NotModified long[] receiver, long element) {
+            return 0;
+        }
+
+        static boolean any(@NotModified long[] receiver) {
+            return false;
+        }
+
+        static boolean any(@NotModified long[] receiver, Function1<? super Long, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean all(@NotModified long[] receiver, Function1<? super Long, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean none(@NotModified long[] receiver) {
+            return false;
+        }
+
+        static boolean none(@NotModified long[] receiver, Function1<? super Long, Boolean> predicate) {
+            return false;
+        }
+
+        static void forEach(@NotModified long[] receiver, Function1<? super Long, Unit> action) {
+        }
+
+        static void forEachIndexed(@NotModified long[] receiver,
+                                   Function2<? super Integer, ? super Long, Unit> action) {
+        }
+
+        static long reduce(@NotModified long[] receiver, Function2<? super Long, ? super Long, Long> operation) {
+            return 0;
+        }
+
+        @NotNull
+        static IntRange getIndices(@NotModified long[] receiver) {
+            return null;
+        }
+
+        @NotNull
+        static Sequence<Long> asSequence(@NotModified long[] receiver) {
+            return null;
+        }
+
+        static <C extends Collection<? super Long>> C toCollection(@NotModified long[] receiver,
+                                                                   @Modified C destination) {
+            return null;
+        }
+
+        static <A extends Appendable> A joinTo(@NotModified long[] receiver, @Modified A buffer,
+                                               @NotModified CharSequence separator, @NotModified CharSequence prefix,
+                                               @NotModified CharSequence postfix, int limit,
+                                               @NotModified CharSequence truncated,
+                                               Function1<? super Long, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Float> filter(@NotModified float[] receiver, Function1<? super Float, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Float> filterNot(@NotModified float[] receiver, Function1<? super Float, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Float> filterIndexed(@NotModified float[] receiver,
+                                         Function2<? super Integer, ? super Float, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Float> takeWhile(@NotModified float[] receiver, Function1<? super Float, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Float> takeLastWhile(@NotModified float[] receiver, Function1<? super Float, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Float> drop(@NotModified float[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Float> dropLast(@NotModified float[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Float> distinct(@NotModified float[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Float> toList(@NotModified float[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Float> toMutableList(@NotModified float[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Set<Float> toSet(@NotModified float[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static HashSet<Float> toHashSet(@NotModified float[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Pair<List<Float>, List<Float>> partition(@NotModified float[] receiver,
+                                                        Function1<? super Float, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> flatMap(@NotModified float[] receiver,
+                                   Function1<? super Float, ? extends Iterable<? extends R>> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K> Map<K, List<Float>> groupBy(@NotModified float[] receiver,
+                                               Function1<? super Float, ? extends K> keySelector) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K, V> Map<K, List<V>> groupBy(@NotModified float[] receiver,
+                                              Function1<? super Float, ? extends K> keySelector,
+                                              Function1<? super Float, ? extends V> valueTransform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<Pair<Float, R>> zip(@NotModified float[] receiver, @NotModified R[] other) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Pair<Float, Float>> zip(@NotModified float[] receiver, @NotModified float[] other) {
+            return null;
+        }
+
+        static float first(@NotModified float[] receiver) {
+            return 0;
+        }
+
+        static float first(@NotModified float[] receiver, Function1<? super Float, Boolean> predicate) {
+            return 0;
+        }
+
+        static float last(@NotModified float[] receiver) {
+            return 0;
+        }
+
+        static Float firstOrNull(@NotModified float[] receiver) {
+            return null;
+        }
+
+        static Float firstOrNull(@NotModified float[] receiver, Function1<? super Float, Boolean> predicate) {
+            return null;
+        }
+
+        static Float lastOrNull(@NotModified float[] receiver) {
+            return null;
+        }
+
+        static Float lastOrNull(@NotModified float[] receiver, Function1<? super Float, Boolean> predicate) {
+            return null;
+        }
+
+        static Float singleOrNull(@NotModified float[] receiver) {
+            return null;
+        }
+
+        static Float singleOrNull(@NotModified float[] receiver, Function1<? super Float, Boolean> predicate) {
+            return null;
+        }
+
+        static Float getOrNull(@NotModified float[] receiver, int index) {
+            return null;
+        }
+
+        static boolean any(@NotModified float[] receiver) {
+            return false;
+        }
+
+        static boolean any(@NotModified float[] receiver, Function1<? super Float, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean all(@NotModified float[] receiver, Function1<? super Float, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean none(@NotModified float[] receiver) {
+            return false;
+        }
+
+        static boolean none(@NotModified float[] receiver, Function1<? super Float, Boolean> predicate) {
+            return false;
+        }
+
+        static void forEach(@NotModified float[] receiver, Function1<? super Float, Unit> action) {
+        }
+
+        static void forEachIndexed(@NotModified float[] receiver,
+                                   Function2<? super Integer, ? super Float, Unit> action) {
+        }
+
+        static float reduce(@NotModified float[] receiver, Function2<? super Float, ? super Float, Float> operation) {
+            return 0;
+        }
+
+        @NotNull
+        static IntRange getIndices(@NotModified float[] receiver) {
+            return null;
+        }
+
+        @NotNull
+        static Sequence<Float> asSequence(@NotModified float[] receiver) {
+            return null;
+        }
+
+        static <C extends Collection<? super Float>> C toCollection(@NotModified float[] receiver,
+                                                                    @Modified C destination) {
+            return null;
+        }
+
+        static <A extends Appendable> A joinTo(@NotModified float[] receiver, @Modified A buffer,
+                                               @NotModified CharSequence separator, @NotModified CharSequence prefix,
+                                               @NotModified CharSequence postfix, int limit,
+                                               @NotModified CharSequence truncated,
+                                               Function1<? super Float, ? extends CharSequence> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Double> filter(@NotModified double[] receiver, Function1<? super Double, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Double> filterNot(@NotModified double[] receiver, Function1<? super Double, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Double> filterIndexed(@NotModified double[] receiver,
+                                          Function2<? super Integer, ? super Double, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Double> takeWhile(@NotModified double[] receiver, Function1<? super Double, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Double> takeLastWhile(@NotModified double[] receiver,
+                                          Function1<? super Double, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Double> drop(@NotModified double[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Double> dropLast(@NotModified double[] receiver, int n) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Double> distinct(@NotModified double[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Double> toList(@NotModified double[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Double> toMutableList(@NotModified double[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Set<Double> toSet(@NotModified double[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static HashSet<Double> toHashSet(@NotModified double[] receiver) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static Pair<List<Double>, List<Double>> partition(@NotModified double[] receiver,
+                                                          Function1<? super Double, Boolean> predicate) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<R> flatMap(@NotModified double[] receiver,
+                                   Function1<? super Double, ? extends Iterable<? extends R>> transform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K> Map<K, List<Double>> groupBy(@NotModified double[] receiver,
+                                                Function1<? super Double, ? extends K> keySelector) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <K, V> Map<K, List<V>> groupBy(@NotModified double[] receiver,
+                                              Function1<? super Double, ? extends K> keySelector,
+                                              Function1<? super Double, ? extends V> valueTransform) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static <R> List<Pair<Double, R>> zip(@NotModified double[] receiver, @NotModified R[] other) {
+            return null;
+        }
+
+        @Independent(hc = true)
+        @NotNull
+        static List<Pair<Double, Double>> zip(@NotModified double[] receiver, @NotModified double[] other) {
+            return null;
+        }
+
+        static double first(@NotModified double[] receiver) {
+            return 0;
+        }
+
+        static double first(@NotModified double[] receiver, Function1<? super Double, Boolean> predicate) {
+            return 0;
+        }
+
+        static double last(@NotModified double[] receiver) {
+            return 0;
+        }
+
+        static Double firstOrNull(@NotModified double[] receiver) {
+            return null;
+        }
+
+        static Double firstOrNull(@NotModified double[] receiver, Function1<? super Double, Boolean> predicate) {
+            return null;
+        }
+
+        static Double lastOrNull(@NotModified double[] receiver) {
+            return null;
+        }
+
+        static Double lastOrNull(@NotModified double[] receiver, Function1<? super Double, Boolean> predicate) {
+            return null;
+        }
+
+        static Double singleOrNull(@NotModified double[] receiver) {
+            return null;
+        }
+
+        static Double singleOrNull(@NotModified double[] receiver, Function1<? super Double, Boolean> predicate) {
+            return null;
+        }
+
+        static Double getOrNull(@NotModified double[] receiver, int index) {
+            return null;
+        }
+
+        static boolean any(@NotModified double[] receiver) {
+            return false;
+        }
+
+        static boolean any(@NotModified double[] receiver, Function1<? super Double, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean all(@NotModified double[] receiver, Function1<? super Double, Boolean> predicate) {
+            return false;
+        }
+
+        static boolean none(@NotModified double[] receiver) {
+            return false;
+        }
+
+        static boolean none(@NotModified double[] receiver, Function1<? super Double, Boolean> predicate) {
+            return false;
+        }
+
+        static void forEach(@NotModified double[] receiver, Function1<? super Double, Unit> action) {
+        }
+
+        static void forEachIndexed(@NotModified double[] receiver,
+                                   Function2<? super Integer, ? super Double, Unit> action) {
+        }
+
+        static double reduce(@NotModified double[] receiver,
+                             Function2<? super Double, ? super Double, Double> operation) {
+            return 0;
+        }
+
+        @NotNull
+        static IntRange getIndices(@NotModified double[] receiver) {
+            return null;
+        }
+
+        @NotNull
+        static Sequence<Double> asSequence(@NotModified double[] receiver) {
+            return null;
+        }
+
+        static <C extends Collection<? super Double>> C toCollection(@NotModified double[] receiver,
+                                                                     @Modified C destination) {
+            return null;
+        }
+
+        static <A extends Appendable> A joinTo(@NotModified double[] receiver, @Modified A buffer,
+                                               @NotModified CharSequence separator, @NotModified CharSequence prefix,
+                                               @NotModified CharSequence postfix, int limit,
+                                               @NotModified CharSequence truncated,
+                                               Function1<? super Double, ? extends CharSequence> transform) {
+            return null;
+        }
     }
 
     /*
@@ -1593,6 +3305,155 @@ public class KotlinCollections {
         @Independent
         @NotNull
         static Float[] toTypedArray(@NotModified float[] receiver) {
+            return null;
+        }
+
+        /* the primitive arrays' overloads (CodeLaser/maddi-mod#308); asList is a view here too */
+        @NotNull
+        static List<Boolean> asList(@NotModified boolean[] receiver) {
+            return null;
+        }
+
+        @Independent
+        @NotNull
+        static boolean[] plus(@NotModified boolean[] receiver, boolean element) {
+            return null;
+        }
+
+        @Independent
+        @NotNull
+        static Boolean[] toTypedArray(@NotModified boolean[] receiver) {
+            return null;
+        }
+
+        @NotNull
+        static List<Byte> asList(@NotModified byte[] receiver) {
+            return null;
+        }
+
+        static int binarySearch(@NotModified byte[] receiver, byte element, int fromIndex, int toIndex) {
+            return 0;
+        }
+
+        @Independent
+        @NotNull
+        static byte[] plus(@NotModified byte[] receiver, byte element) {
+            return null;
+        }
+
+        @Independent
+        @NotNull
+        static Byte[] toTypedArray(@NotModified byte[] receiver) {
+            return null;
+        }
+
+        @NotNull
+        static List<Character> asList(@NotModified char[] receiver) {
+            return null;
+        }
+
+        static int binarySearch(@NotModified char[] receiver, char element, int fromIndex, int toIndex) {
+            return 0;
+        }
+
+        @Independent
+        @NotNull
+        static char[] plus(@NotModified char[] receiver, char element) {
+            return null;
+        }
+
+        @Independent
+        @NotNull
+        static Character[] toTypedArray(@NotModified char[] receiver) {
+            return null;
+        }
+
+        @NotNull
+        static List<Short> asList(@NotModified short[] receiver) {
+            return null;
+        }
+
+        static int binarySearch(@NotModified short[] receiver, short element, int fromIndex, int toIndex) {
+            return 0;
+        }
+
+        @Independent
+        @NotNull
+        static short[] plus(@NotModified short[] receiver, short element) {
+            return null;
+        }
+
+        @Independent
+        @NotNull
+        static Short[] toTypedArray(@NotModified short[] receiver) {
+            return null;
+        }
+
+        @NotNull
+        static List<Integer> asList(@NotModified int[] receiver) {
+            return null;
+        }
+
+        @Independent
+        @NotNull
+        static int[] plus(@NotModified int[] receiver, int element) {
+            return null;
+        }
+
+        @NotNull
+        static List<Long> asList(@NotModified long[] receiver) {
+            return null;
+        }
+
+        static int binarySearch(@NotModified long[] receiver, long element, int fromIndex, int toIndex) {
+            return 0;
+        }
+
+        @Independent
+        @NotNull
+        static long[] plus(@NotModified long[] receiver, long element) {
+            return null;
+        }
+
+        @Independent
+        @NotNull
+        static Long[] toTypedArray(@NotModified long[] receiver) {
+            return null;
+        }
+
+        @NotNull
+        static List<Float> asList(@NotModified float[] receiver) {
+            return null;
+        }
+
+        static int binarySearch(@NotModified float[] receiver, float element, int fromIndex, int toIndex) {
+            return 0;
+        }
+
+        @Independent
+        @NotNull
+        static float[] plus(@NotModified float[] receiver, float element) {
+            return null;
+        }
+
+        @NotNull
+        static List<Double> asList(@NotModified double[] receiver) {
+            return null;
+        }
+
+        static int binarySearch(@NotModified double[] receiver, double element, int fromIndex, int toIndex) {
+            return 0;
+        }
+
+        @Independent
+        @NotNull
+        static double[] plus(@NotModified double[] receiver, double element) {
+            return null;
+        }
+
+        @Independent
+        @NotNull
+        static Double[] toTypedArray(@NotModified double[] receiver) {
             return null;
         }
     }
