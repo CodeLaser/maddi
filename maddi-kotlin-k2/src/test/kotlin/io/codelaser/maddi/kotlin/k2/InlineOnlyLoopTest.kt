@@ -17,7 +17,9 @@
 
 package io.codelaser.maddi.kotlin.k2
 
+import io.codelaser.maddi.cst.api.expression.MethodCall
 import io.codelaser.maddi.cst.api.info.TypeInfo
+import io.codelaser.maddi.cst.api.statement.ReturnStatement
 import io.codelaser.maddi.kotlin.api.PlaceholderCensus
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -39,6 +41,10 @@ class InlineOnlyLoopTest : KotlinScanTestBase() {
                 fun least(l: List<String>): Int = l.minOf { it.hashCode() }
                 fun most(l: List<String>): Double = l.maxOf { it.hashCode().toDouble() }
                 fun arr(a: Array<String>?): Array<String> = a.orEmpty()
+                fun lastA(a: Array<String>): String? = a.findLast { it.isEmpty() }
+                fun findI(a: IntArray): Int? = a.find { it > 3 }
+                fun lastI(a: IntArray): Int? = a.findLast { it > 3 }
+                fun findB(a: ByteArray): Byte? = a.find { it > 3 }
             }
             """.trimIndent() + "\n")
     }
@@ -54,6 +60,17 @@ class InlineOnlyLoopTest : KotlinScanTestBase() {
         assertEquals(0, census.total, census.dumpLines().joinToString("\n"))
     }
 
+    /** The overload is the receiver's own: `firstOrNull(int[], ..)`, not the one of `T[]`. */
+    @Test
+    fun thePrimitiveArraysOwnOverload() {
+        val k = types.flatMap { it.recursiveSubTypeStream().toList() }.first { it.simpleName() == "K" }
+        assertEquals("lastA Type param T[], findI Type int[], lastI Type int[], findB Type byte[]",
+            listOf("lastA", "findI", "lastI", "findB").joinToString { name ->
+                val statement = k.methods().first { it.name() == name }.methodBody().statements().first()
+                val call = (statement as ReturnStatement).expression() as MethodCall
+                "$name ${call.methodInfo().parameters().first().parameterizedType()}" })
+    }
+
     @Test
     fun theChains() {
         assertEquals("""
@@ -64,6 +81,11 @@ class InlineOnlyLoopTest : KotlinScanTestBase() {
             least: return CollectionsKt.minOrThrow(CollectionsKt.map(l,it->it.hashCode()));
             most: return CollectionsKt.maxOrThrow(CollectionsKt.map(l,it->(double)it.hashCode()));
             arr: return a==null?new String[0]:a;
-            """.trimIndent(), listOf("fnn", "last", "total", "totalL", "least", "most", "arr").joinToString("\n") { "$it: ${body(it)}" })
+            lastA: return ArraysKt.lastOrNull(a,it->StringsKt.isEmpty(it));
+            findI: return ArraysKt.firstOrNull(a,it->it>3);
+            lastI: return ArraysKt.lastOrNull(a,it->it>3);
+            findB: return ArraysKt.firstOrNull(a,it->it>3);
+            """.trimIndent(), listOf("fnn", "last", "total", "totalL", "least", "most", "arr", "lastA", "findI", "lastI", "findB")
+            .joinToString("\n") { "$it: ${body(it)}" })
     }
 }

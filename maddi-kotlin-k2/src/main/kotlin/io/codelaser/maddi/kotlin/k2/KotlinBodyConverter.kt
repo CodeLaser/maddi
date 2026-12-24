@@ -2578,6 +2578,9 @@ internal class KotlinBodyConverter(
     private val JVM_ARRAY_CLASSES = setOf("Array", "IntArray", "LongArray", "ShortArray", "ByteArray", "CharArray",
         "FloatArray", "DoubleArray", "BooleanArray")
 
+    private fun isJvmArray(fqn: String?): Boolean =
+        fqn != null && fqn.startsWith("kotlin.") && fqn.removePrefix("kotlin.") in JVM_ARRAY_CLASSES
+
     private fun isPlaceholder(e: Expression): Boolean =
         e is EmptyExpression && e.msg()?.startsWith(K2_PLACEHOLDER_PREFIX) == true && e.source() == null
 
@@ -2796,9 +2799,12 @@ internal class KotlinBodyConverter(
     /**
      * A stdlib top-level function, called on its FACADE -- `emptyList()`, `firstOrNull(receiver, p)` -- found as K2
      * lists it and loaded as every library extension call's facade is: a multifile PART class
-     * (`CollectionsKt__CollectionsKt`) is no class symbol K2 can find by name.
+     * (`CollectionsKt__CollectionsKt`) is no class symbol K2 can find by name. The overload is the one of the function
+     * found, where [method], the one being converted, is given: the arguments' types alone took the `T[]` one for an
+     * `int[]`.
      */
-    private fun KaSession.stdlibStatic(pkg: String, name: String, receiverClass: String?, arguments: List<Expression>): Expression? {
+    private fun KaSession.stdlibStatic(pkg: String, name: String, receiverClass: String?, arguments: List<Expression>,
+                                       method: MethodInfo? = null): Expression? {
         val valueArity = arguments.size - (if (receiverClass != null) 1 else 0)
         val symbol = findTopLevelCallables(org.jetbrains.kotlin.name.FqName(pkg), org.jetbrains.kotlin.name.Name.identifier(name))
             .filterIsInstance<KaNamedFunctionSymbol>()
@@ -2807,7 +2813,13 @@ internal class KotlinBodyConverter(
                     && (receiverClass != null) == (f.receiverParameter != null)
             } ?: return null
         val facade = with(typeMapper) { loadLibraryFacadeFor(symbol) } ?: return null
-        val callee = resolveCallee(facade, name, arguments)?.takeIf { it.isStatic } ?: return null
+        val savedResolved = resolvedParameters
+        resolvedParameters = method?.let { resolvedOverload(symbol, name, it) }
+        val callee = try {
+            resolveCallee(facade, name, arguments)?.takeIf { it.isStatic } ?: return null
+        } finally {
+            resolvedParameters = savedResolved
+        }
         return runtime.newMethodCallBuilder()
             .setObject(staticQualifier(facade))
             .setObjectIsImplicit(false).setMethodInfo(callee).setParameterExpressions(arguments)
@@ -3007,7 +3019,7 @@ internal class KotlinBodyConverter(
             // Collection, read as modified: Exposed's IdTable.idColumns (#276)
             id in IF_EMPTY && receiver != null && n == 1 && rereadable(receiver) -> {
                 val empty = when {
-                    id == "kotlin.text.ifBlank" -> stdlibStatic("kotlin.text", "isBlank", "kotlin.CharSequence", listOf(receiver))
+                    id == "kotlin.text.ifBlank" -> stdlibStatic("kotlin.text", "isBlank", "kotlin.CharSequence", listOf(receiver), method)
                     id == "kotlin.text.ifEmpty" -> lengthIsZero(receiver) ?: instanceCall(receiver, "isEmpty", listOf())
                     receiver.parameterizedType().arrays() > 0 -> runtime.newEquals(runtime.newArrayLengthBuilder()
                         .setExpression(receiver).setSource(runtime.noSource()).build(), runtime.newInt(0))
@@ -3057,14 +3069,14 @@ internal class KotlinBodyConverter(
             // receiver as the loop does -- eagerly where the loop may stop early, which changes no modification (#15)
             id == "kotlin.collections.firstNotNullOfOrNull" && receiver != null && n == 1
                 && (on == "kotlin.collections.Iterable" || on == "kotlin.Array") ->
-                stdlibStatic("kotlin.collections", "mapNotNull", on, listOf(receiver) + arguments)
-                    ?.let { stdlibStatic("kotlin.collections", "firstOrNull", "kotlin.collections.Iterable", listOf(it)) }
+                stdlibStatic("kotlin.collections", "mapNotNull", on, listOf(receiver) + arguments, method)
+                    ?.let { stdlibStatic("kotlin.collections", "firstOrNull", "kotlin.collections.Iterable", listOf(it), method) }
             id == "kotlin.sequences.firstNotNullOfOrNull" && receiver != null && n == 1 ->
-                stdlibStatic("kotlin.sequences", "mapNotNull", on, listOf(receiver) + arguments)
-                    ?.let { stdlibStatic("kotlin.sequences", "firstOrNull", on, listOf(it)) }
+                stdlibStatic("kotlin.sequences", "mapNotNull", on, listOf(receiver) + arguments, method)
+                    ?.let { stdlibStatic("kotlin.sequences", "firstOrNull", on, listOf(it), method) }
             id == "kotlin.collections.findLast" && receiver != null && n == 1
-                && (on == "kotlin.collections.Iterable" || on == "kotlin.collections.List" || on == "kotlin.Array") ->
-                stdlibStatic("kotlin.collections", "lastOrNull", on, listOf(receiver) + arguments)
+                && (on == "kotlin.collections.Iterable" || on == "kotlin.collections.List" || isJvmArray(on)) ->
+                stdlibStatic("kotlin.collections", "lastOrNull", on, listOf(receiver) + arguments, method)
             id == "kotlin.collections.sumOf" && on == "kotlin.collections.Iterable" && receiver != null && n == 1 -> {
                 val sum = when ((call?.expressionType as? KaClassType)?.classId?.asFqNameString()) {
                     "kotlin.Int" -> "sumOfInt"
@@ -3072,12 +3084,12 @@ internal class KotlinBodyConverter(
                     "kotlin.Double" -> "sumOfDouble"
                     else -> return null
                 }
-                stdlibStatic("kotlin.collections", "map", on, listOf(receiver) + arguments)
+                stdlibStatic("kotlin.collections", "map", on, listOf(receiver) + arguments, method)
                     ?.let { mapped -> staticOnSameClass(mapped, sum, listOf(mapped), null) }
             }
             (id == "kotlin.collections.minOf" || id == "kotlin.collections.maxOf") && on == "kotlin.collections.Iterable"
                 && receiver != null && n == 1 ->
-                stdlibStatic("kotlin.collections", "map", on, listOf(receiver) + arguments)?.let { mapped ->
+                stdlibStatic("kotlin.collections", "map", on, listOf(receiver) + arguments, method)?.let { mapped ->
                     val result = call?.expressionType?.let { mapType(it, method.typeInfo(), method) }
                     staticOnSameClass(mapped, if (id.endsWith("minOf")) "minOrThrow" else "maxOrThrow", listOf(mapped),
                         result?.erasedForFQN()?.fullyQualifiedName()?.let { if (it == "double" || it == "float") it else "Comparable" }) // as erased names have it: without java.lang
@@ -3086,10 +3098,10 @@ internal class KotlinBodyConverter(
             // Objects.requireNonNullElse, which the jdk archive contracts as @Identity
             (id == "kotlin.collections.orEmpty" || id == "kotlin.sequences.orEmpty") && receiver != null && n == 0 -> when (on) {
                 "kotlin.collections.List", "kotlin.collections.Collection" ->
-                    stdlibStatic("kotlin.collections", "emptyList", null, listOf())
-                "kotlin.collections.Set" -> stdlibStatic("kotlin.collections", "emptySet", null, listOf())
-                "kotlin.collections.Map" -> stdlibStatic("kotlin.collections", "emptyMap", null, listOf())
-                "kotlin.sequences.Sequence" -> stdlibStatic("kotlin.sequences", "emptySequence", null, listOf())
+                    stdlibStatic("kotlin.collections", "emptyList", null, listOf(), method)
+                "kotlin.collections.Set" -> stdlibStatic("kotlin.collections", "emptySet", null, listOf(), method)
+                "kotlin.collections.Map" -> stdlibStatic("kotlin.collections", "emptyMap", null, listOf(), method)
+                "kotlin.sequences.Sequence" -> stdlibStatic("kotlin.sequences", "emptySequence", null, listOf(), method)
                 else -> null
             }?.let { empty -> if (rereadable(receiver)) orElse(receiver, empty)
                               else staticCallOn("java.util.Objects", "requireNonNullElse", listOf(receiver, empty)) }
@@ -3098,7 +3110,7 @@ internal class KotlinBodyConverter(
             (id == "kotlin.collections.filterIsInstance" || id == "kotlin.sequences.filterIsInstance")
                 && receiver != null && n == 0 && call != null ->
                 reifiedClassLiteral(call, method)?.let { klass ->
-                    stdlibStatic(id.substringBeforeLast('.'), "filterIsInstance", on, listOf(receiver, klass)) }
+                    stdlibStatic(id.substringBeforeLast('.'), "filterIsInstance", on, listOf(receiver, klass), method) }
             // `String(bytes)` / `bytes.toString(charset)`: kotlinc inlines `new String(bytes, charset)`
             id == "kotlin.text.String" && receiver == null && n in 1..2
                 && arguments[0].parameterizedType().arrays() == 1
@@ -3140,11 +3152,11 @@ internal class KotlinBodyConverter(
                 instanceCall(receiver, "get", arguments)
             // `find` is `firstOrNull(predicate)` by another name
             id == "kotlin.collections.find" && on == "kotlin.collections.Iterable" && receiver != null && n == 1 ->
-                stdlibStatic("kotlin.collections", "firstOrNull", on, listOf(receiver) + arguments)
-            id == "kotlin.collections.find" && on == "kotlin.Array" && receiver != null && n == 1 ->
-                stdlibStatic("kotlin.collections", "firstOrNull", on, listOf(receiver) + arguments)
+                stdlibStatic("kotlin.collections", "firstOrNull", on, listOf(receiver) + arguments, method)
+            id == "kotlin.collections.find" && isJvmArray(on) && receiver != null && n == 1 ->
+                stdlibStatic("kotlin.collections", "firstOrNull", on, listOf(receiver) + arguments, method)
             id == "kotlin.sequences.find" && on == "kotlin.sequences.Sequence" && receiver != null && n == 1 ->
-                stdlibStatic("kotlin.sequences", "firstOrNull", on, listOf(receiver) + arguments)
+                stdlibStatic("kotlin.sequences", "firstOrNull", on, listOf(receiver) + arguments, method)
             // text: kotlinc inlines CharSequence.isEmpty() as `length() == 0`
             id == "kotlin.text.isEmpty" && on == "kotlin.CharSequence" && receiver != null && n == 0 -> lengthIsZero(receiver)
             id == "kotlin.text.isNotEmpty" && on == "kotlin.CharSequence" && receiver != null && n == 0 ->
@@ -6272,12 +6284,7 @@ internal class KotlinBodyConverter(
             ?.let { unaliased(it, call) }
         val symbol = call.resolveSymbol() as? KaCallableSymbol
         val savedResolved = resolvedParameters
-        resolvedParameters = (symbol as? KaFunctionSymbol)?.let { f ->
-            ResolvedOverload(setOfNotNull(written, jvmNameOf(f)), f.valueParameters.map { p ->
-                val t = mapType(p.returnType, method.typeInfo(), method)
-                erasure(if (p.isVararg) t.copyWithArrays(t.arrays() + 1) else t)
-            }, f.receiverParameter?.let { declaredErasure(it.returnType, method) }, declaredReturnErasure(f, method))
-        }
+        resolvedParameters = (symbol as? KaFunctionSymbol)?.let { resolvedOverload(it, written, method) }
         try {
             return withJvmName(written, symbol) {
                 convertResolvedCall(call, receiver, implicitThis, method, locals)
@@ -6303,6 +6310,12 @@ internal class KotlinBodyConverter(
      */
     private class ResolvedOverload(val names: Set<String>, val parameters: List<String>, val receiver: String?,
                                    val returnType: String)
+
+    private fun KaSession.resolvedOverload(f: KaFunctionSymbol, written: String?, method: MethodInfo): ResolvedOverload =
+        ResolvedOverload(setOfNotNull(written, jvmNameOf(f)), f.valueParameters.map { p ->
+            val t = mapType(p.returnType, method.typeInfo(), method)
+            erasure(if (p.isVararg) t.copyWithArrays(t.arrays() + 1) else t)
+        }, f.receiverParameter?.let { declaredErasure(it.returnType, method) }, declaredReturnErasure(f, method))
 
     /** The erasure of a type as a declaration writes it: a type parameter's is that of its first bound. */
     private fun KaSession.declaredErasure(type: KaType, method: MethodInfo): String =
