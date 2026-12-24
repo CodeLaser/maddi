@@ -17,8 +17,12 @@
 
 package io.codelaser.maddi.cst.api.output;
 
+import io.codelaser.maddi.annotation.NotModified;
+
 public interface OutputContext {
+    @NotModified
     FormattingOptions defaultFormattingOptions();
 
+    @NotModified
     Formatter newFormatter(FormattingOptions formattingOptions);
 }

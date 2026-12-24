@@ -17,6 +17,8 @@
 
 package io.codelaser.maddi.cst.api.element;
 
+import io.codelaser.maddi.annotation.NotModified;
+
 /**
  * An opaque hash computed from a source file or an entire {@link SourceSet}, used to detect
  * whether the source has changed between analysis runs. A typical implementation uses an MD5
@@ -28,6 +30,7 @@ package io.codelaser.maddi.cst.api.element;
 public interface FingerPrint {
 
     /** Returns {@code true} for the sentinel value that represents the absence of a fingerprint. */
+    @NotModified
     boolean isNoFingerPrint();
 
 }

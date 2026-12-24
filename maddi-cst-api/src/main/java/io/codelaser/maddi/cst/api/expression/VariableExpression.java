@@ -18,6 +18,7 @@
 package io.codelaser.maddi.cst.api.expression;
 
 import io.codelaser.maddi.annotation.Fluent;
+import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.output.OutputBuilder;
 import io.codelaser.maddi.cst.api.variable.Variable;
@@ -75,6 +76,7 @@ public interface VariableExpression extends Expression {
      * Suffix identifying the {@link #latestModification()} a read observes for a mutable variable.
      */
     interface ModifiedVariable extends Suffix {
+        @NotModified
         String latestModification();
     }
 

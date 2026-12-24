@@ -17,6 +17,8 @@
 
 package io.codelaser.maddi.cst.api.output;
 
+import io.codelaser.maddi.annotation.NotModified;
+
 public interface FormattingOptions {
 
     /**
@@ -32,18 +34,25 @@ public interface FormattingOptions {
         CHOP_DOWN, GREEDY_FILL
     }
 
+    @NotModified
     boolean compact();
 
+    @NotModified
     boolean allStaticFieldsRequireType();
 
+    @NotModified
     boolean allFieldsRequireThis();
 
+    @NotModified
     int lengthOfLine();
 
+    @NotModified
     boolean skipComments();
 
+    @NotModified
     int spacesInTab();
 
+    @NotModified
     WrapStyle wrapStyle();
 
     /**
@@ -53,6 +62,7 @@ public interface FormattingOptions {
      * "brace on its own line" layout instead of the compact, single-line-if-it-fits default.
      * Default false, preserving the historical compact behaviour.
      */
+    @NotModified
     boolean alwaysBreakPriorityBlocks();
 
     /**

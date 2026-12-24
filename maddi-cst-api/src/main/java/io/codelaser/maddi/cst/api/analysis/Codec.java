@@ -25,6 +25,7 @@ import java.util.function.BiFunction;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.annotation.Modified;
+import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.Info;
@@ -78,16 +79,16 @@ public interface Codec {
         return new EncodedPropertyValue(property.key(), encodedValue);
     }
 
-    EncodedValue encode(Context context, Info info, String index, Stream<EncodedPropertyValue> encodedPropertyValueStream,
+    EncodedValue encode(Context context, @NotModified Info info, String index, Stream<EncodedPropertyValue> encodedPropertyValueStream,
                         List<EncodedValue> subs);
 
     EncodedValue encodeBoolean(Context context, boolean value);
 
-    EncodedValue encodeExpression(Context context, Expression expression);
+    EncodedValue encodeExpression(Context context, @NotModified Expression expression);
 
-    EncodedValue encodeInfoInContext(Context context, Info info, String index);
+    EncodedValue encodeInfoInContext(Context context, @NotModified Info info, String index);
 
-    EncodedValue encodeInfoOutOfContext(Context context, Info info);
+    EncodedValue encodeInfoOutOfContext(Context context, @NotModified Info info);
 
     EncodedValue encodeInt(Context context, int value);
 
@@ -105,27 +106,30 @@ public interface Codec {
         // no state
     }
 
-    EncodedValue encodeList(Context context, List<EncodedValue> encodedValues);
+    EncodedValue encodeList(Context context, @NotModified List<EncodedValue> encodedValues);
 
-    EncodedValue encodeMap(Context context, Map<EncodedValue, EncodedValue> map);
+    EncodedValue encodeMap(Context context, @NotModified Map<EncodedValue, EncodedValue> map);
 
-    EncodedValue encodeMapAsList(Context context, Map<EncodedValue, EncodedValue> map);
+    EncodedValue encodeMapAsList(Context context, @NotModified Map<EncodedValue, EncodedValue> map);
 
-    EncodedValue encodeMethodInfo(Context context, MethodInfo mi);
+    EncodedValue encodeMethodInfo(Context context, @NotModified MethodInfo mi);
 
-    EncodedValue encodeSet(Context context, Set<EncodedValue> set);
+    EncodedValue encodeSet(Context context, @NotModified Set<EncodedValue> set);
 
     EncodedValue encodeString(Context context, String string);
 
-    EncodedValue encodeType(Context context, ParameterizedType type);
+    EncodedValue encodeType(Context context, @NotModified ParameterizedType type);
 
-    EncodedValue encodeVariable(Context context, Variable variable);
+    EncodedValue encodeVariable(Context context, @NotModified Variable variable);
 
+    @NotModified
     boolean isList(EncodedValue encodedValue);
 
+    @NotModified
     PropertyProvider propertyProvider();
 
     // for extensions
+    @NotModified
     TypeProvider typeProvider();
 
     record TypeAndSorted(TypeInfo typeInfo, List<FieldInfo> sortedFields,
@@ -188,16 +192,21 @@ public interface Codec {
     }
 
     interface Context {
+        @NotModified
         MethodInfo currentMethod();
 
+        @NotModified
         TypeAndSorted currentType();
 
         TypeInfo findType(Codec.TypeProvider typeProvider, String typeFqn);
 
+        @NotModified
         boolean isEmpty();
 
+        @NotModified
         boolean methodBeforeType();
 
+        @NotModified
         Object peek(int stepsBack);
 
         Object pop();
