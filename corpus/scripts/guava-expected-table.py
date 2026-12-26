@@ -11,7 +11,7 @@ Rows are explicit (Guava's names do not fall into package families as Eclipse Co
 matching row wins, so the nested Builders come before their Immutable* owners' prefix rows. Member rows
 (`type#method`) state receiver modification where the computed verdict contradicts the method's name on a mutable
 or interface type: a mutator (add, put, clear, ...) computed @NotModified, a pure query (size, contains, ...)
-computed @Modified. The view rows (STATIC_VIEWS, INSTANCE_VIEWS) are judged by hand and printed after the others, so
+computed @Modified. The view rows (STATIC_VIEWS, INSTANCE_VIEWS) and Ordering's comparisons are judged by hand and printed after the others, so
 that a regeneration keeps them; '--views' prints them alone, without a source run.
 
 USAGE
@@ -162,6 +162,11 @@ OWN_ITERATORS = {
 }
 # the terminal operations of FluentIterable read; now that from(list) shares list's modification, it matters
 FLUENT_READS = 'toList toMultiset toSet toSortedSet'
+# a comparison reads (decided on CodeLaser/maddi#280): the engine says it modifies, because Ordering.onResultOf calls a
+# Function that may do anything. As the JDK's Comparator.compare. max(Iterator) and min(Iterator) consume the iterator
+COMPARISONS = {  # the types of the parameters compared; '?' is a type parameter
+    'compare': ['?'], 'isOrdered': [JL + 'Iterable'], 'isStrictlyOrdered': [JL + 'Iterable'],
+    'max': ['?', '?[]', JL + 'Iterable'], 'min': ['?', '?[]', JL + 'Iterable']}
 
 
 def view_rows():
@@ -180,6 +185,10 @@ def view_rows():
                'V4: an iterator over the object')
     for name in FLUENT_READS.split():
         yield f'{PKG}.FluentIterable#{name}', '@NotModified', 'M2: a pure query'
+    for name, parameter_types in COMPARISONS.items():
+        for suffix in [''] + [f'({pt})' for pt in parameter_types]:
+            yield f'{PKG}.Ordering#{name}{suffix}', '@NotModified', 'M3: a comparison reads'
+    yield f'{PKG}.ForwardingBlockingDeque#remainingCapacity', '@NotModified', 'M2: a pure query'
 
 
 def print_view_rows():

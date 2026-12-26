@@ -401,6 +401,11 @@ Not here: copies; unmodifiable and read-only results (`Sets.union`, `powerSet`, 
 An object's own iterators (V4, CodeLaser/maddi#280) are `@Independent(hc = true, except = "remove")`, as the JDK's:
 `multiset.iterator().remove()` modifies the multiset, a loop over it does not.
 
+A comparison reads (M3, CodeLaser/maddi#280): `Ordering`'s `compare`, `max`, `min`, `isOrdered` and
+`isStrictlyOrdered`, with what they compare, as the JDK's `Comparator.compare`. The engine computes them `@Modified`,
+because `Ordering.onResultOf(f)` calls a `Function` that may do anything; a comparison through one that does modify goes
+unnoticed. `max` and `min` do consume their `Iterator`. `TestGuavaViews.comparisons` checks this.
+
 | pattern | computed | expected | gap |
 |---|---|---|---|
 | `com.google.common.collect.Collections2#filter(java.util.Collection)` | not compared | @NotModified @Independent(dependentReturnValue = true) | V1: the result is a view of the argument |
@@ -622,3 +627,18 @@ An object's own iterators (V4, CodeLaser/maddi#280) are `@Independent(hc = true,
 | `com.google.common.collect.FluentIterable#toMultiset` | not compared | @NotModified | M2: a pure query |
 | `com.google.common.collect.FluentIterable#toSet` | not compared | @NotModified | M2: a pure query |
 | `com.google.common.collect.FluentIterable#toSortedSet` | not compared | @NotModified | M2: a pure query |
+| `com.google.common.collect.Ordering#compare` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#compare(?)` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#isOrdered` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#isOrdered(java.lang.Iterable)` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#isStrictlyOrdered` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#isStrictlyOrdered(java.lang.Iterable)` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#max` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#max(?)` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#max(?[])` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#max(java.lang.Iterable)` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#min` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#min(?)` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#min(?[])` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.Ordering#min(java.lang.Iterable)` | not compared | @NotModified | M3: a comparison reads |
+| `com.google.common.collect.ForwardingBlockingDeque#remainingCapacity` | not compared | @NotModified | M2: a pure query |
