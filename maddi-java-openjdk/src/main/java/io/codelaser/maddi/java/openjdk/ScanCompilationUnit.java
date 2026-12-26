@@ -757,9 +757,11 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
                     // non-deterministic (createAccessor sets it on line 94; the stub path never did). Set the link
                     // here so it no longer depends on which path materialised the accessor first.
                     runtime.setGetSetField(existing, fieldInfo, false, -1, false);
-                    // ...and the annotations of the implicitly declared accessor, which that stub does not have
-                    // either (ClassSymbolScanner loads no annotations from a source symbol).
+                    // ...and the body, without which a modification through the accessor is missed (#282), and the
+                    // annotations of the implicitly declared accessor, which that stub does not have either
+                    // (ClassSymbolScanner loads no annotations from a source symbol).
                     if (!existing.builder().hasBeenCommitted()) {
+                        existing.builder().setMethodBody(recordSynthetics.accessorBody(fieldInfo));
                         accessorAnnotations(rc, definition).forEach(existing.builder()::addAnnotation);
                     }
                 }

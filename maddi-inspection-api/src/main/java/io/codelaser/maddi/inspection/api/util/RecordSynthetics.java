@@ -79,23 +79,29 @@ public class RecordSynthetics {
     public MethodInfo createAccessor(FieldInfo fieldInfo) {
         MethodInfo methodInfo = runtime.newMethod(fieldInfo.owner(), fieldInfo.name(),
                 runtime.methodTypeMethod());
+        MethodInfo.Builder builder = methodInfo.builder();
+        builder.setReturnType(fieldInfo.type())
+                .setSource(runtime.noSource())
+                .setAccess(runtime.accessPublic())
+                .addMethodModifier(runtime.methodModifierPublic())
+                .setSynthetic(true)
+                .commitParameters()
+                .setMethodBody(accessorBody(fieldInfo));
+        // NOT YET COMMITTING! we cannot yet compute the overrides
+        runtime.setGetSetField(methodInfo, fieldInfo, false, -1, false);
+        return methodInfo;
+    }
+
+    /**
+     * The body of the accessor that the compiler supplies for a record component: {@code return this.f;}.
+     */
+    public Block accessorBody(FieldInfo fieldInfo) {
         FieldReference fr = runtime.newFieldReference(fieldInfo);
         Source source = runtime.noSource();
         ReturnStatement rs = runtime.newReturnBuilder()
                 .setExpression(runtime.newVariableExpressionBuilder().setVariable(fr).setSource(source).build())
                 .setSource(source).build();
-        Block methodBody = runtime.newBlockBuilder().setSource(source).addStatement(rs).build();
-        MethodInfo.Builder builder = methodInfo.builder();
-        builder.setReturnType(fieldInfo.type())
-                .setSource(source)
-                .setAccess(runtime.accessPublic())
-                .addMethodModifier(runtime.methodModifierPublic())
-                .setSynthetic(true)
-                .commitParameters()
-                .setMethodBody(methodBody);
-        // NOT YET COMMITTING! we cannot yet compute the overrides
-        runtime.setGetSetField(methodInfo, fieldInfo, false, -1, false);
-        return methodInfo;
+        return runtime.newBlockBuilder().setSource(source).addStatement(rs).build();
     }
 
     public MethodInfo createToString() {
