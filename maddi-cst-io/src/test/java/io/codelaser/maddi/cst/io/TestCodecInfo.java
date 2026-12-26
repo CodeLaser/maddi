@@ -18,9 +18,12 @@
 package io.codelaser.maddi.cst.io;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import io.codelaser.maddi.cst.api.analysis.Codec;
 
 
 public class TestCodecInfo extends CommonTest {
@@ -50,5 +53,14 @@ public class TestCodecInfo extends CommonTest {
         assertEquals(encoded, codec.encodeInfoOutOfContext(context, max1).toString());
         CodecImpl.D d = makeD(encoded);
         assertEquals(max1, codec.decodeInfoOutOfContext(context, d));
+    }
+
+    // results of a source run, read against the jar: a class file has no local types. A reader skips an element on a
+    // DecoderException; any other exception ended the reading of all results (CodeLaser/maddi#280)
+    @DisplayName("method in a local type that this side does not have")
+    @Test
+    public void unknownLocalType() {
+        CodecImpl.D d = makeD("[\"Ta.b.C\",\"AEntrySet(0)\",\"McreateAsList(0)\"]");
+        assertThrows(Codec.DecoderException.class, () -> codec.decodeInfoOutOfContext(context, d));
     }
 }

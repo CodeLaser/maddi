@@ -421,14 +421,7 @@ public class CodecImpl implements Codec {
                 yield new DR(sub, new TypeAndSorted(sub));
             }
             case 'A' -> {
-                Matcher m = NAME_INDEX_PATTERN.matcher(name);
-                List<TypeInfo> locals = localTypes(tas);
-                int index = m.matches() ? Integer.parseInt(m.group(2)) : -1;
-                if (index < 0 || index >= locals.size()) {
-                    throw new UnsupportedOperationException("Cannot find the local type " + name + " in "
-                                                            + tas.typeInfo());
-                }
-                TypeInfo local = locals.get(index);
+                TypeInfo local = decodeLocalType(tas, name);
                 yield new DR(local, new TypeAndSorted(local));
             }
             case 'P' -> new DR(decodeParameterInfo((MethodInfo) current, name), tas);
