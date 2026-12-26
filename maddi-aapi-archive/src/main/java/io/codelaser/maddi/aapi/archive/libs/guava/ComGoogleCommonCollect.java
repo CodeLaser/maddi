@@ -743,76 +743,77 @@ public class ComGoogleCommonCollect {
     }
 
     //public abstract class ForwardingBlockingDeque extends ForwardingDeque<E> implements BlockingDeque<E>
+    //corrected by hand after java.util.concurrent.BlockingDeque, see GUAVA.md
     @FinalFields
     @Independent(absent = true)
     class ForwardingBlockingDeque$<E> {
         //override from java.util.concurrent.BlockingQueue
-        @NotModified
-        int drainTo(@Independent @Modified Collection<? super E> c) { return 0; }
+        @Modified
+        int drainTo(@Independent(hc = true) @Modified Collection<? super E> c) { return 0; }
 
         //override from java.util.concurrent.BlockingQueue
-        @NotModified
-        int drainTo(@Independent @Modified Collection<? super E> c, int maxElements) { return 0; }
+        @Modified
+        int drainTo(@Independent(hc = true) @Modified Collection<? super E> c, int maxElements) { return 0; }
 
         //override from java.util.concurrent.BlockingDeque, java.util.concurrent.BlockingQueue
-        @NotModified
+        @Modified
 
-        boolean offer(@Independent @NotModified E e, long timeout, @Independent @NotModified TimeUnit unit) {
+        boolean offer(@Independent(hc = true) @NotModified E e, long timeout, @Independent @NotModified TimeUnit unit) {
             return false;
         }
 
         //override from java.util.concurrent.BlockingDeque
-        @NotModified
+        @Modified
 
-        boolean offerFirst(@Independent @NotModified E e, long timeout, @Independent @NotModified TimeUnit unit) {
+        boolean offerFirst(@Independent(hc = true) @NotModified E e, long timeout, @Independent @NotModified TimeUnit unit) {
             return false;
         }
 
         //override from java.util.concurrent.BlockingDeque
-        @NotModified
+        @Modified
 
-        boolean offerLast(@Independent @NotModified E e, long timeout, @Independent @NotModified TimeUnit unit) {
+        boolean offerLast(@Independent(hc = true) @NotModified E e, long timeout, @Independent @NotModified TimeUnit unit) {
             return false;
         }
 
         //override from java.util.concurrent.BlockingDeque, java.util.concurrent.BlockingQueue
-        @Independent @NotModified
+        @Independent(hc = true) @Modified
         E poll(long timeout, @Independent @NotModified TimeUnit unit) { return null; }
 
         //override from java.util.concurrent.BlockingDeque
-        @Independent @NotModified
+        @Independent(hc = true) @Modified
         E pollFirst(long timeout, @Independent @NotModified TimeUnit unit) { return null; }
 
         //override from java.util.concurrent.BlockingDeque
-        @Independent @NotModified
+        @Independent(hc = true) @Modified
         E pollLast(long timeout, @Independent @NotModified TimeUnit unit) { return null; }
 
         //override from java.util.concurrent.BlockingDeque, java.util.concurrent.BlockingQueue
-        @NotModified
-        void put(@Independent @NotModified E e) { }
+        @Modified
+        void put(@Independent(hc = true) @NotModified E e) { }
 
         //override from java.util.concurrent.BlockingDeque
-        @NotModified
-        void putFirst(@Independent @NotModified E e) { }
+        @Modified
+        void putFirst(@Independent(hc = true) @NotModified E e) { }
 
         //override from java.util.concurrent.BlockingDeque
-        @NotModified
-        void putLast(@Independent @NotModified E e) { }
+        @Modified
+        void putLast(@Independent(hc = true) @NotModified E e) { }
 
         //override from java.util.concurrent.BlockingQueue
         @NotModified
         int remainingCapacity() { return 0; }
 
         //override from java.util.concurrent.BlockingDeque, java.util.concurrent.BlockingQueue
-        @Independent @NotModified
+        @Independent(hc = true) @Modified
         E take() { return null; }
 
         //override from java.util.concurrent.BlockingDeque
-        @Independent @NotModified
+        @Independent(hc = true) @Modified
         E takeFirst() { return null; }
 
         //override from java.util.concurrent.BlockingDeque
-        @Independent @NotModified
+        @Independent(hc = true) @Modified
         E takeLast() { return null; }
     }
 

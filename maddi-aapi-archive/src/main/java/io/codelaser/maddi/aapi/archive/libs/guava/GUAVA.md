@@ -142,6 +142,12 @@ implements its `delegate()`, and an abstract method without implementations is i
 therefore compile `@NotModified` in `libs/guava`'s `util.concurrent` results. A subclass is analyzed as source, and
 its `delegate()` override is dependent on its own.
 
+Corrected by hand on 2026-12-26 (CodeLaser/maddi#280), after the JDK's `BlockingDeque`: `put`, `take`, `offer`,
+`poll`, their `First` and `Last` forms and `drainTo` modify the deque, and the elements they take or hand out are
+`@Independent(hc = true)`. `remainingCapacity` stays a query. The engine now computes the modification itself, but also
+for `remainingCapacity`, and it still computes the elements `@Independent`, so a recomposition must keep these
+corrections: `TestGuavaViews.blockingDeque` checks them.
+
 The compiled `ComGoogleCommonCollect.json`, 3,489 entries in both, against the 2026-10-12 hints:
 
 | | count | what |
