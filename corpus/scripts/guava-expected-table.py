@@ -11,8 +11,8 @@ Rows are explicit (Guava's names do not fall into package families as Eclipse Co
 matching row wins, so the nested Builders come before their Immutable* owners' prefix rows. Member rows
 (`type#method`) state receiver modification where the computed verdict contradicts the method's name on a mutable
 or interface type: a mutator (add, put, clear, ...) computed @NotModified, a pure query (size, contains, ...)
-computed @Modified. The view rows (STATIC_VIEWS, INSTANCE_VIEWS) and Ordering's comparisons are judged by hand and printed after the others, so
-that a regeneration keeps them; '--views' prints them alone, without a source run.
+computed @Modified. The view rows (STATIC_VIEWS, INSTANCE_VIEWS), and what else is judged by hand (TYPES, READS, READ_ARGUMENTS,
+...), are printed after the others, so that a regeneration keeps them; '--views' prints them alone, without a source run.
 
 USAGE
     python3 guava-expected-table.py <analysis-results-dir> [<guava/src/com/google/common/collect>]
@@ -168,6 +168,94 @@ COMPARISONS = {  # the types of the parameters compared; '?' is a type parameter
     'compare': ['?'], 'isOrdered': [JL + 'Iterable'], 'isStrictlyOrdered': [JL + 'Iterable'],
     'max': ['?', '?[]', JL + 'Iterable'], 'min': ['?', '?[]', JL + 'Iterable']}
 
+# types judged by hand: the computed verdict of the type follows a member that a row below corrects
+TYPES = {
+    'ContiguousSet': (HC_CONTAINER, 'an ImmutableSortedSet'),
+    'ForwardingQueue': ('@FinalFields @Dependent @Container', 'as the other Forwarding* collections'),
+    'Interner': ('@FinalFields @Independent(hc = true) @Container', 'stores its arguments, never modifies them'),
+    'MapMaker': ('@Container @Independent', 'a builder: the map it makes is new'),
+    'Maps.EntryTransformer': ('@ImmutableContainer(hc = true) @Independent', 'a function without side effects'),
+    'MinMaxPriorityQueue.Builder': (MUTABLE_CONTAINER, 'a builder: mutable, never modifies its arguments'),
+    'Ordering': (VALUE, 'a comparator without state of its own'),
+    'Table.Cell': (HC_CONTAINER, 'its getters read'),
+}
+# queries whose names are not in QUERIES, or whose types are left out of the computed rows
+READS = {
+    'ArrayTable': 'at', 'ClassToInstanceMap': 'getInstance', 'EvictingQueue': 'remainingCapacity',
+    'FluentIterable': 'toSortedList', 'ForwardingBlockingDeque': 'remainingCapacity',
+    'ForwardingNavigableMap': 'firstEntry', 'ImmutableListMultimap.Builder': 'build',
+    'ImmutableMultimap.Builder': 'build', 'ImmutableSetMultimap.Builder': 'build',
+    'MinMaxPriorityQueue': 'peekLast', 'RangeMap': 'asDescendingMapOfRanges getEntry',
+}
+# arguments that are read, or kept, but not modified (CodeLaser/maddi#280). The engine says modified, mostly because a
+# filtered collection hands them to a Predicate, or a comparison to a Function, that may do anything; Guava asks both to
+# have no side effects. Not here, because they do consume their argument: Streams.concat, Iterators.mergeSorted
+OBJECT, ITERABLE, COLLECTION, MAP, SET = JL + 'Object', JL + 'Iterable', JU + 'Collection', JU + 'Map', JU + 'Set'
+MULTIMAP, MULTISET, RANGE = PKG + '.Multimap', PKG + '.Multiset', PKG + '.Range'
+READ_ARGUMENTS = {
+    'FluentIterable': [('toSortedSet', JU + 'Comparator')],
+    'ForwardingCollection': [('add', '?'), ('contains remove', OBJECT), ('addAll removeAll retainAll', COLLECTION)],
+    'ForwardingListMultimap': [('get replaceValues', '?'), ('removeAll', OBJECT)],
+    'ForwardingMap': [('put', '?')],
+    'ForwardingMultimap': [('get put putAll replaceValues', '?'), ('containsKey equals remove removeAll', OBJECT)],
+    'ForwardingMultiset': [('add setCount', '?'), ('count equals remove', OBJECT)],
+    'ForwardingSetMultimap': [('get replaceValues', '?'), ('removeAll', OBJECT)],
+    'ForwardingTable': [('containsValue equals', OBJECT)],
+    'ImmutableRangeMap': [('subRangeMap', RANGE)],
+    'ImmutableRangeSet': [('intersects subRangeSet', RANGE), ('unionOf', ITERABLE)],
+    'Iterables': [('frequency', OBJECT)],
+    'Lists': [('newCopyOnWriteArrayList', ITERABLE)],
+    'Maps': [('difference', MAP), ('difference', JU + 'SortedMap'), ('filterEntries', 'com.google.common.base.Predicate')],
+    'Multimaps': [('flatteningToMultimap', JU + 'function.Function'), ('invertFrom', MULTIMAP),
+                  ('newSortedSetMultimap', 'com.google.common.base.Supplier')],
+    'Multisets': [('copyHighestCountFirst', MULTISET)],
+    'Ordering': [('immutableSortedCopy', ITERABLE)],
+    'Range': [('encloseAll', ITERABLE), ('intersection span', RANGE)],
+    'Sets': [('newCopyOnWriteArraySet', ITERABLE), ('symmetricDifference', SET)],
+    'TreeTraverser': [('children', '?')],
+}
+# results that are not views: a new collection, or one that is detached from the object; it shares the elements
+DETACHED = {**{t: 'removeAll replaceValues' for t in ('Multimap', 'ListMultimap', 'SetMultimap', 'ForwardingMultimap',
+                                                      'ForwardingListMultimap', 'ForwardingSetMultimap')},
+            'TreeRangeMap': 'getEntry'}
+# arguments that are copied: the object keeps the elements only
+COPIED = {
+    **{t: [('replaceValues', ITERABLE)] for t in ('Multimap', 'SetMultimap', 'ForwardingMultimap',
+                                                 'ForwardingSetMultimap')},
+    'ForwardingList': [('addAll', COLLECTION)], 'ForwardingMap': [('putAll', MAP)],
+    'ForwardingTable': [('putAll', PKG + '.Table')], 'MutableClassToInstanceMap': [('putAll', MAP)],
+    'Table': [('putAll', PKG + '.Table')],
+}
+# ForwardingBlockingDeque, after the JDK's BlockingDeque: nothing in the corpus implements its delegate()
+BLOCKING_TAKE = 'poll pollFirst pollLast take takeFirst takeLast'
+BLOCKING_PUT = 'offer offerFirst offerLast put putFirst putLast'
+
+
+def type_rows():
+    for c, (expected, gap) in TYPES.items():
+        yield f'{PKG}.{c}', expected, 'T: ' + gap
+
+
+def argument_rows():
+    for c, entries in READ_ARGUMENTS.items():
+        for names, pt in entries:
+            for name in names.split():
+                yield f'{PKG}.{c}#{name}({pt})', '@NotModified', 'M4: the argument is read'
+    for c, entries in COPIED.items():
+        for name, pt in entries:
+            yield f'{PKG}.{c}#{name}({pt})', '@NotModified @Independent(hc = true)', 'V5: the argument is copied'
+    for c, names in DETACHED.items():
+        for name in names.split():
+            yield f'{PKG}.{c}#{name}', '@Independent(hc = true)', 'V5: the result is not a view'
+    deque = PKG + '.ForwardingBlockingDeque#'
+    for name in BLOCKING_TAKE.split():
+        yield deque + name, '@Modified @Independent(hc = true)', 'M1: a mutator'
+    for name in BLOCKING_PUT.split():
+        yield deque + name, '@Modified', 'M1: a mutator'
+        yield f'{deque}{name}(?)', '@NotModified @Independent(hc = true)', 'V5: the element is kept'
+    yield deque + 'drainTo', '@Modified', 'M1: a mutator'
+    yield f'{deque}drainTo({COLLECTION})', '@Modified @Independent(hc = true)', 'V5: it receives the elements'
+
 
 def view_rows():
     for c, entries in STATIC_VIEWS.items():
@@ -188,7 +276,11 @@ def view_rows():
     for name, parameter_types in COMPARISONS.items():
         for suffix in [''] + [f'({pt})' for pt in parameter_types]:
             yield f'{PKG}.Ordering#{name}{suffix}', '@NotModified', 'M3: a comparison reads'
-    yield f'{PKG}.ForwardingBlockingDeque#remainingCapacity', '@NotModified', 'M2: a pure query'
+    for c, names in READS.items():
+        for name in names.split():
+            yield f'{PKG}.{c}#{name}', '@NotModified', 'M2: a pure query'
+    yield from argument_rows()
+    yield from type_rows()
 
 
 def print_view_rows():

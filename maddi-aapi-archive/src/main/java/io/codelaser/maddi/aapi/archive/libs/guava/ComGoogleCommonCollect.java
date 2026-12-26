@@ -62,6 +62,7 @@ import io.codelaser.maddi.annotation.Modified;
 import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.annotation.NotNull;
 import io.codelaser.maddi.annotation.Nullable;
+import io.codelaser.maddi.annotation.UnmodifiableView;
 import io.codelaser.maddi.annotation.method.GetSet;
 import io.codelaser.maddi.annotation.rare.IgnoreModifications;
 import io.codelaser.maddi.annotation.type.UtilityClass;
@@ -70,10 +71,10 @@ public class ComGoogleCommonCollect {
     public static final String PACKAGE_NAME = "com.google.common.collect";
     //public abstract class AbstractIterator extends UnmodifiableIterator<T>
     @Container
-    @Independent(hc = true)
+    @Independent(absent = true)
     class AbstractIterator$<T> {
         //override from java.util.Iterator
-        @Modified
+        @NotModified
         boolean hasNext() { return false; }
 
         //override from java.util.Iterator
@@ -96,7 +97,7 @@ public class ComGoogleCommonCollect {
     }
 
     //public final class ArrayListMultimap extends AbstractListMultimap<K,V>
-    //annotated as EXPECTED; computed mutable @Dependent @Container (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
+    //annotated as EXPECTED; computed mutable @Dependent (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
     @Container
     @Independent(absent = true)
     class ArrayListMultimap$<K, V> {
@@ -111,11 +112,11 @@ public class ComGoogleCommonCollect {
     }
 
     //public final class ArrayTable extends AbstractTable<R,C,V> implements Table<R,C,V>, Serializable
-    //annotated as EXPECTED; computed mutable @Dependent @Container (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
+    //annotated as EXPECTED; computed mutable @Dependent (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
     @Container
     @Independent(absent = true)
     class ArrayTable$<R, C, V> {
-        @Independent @NotModified V at(int rowIndex, int columnIndex) { return null; }
+        @Independent(hc = true) @NotModified @Nullable V at(int rowIndex, int columnIndex) { return null; }
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @Independent(absent = true) @NotModified
         Set<Table.Cell<R, C, V>> cellSet() { return null; }
@@ -127,10 +128,7 @@ public class ComGoogleCommonCollect {
         //override from com.google.common.collect.Table
         @Independent(absent = true) @NotModified
         Map<R, V> column(@Independent @NotModified C columnKey) { return null; }
-
-        @Independent(absent = true) @NotModified @GetSet("columnList")
-        ImmutableList<C> columnKeyList() { return null; }
-
+        @Independent(hc = true) @NotModified @GetSet("columnList") ImmutableList<C> columnKeyList() { return null; }
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @Independent(absent = true) @NotModified
         ImmutableSet<C> columnKeySet() { return null; }
@@ -142,21 +140,21 @@ public class ComGoogleCommonCollect {
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @NotModified
 
-        boolean contains(@Independent @NotModified Object rowKey, @Independent @NotModified Object columnKey) {
-            return false;
-        }
+        boolean contains(
+            @Independent @NotModified @Nullable Object rowKey,
+            @Independent @NotModified @Nullable Object columnKey) { return false; }
 
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @NotModified
-        boolean containsColumn(@Independent @NotModified Object columnKey) { return false; }
+        boolean containsColumn(@Independent @NotModified @Nullable Object columnKey) { return false; }
 
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @NotModified
-        boolean containsRow(@Independent @NotModified Object rowKey) { return false; }
+        boolean containsRow(@Independent @NotModified @Nullable Object rowKey) { return false; }
 
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @NotModified
-        boolean containsValue(@Independent @NotModified Object value) { return false; }
+        boolean containsValue(@Independent @NotModified @Nullable Object value) { return false; }
 
         @Independent @NotModified
         static <R, C, V> ArrayTable<R, C, V> create(
@@ -168,37 +166,45 @@ public class ComGoogleCommonCollect {
             return null;
         }
 
-        @Independent(hc = true) @Modified @NotModified(after = "columnList,rowList")
-        V erase(@Independent @NotModified Object rowKey, @Independent @NotModified Object columnKey) { return null; }
+        @Independent(hc = true) @Modified @NotModified(after = "columnKeyToIndex,columnList,rowKeyToIndex,rowList")
+        @Nullable V erase(
+            @Independent @NotModified @Nullable Object rowKey,
+            @Independent @NotModified @Nullable Object columnKey) { return null; }
         @Modified void eraseAll() { }
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
-        @Independent @NotModified
-        V get(@Independent @NotModified Object rowKey, @Independent @NotModified Object columnKey) { return null; }
+        @Independent(hc = true) @NotModified
+
+        @Nullable V get(
+            @Independent @NotModified @Nullable Object rowKey,
+            @Independent @NotModified @Nullable Object columnKey) { return null; }
 
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @NotModified
         boolean isEmpty() { return false; }
 
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
-        @Independent(hc = true) @Modified @NotModified(after = "columnList,rowList")
+        @Independent(hc = true) @Modified @NotModified(after = "columnKeyToIndex,columnList,rowKeyToIndex,rowList")
 
-        V put(
+        @Nullable V put(
             @Independent @NotModified R rowKey,
             @Independent @NotModified C columnKey,
-            @Independent(hc = true) @NotModified V value) { return null; }
+            @Independent(hc = true) @NotModified @Nullable V value) { return null; }
 
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @Modified
-        void putAll(@Independent @NotModified Table<? extends R, ? extends C, ? extends V> table) { }
+        void putAll(@Independent(hc = true) @NotModified Table<? extends R, ? extends C, ? extends V> table) { }
 
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @Independent @Modified
-        V remove(@Independent @NotModified Object rowKey, @Independent @NotModified Object columnKey) { return null; }
+
+        @Nullable V remove(
+            @Independent @NotModified @Nullable Object rowKey,
+            @Independent @NotModified @Nullable Object columnKey) { return null; }
 
         //override from com.google.common.collect.Table
         @Independent(absent = true) @NotModified
         Map<C, V> row(@Independent @NotModified R rowKey) { return null; }
-        @Independent(absent = true) @NotModified @GetSet("rowList") ImmutableList<R> rowKeyList() { return null; }
+        @Independent(hc = true) @NotModified @GetSet("rowList") ImmutableList<R> rowKeyList() { return null; }
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @Independent(absent = true) @NotModified
         ImmutableSet<R> rowKeySet() { return null; }
@@ -208,34 +214,37 @@ public class ComGoogleCommonCollect {
         Map<R, Map<C, V>> rowMap() { return null; }
 
         @Independent(hc = true) @Modified @NotModified(after = "columnList,rowList")
-        V set(int rowIndex, int columnIndex, @Independent(hc = true) @NotModified V value) { return null; }
+        @Nullable V set(int rowIndex, int columnIndex, @Independent(hc = true) @NotModified @Nullable V value) {
+            return null;
+        }
 
         //override from com.google.common.collect.Table
         @NotModified
         int size() { return 0; }
-        @Independent @NotModified V [][] toArray(Class<V> valueClass) { return null; }
+        @Independent @NotModified V[][] toArray(Class<V> valueClass) { return null; }
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @Independent(absent = true) @NotModified
         Collection<V> values() { return null; }
     }
 
     //public interface BiMap implements Map<K,V>
-    //annotated as EXPECTED; computed @FinalFields @Dependent @Container (1) -- a collection contract with mutators, shared by mutable and immutable implementations (GUAVA.md)
+    //annotated as EXPECTED; computed @FinalFields @Dependent (1) -- a collection contract with mutators, shared by mutable and immutable implementations (GUAVA.md)
     @Container
     @Independent(absent = true)
     class BiMap$<K, V> {
         @Independent(hc = true) @Modified
-        V forcePut(@Independent(hc = true) @NotModified K key, @Independent(hc = true) @NotModified V value) {
-            return null;
-        }
+        @Nullable V forcePut(
+            @Independent(hc = true) @NotModified K key,
+            @Independent(dependentReturnValue = true) @NotModified V value) { return null; }
         @Independent(absent = true) @NotModified BiMap<V, K> inverse() { return null; }
         //override from java.util.Map
-        @Independent(hc = true) @Modified @Nullable
-        V put(@Independent(hc = true) @NotModified K key, @Independent(hc = true) @NotModified V value) { return null; }
+        @Independent(hc = true) @Modified @Nullable V put(
+            @Independent(hc = true) @NotModified K key,
+            @Independent(dependentReturnValue = true) @NotModified V value) { return null; }
 
         //override from java.util.Map
         @Modified
-        void putAll(@Independent(absent = true) @NotModified @NotNull Map<? extends K, ? extends V> map) { }
+        void putAll(@Independent(hc = true) @NotModified @NotNull Map<? extends K, ? extends V> map) { }
 
         //override from java.util.Map
         @Independent(absent = true) @NotModified
@@ -251,7 +260,7 @@ public class ComGoogleCommonCollect {
     }
 
     //public interface ClassToInstanceMap implements Map<Class<? extends B>,B>
-    //annotated as EXPECTED; computed @FinalFields @Dependent @Container (1) -- a collection contract with mutators, shared by mutable and immutable implementations (GUAVA.md)
+    //annotated as EXPECTED; computed @FinalFields @Dependent (1) -- a collection contract with mutators, shared by mutable and immutable implementations (GUAVA.md)
     @Container
     @Independent(absent = true)
     class ClassToInstanceMap$<B> {
@@ -259,7 +268,7 @@ public class ComGoogleCommonCollect {
         <T extends B> T getInstance(Class<T> type) { return null; }
 
         @Immutable(hc = true) @Independent @Modified
-        <T extends B> T putInstance(Class<T> type, @Immutable(hc = true) @Independent @NotModified T value) {
+        <T extends B> T putInstance(Class<T> type, @Immutable(hc = true) @Independent(hc = true) @NotModified T value) {
             return null;
         }
     }
@@ -296,11 +305,11 @@ public class ComGoogleCommonCollect {
     @Container
     @UtilityClass
     class Comparators$ {
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static <T> Comparator<java.util.Optional<T>> emptiesFirst(
             @Independent @NotModified Comparator<? super T> valueComparator) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static <T> Comparator<java.util.Optional<T>> emptiesLast(
             @Independent @NotModified Comparator<? super T> valueComparator) { return null; }
 
@@ -319,7 +328,7 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified Iterable<? extends T> iterable,
             @Independent @NotModified Comparator<T> comparator) { return false; }
 
-        @Independent @Modified
+        @Independent @NotModified
         static <T> Collector<T, ?, List<T>> least(int k, @Independent @NotModified Comparator<? super T> comparator) {
             return null;
         }
@@ -329,64 +338,78 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified Comparator<T> comparator) { return null; }
 
         @Independent @NotModified
-        static <T extends Comparable<? super T>> T max(@Independent @NotModified T a, @Independent @NotModified T b) {
-            return null;
-        }
+        static <T extends Comparable<? super T>> T max(
+            @Independent(dependentReturnValue = true) @NotModified T a,
+            @Independent(dependentReturnValue = true) @NotModified T b) { return null; }
 
         @Independent @NotModified
         static <T> T max(
-            @Independent @NotModified T a,
-            @Independent @NotModified T b,
+            @Independent(dependentReturnValue = true) @NotModified T a,
+            @Independent(dependentReturnValue = true) @NotModified T b,
             @Independent @NotModified Comparator<? super T> comparator) { return null; }
 
         @Independent @NotModified
-        static <T extends Comparable<? super T>> T min(@Independent @NotModified T a, @Independent @NotModified T b) {
-            return null;
-        }
+        static <T extends Comparable<? super T>> T min(
+            @Independent(dependentReturnValue = true) @NotModified T a,
+            @Independent(dependentReturnValue = true) @NotModified T b) { return null; }
 
         @Independent @NotModified
         static <T> T min(
-            @Independent @NotModified T a,
-            @Independent @NotModified T b,
+            @Independent(dependentReturnValue = true) @NotModified T a,
+            @Independent(dependentReturnValue = true) @NotModified T b,
             @Independent @NotModified Comparator<? super T> comparator) { return null; }
     }
 
     //public abstract class ComparisonChain
-    //annotated as EXPECTED; computed @Immutable(hc = true) (1) -- a value (GUAVA.md)
+    //annotated as EXPECTED; computed @FinalFields @Dependent @Container (1) -- a value (GUAVA.md)
     @Immutable(hc = true)
     class ComparisonChain$ {
-        @Independent @NotModified
+        @UnmodifiableView @Independent(hc = true) @NotModified
         ComparisonChain compare(@Independent @NotModified Boolean left, @Independent @NotModified Boolean right) {
             return null;
         }
 
-        @Independent @NotModified
+        @UnmodifiableView @Immutable(hc = true) @Independent(hc = true) @NotModified
         ComparisonChain compare(
             @Immutable(hc = true) @Independent @NotModified Comparable<?> left,
             @Immutable(hc = true) @Independent @NotModified Comparable<?> right) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Immutable(hc = true) @Independent(hc = true) @NotModified
         <T> ComparisonChain compare(
             @Independent @NotModified T left,
             @Independent @NotModified T right,
             @IgnoreModifications @Immutable(hc = true) @Independent @NotModified Comparator<T> comparator) {
             return null;
         }
-        @Independent @NotModified ComparisonChain compare(double left, double right) { return null; }
-        @Independent @NotModified ComparisonChain compare(float left, float right) { return null; }
-        @Independent @NotModified ComparisonChain compare(int left, int right) { return null; }
-        @Independent @NotModified ComparisonChain compare(long left, long right) { return null; }
-        @Independent @NotModified ComparisonChain compareFalseFirst(boolean left, boolean right) { return null; }
-        @Independent @NotModified ComparisonChain compareTrueFirst(boolean left, boolean right) { return null; }
+
+        @UnmodifiableView @Immutable(hc = true) @Independent(hc = true) @NotModified
+        ComparisonChain compare(double left, double right) { return null; }
+
+        @UnmodifiableView @Immutable(hc = true) @Independent(hc = true) @NotModified
+        ComparisonChain compare(float left, float right) { return null; }
+
+        @UnmodifiableView @Immutable(hc = true) @Independent(hc = true) @NotModified
+        ComparisonChain compare(int left, int right) { return null; }
+
+        @UnmodifiableView @Immutable(hc = true) @Independent(hc = true) @NotModified
+        ComparisonChain compare(long left, long right) { return null; }
+
+        @UnmodifiableView @Immutable(hc = true) @Independent(hc = true) @NotModified
+        ComparisonChain compareFalseFirst(boolean left, boolean right) { return null; }
+
+        @UnmodifiableView @Immutable(hc = true) @Independent(hc = true) @NotModified
+        ComparisonChain compareTrueFirst(boolean left, boolean right) { return null; }
         @NotModified int result() { return 0; }
-        @Independent @NotModified static ComparisonChain start() { return null; }
+        @UnmodifiableView @Independent(hc = true) @NotModified static ComparisonChain start() { return null; }
     }
 
     //public class ComputationException extends RuntimeException
     @FinalFields
     @Container
     @Independent(absent = true)
-    class ComputationException$ {ComputationException$(@Independent @NotModified Throwable cause) { } }
+    class ComputationException$ {
+        ComputationException$(@Independent(absent = true) @NotModified @Nullable Throwable cause) { }
+    }
 
     //public final class ConcurrentHashMultiset extends AbstractMultiset<E> implements Serializable
     //annotated as EXPECTED; computed mutable @Dependent (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
@@ -395,7 +418,7 @@ public class ComGoogleCommonCollect {
     class ConcurrentHashMultiset$<E> {
         //override from com.google.common.collect.AbstractMultiset, com.google.common.collect.Multiset
         @Modified
-        int add(@Independent @NotModified E element, int occurrences) { return 0; }
+        int add(@Independent(hc = true) @NotModified E element, int occurrences) { return 0; }
 
         //override from com.google.common.collect.AbstractMultiset, java.util.AbstractCollection, java.util.Collection
         @Modified
@@ -403,7 +426,7 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.Multiset
         @NotModified
-        int count(@Independent @NotModified Object element) { return 0; }
+        int count(@Independent @NotModified @Nullable Object element) { return 0; }
         @Independent @NotModified static <E> ConcurrentHashMultiset<E> create() { return null; }
         @Independent @NotModified
         static <E> ConcurrentHashMultiset<E> create(@Independent @NotModified Iterable<? extends E> elements) {
@@ -429,32 +452,38 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.AbstractMultiset, com.google.common.collect.Multiset
         @Modified
-        int remove(@Independent @NotModified Object element, int occurrences) { return 0; }
-        @Modified boolean removeExactly(@Independent @NotModified Object element, int occurrences) { return false; }
-        //override from com.google.common.collect.AbstractMultiset, com.google.common.collect.Multiset
+        int remove(@Independent @NotModified @Nullable Object element, int occurrences) { return 0; }
+
         @Modified
-        int setCount(@Independent @NotModified E element, int count) { return 0; }
+        boolean removeExactly(@Independent @NotModified @Nullable Object element, int occurrences) { return false; }
 
         //override from com.google.common.collect.AbstractMultiset, com.google.common.collect.Multiset
         @Modified
-        boolean setCount(@Independent @NotModified E element, int expectedOldCount, int newCount) { return false; }
+        int setCount(@Independent(hc = true) @NotModified E element, int count) { return 0; }
+
+        //override from com.google.common.collect.AbstractMultiset, com.google.common.collect.Multiset
+        @Modified
+
+        boolean setCount(@Independent(hc = true) @NotModified E element, int expectedOldCount, int newCount) {
+            return false;
+        }
 
         //override from com.google.common.collect.Multiset, java.util.AbstractCollection, java.util.Collection
         @NotModified
         int size() { return 0; }
 
         //override from java.util.AbstractCollection, java.util.Collection
-        @Independent @NotModified
-        Object [] toArray() { return null; }
+        @Independent(hc = true) @NotModified
+        Object[] toArray() { return null; }
 
         //override from java.util.AbstractCollection, java.util.Collection
-        @Independent @NotModified
-        <T> T [] toArray(@Independent(dependentReturnValue = true) @Modified T [] array) { return null; }
+        @Independent(hc = true) @NotModified
+        <T> T[] toArray(@Independent @NotModified T[] array) { return null; }
     }
 
     //public abstract class ContiguousSet extends ImmutableSortedSet<C>
-    @Container
-    @Independent(absent = true)
+    //annotated as EXPECTED; computed not compared -- T: an ImmutableSortedSet (GUAVA.md)
+    @ImmutableContainer(hc = true)
     class ContiguousSet$<C extends Comparable> {
         @Independent @NotModified static <E> ImmutableSortedSet.Builder<E> builder() { return null; }
         @Independent @NotModified static ContiguousSet<Integer> closed(int lower, int upper) { return null; }
@@ -467,47 +496,49 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified DiscreteDomain<C> domain) { return null; }
 
         //override from com.google.common.collect.ImmutableSortedSet, java.util.NavigableSet, java.util.SortedSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ContiguousSet<C> headSet(@Independent @NotModified C toElement) { return null; }
 
         //override from com.google.common.collect.ImmutableSortedSet, java.util.NavigableSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ContiguousSet<C> headSet(@Independent @NotModified C toElement, boolean inclusive) { return null; }
 
-        @Independent @NotModified
-        ContiguousSet<C> intersection(@Independent @NotModified ContiguousSet<C> other) { return null; }
-        @Independent @NotModified Range<C> range() { return null; }
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
+        ContiguousSet<C> intersection(@Independent(dependentReturnValue = true) @NotModified ContiguousSet<C> other) {
+            return null;
+        }
+        @Immutable(hc = true) @Independent(hc = true) @NotModified Range<C> range() { return null; }
+        @Immutable(hc = true) @Independent(hc = true) @NotModified
         Range<C> range(
             @Immutable @Independent @NotModified BoundType lowerBoundType,
             @Immutable @Independent @NotModified BoundType upperBoundType) { return null; }
 
         //override from com.google.common.collect.ImmutableSortedSet, java.util.NavigableSet, java.util.SortedSet
-        @Independent @NotModified
-
-        ContiguousSet<C> subSet(@Independent @NotModified C fromElement, @Independent @NotModified C toElement) {
-            return null;
-        }
-
-        //override from com.google.common.collect.ImmutableSortedSet, java.util.NavigableSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
 
         ContiguousSet<C> subSet(
-            @Independent @NotModified C fromElement,
+            @Independent(hc = true) @NotModified C fromElement,
+            @Independent @NotModified C toElement) { return null; }
+
+        //override from com.google.common.collect.ImmutableSortedSet, java.util.NavigableSet
+        @Independent(hc = true) @NotModified
+
+        ContiguousSet<C> subSet(
+            @Independent(hc = true) @NotModified C fromElement,
             boolean fromInclusive,
             @Independent @NotModified C toElement,
             boolean toInclusive) { return null; }
 
         //override from com.google.common.collect.ImmutableSortedSet, java.util.NavigableSet, java.util.SortedSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ContiguousSet<C> tailSet(@Independent @NotModified C fromElement) { return null; }
 
         //override from com.google.common.collect.ImmutableSortedSet, java.util.NavigableSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ContiguousSet<C> tailSet(@Independent @NotModified C fromElement, boolean inclusive) { return null; }
 
         //override from java.lang.Object, java.util.AbstractCollection
-        @NotModified
+        @UnmodifiableView @NotModified
         public String toString() { return null; }
     }
 
@@ -515,20 +546,22 @@ public class ComGoogleCommonCollect {
     //annotated as EXPECTED; computed @Immutable(hc = true) (1) -- a value (GUAVA.md)
     @Immutable(hc = true)
     class DiscreteDomain$<C extends Comparable> {
-        @Independent @NotModified static DiscreteDomain<BigInteger> bigIntegers() { return null; }
+        @UnmodifiableView @Independent(hc = true) @NotModified
+        static DiscreteDomain<BigInteger> bigIntegers() { return null; }
+
         @NotModified
         long distance(
             @Immutable(hc = true) @Independent @NotModified C start,
             @Immutable(hc = true) @Independent @NotModified C end) { return 0L; }
-        @Independent @NotModified static DiscreteDomain<Integer> integers() { return null; }
-        @Independent @NotModified static DiscreteDomain<Long> longs() { return null; }
-        @Independent @NotModified C maxValue() { return null; }
-        @Independent @NotModified C minValue() { return null; }
+        @UnmodifiableView @Independent @NotModified static DiscreteDomain<Integer> integers() { return null; }
+        @UnmodifiableView @Independent @NotModified static DiscreteDomain<Long> longs() { return null; }
+        @UnmodifiableView @Independent(hc = true) @NotModified C maxValue() { return null; }
+        @UnmodifiableView @Independent(hc = true) @NotModified C minValue() { return null; }
         @Immutable(hc = true) @Independent @NotModified
-        C next(@Immutable(hc = true) @Independent @NotModified C value) { return null; }
+        @Nullable C next(@Immutable(hc = true) @Independent @NotModified C value) { return null; }
 
         @Immutable(hc = true) @Independent @NotModified
-        C previous(@Immutable(hc = true) @Independent @NotModified C value) { return null; }
+        @Nullable C previous(@Immutable(hc = true) @Independent @NotModified C value) { return null; }
     }
 
     //public final class EnumBiMap extends AbstractBiMap<K,V>
@@ -565,13 +598,16 @@ public class ComGoogleCommonCollect {
         //override from com.google.common.collect.AbstractBiMap, com.google.common.collect.BiMap
         @Independent(hc = true) @Modified
 
-        V forcePut(@Independent(hc = true) @NotModified K key, @Independent(hc = true) @NotModified V value) {
-            return null;
-        }
+        @Nullable V forcePut(
+            @Independent(hc = true) @NotModified K key,
+            @Independent(dependentReturnValue = true) @NotModified V value) { return null; }
         @NotModified @GetSet("keyTypeOrObjectUnderJ2cl") Class<K> keyType() { return null; }
         //override from com.google.common.collect.AbstractBiMap, com.google.common.collect.BiMap, com.google.common.collect.ForwardingMap, java.util.Map
         @Independent(hc = true) @Modified
-        V put(@Independent(hc = true) @NotModified K key, @Independent(hc = true) @NotModified V value) { return null; }
+
+        @Nullable V put(
+            @Independent(hc = true) @NotModified K key,
+            @Independent(dependentReturnValue = true) @NotModified V value) { return null; }
     }
 
     //public final class EnumMultiset extends AbstractMultiset<E> implements Serializable
@@ -589,7 +625,7 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.Multiset
         @NotModified
-        int count(@Independent @NotModified Object element) { return 0; }
+        int count(@Independent @NotModified @Nullable Object element) { return 0; }
         @Independent @NotModified static <E extends Enum<E>> EnumMultiset<E> create(Class<E> type) { return null; }
         @Independent @NotModified
         static <E extends Enum<E>> EnumMultiset<E> create(@Independent @NotModified Iterable<E> elements) { return null; }
@@ -609,7 +645,7 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.AbstractMultiset, com.google.common.collect.Multiset
         @Modified
-        int remove(@Independent @NotModified Object element, int occurrences) { return 0; }
+        int remove(@Independent @NotModified @Nullable Object element, int occurrences) { return 0; }
 
         //override from com.google.common.collect.AbstractMultiset, com.google.common.collect.Multiset
         @Modified
@@ -621,38 +657,42 @@ public class ComGoogleCommonCollect {
     }
 
     //public final class EvictingQueue extends ForwardingQueue<E> implements Serializable
-    //annotated as EXPECTED; computed @FinalFields @Dependent @Container (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
+    //annotated as EXPECTED; computed @FinalFields @Dependent (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
     @Container
     @Independent(absent = true)
     class EvictingQueue$<E> {
         //override from com.google.common.collect.ForwardingCollection, java.util.Collection, java.util.Queue
         @Modified
-        boolean add(@Independent @NotModified E e) { return false; }
+        boolean add(@Independent(hc = true) @NotModified E e) { return false; }
 
         //override from com.google.common.collect.ForwardingCollection, java.util.Collection
         @Modified
-        boolean addAll(@Independent @NotModified Collection<? extends E> collection) { return false; }
+        boolean addAll(@Independent(hc = true) @NotModified Collection<? extends E> collection) { return false; }
         @Independent @NotModified static <E> EvictingQueue<E> create(int maxSize) { return null; }
         //override from com.google.common.collect.ForwardingQueue, java.util.Queue
         @Modified
-        boolean offer(@Independent @NotModified E e) { return false; }
+        boolean offer(@Independent(hc = true) @NotModified E e) { return false; }
         @NotModified int remainingCapacity() { return 0; }
         //override from com.google.common.collect.ForwardingCollection, java.util.Collection
-        @Independent @NotModified
-        Object [] toArray() { return null; }
+        @Independent(hc = true) @NotModified
+        Object[] toArray() { return null; }
     }
 
     //public abstract class FluentIterable implements Iterable<E>
     @FinalFields
-    @Independent(hc = true)
+    @Independent(absent = true)
     class FluentIterable$<E> {
         @NotModified boolean allMatch(@Independent @Modified Predicate<? super E> predicate) { return false; }
         @NotModified boolean anyMatch(@Independent @Modified Predicate<? super E> predicate) { return false; }
         @Independent(absent = true) @NotModified
         FluentIterable<E> append(@Independent @NotModified Iterable<? extends E> other) { return null; }
-        @Independent(absent = true) @NotModified FluentIterable<E> append(@Independent @NotModified E ... elements) { return null; }
+
+        @Independent(absent = true) @NotModified
+        FluentIterable<E> append(@Independent @NotModified E... elements) { return null; }
+
         @Independent @NotModified
-        static <T> FluentIterable<T> concat(@Independent(dependentReturnValue = true) @NotModified Iterable<? extends Iterable<? extends T>> inputs) {
+        static <T> FluentIterable<T> concat(
+            @Independent(dependentReturnValue = true) @NotModified Iterable<? extends Iterable<? extends T>> inputs) {
             return null;
         }
 
@@ -675,60 +715,61 @@ public class ComGoogleCommonCollect {
             @Independent(dependentReturnValue = true) @NotModified Iterable<? extends T> d) { return null; }
 
         @Independent @NotModified
-        static <T> FluentIterable<T> concat(@Independent(dependentReturnValue = true) @NotModified Iterable<? extends T> ... inputs) { return null; }
-        @NotModified boolean contains(@Independent @NotModified Object target) { return false; }
-        @Identity @Independent @NotModified
-        <C extends Collection<? super E>> C copyInto(@Independent @Modified C collection) { return null; }
+        static <T> FluentIterable<T> concat(
+            @Independent(dependentReturnValue = true) @NotModified Iterable<? extends T>... inputs) { return null; }
+        @NotModified boolean contains(@Independent @NotModified @Nullable Object target) { return false; }
+        @Identity @Independent(hc = true) @NotModified
+        <C extends Collection<? super E>> C copyInto(@Independent(dependentReturnValue = true) @Modified C collection) {
+            return null;
+        }
         @Independent(absent = true) @NotModified FluentIterable<E> cycle() { return null; }
         @Independent(absent = true) @NotModified <T> FluentIterable<T> filter(Class<T> type) { return null; }
         @Independent(absent = true) @NotModified
         FluentIterable<E> filter(@Independent @Modified Predicate<? super E> predicate) { return null; }
-        @Independent @NotModified Optional<E> first() { return null; }
-        @Independent @NotModified
+        @UnmodifiableView @Independent(hc = true) @NotModified Optional<E> first() { return null; }
+        @UnmodifiableView @Independent(hc = true) @NotModified
         Optional<E> firstMatch(@Independent @Modified Predicate<? super E> predicate) { return null; }
 
         @Independent @NotModified
-        static <E> FluentIterable<E> from(@Independent(dependentReturnValue = true) @NotModified Iterable<E> iterable) { return null; }
+        static <E> FluentIterable<E> from(@Independent(dependentReturnValue = true) @NotModified Iterable<E> iterable) {
+            return null;
+        }
 
         @Independent @NotModified
-        static <E> FluentIterable<E> from(@Independent @NotModified E [] elements) { return null; }
+        static <E> FluentIterable<E> from(@Independent @NotModified E[] elements) { return null; }
 
         @Identity @Independent @NotModified
-        static <E> FluentIterable<E> from(@Independent @NotModified FluentIterable<E> iterable) { return null; }
-        @Independent @NotModified E get(int position) { return null; }
-        @Independent @NotModified
+        static <E> FluentIterable<E> from(
+            @Independent(dependentReturnValue = true) @NotModified FluentIterable<E> iterable) { return null; }
+        @Independent(hc = true) @NotModified E get(int position) { return null; }
+        @Independent(hc = true) @NotModified
         <K> ImmutableListMultimap<K, E> index(@Independent @Modified Function<? super E, K> keyFunction) { return null; }
         @NotModified boolean isEmpty() { return false; }
-        @NotModified String join(@Independent @NotModified Joiner joiner) { return null; }
-        @Independent @NotModified Optional<E> last() { return null; }
+        @UnmodifiableView @NotModified String join(@Independent @NotModified Joiner joiner) { return null; }
+        @UnmodifiableView @Independent(hc = true) @NotModified Optional<E> last() { return null; }
         @Independent(absent = true) @NotModified FluentIterable<E> limit(int maxSize) { return null; }
         @Independent @NotModified static <E> FluentIterable<E> of() { return null; }
         @Independent @NotModified
-        static <E> FluentIterable<E> of(@Independent @NotModified E element, @Independent @NotModified E ... elements) {
+        static <E> FluentIterable<E> of(@Independent @NotModified E element, @Independent @NotModified E... elements) {
             return null;
         }
         @NotModified int size() { return 0; }
         @Independent(absent = true) @NotModified FluentIterable<E> skip(int numberToSkip) { return null; }
-        @Independent @NotModified Stream<E> stream() { return null; }
-        @Independent @NotModified E [] toArray(Class<E> type) { return null; }
-        @Independent @NotModified ImmutableList<E> toList() { return null; }
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified Stream<E> stream() { return null; }
+        @Independent(hc = true) @NotModified E[] toArray(Class<E> type) { return null; }
+        @Independent(hc = true) @NotModified ImmutableList<E> toList() { return null; }
+        @Independent(hc = true) @NotModified
         <V> ImmutableMap<E, V> toMap(@Independent @Modified Function<? super E, V> valueFunction) { return null; }
-
-        @Independent @NotModified
-        ImmutableMultiset<E> toMultiset() { return null; }
-
-        @Fluent @Independent @NotModified
-        ImmutableSet<E> toSet() { return null; }
-
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified ImmutableMultiset<E> toMultiset() { return null; }
+        @Independent(hc = true) @NotModified ImmutableSet<E> toSet() { return null; }
+        @Independent(hc = true) @NotModified
         ImmutableList<E> toSortedList(@Independent @NotModified Comparator<? super E> comparator) { return null; }
 
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSortedSet<E> toSortedSet(@Independent @NotModified Comparator<? super E> comparator) { return null; }
 
         //override from java.lang.Object
-        @NotModified
+        @UnmodifiableView @NotModified
         public String toString() { return null; }
 
         @Independent(absent = true) @NotModified
@@ -738,12 +779,11 @@ public class ComGoogleCommonCollect {
         <T> FluentIterable<T> transformAndConcat(
             @Independent @Modified Function<? super E, ? extends Iterable<? extends T>> function) { return null; }
 
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         <K> ImmutableMap<K, E> uniqueIndex(@Independent @Modified Function<? super E, K> keyFunction) { return null; }
     }
 
     //public abstract class ForwardingBlockingDeque extends ForwardingDeque<E> implements BlockingDeque<E>
-    //corrected by hand after java.util.concurrent.BlockingDeque, see GUAVA.md
     @FinalFields
     @Independent(absent = true)
     class ForwardingBlockingDeque$<E> {
@@ -765,28 +805,30 @@ public class ComGoogleCommonCollect {
         //override from java.util.concurrent.BlockingDeque
         @Modified
 
-        boolean offerFirst(@Independent(hc = true) @NotModified E e, long timeout, @Independent @NotModified TimeUnit unit) {
-            return false;
-        }
+        boolean offerFirst(
+            @Independent(hc = true) @NotModified E e,
+            long timeout,
+            @Independent @NotModified TimeUnit unit) { return false; }
 
         //override from java.util.concurrent.BlockingDeque
         @Modified
 
-        boolean offerLast(@Independent(hc = true) @NotModified E e, long timeout, @Independent @NotModified TimeUnit unit) {
-            return false;
-        }
+        boolean offerLast(
+            @Independent(hc = true) @NotModified E e,
+            long timeout,
+            @Independent @NotModified TimeUnit unit) { return false; }
 
         //override from java.util.concurrent.BlockingDeque, java.util.concurrent.BlockingQueue
         @Independent(hc = true) @Modified
-        E poll(long timeout, @Independent @NotModified TimeUnit unit) { return null; }
+        @Nullable E poll(long timeout, @Independent @NotModified TimeUnit unit) { return null; }
 
         //override from java.util.concurrent.BlockingDeque
         @Independent(hc = true) @Modified
-        E pollFirst(long timeout, @Independent @NotModified TimeUnit unit) { return null; }
+        @Nullable E pollFirst(long timeout, @Independent @NotModified TimeUnit unit) { return null; }
 
         //override from java.util.concurrent.BlockingDeque
         @Independent(hc = true) @Modified
-        E pollLast(long timeout, @Independent @NotModified TimeUnit unit) { return null; }
+        @Nullable E pollLast(long timeout, @Independent @NotModified TimeUnit unit) { return null; }
 
         //override from java.util.concurrent.BlockingDeque, java.util.concurrent.BlockingQueue
         @Modified
@@ -823,11 +865,11 @@ public class ComGoogleCommonCollect {
     class ForwardingCollection$<E> {
         //override from java.util.Collection
         @Modified
-        boolean add(@Independent @NotModified E element) { return false; }
+        boolean add(@Independent(hc = true) @NotModified E element) { return false; }
 
         //override from java.util.Collection
         @Modified
-        boolean addAll(@Independent @NotModified Collection<? extends E> collection) { return false; }
+        boolean addAll(@Independent(hc = true) @NotModified Collection<? extends E> collection) { return false; }
 
         //override from java.util.Collection
         @Modified
@@ -835,7 +877,7 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.Collection
         @NotModified
-        boolean contains(@Independent @NotModified Object object) { return false; }
+        boolean contains(@Independent @NotModified @Nullable Object object) { return false; }
 
         //override from java.util.Collection
         @NotModified
@@ -851,7 +893,7 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.Collection
         @Modified
-        boolean remove(@Independent @NotModified Object object) { return false; }
+        boolean remove(@Independent @NotModified @Nullable Object object) { return false; }
 
         //override from java.util.Collection
         @Modified
@@ -866,12 +908,12 @@ public class ComGoogleCommonCollect {
         int size() { return 0; }
 
         //override from java.util.Collection
-        @Independent @NotModified
-        Object [] toArray() { return null; }
+        @Independent(hc = true) @NotModified
+        Object[] toArray() { return null; }
 
         //override from java.util.Collection
-        @Independent @NotModified
-        <T> T [] toArray(@Independent(dependentReturnValue = true) @Modified T [] array) { return null; }
+        @Independent(hc = true) @NotModified
+        <T> T[] toArray(@Independent(dependentReturnValue = true) @Modified T[] array) { return null; }
     }
 
     //public abstract class ForwardingConcurrentMap extends ForwardingMap<K,V> implements ConcurrentMap<K,V>
@@ -881,15 +923,18 @@ public class ComGoogleCommonCollect {
     class ForwardingConcurrentMap$<K, V> {
         //override from java.util.Map, java.util.concurrent.ConcurrentMap
         @Independent @Modified
-        V putIfAbsent(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
+        @Nullable V putIfAbsent(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
 
         //override from java.util.Map, java.util.concurrent.ConcurrentMap
         @Modified
-        boolean remove(@Independent @NotModified Object key, @Independent @NotModified Object value) { return false; }
+
+        boolean remove(@Independent @NotModified @Nullable Object key, @Independent @NotModified @Nullable Object value) {
+            return false;
+        }
 
         //override from java.util.Map, java.util.concurrent.ConcurrentMap
         @Independent @Modified
-        V replace(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
+        @Nullable V replace(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
 
         //override from java.util.Map, java.util.concurrent.ConcurrentMap
         @Modified
@@ -907,71 +952,71 @@ public class ComGoogleCommonCollect {
     class ForwardingDeque$<E> {
         //override from java.util.Deque, java.util.SequencedCollection
         @Modified
-        void addFirst(@Independent @NotModified E e) { }
+        void addFirst(@Independent(hc = true) @NotModified E e) { }
 
         //override from java.util.Deque, java.util.SequencedCollection
         @Modified
-        void addLast(@Independent @NotModified E e) { }
+        void addLast(@Independent(hc = true) @NotModified E e) { }
 
         //override from java.util.Deque
         @Independent(hc = true, except = "remove") @NotModified
         Iterator<E> descendingIterator() { return null; }
 
         //override from java.util.Deque, java.util.SequencedCollection
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         E getFirst() { return null; }
 
         //override from java.util.Deque, java.util.SequencedCollection
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         E getLast() { return null; }
 
         //override from java.util.Deque
         @Modified
-        boolean offerFirst(@Independent @NotModified E e) { return false; }
+        boolean offerFirst(@Independent(hc = true) @NotModified E e) { return false; }
 
         //override from java.util.Deque
         @Modified
-        boolean offerLast(@Independent @NotModified E e) { return false; }
+        boolean offerLast(@Independent(hc = true) @NotModified E e) { return false; }
 
         //override from java.util.Deque
-        @Independent @NotModified
-        E peekFirst() { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable E peekFirst() { return null; }
 
         //override from java.util.Deque
-        @Independent @NotModified
-        E peekLast() { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable E peekLast() { return null; }
 
         //override from java.util.Deque
-        @Independent @Modified
-        E pollFirst() { return null; }
+        @Independent(hc = true) @Modified
+        @Nullable E pollFirst() { return null; }
 
         //override from java.util.Deque
-        @Independent @Modified
-        E pollLast() { return null; }
+        @Independent(hc = true) @Modified
+        @Nullable E pollLast() { return null; }
 
         //override from java.util.Deque
-        @Independent @Modified
+        @Independent(hc = true) @Modified
         E pop() { return null; }
 
         //override from java.util.Deque
         @Modified
-        void push(@Independent @NotModified E e) { }
+        void push(@Independent(hc = true) @NotModified E e) { }
 
         //override from java.util.Deque, java.util.SequencedCollection
-        @Independent @Modified
+        @Independent(hc = true) @Modified
         E removeFirst() { return null; }
 
         //override from java.util.Deque
         @Modified
-        boolean removeFirstOccurrence(@Independent @NotModified Object o) { return false; }
+        boolean removeFirstOccurrence(@Independent @NotModified @Nullable Object o) { return false; }
 
         //override from java.util.Deque, java.util.SequencedCollection
-        @Independent @Modified
+        @Independent(hc = true) @Modified
         E removeLast() { return null; }
 
         //override from java.util.Deque
         @Modified
-        boolean removeLastOccurrence(@Independent @NotModified Object o) { return false; }
+        boolean removeLastOccurrence(@Independent @NotModified @Nullable Object o) { return false; }
     }
 
     //public abstract class ForwardingIterator extends ForwardingObject implements Iterator<T>
@@ -980,11 +1025,11 @@ public class ComGoogleCommonCollect {
     @Independent(absent = true)
     class ForwardingIterator$<T> {
         //override from java.util.Iterator
-        @Modified
+        @NotModified
         boolean hasNext() { return false; }
 
         //override from java.util.Iterator
-        @Independent @Modified
+        @Independent(hc = true) @Modified
         T next() { return null; }
 
         //override from java.util.Iterator
@@ -994,22 +1039,23 @@ public class ComGoogleCommonCollect {
 
     //public abstract class ForwardingList extends ForwardingCollection<E> implements List<E>
     @FinalFields
+    @Container
     @Independent(absent = true)
     class ForwardingList$<E> {
         //override from java.util.List
         @Modified
-        void add(int index, @Independent @NotModified E element) { }
+        void add(int index, @Independent(hc = true) @NotModified E element) { }
 
         //override from java.util.List
         @Modified
-        boolean addAll(int index, @Independent @Modified Collection<? extends E> elements) { return false; }
+        boolean addAll(int index, @Independent(hc = true) @NotModified Collection<? extends E> elements) { return false; }
 
         //override from java.lang.Object, java.util.Collection, java.util.List
         @NotModified
-        public boolean equals(@Independent @NotModified Object object) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object object) { return false; }
 
         //override from java.util.List
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified @GetSet("_synthetic_list")
         E get(int index) { return null; }
 
         //override from java.lang.Object, java.util.Collection, java.util.List
@@ -1018,27 +1064,27 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.List
         @NotModified
-        int indexOf(@Independent @NotModified Object element) { return 0; }
+        int indexOf(@Independent @NotModified @Nullable Object element) { return 0; }
 
         //override from java.util.List
         @NotModified
-        int lastIndexOf(@Independent @NotModified Object element) { return 0; }
+        int lastIndexOf(@Independent @NotModified @Nullable Object element) { return 0; }
 
         //override from java.util.List
-        @Independent(hc = true, except = {"remove", "set", "add"}) @NotModified
+        @Independent(hc = true, except = { "remove", "set", "add" }) @NotModified
         ListIterator<E> listIterator() { return null; }
 
         //override from java.util.List
-        @Independent(hc = true, except = {"remove", "set", "add"}) @NotModified
+        @Independent(hc = true, except = { "remove", "set", "add" }) @NotModified
         ListIterator<E> listIterator(int index) { return null; }
 
         //override from java.util.List
-        @Independent @Modified
+        @Independent(hc = true) @Modified
         E remove(int index) { return null; }
 
         //override from java.util.List
-        @Independent @Modified
-        E set(int index, @Independent @NotModified E element) { return null; }
+        @Independent(hc = true) @Modified @GetSet("_synthetic_list")
+        E set(int index, @Independent(hc = true) @NotModified E element) { return null; }
 
         //override from java.util.List
         @Independent(absent = true) @NotModified
@@ -1052,27 +1098,27 @@ public class ComGoogleCommonCollect {
     class ForwardingListIterator$<E> {
         //override from java.util.ListIterator
         @Modified
-        void add(@Independent @NotModified E element) { }
+        void add(@Independent(hc = true) @NotModified E element) { }
 
         //override from java.util.ListIterator
         @NotModified
         boolean hasPrevious() { return false; }
 
         //override from java.util.ListIterator
-        @Modified
+        @NotModified
         int nextIndex() { return 0; }
 
         //override from java.util.ListIterator
-        @Independent @Modified
+        @Independent(hc = true) @Modified
         E previous() { return null; }
 
         //override from java.util.ListIterator
-        @Modified
+        @NotModified
         int previousIndex() { return 0; }
 
         //override from java.util.ListIterator
         @Modified
-        void set(@Independent @NotModified E element) { }
+        void set(@Independent(hc = true) @NotModified E element) { }
     }
 
     //public abstract class ForwardingListMultimap extends ForwardingMultimap<K,V> implements ListMultimap<K,V>
@@ -1081,18 +1127,18 @@ public class ComGoogleCommonCollect {
     class ForwardingListMultimap$<K, V> {
         //override from com.google.common.collect.ForwardingMultimap, com.google.common.collect.ListMultimap, com.google.common.collect.Multimap
         @Independent(absent = true) @NotModified
-        List<V> get(@Independent @NotModified K key) { return null; }
+        List<V> get(@Independent(hc = true) @NotModified K key) { return null; }
 
         //override from com.google.common.collect.ForwardingMultimap, com.google.common.collect.ListMultimap, com.google.common.collect.Multimap
-        @Independent @Modified
-        List<V> removeAll(@Independent @NotModified Object key) { return null; }
+        @Independent(hc = true) @Modified
+        List<V> removeAll(@Independent @NotModified @Nullable Object key) { return null; }
 
         //override from com.google.common.collect.ForwardingMultimap, com.google.common.collect.ListMultimap, com.google.common.collect.Multimap
-        @Independent @Modified
+        @Independent(hc = true) @Modified
 
-        List<V> replaceValues(@Independent @NotModified K key, @Independent @Modified Iterable<? extends V> values) {
-            return null;
-        }
+        List<V> replaceValues(
+            @Independent(hc = true) @NotModified K key,
+            @Independent(hc = true) @NotModified Iterable<? extends V> values) { return null; }
     }
 
     //public abstract class ForwardingMap extends ForwardingObject implements Map<K,V>
@@ -1105,11 +1151,11 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.Map
         @NotModified
-        boolean containsKey(@Independent @NotModified Object key) { return false; }
+        boolean containsKey(@Independent @NotModified @Nullable Object key) { return false; }
 
         //override from java.util.Map
         @NotModified
-        boolean containsValue(@Independent @NotModified Object value) { return false; }
+        boolean containsValue(@Independent @NotModified @Nullable Object value) { return false; }
 
         //override from java.util.Map
         @Independent(absent = true) @NotModified
@@ -1117,11 +1163,11 @@ public class ComGoogleCommonCollect {
 
         //override from java.lang.Object, java.util.Map
         @NotModified
-        public boolean equals(@Independent @NotModified Object object) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object object) { return false; }
 
         //override from java.util.Map
-        @Independent @NotModified
-        V get(@Independent @NotModified Object key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable V get(@Independent @NotModified @Nullable Object key) { return null; }
 
         //override from java.lang.Object, java.util.Map
         @NotModified
@@ -1136,16 +1182,19 @@ public class ComGoogleCommonCollect {
         Set<K> keySet() { return null; }
 
         //override from java.util.Map
-        @Independent @Modified
-        V put(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
+        @Independent(hc = true) @Modified
+
+        @Nullable V put(@Independent(hc = true) @NotModified K key, @Independent(hc = true) @NotModified V value) {
+            return null;
+        }
 
         //override from java.util.Map
         @Modified
-        void putAll(@Independent @Modified Map<? extends K, ? extends V> map) { }
+        void putAll(@Independent(hc = true) @NotModified Map<? extends K, ? extends V> map) { }
 
         //override from java.util.Map
-        @Independent @Modified
-        V remove(@Independent @NotModified Object key) { return null; }
+        @Independent(hc = true) @Modified
+        @Nullable V remove(@Independent @NotModified @Nullable Object key) { return null; }
 
         //override from java.util.Map
         @NotModified
@@ -1163,14 +1212,14 @@ public class ComGoogleCommonCollect {
     class ForwardingMapEntry$<K, V> {
         //override from java.lang.Object, java.util.Map.Entry
         @NotModified
-        public boolean equals(@Independent @NotModified Object object) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object object) { return false; }
 
         //override from java.util.Map.Entry
         @Independent @NotModified
         K getKey() { return null; }
 
         //override from java.util.Map.Entry
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         V getValue() { return null; }
 
         //override from java.lang.Object, java.util.Map.Entry
@@ -1178,8 +1227,8 @@ public class ComGoogleCommonCollect {
         public int hashCode() { return 0; }
 
         //override from java.util.Map.Entry
-        @Independent @Modified
-        V setValue(@Independent @NotModified V value) { return null; }
+        @Independent(hc = true) @Modified
+        V setValue(@Independent(hc = true) @NotModified V value) { return null; }
     }
 
     //public abstract class ForwardingMultimap extends ForwardingObject implements Multimap<K,V>
@@ -1191,23 +1240,23 @@ public class ComGoogleCommonCollect {
         Map<K, Collection<V>> asMap() { return null; }
 
         //override from com.google.common.collect.Multimap
-        @Modified @NotModified(after = "delegate,unusableDelegate")
+        @Modified
         void clear() { }
 
         //override from com.google.common.collect.Multimap
         @NotModified
 
-        boolean containsEntry(@Independent @NotModified Object key, @Independent @NotModified Object value) {
-            return false;
-        }
+        boolean containsEntry(
+            @Independent @NotModified @Nullable Object key,
+            @Independent @NotModified @Nullable Object value) { return false; }
 
         //override from com.google.common.collect.Multimap
         @NotModified
-        boolean containsKey(@Independent @NotModified Object key) { return false; }
+        boolean containsKey(@Independent @NotModified @Nullable Object key) { return false; }
 
         //override from com.google.common.collect.Multimap
         @NotModified
-        boolean containsValue(@Independent @NotModified Object value) { return false; }
+        boolean containsValue(@Independent @NotModified @Nullable Object value) { return false; }
 
         //override from com.google.common.collect.Multimap
         @Independent(absent = true) @NotModified
@@ -1215,11 +1264,11 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.Multimap, java.lang.Object
         @NotModified
-        public boolean equals(@Independent @NotModified Object object) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object object) { return false; }
 
         //override from com.google.common.collect.Multimap
         @Independent(absent = true) @NotModified
-        Collection<V> get(@Independent @NotModified K key) { return null; }
+        Collection<V> get(@Independent(hc = true) @NotModified K key) { return null; }
 
         //override from com.google.common.collect.Multimap, java.lang.Object
         @NotModified
@@ -1238,34 +1287,40 @@ public class ComGoogleCommonCollect {
         Multiset<K> keys() { return null; }
 
         //override from com.google.common.collect.Multimap
-        @Modified @NotModified(after = "delegate,unusableDelegate")
-        boolean put(@Independent @NotModified K key, @Independent @NotModified V value) { return false; }
+        @Modified
 
-        //override from com.google.common.collect.Multimap
-        @Modified @NotModified(after = "delegate,unusableDelegate")
-
-        boolean putAll(@Independent @NotModified K key, @Independent @Modified Iterable<? extends V> values) {
+        boolean put(@Independent(hc = true) @NotModified K key, @Independent(hc = true) @NotModified V value) {
             return false;
         }
 
         //override from com.google.common.collect.Multimap
-        @Modified @NotModified(after = "delegate,unusableDelegate")
-        boolean putAll(@Independent @Modified Multimap<? extends K, ? extends V> multimap) { return false; }
+        @Modified
+
+        boolean putAll(
+            @Independent(hc = true) @NotModified K key,
+            @Independent(hc = true) @NotModified Iterable<? extends V> values) { return false; }
 
         //override from com.google.common.collect.Multimap
-        @Modified @NotModified(after = "delegate,unusableDelegate")
-        boolean remove(@Independent @NotModified Object key, @Independent @NotModified Object value) { return false; }
+        @Modified
+        boolean putAll(@Independent(hc = true) @Modified Multimap<? extends K, ? extends V> multimap) { return false; }
 
         //override from com.google.common.collect.Multimap
-        @Independent @Modified @NotModified(after = "delegate,unusableDelegate")
-        Collection<V> removeAll(@Independent @NotModified Object key) { return null; }
+        @Modified
+
+        boolean remove(@Independent @NotModified @Nullable Object key, @Independent @NotModified @Nullable Object value) {
+            return false;
+        }
 
         //override from com.google.common.collect.Multimap
-        @Independent @Modified @NotModified(after = "delegate,unusableDelegate")
+        @Independent(hc = true) @Modified
+        Collection<V> removeAll(@Independent @NotModified @Nullable Object key) { return null; }
+
+        //override from com.google.common.collect.Multimap
+        @Independent(hc = true) @Modified
 
         Collection<V> replaceValues(
-            @Independent @NotModified K key,
-            @Independent @Modified Iterable<? extends V> values) { return null; }
+            @Independent(hc = true) @NotModified K key,
+            @Independent(hc = true) @NotModified Iterable<? extends V> values) { return null; }
 
         //override from com.google.common.collect.Multimap
         @NotModified
@@ -1281,12 +1336,12 @@ public class ComGoogleCommonCollect {
     @Independent(absent = true)
     class ForwardingMultiset$<E> {
         //override from com.google.common.collect.Multiset
-        @Modified @NotModified(after = "backingCollection,backingMultiset,delegate")
-        int add(@Independent @NotModified E element, int occurrences) { return 0; }
+        @Modified @NotModified(after = "backingCollection,backingMultiset,comparator,delegate")
+        int add(@Independent(hc = true) @NotModified E element, int occurrences) { return 0; }
 
         //override from com.google.common.collect.Multiset
         @NotModified
-        int count(@Independent @NotModified Object element) { return 0; }
+        int count(@Independent @NotModified @Nullable Object element) { return 0; }
 
         //override from com.google.common.collect.Multiset
         @Independent(absent = true) @NotModified
@@ -1298,23 +1353,23 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.Multiset, java.lang.Object, java.util.Collection
         @NotModified
-        public boolean equals(@Independent @NotModified Object object) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object object) { return false; }
 
         //override from com.google.common.collect.Multiset, java.lang.Object, java.util.Collection
         @NotModified
         public int hashCode() { return 0; }
 
         //override from com.google.common.collect.Multiset
-        @Modified @NotModified(after = "backingCollection,backingMultiset,delegate")
-        int remove(@Independent @NotModified Object element, int occurrences) { return 0; }
+        @Modified @NotModified(after = "backingCollection,backingMultiset,comparator,delegate")
+        int remove(@Independent @NotModified @Nullable Object element, int occurrences) { return 0; }
 
         //override from com.google.common.collect.Multiset
-        @Modified @NotModified(after = "backingCollection,backingMultiset,delegate")
-        int setCount(@Independent @NotModified E element, int count) { return 0; }
+        @Modified
+        int setCount(@Independent(hc = true) @NotModified E element, int count) { return 0; }
 
         //override from com.google.common.collect.Multiset
-        @Modified @NotModified(after = "backingCollection,backingMultiset,delegate")
-        boolean setCount(@Independent @NotModified E element, int oldCount, int newCount) { return false; }
+        @Modified
+        boolean setCount(@Independent(hc = true) @NotModified E element, int oldCount, int newCount) { return false; }
     }
 
     //public abstract class ForwardingNavigableMap extends ForwardingSortedMap<K,V> implements NavigableMap<K,V>
@@ -1323,12 +1378,12 @@ public class ComGoogleCommonCollect {
     @Independent(absent = true)
     class ForwardingNavigableMap$<K, V> {
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        Map.Entry<K, V> ceilingEntry(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Map.Entry<K, V> ceilingEntry(@Independent @NotModified K key) { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        K ceilingKey(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable K ceilingKey(@Independent @NotModified K key) { return null; }
 
         //override from java.util.NavigableMap
         @Independent(absent = true) @NotModified
@@ -1339,52 +1394,52 @@ public class ComGoogleCommonCollect {
         NavigableMap<K, V> descendingMap() { return null; }
 
         //override from java.util.NavigableMap, java.util.SequencedMap
-        @Independent @NotModified
-        Map.Entry<K, V> firstEntry() { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Map.Entry<K, V> firstEntry() { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        Map.Entry<K, V> floorEntry(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Map.Entry<K, V> floorEntry(@Independent @NotModified K key) { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        K floorKey(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable K floorKey(@Independent @NotModified K key) { return null; }
 
         //override from java.util.NavigableMap
         @Independent(absent = true) @NotModified
         NavigableMap<K, V> headMap(@Independent @NotModified K toKey, boolean inclusive) { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        Map.Entry<K, V> higherEntry(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Map.Entry<K, V> higherEntry(@Independent @NotModified K key) { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        K higherKey(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable K higherKey(@Independent @NotModified K key) { return null; }
 
         //override from java.util.NavigableMap, java.util.SequencedMap
-        @Independent @NotModified
-        Map.Entry<K, V> lastEntry() { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Map.Entry<K, V> lastEntry() { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        Map.Entry<K, V> lowerEntry(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Map.Entry<K, V> lowerEntry(@Independent @NotModified K key) { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        K lowerKey(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable K lowerKey(@Independent @NotModified K key) { return null; }
 
         //override from java.util.NavigableMap
         @Independent(absent = true) @NotModified
         NavigableSet<K> navigableKeySet() { return null; }
 
         //override from java.util.NavigableMap, java.util.SequencedMap
-        @Independent @Modified
-        Map.Entry<K, V> pollFirstEntry() { return null; }
+        @Independent(hc = true) @Modified
+        @Nullable Map.Entry<K, V> pollFirstEntry() { return null; }
 
         //override from java.util.NavigableMap, java.util.SequencedMap
-        @Independent @Modified
-        Map.Entry<K, V> pollLastEntry() { return null; }
+        @Independent(hc = true) @Modified
+        @Nullable Map.Entry<K, V> pollLastEntry() { return null; }
 
         //override from java.util.NavigableMap
         @Independent(absent = true) @NotModified
@@ -1406,8 +1461,8 @@ public class ComGoogleCommonCollect {
     @Independent(absent = true)
     class ForwardingNavigableSet$<E> {
         //override from java.util.NavigableSet
-        @Independent @NotModified
-        E ceiling(@Independent @NotModified E e) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable E ceiling(@Independent @NotModified E e) { return null; }
 
         //override from java.util.NavigableSet
         @Independent(hc = true, except = "remove") @NotModified
@@ -1418,28 +1473,28 @@ public class ComGoogleCommonCollect {
         NavigableSet<E> descendingSet() { return null; }
 
         //override from java.util.NavigableSet
-        @Independent @NotModified
-        E floor(@Independent @NotModified E e) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable E floor(@Independent @NotModified E e) { return null; }
 
         //override from java.util.NavigableSet
         @Independent(absent = true) @NotModified
         NavigableSet<E> headSet(@Independent @NotModified E toElement, boolean inclusive) { return null; }
 
         //override from java.util.NavigableSet
-        @Independent @NotModified
-        E higher(@Independent @NotModified E e) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable E higher(@Independent @NotModified E e) { return null; }
 
         //override from java.util.NavigableSet
-        @Independent @NotModified
-        E lower(@Independent @NotModified E e) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable E lower(@Independent @NotModified E e) { return null; }
 
         //override from java.util.NavigableSet
-        @Independent @Modified
-        E pollFirst() { return null; }
+        @Independent(hc = true) @Modified
+        @Nullable E pollFirst() { return null; }
 
         //override from java.util.NavigableSet
-        @Independent @Modified
-        E pollLast() { return null; }
+        @Independent(hc = true) @Modified
+        @Nullable E pollLast() { return null; }
 
         //override from java.util.NavigableSet
         @Independent(absent = true) @NotModified
@@ -1458,36 +1513,37 @@ public class ComGoogleCommonCollect {
     //public abstract class ForwardingObject
     @FinalFields
     @Container
-    @Independent(hc = true)
+    @Independent(absent = true)
     class ForwardingObject$ {
         //override from java.lang.Object
-        @NotModified
+        @UnmodifiableView @NotModified
         public String toString() { return null; }
     }
 
     //public abstract class ForwardingQueue extends ForwardingCollection<E> implements Queue<E>
+    //annotated as EXPECTED; computed not compared -- T: as the other Forwarding* collections (GUAVA.md)
     @FinalFields
     @Container
     @Independent(absent = true)
     class ForwardingQueue$<E> {
         //override from java.util.Queue
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         E element() { return null; }
 
         //override from java.util.Queue
         @Modified
-        boolean offer(@Independent @NotModified E o) { return false; }
+        boolean offer(@Independent(hc = true) @NotModified E o) { return false; }
 
         //override from java.util.Queue
-        @Independent @NotModified
-        E peek() { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable E peek() { return null; }
 
         //override from java.util.Queue
-        @Independent @Modified
-        E poll() { return null; }
+        @Independent(hc = true) @Modified
+        @Nullable E poll() { return null; }
 
         //override from java.util.Queue
-        @Independent @Modified
+        @Independent(hc = true) @Modified
         E remove() { return null; }
     }
 
@@ -1497,7 +1553,7 @@ public class ComGoogleCommonCollect {
     class ForwardingSet$<E> {
         //override from java.lang.Object, java.util.Collection, java.util.Set
         @NotModified
-        public boolean equals(@Independent @NotModified Object object) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object object) { return false; }
 
         //override from java.lang.Object, java.util.Collection, java.util.Set
         @NotModified
@@ -1515,18 +1571,18 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.ForwardingMultimap, com.google.common.collect.Multimap, com.google.common.collect.SetMultimap
         @Independent(absent = true) @NotModified
-        Set<V> get(@Independent @NotModified K key) { return null; }
+        Set<V> get(@Independent(hc = true) @NotModified K key) { return null; }
 
         //override from com.google.common.collect.ForwardingMultimap, com.google.common.collect.Multimap, com.google.common.collect.SetMultimap
-        @Independent @Modified @NotModified(after = "delegate")
-        Set<V> removeAll(@Independent @NotModified Object key) { return null; }
+        @Independent(hc = true) @Modified
+        Set<V> removeAll(@Independent @NotModified @Nullable Object key) { return null; }
 
         //override from com.google.common.collect.ForwardingMultimap, com.google.common.collect.Multimap, com.google.common.collect.SetMultimap
-        @Independent @Modified @NotModified(after = "delegate")
+        @Independent(hc = true) @Modified
 
-        Set<V> replaceValues(@Independent @NotModified K key, @Independent @Modified Iterable<? extends V> values) {
-            return null;
-        }
+        Set<V> replaceValues(
+            @Independent(hc = true) @NotModified K key,
+            @Independent(hc = true) @NotModified Iterable<? extends V> values) { return null; }
     }
 
     //public abstract class ForwardingSortedMap extends ForwardingMap<K,V> implements SortedMap<K,V>
@@ -1535,11 +1591,11 @@ public class ComGoogleCommonCollect {
     @Independent(absent = true)
     class ForwardingSortedMap$<K, V> {
         //override from java.util.SortedMap
-        @Independent @NotModified
-        Comparator<? super K> comparator() { return null; }
+        @UnmodifiableView @Independent @NotModified
+        @Nullable Comparator<? super K> comparator() { return null; }
 
         //override from java.util.SortedMap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         K firstKey() { return null; }
 
         //override from java.util.SortedMap
@@ -1547,7 +1603,7 @@ public class ComGoogleCommonCollect {
         SortedMap<K, V> headMap(@Independent @NotModified K toKey) { return null; }
 
         //override from java.util.SortedMap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         K lastKey() { return null; }
 
         //override from java.util.SortedMap
@@ -1565,7 +1621,7 @@ public class ComGoogleCommonCollect {
     @Independent(absent = true)
     class ForwardingSortedMultiset$<E> {
         //override from com.google.common.collect.SortedIterable, com.google.common.collect.SortedMultiset
-        @Independent @NotModified
+        @UnmodifiableView @Independent(hc = true) @NotModified
         Comparator<? super E> comparator() { return null; }
 
         //override from com.google.common.collect.SortedMultiset
@@ -1577,42 +1633,42 @@ public class ComGoogleCommonCollect {
         NavigableSet<E> elementSet() { return null; }
 
         //override from com.google.common.collect.SortedMultiset
-        @Independent @Modified @NotModified(after = "backingMultiset")
-        Multiset.Entry<E> firstEntry() { return null; }
+        @UnmodifiableView @Independent(hc = true) @Modified
+        @Nullable Multiset.Entry<E> firstEntry() { return null; }
 
         //override from com.google.common.collect.SortedMultiset
         @Independent(absent = true) @NotModified
 
         SortedMultiset<E> headMultiset(
-            @Independent @NotModified E upperBound,
+            @Independent(hc = true) @NotModified E upperBound,
             @Independent @NotModified BoundType boundType) { return null; }
 
         //override from com.google.common.collect.SortedMultiset
-        @Independent @Modified @NotModified(after = "backingMultiset")
-        Multiset.Entry<E> lastEntry() { return null; }
+        @UnmodifiableView @Independent(hc = true) @Modified
+        @Nullable Multiset.Entry<E> lastEntry() { return null; }
 
         //override from com.google.common.collect.SortedMultiset
-        @Independent @Modified @NotModified(after = "backingMultiset")
-        Multiset.Entry<E> pollFirstEntry() { return null; }
+        @UnmodifiableView @Independent(hc = true) @Modified
+        @Nullable Multiset.Entry<E> pollFirstEntry() { return null; }
 
         //override from com.google.common.collect.SortedMultiset
-        @Independent @Modified @NotModified(after = "backingMultiset")
-        Multiset.Entry<E> pollLastEntry() { return null; }
+        @UnmodifiableView @Independent(hc = true) @Modified
+        @Nullable Multiset.Entry<E> pollLastEntry() { return null; }
 
         //override from com.google.common.collect.SortedMultiset
         @Independent(absent = true) @NotModified
 
         SortedMultiset<E> subMultiset(
-            @Independent @NotModified E lowerBound,
+            @Independent(hc = true) @NotModified E lowerBound,
             @Independent @NotModified BoundType lowerBoundType,
-            @Independent @NotModified E upperBound,
+            @Independent(hc = true) @NotModified E upperBound,
             @Independent @NotModified BoundType upperBoundType) { return null; }
 
         //override from com.google.common.collect.SortedMultiset
         @Independent(absent = true) @NotModified
 
         SortedMultiset<E> tailMultiset(
-            @Independent @NotModified E lowerBound,
+            @Independent(hc = true) @NotModified E lowerBound,
             @Independent @NotModified BoundType boundType) { return null; }
     }
 
@@ -1622,11 +1678,11 @@ public class ComGoogleCommonCollect {
     @Independent(absent = true)
     class ForwardingSortedSet$<E> {
         //override from java.util.SortedSet
-        @Independent @NotModified
-        Comparator<? super E> comparator() { return null; }
+        @UnmodifiableView @Independent(hc = true) @NotModified
+        @Nullable Comparator<? super E> comparator() { return null; }
 
         //override from java.util.SortedSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         E first() { return null; }
 
         //override from java.util.SortedSet
@@ -1634,7 +1690,7 @@ public class ComGoogleCommonCollect {
         SortedSet<E> headSet(@Independent @NotModified E toElement) { return null; }
 
         //override from java.util.SortedSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         E last() { return null; }
 
         //override from java.util.SortedSet
@@ -1651,6 +1707,7 @@ public class ComGoogleCommonCollect {
 
     //public abstract class ForwardingSortedSetMultimap extends ForwardingSetMultimap<K,V> implements SortedSetMultimap<K,V>
     @FinalFields
+    @Container
     @Independent(absent = true)
     class ForwardingSortedSetMultimap$<K, V> {
         //override from com.google.common.collect.ForwardingMultimap, com.google.common.collect.ForwardingSetMultimap, com.google.common.collect.Multimap, com.google.common.collect.SetMultimap, com.google.common.collect.SortedSetMultimap
@@ -1658,19 +1715,19 @@ public class ComGoogleCommonCollect {
         SortedSet<V> get(@Independent @NotModified K key) { return null; }
 
         //override from com.google.common.collect.ForwardingMultimap, com.google.common.collect.ForwardingSetMultimap, com.google.common.collect.Multimap, com.google.common.collect.SetMultimap, com.google.common.collect.SortedSetMultimap
-        @Independent @Modified
-        SortedSet<V> removeAll(@Independent @NotModified Object key) { return null; }
+        @Independent(hc = true) @Modified
+        SortedSet<V> removeAll(@Independent @NotModified @Nullable Object key) { return null; }
 
         //override from com.google.common.collect.ForwardingMultimap, com.google.common.collect.ForwardingSetMultimap, com.google.common.collect.Multimap, com.google.common.collect.SetMultimap, com.google.common.collect.SortedSetMultimap
-        @Independent @Modified
+        @Independent(hc = true) @Modified
 
-        SortedSet<V> replaceValues(@Independent @NotModified K key, @Independent @Modified Iterable<? extends V> values) {
-            return null;
-        }
+        SortedSet<V> replaceValues(
+            @Independent(hc = true) @NotModified K key,
+            @Independent(hc = true) @NotModified Iterable<? extends V> values) { return null; }
 
         //override from com.google.common.collect.SortedSetMultimap
-        @Independent @Modified
-        Comparator<? super V> valueComparator() { return null; }
+        @UnmodifiableView @Independent @NotModified
+        @Nullable Comparator<? super V> valueComparator() { return null; }
     }
 
     //public abstract class ForwardingTable extends ForwardingObject implements Table<R,C,V>
@@ -1687,7 +1744,7 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.Table
         @Independent(absent = true) @NotModified
-        Map<R, V> column(@Independent @NotModified C columnKey) { return null; }
+        Map<R, V> column(@Independent(hc = true) @NotModified C columnKey) { return null; }
 
         //override from com.google.common.collect.Table
         @Independent(absent = true) @NotModified
@@ -1700,29 +1757,32 @@ public class ComGoogleCommonCollect {
         //override from com.google.common.collect.Table
         @NotModified
 
-        boolean contains(@Independent @NotModified Object rowKey, @Independent @NotModified Object columnKey) {
-            return false;
-        }
+        boolean contains(
+            @Independent @NotModified @Nullable Object rowKey,
+            @Independent @NotModified @Nullable Object columnKey) { return false; }
 
         //override from com.google.common.collect.Table
         @NotModified
-        boolean containsColumn(@Independent @NotModified Object columnKey) { return false; }
+        boolean containsColumn(@Independent @NotModified @Nullable Object columnKey) { return false; }
 
         //override from com.google.common.collect.Table
         @NotModified
-        boolean containsRow(@Independent @NotModified Object rowKey) { return false; }
+        boolean containsRow(@Independent @NotModified @Nullable Object rowKey) { return false; }
 
         //override from com.google.common.collect.Table
         @NotModified
-        boolean containsValue(@Independent @NotModified Object value) { return false; }
+        boolean containsValue(@Independent @NotModified @Nullable Object value) { return false; }
 
         //override from com.google.common.collect.Table, java.lang.Object
         @NotModified
-        public boolean equals(@Independent @NotModified Object obj) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object obj) { return false; }
 
         //override from com.google.common.collect.Table
-        @Independent @NotModified
-        V get(@Independent @NotModified Object rowKey, @Independent @NotModified Object columnKey) { return null; }
+        @Independent(hc = true) @NotModified
+
+        @Nullable V get(
+            @Independent @NotModified @Nullable Object rowKey,
+            @Independent @NotModified @Nullable Object columnKey) { return null; }
 
         //override from com.google.common.collect.Table, java.lang.Object
         @NotModified
@@ -1733,24 +1793,27 @@ public class ComGoogleCommonCollect {
         boolean isEmpty() { return false; }
 
         //override from com.google.common.collect.Table
-        @Independent @Modified @NotModified(after = "delegate")
+        @Independent(hc = true) @Modified @NotModified(after = "delegate")
 
-        V put(
-            @Independent @NotModified R rowKey,
-            @Independent @NotModified C columnKey,
-            @Independent @NotModified V value) { return null; }
+        @Nullable V put(
+            @Independent(hc = true) @NotModified R rowKey,
+            @Independent(hc = true) @NotModified C columnKey,
+            @Independent(hc = true) @NotModified V value) { return null; }
 
         //override from com.google.common.collect.Table
         @Modified @NotModified(after = "delegate")
-        void putAll(@Independent @Modified Table<? extends R, ? extends C, ? extends V> table) { }
+        void putAll(@Independent(hc = true) @NotModified Table<? extends R, ? extends C, ? extends V> table) { }
 
         //override from com.google.common.collect.Table
-        @Independent @Modified @NotModified(after = "delegate")
-        V remove(@Independent @NotModified Object rowKey, @Independent @NotModified Object columnKey) { return null; }
+        @Independent(hc = true) @Modified @NotModified(after = "delegate")
+
+        @Nullable V remove(
+            @Independent @NotModified @Nullable Object rowKey,
+            @Independent @NotModified @Nullable Object columnKey) { return null; }
 
         //override from com.google.common.collect.Table
         @Independent(absent = true) @NotModified
-        Map<C, V> row(@Independent @NotModified R rowKey) { return null; }
+        Map<C, V> row(@Independent(hc = true) @NotModified R rowKey) { return null; }
 
         //override from com.google.common.collect.Table
         @Independent(absent = true) @NotModified
@@ -1770,7 +1833,7 @@ public class ComGoogleCommonCollect {
     }
 
     //public class HashBasedTable extends StandardTable<R,C,V>
-    //annotated as EXPECTED; computed mutable @Dependent @Container (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
+    //annotated as EXPECTED; computed mutable @Dependent (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
     @Container
     @Independent(absent = true)
     class HashBasedTable$<R, C, V> {
@@ -1794,11 +1857,11 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.AbstractMap, java.util.Map
         @NotModified
-        boolean containsKey(@Independent @NotModified Object key) { return false; }
+        boolean containsKey(@Independent @NotModified @Nullable Object key) { return false; }
 
         //override from java.util.AbstractMap, java.util.Map
         @NotModified
-        boolean containsValue(@Independent @NotModified Object value) { return false; }
+        boolean containsValue(@Independent @NotModified @Nullable Object value) { return false; }
         @Independent @NotModified static <K, V> HashBiMap<K, V> create() { return null; }
         @Independent @NotModified static <K, V> HashBiMap<K, V> create(int expectedSize) { return null; }
         @Independent @NotModified
@@ -1809,12 +1872,15 @@ public class ComGoogleCommonCollect {
         void forEach(@Independent @NotModified BiConsumer<? super K, ? super V> action) { }
 
         //override from com.google.common.collect.BiMap
-        @Independent @Modified
-        V forcePut(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
+        @Independent(hc = true) @Modified
+
+        @Nullable V forcePut(
+            @Independent(hc = true) @NotModified K key,
+            @Independent(dependentReturnValue = true) @NotModified V value) { return null; }
 
         //override from java.util.AbstractMap, java.util.Map
-        @Independent @NotModified
-        V get(@Independent @NotModified Object key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable V get(@Independent @NotModified @Nullable Object key) { return null; }
 
         //override from com.google.common.collect.BiMap
         @Independent(absent = true) @NotModified
@@ -1825,12 +1891,15 @@ public class ComGoogleCommonCollect {
         Set<K> keySet() { return null; }
 
         //override from com.google.common.collect.BiMap, java.util.AbstractMap, java.util.Map
-        @Independent @Modified
-        V put(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
+        @Independent(hc = true) @Modified
+
+        @Nullable V put(
+            @Independent(hc = true) @NotModified K key,
+            @Independent(dependentReturnValue = true) @NotModified V value) { return null; }
 
         //override from java.util.AbstractMap, java.util.Map
-        @Independent @Modified
-        V remove(@Independent @NotModified Object key) { return null; }
+        @Independent(hc = true) @Modified
+        @Nullable V remove(@Independent @NotModified @Nullable Object key) { return null; }
 
         //override from java.util.Map
         @Modified
@@ -1846,7 +1915,7 @@ public class ComGoogleCommonCollect {
     }
 
     //public final class HashMultimap extends AbstractSetMultimap<K,V>
-    //annotated as EXPECTED; computed mutable @Dependent @Container (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
+    //annotated as EXPECTED; computed mutable @Dependent (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
     @Container
     @Independent(absent = true)
     class HashMultimap$<K, V> {
@@ -1882,7 +1951,7 @@ public class ComGoogleCommonCollect {
         class Builder<K, V> {
             Builder() { }
             //override from com.google.common.collect.ImmutableMap.Builder
-            @Independent(absent = true) @Modified
+            @Independent(hc = true) @Modified
             ImmutableBiMap<K, V> build() { return null; }
 
             //override from com.google.common.collect.ImmutableMap.Builder
@@ -1890,7 +1959,7 @@ public class ComGoogleCommonCollect {
             ImmutableBiMap<K, V> buildKeepingLast() { return null; }
 
             //override from com.google.common.collect.ImmutableMap.Builder
-            @Independent(absent = true) @Modified
+            @Independent(hc = true) @Modified
             ImmutableBiMap<K, V> buildOrThrow() { return null; }
 
             //override from com.google.common.collect.ImmutableMap.Builder
@@ -1902,9 +1971,9 @@ public class ComGoogleCommonCollect {
             //override from com.google.common.collect.ImmutableMap.Builder
             @Fluent @Independent @Modified
 
-            ImmutableBiMap.Builder<K, V> put(@Independent @NotModified K key, @Independent @NotModified V value) {
-                return null;
-            }
+            ImmutableBiMap.Builder<K, V> put(
+                @Independent(hc = true) @NotModified K key,
+                @Independent(hc = true) @NotModified V value) { return null; }
 
             //override from com.google.common.collect.ImmutableMap.Builder
             @Fluent @Independent @Modified
@@ -1937,13 +2006,12 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified Iterable<? extends Map.Entry<? extends K, ? extends V>> entries) { return null; }
 
         @Independent @NotModified
-        static <K, V> ImmutableBiMap<K, V> copyOf(@Independent @NotModified Map<? extends K, ? extends V> map) {
-            return null;
-        }
+        static <K, V> ImmutableBiMap<K, V> copyOf(
+            @Independent(dependentReturnValue = true) @NotModified Map<? extends K, ? extends V> map) { return null; }
 
         //override from com.google.common.collect.BiMap
         @Independent @NotModified
-        V forcePut(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
+        @Nullable V forcePut(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
 
         //override from com.google.common.collect.BiMap
         @Independent(hc = true) @NotModified
@@ -2091,7 +2159,7 @@ public class ComGoogleCommonCollect {
 
         @Independent @NotModified
         static <K, V> ImmutableBiMap<K, V> ofEntries(
-            @Independent @NotModified Map.Entry<? extends K, ? extends V> ... entries) { return null; }
+            @Independent @NotModified Map.Entry<? extends K, ? extends V>... entries) { return null; }
 
         @Independent @NotModified
         static <T, K, V> Collector<T, ?, ImmutableBiMap<K, V>> toImmutableBiMap(
@@ -2110,7 +2178,7 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified BinaryOperator<V> mergeFunction) { return null; }
 
         //override from com.google.common.collect.BiMap, com.google.common.collect.ImmutableMap, java.util.Map
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSet<V> values() { return null; }
     }
 
@@ -2124,25 +2192,27 @@ public class ComGoogleCommonCollect {
         @Independent(absent = true)
         class Builder<B> {
             Builder() { }
-            @Independent(absent = true) @Modified ImmutableClassToInstanceMap<B> build() { return null; }
+            @Independent(hc = true) @Modified ImmutableClassToInstanceMap<B> build() { return null; }
             @Fluent @Independent @Modified
-            <T extends B> ImmutableClassToInstanceMap.Builder<B> put(Class<T> key, @Independent @NotModified T value) {
-                return null;
-            }
+            <T extends B> ImmutableClassToInstanceMap.Builder<B> put(
+                Class<T> key,
+                @Independent(hc = true) @NotModified T value) { return null; }
 
             @Fluent @Independent @Modified
             <T extends B> ImmutableClassToInstanceMap.Builder<B> putAll(
                 @Independent @NotModified Map<? extends Class<? extends T>, ? extends T> map) { return null; }
         }
         @Independent @NotModified static <B> ImmutableClassToInstanceMap.Builder<B> builder() { return null; }
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         static <B, S extends B> ImmutableClassToInstanceMap<B> copyOf(
-            @Independent @NotModified Map<? extends Class<? extends S>, ? extends S> map) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified Map<? extends Class<? extends S>, ? extends S> map) {
+            return null;
+        }
 
         //override from com.google.common.collect.ClassToInstanceMap
         @Independent(hc = true) @NotModified
         <T extends B> T getInstance(Class<T> type) { return null; }
-        @Independent @NotModified static <B> ImmutableClassToInstanceMap<B> of() { return null; }
+        @Independent(hc = true) @NotModified static <B> ImmutableClassToInstanceMap<B> of() { return null; }
         @Independent @NotModified
         static <B, T extends B> ImmutableClassToInstanceMap<B> of(Class<T> type, @Independent @NotModified T value) {
             return null;
@@ -2162,22 +2232,22 @@ public class ComGoogleCommonCollect {
         @Container
         @Independent(absent = true)
         class Builder<E> {
-            @Independent @Modified
+            @Fluent @Independent @Modified
             ImmutableCollection.Builder<E> add(@Independent(hc = true) @NotModified E element) { return null; }
 
             @Fluent @Independent @Modified
-            ImmutableCollection.Builder<E> add(@Independent @NotModified E ... elements) { return null; }
+            ImmutableCollection.Builder<E> add(@Independent(hc = true) @NotModified E... elements) { return null; }
 
             @Fluent @Independent @Modified
-            ImmutableCollection.Builder<E> addAll(@Independent @NotModified Iterable<? extends E> elements) {
+            ImmutableCollection.Builder<E> addAll(@Independent(hc = true) @NotModified Iterable<? extends E> elements) {
                 return null;
             }
 
             @Fluent @Independent @Modified
-            ImmutableCollection.Builder<E> addAll(@Independent @NotModified Iterator<? extends E> elements) {
+            ImmutableCollection.Builder<E> addAll(@Independent(hc = true) @NotModified Iterator<? extends E> elements) {
                 return null;
             }
-            @Independent(absent = true) @Modified ImmutableCollection<E> build() { return null; }
+            @Immutable(hc = true) @Independent(hc = true) @Modified ImmutableCollection<E> build() { return null; }
         }
 
         //override from java.util.AbstractCollection, java.util.Collection
@@ -2187,14 +2257,17 @@ public class ComGoogleCommonCollect {
         //override from java.util.AbstractCollection, java.util.Collection
         @NotModified
         boolean addAll(@Independent @NotModified Collection<? extends E> newElements) { return false; }
-        @Independent @NotModified ImmutableList<E> asList() { return null; }
+        @Independent(hc = true) @NotModified ImmutableList<E> asList() { return null; }
         //override from java.util.AbstractCollection, java.util.Collection
         @NotModified
         void clear() { }
 
         //override from java.util.AbstractCollection, java.util.Collection
         @NotModified
-        boolean contains(@Immutable(hc = true) @Independent @NotModified @Nullable Object object) { return false; }
+
+        boolean contains(@Immutable(hc = true) @Independent @NotModified @Nullable Object object) {
+            return false;
+        }
 
         //override from java.lang.Iterable, java.util.AbstractCollection, java.util.Collection
         @Independent(hc = true) @NotModified @NotNull
@@ -2202,7 +2275,7 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.AbstractCollection, java.util.Collection
         @NotModified
-        boolean remove(@Independent @NotModified Object object) { return false; }
+        boolean remove(@Independent @NotModified @Nullable Object object) { return false; }
 
         //override from java.util.AbstractCollection, java.util.Collection
         @NotModified
@@ -2217,16 +2290,16 @@ public class ComGoogleCommonCollect {
         boolean retainAll(@Independent @NotModified Collection<?> elementsToKeep) { return false; }
 
         //override from java.lang.Iterable, java.util.Collection
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         Spliterator<E> spliterator() { return null; }
 
         //override from java.util.AbstractCollection, java.util.Collection
-        @Independent @NotModified
-        Object [] toArray() { return null; }
+        @Independent(hc = true) @NotModified
+        Object[] toArray() { return null; }
 
         //override from java.util.AbstractCollection, java.util.Collection
-        @Independent @NotModified
-        <T> T [] toArray(@Independent(dependentReturnValue = true) @Modified T [] other) { return null; }
+        @Independent(hc = true) @NotModified
+        <T> T[] toArray(@Independent(dependentReturnValue = true) @NotModified T[] other) { return null; }
     }
 
     //public abstract class ImmutableList extends ImmutableCollection<E> implements List<E>, RandomAccess
@@ -2245,18 +2318,24 @@ public class ComGoogleCommonCollect {
 
             //override from com.google.common.collect.ImmutableCollection.Builder
             @Fluent @Independent @Modified
-            ImmutableList.Builder<E> add(@Independent @NotModified E ... elements) { return null; }
+            ImmutableList.Builder<E> add(@Independent @NotModified E... elements) { return null; }
 
             //override from com.google.common.collect.ImmutableCollection.Builder
             @Fluent @Independent @Modified
-            ImmutableList.Builder<E> addAll(@Independent @NotModified Iterable<? extends E> elements) { return null; }
+
+            ImmutableList.Builder<E> addAll(@Independent(hc = true) @NotModified Iterable<? extends E> elements) {
+                return null;
+            }
 
             //override from com.google.common.collect.ImmutableCollection.Builder
             @Fluent @Independent @Modified
-            ImmutableList.Builder<E> addAll(@Independent @NotModified Iterator<? extends E> elements) { return null; }
+
+            ImmutableList.Builder<E> addAll(@Independent(hc = true) @NotModified Iterator<? extends E> elements) {
+                return null;
+            }
 
             //override from com.google.common.collect.ImmutableCollection.Builder
-            @Independent(absent = true) @Modified
+            @Independent(hc = true) @Modified
             ImmutableList<E> build() { return null; }
         }
 
@@ -2277,23 +2356,27 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.ImmutableCollection, java.util.AbstractCollection, java.util.Collection, java.util.List
         @NotModified
-        boolean contains(@Independent @NotModified Object object) { return false; }
+        boolean contains(@Independent @NotModified @Nullable Object object) { return false; }
+
+        @Independent(hc = true) @NotModified
+        static <E> ImmutableList<E> copyOf(@Independent(hc = true) @NotModified Iterable<? extends E> elements) {
+            return null;
+        }
 
         @Independent @NotModified
-        static <E> ImmutableList<E> copyOf(@Independent @NotModified Iterable<? extends E> elements) { return null; }
+        static <E> ImmutableList<E> copyOf(@Independent @NotModified E[] elements) { return null; }
 
-        @Independent @NotModified
-        static <E> ImmutableList<E> copyOf(@Independent @NotModified E [] elements) { return null; }
-
-        @Independent @NotModified
-        static <E> ImmutableList<E> copyOf(@Independent @NotModified Collection<? extends E> elements) { return null; }
+        @Independent(hc = true) @NotModified
+        static <E> ImmutableList<E> copyOf(@Independent(hc = true) @NotModified Collection<? extends E> elements) {
+            return null;
+        }
 
         @Independent @NotModified
         static <E> ImmutableList<E> copyOf(@Independent @NotModified Iterator<? extends E> elements) { return null; }
 
         //override from java.lang.Object, java.util.Collection, java.util.List
         @NotModified
-        public boolean equals(@Independent @NotModified Object obj) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object obj) { return false; }
 
         //override from java.lang.Iterable
         @NotModified
@@ -2305,22 +2388,22 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.List
         @NotModified
-        int indexOf(@Independent @NotModified Object object) { return 0; }
+        int indexOf(@Independent @NotModified @Nullable Object object) { return 0; }
 
         //override from com.google.common.collect.ImmutableCollection, java.lang.Iterable, java.util.AbstractCollection, java.util.Collection, java.util.List
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         UnmodifiableIterator<E> iterator() { return null; }
 
         //override from java.util.List
         @NotModified
-        int lastIndexOf(@Independent @NotModified Object object) { return 0; }
+        int lastIndexOf(@Independent @NotModified @Nullable Object object) { return 0; }
 
         //override from java.util.List
         @Independent @NotModified
         UnmodifiableListIterator<E> listIterator() { return null; }
 
         //override from java.util.List
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         UnmodifiableListIterator<E> listIterator(int index) { return null; }
         @Independent @NotModified static <E> ImmutableList<E> of() { return null; }
         @Independent @NotModified static <E> ImmutableList<E> of(@Independent @NotModified E e1) { return null; }
@@ -2431,7 +2514,7 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified E e10,
             @Independent @NotModified E e11,
             @Independent @NotModified E e12,
-            @Independent @NotModified E ... others) { return null; }
+            @Independent @NotModified E... others) { return null; }
 
         //override from java.util.List
         @Independent @NotModified
@@ -2440,14 +2523,14 @@ public class ComGoogleCommonCollect {
         //override from java.util.List
         @NotModified
         void replaceAll(@Independent @NotModified UnaryOperator<E> operator) { }
-        @Fluent @Independent @NotModified ImmutableList<E> reverse() { return null; }
+        @Independent(hc = true) @NotModified ImmutableList<E> reverse() { return null; }
         //override from java.util.List
-        @Independent @NotModified
+        @Independent @NotModified @GetSet("_synthetic_list")
         E set(int index, @Independent @NotModified E element) { return null; }
 
         //override from java.util.List
         @NotModified
-        void sort(@Independent @NotModified Comparator<? super E> c) { }
+        void sort(@Independent @NotModified @Nullable Comparator<? super E> c) { }
 
         @Independent @NotModified
         static <E extends Comparable<? super E>> ImmutableList<E> sortedCopyOf(
@@ -2463,7 +2546,7 @@ public class ComGoogleCommonCollect {
         Spliterator<E> spliterator() { return null; }
 
         //override from java.util.List
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableList<E> subList(int fromIndex, int toIndex) { return null; }
         @Independent @NotModified static <E> Collector<E, ?, ImmutableList<E>> toImmutableList() { return null; }
     }
@@ -2473,13 +2556,13 @@ public class ComGoogleCommonCollect {
     @ImmutableContainer(hc = true)
     class ImmutableListMultimap$<K, V> {
         //public static final class Builder extends Builder<K,V>
-        //annotated as EXPECTED; computed mutable @Dependent @Container (1) -- a builder: mutable, stores its arguments, never modifies them (GUAVA.md)
+        //annotated as EXPECTED; computed mutable @Dependent (1) -- a builder: mutable, stores its arguments, never modifies them (GUAVA.md)
         @Container
         @Independent(absent = true)
         class Builder<K, V> {
             Builder() { }
             //override from com.google.common.collect.ImmutableMultimap.Builder
-            @Independent @NotModified
+            @Independent(hc = true) @NotModified
             ImmutableListMultimap<K, V> build() { return null; }
 
             //override from com.google.common.collect.ImmutableMultimap.Builder
@@ -2503,7 +2586,7 @@ public class ComGoogleCommonCollect {
 
             ImmutableListMultimap.Builder<K, V> put(
                 @Independent(hc = true) @NotModified K key,
-                @Independent @NotModified V value) { return null; }
+                @Independent(hc = true) @NotModified V value) { return null; }
 
             //override from com.google.common.collect.ImmutableMultimap.Builder
             @Fluent @Independent @Modified
@@ -2515,7 +2598,7 @@ public class ComGoogleCommonCollect {
             @Fluent @Independent @Modified
 
             ImmutableListMultimap.Builder<K, V> putAll(
-                @Independent @NotModified Iterable<? extends Map.Entry<? extends K, ? extends V>> entries) {
+                @Independent(hc = true) @NotModified Iterable<? extends Map.Entry<? extends K, ? extends V>> entries) {
                 return null;
             }
 
@@ -2524,14 +2607,14 @@ public class ComGoogleCommonCollect {
 
             ImmutableListMultimap.Builder<K, V> putAll(
                 @Independent(hc = true) @NotModified K key,
-                @Independent @NotModified Iterable<? extends V> values) { return null; }
+                @Independent(hc = true) @NotModified Iterable<? extends V> values) { return null; }
 
             //override from com.google.common.collect.ImmutableMultimap.Builder
             @Fluent @Independent @Modified
 
             ImmutableListMultimap.Builder<K, V> putAll(
                 @Independent(hc = true) @NotModified K key,
-                @Independent @NotModified V ... values) { return null; }
+                @Independent @NotModified V... values) { return null; }
 
             //override from com.google.common.collect.ImmutableMultimap.Builder
             @Fluent @Independent @Modified
@@ -2549,7 +2632,9 @@ public class ComGoogleCommonCollect {
 
         @Independent @NotModified
         static <K, V> ImmutableListMultimap<K, V> copyOf(
-            @Independent @NotModified Multimap<? extends K, ? extends V> multimap) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified Multimap<? extends K, ? extends V> multimap) {
+            return null;
+        }
 
         @Independent @NotModified
         static <T, K, V> Collector<T, ?, ImmutableListMultimap<K, V>> flatteningToImmutableListMultimap(
@@ -2562,7 +2647,7 @@ public class ComGoogleCommonCollect {
         ImmutableList<V> get(@Independent @NotModified K key) { return null; }
 
         //override from com.google.common.collect.ImmutableMultimap
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableListMultimap<V, K> inverse() { return null; }
         @Independent @NotModified static <K, V> ImmutableListMultimap<K, V> of() { return null; }
         @Independent @NotModified
@@ -2612,7 +2697,7 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.ImmutableMultimap, com.google.common.collect.ListMultimap, com.google.common.collect.Multimap
         @Independent @NotModified
-        ImmutableList<V> removeAll(@Independent @NotModified Object key) { return null; }
+        ImmutableList<V> removeAll(@Independent @NotModified @Nullable Object key) { return null; }
 
         //override from com.google.common.collect.AbstractMultimap, com.google.common.collect.ImmutableMultimap, com.google.common.collect.ListMultimap, com.google.common.collect.Multimap
         @Independent @NotModified
@@ -2637,17 +2722,17 @@ public class ComGoogleCommonCollect {
         @Independent(absent = true)
         class Builder<K, V> {
             Builder() { }
-            @Independent(absent = true) @Modified ImmutableMap<K, V> build() { return null; }
-            @Independent(absent = true) @Modified ImmutableMap<K, V> buildKeepingLast() { return null; }
-            @Independent(absent = true) @Modified ImmutableMap<K, V> buildOrThrow() { return null; }
-            @Fluent @Independent @Modified
+            @Independent(hc = true) @Modified ImmutableMap<K, V> build() { return null; }
+            @Independent(hc = true) @Modified ImmutableMap<K, V> buildKeepingLast() { return null; }
+            @Independent(hc = true) @Modified ImmutableMap<K, V> buildOrThrow() { return null; }
+            @Independent @Modified
             ImmutableMap.Builder<K, V> orderEntriesByValue(
                 @Independent @NotModified Comparator<? super V> valueComparator) { return null; }
 
             @Fluent @Independent @Modified
-            ImmutableMap.Builder<K, V> put(@Independent @NotModified K key, @Independent @NotModified V value) {
-                return null;
-            }
+            ImmutableMap.Builder<K, V> put(
+                @Independent(hc = true) @NotModified K key,
+                @Independent(hc = true) @NotModified V value) { return null; }
 
             @Fluent @Independent @Modified
             ImmutableMap.Builder<K, V> put(@Independent @NotModified Map.Entry<? extends K, ? extends V> entry) {
@@ -2677,7 +2762,7 @@ public class ComGoogleCommonCollect {
         //override from java.util.Map
         @Independent @NotModified
 
-        V compute(
+        @Nullable V compute(
             @Independent @NotModified K key,
             @Independent @NotModified BiFunction<? super K, ? super V, ? extends V> remappingFunction) { return null; }
 
@@ -2693,42 +2778,43 @@ public class ComGoogleCommonCollect {
         //override from java.util.Map
         @Independent @NotModified
 
-        V computeIfPresent(
+        @Nullable V computeIfPresent(
             @Independent @NotModified K key,
             @Independent @NotModified BiFunction<? super K, ? super V, ? extends V> remappingFunction) { return null; }
 
         //override from java.util.Map
         @NotModified
-        boolean containsKey(@Independent @NotModified Object key) { return false; }
+        boolean containsKey(@Independent @NotModified @Nullable Object key) { return false; }
 
         //override from java.util.Map
         @NotModified
-        boolean containsValue(@Independent @NotModified Object value) { return false; }
+        boolean containsValue(@Independent @NotModified @Nullable Object value) { return false; }
 
         @Independent @NotModified
         static <K, V> ImmutableMap<K, V> copyOf(
             @Independent @NotModified Iterable<? extends Map.Entry<? extends K, ? extends V>> entries) { return null; }
 
         @Independent @NotModified
-        static <K, V> ImmutableMap<K, V> copyOf(@Independent @NotModified Map<? extends K, ? extends V> map) {
-            return null;
-        }
+        static <K, V> ImmutableMap<K, V> copyOf(
+            @Independent(dependentReturnValue = true) @NotModified Map<? extends K, ? extends V> map) { return null; }
 
         //override from java.util.Map
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSet<Map.Entry<K, V>> entrySet() { return null; }
 
         //override from java.lang.Object, java.util.Map
         @NotModified
-        public boolean equals(@Independent @NotModified Object object) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object object) { return false; }
 
         //override from java.util.Map
-        @Independent(hc = true) @NotModified @Nullable
-        V get(@Immutable(hc = true) @Independent @NotModified @Nullable Object key) { return null; }
+        @Independent(hc = true) @NotModified @Nullable V get(@Immutable(hc = true) @Independent @NotModified @Nullable Object key) { return null; }
 
         //override from java.util.Map
-        @Independent @NotModified
-        V getOrDefault(@Independent @NotModified Object key, @Independent @NotModified V defaultValue) { return null; }
+        @Independent(hc = true) @NotModified
+
+        @Nullable V getOrDefault(
+            @Independent @NotModified @Nullable Object key,
+            @Independent(dependentReturnValue = true) @NotModified @Nullable V defaultValue) { return null; }
 
         //override from java.lang.Object, java.util.Map
         @NotModified
@@ -2739,13 +2825,13 @@ public class ComGoogleCommonCollect {
         boolean isEmpty() { return false; }
 
         //override from java.util.Map
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSet<K> keySet() { return null; }
 
         //override from java.util.Map
         @Independent @NotModified
 
-        V merge(
+        @Nullable V merge(
             @Independent @NotModified K key,
             @Independent @NotModified V value,
             @Independent @NotModified BiFunction<? super V, ? super V, ? extends V> function) { return null; }
@@ -2892,11 +2978,11 @@ public class ComGoogleCommonCollect {
 
         @Independent @NotModified
         static <K, V> ImmutableMap<K, V> ofEntries(
-            @Independent @NotModified Map.Entry<? extends K, ? extends V> ... entries) { return null; }
+            @Independent @NotModified Map.Entry<? extends K, ? extends V>... entries) { return null; }
 
         //override from java.util.Map
         @Independent @NotModified
-        V put(@Independent @NotModified K k, @Independent @NotModified V v) { return null; }
+        @Nullable V put(@Independent @NotModified K k, @Independent @NotModified V v) { return null; }
 
         //override from java.util.Map
         @NotModified
@@ -2904,19 +2990,22 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.Map
         @Independent @NotModified
-        V putIfAbsent(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
+        @Nullable V putIfAbsent(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
 
         //override from java.util.Map
         @Independent @NotModified
-        V remove(@Independent @NotModified Object o) { return null; }
+        @Nullable V remove(@Independent @NotModified @Nullable Object o) { return null; }
 
         //override from java.util.Map
         @NotModified
-        boolean remove(@Independent @NotModified Object key, @Independent @NotModified Object value) { return false; }
+
+        boolean remove(@Independent @NotModified @Nullable Object key, @Independent @NotModified @Nullable Object value) {
+            return false;
+        }
 
         //override from java.util.Map
         @Independent @NotModified
-        V replace(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
+        @Nullable V replace(@Independent @NotModified K key, @Independent @NotModified V value) { return null; }
 
         //override from java.util.Map
         @NotModified
@@ -2942,7 +3031,7 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified BinaryOperator<V> mergeFunction) { return null; }
 
         //override from java.lang.Object
-        @NotModified
+        @UnmodifiableView @NotModified
         public String toString() { return null; }
 
         //override from java.util.Map
@@ -2955,12 +3044,12 @@ public class ComGoogleCommonCollect {
     @ImmutableContainer(hc = true)
     class ImmutableMultimap$<K, V> {
         //public static class Builder
-        //annotated as EXPECTED; computed mutable @Dependent @Container (1) -- a builder: mutable, stores its arguments, never modifies them (GUAVA.md)
+        //annotated as EXPECTED; computed mutable @Dependent (1) -- a builder: mutable, stores its arguments, never modifies them (GUAVA.md)
         @Container
         @Independent(absent = true)
         class Builder<K, V> {
             Builder() { }
-            @Independent @NotModified ImmutableMultimap<K, V> build() { return null; }
+            @Independent(hc = true) @NotModified ImmutableMultimap<K, V> build() { return null; }
             @Fluent @Independent @Modified
             ImmutableMultimap.Builder<K, V> expectedValuesPerKey(int expectedValuesPerKey) { return null; }
 
@@ -2976,7 +3065,7 @@ public class ComGoogleCommonCollect {
             @Fluent @Independent @Modified
             ImmutableMultimap.Builder<K, V> put(
                 @Independent(hc = true) @NotModified K key,
-                @Independent @NotModified V value) { return null; }
+                @Independent(hc = true) @NotModified V value) { return null; }
 
             @Fluent @Independent @Modified
             ImmutableMultimap.Builder<K, V> put(
@@ -2984,19 +3073,19 @@ public class ComGoogleCommonCollect {
 
             @Fluent @Independent @Modified
             ImmutableMultimap.Builder<K, V> putAll(
-                @Independent @NotModified Iterable<? extends Map.Entry<? extends K, ? extends V>> entries) {
+                @Independent(hc = true) @NotModified Iterable<? extends Map.Entry<? extends K, ? extends V>> entries) {
                 return null;
             }
 
             @Fluent @Independent @Modified
             ImmutableMultimap.Builder<K, V> putAll(
                 @Independent(hc = true) @NotModified K key,
-                @Independent @NotModified Iterable<? extends V> values) { return null; }
+                @Independent(hc = true) @NotModified Iterable<? extends V> values) { return null; }
 
             @Fluent @Independent @Modified
             ImmutableMultimap.Builder<K, V> putAll(
                 @Independent(hc = true) @NotModified K key,
-                @Independent @NotModified V ... values) { return null; }
+                @Independent @NotModified V... values) { return null; }
 
             @Fluent @Independent @Modified
             ImmutableMultimap.Builder<K, V> putAll(
@@ -3016,11 +3105,11 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.Multimap
         @NotModified
-        boolean containsKey(@Independent @NotModified Object key) { return false; }
+        boolean containsKey(@Independent @NotModified @Nullable Object key) { return false; }
 
         //override from com.google.common.collect.AbstractMultimap, com.google.common.collect.Multimap
         @NotModified
-        boolean containsValue(@Independent @NotModified Object value) { return false; }
+        boolean containsValue(@Independent @NotModified @Nullable Object value) { return false; }
 
         @Independent @NotModified
         static <K, V> ImmutableMultimap<K, V> copyOf(
@@ -3028,7 +3117,9 @@ public class ComGoogleCommonCollect {
 
         @Independent @NotModified
         static <K, V> ImmutableMultimap<K, V> copyOf(
-            @Independent @NotModified Multimap<? extends K, ? extends V> multimap) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified Multimap<? extends K, ? extends V> multimap) {
+            return null;
+        }
 
         //override from com.google.common.collect.AbstractMultimap, com.google.common.collect.Multimap
         @Independent(hc = true) @NotModified
@@ -3039,15 +3130,15 @@ public class ComGoogleCommonCollect {
         void forEach(@Independent @NotModified BiConsumer<? super K, ? super V> action) { }
 
         //override from com.google.common.collect.Multimap
-        @Independent(hc = true) @NotModified
+        @Immutable(hc = true) @Independent(hc = true) @NotModified
         ImmutableCollection<V> get(@Independent @NotModified K key) { return null; }
-        @Independent @NotModified ImmutableMultimap<V, K> inverse() { return null; }
+        @Independent(hc = true) @NotModified ImmutableMultimap<V, K> inverse() { return null; }
         //override from com.google.common.collect.AbstractMultimap, com.google.common.collect.Multimap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSet<K> keySet() { return null; }
 
         //override from com.google.common.collect.AbstractMultimap, com.google.common.collect.Multimap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableMultiset<K> keys() { return null; }
         @Independent @NotModified static <K, V> ImmutableMultimap<K, V> of() { return null; }
         @Independent @NotModified
@@ -3112,18 +3203,21 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.AbstractMultimap, com.google.common.collect.Multimap
         @NotModified
-        boolean remove(@Independent @NotModified Object key, @Independent @NotModified Object value) { return false; }
+
+        boolean remove(@Independent @NotModified @Nullable Object key, @Independent @NotModified @Nullable Object value) {
+            return false;
+        }
 
         //override from com.google.common.collect.Multimap
-        @Independent @NotModified
-        ImmutableCollection<V> removeAll(@Independent @NotModified Object key) { return null; }
+        @Independent(hc = true) @NotModified
+        ImmutableCollection<V> removeAll(@Independent @NotModified @Nullable Object key) { return null; }
 
         //override from com.google.common.collect.AbstractMultimap, com.google.common.collect.Multimap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
 
         ImmutableCollection<V> replaceValues(
-            @Independent @NotModified K key,
-            @Independent @NotModified Iterable<? extends V> values) { return null; }
+            @Independent(hc = true) @NotModified K key,
+            @Independent(hc = true) @NotModified Iterable<? extends V> values) { return null; }
 
         //override from com.google.common.collect.Multimap
         @NotModified @GetSet("size")
@@ -3145,31 +3239,37 @@ public class ComGoogleCommonCollect {
         class Builder<E> {
             Builder() { }
             //override from com.google.common.collect.ImmutableCollection.Builder
-            @Fluent @Independent @Modified @NotModified(after = "contents")
-            ImmutableMultiset.Builder<E> add(@Independent @NotModified E element) { return null; }
+            @Fluent @Independent @Modified
+            ImmutableMultiset.Builder<E> add(@Independent(hc = true) @NotModified E element) { return null; }
 
             //override from com.google.common.collect.ImmutableCollection.Builder
             @Fluent @Independent @Modified
-            ImmutableMultiset.Builder<E> add(@Independent @NotModified E ... elements) { return null; }
+            ImmutableMultiset.Builder<E> add(@Independent(hc = true) @NotModified E... elements) { return null; }
 
             //override from com.google.common.collect.ImmutableCollection.Builder
             @Fluent @Independent @Modified
-            ImmutableMultiset.Builder<E> addAll(@Independent @NotModified Iterable<? extends E> elements) { return null; }
+
+            ImmutableMultiset.Builder<E> addAll(@Independent(hc = true) @NotModified Iterable<? extends E> elements) {
+                return null;
+            }
 
             //override from com.google.common.collect.ImmutableCollection.Builder
             @Fluent @Independent @Modified
-            ImmutableMultiset.Builder<E> addAll(@Independent @NotModified Iterator<? extends E> elements) { return null; }
 
-            @Fluent @Independent @Modified @NotModified(after = "contents")
+            ImmutableMultiset.Builder<E> addAll(@Independent(hc = true) @NotModified Iterator<? extends E> elements) {
+                return null;
+            }
+
+            @Fluent @Independent @Modified
             ImmutableMultiset.Builder<E> addCopies(@Independent(hc = true) @NotModified E element, int occurrences) {
                 return null;
             }
 
             //override from com.google.common.collect.ImmutableCollection.Builder
-            @Independent @Modified @NotModified(after = "contents")
+            @Independent(hc = true) @Modified @NotModified(after = "contents")
             ImmutableMultiset<E> build() { return null; }
 
-            @Fluent @Independent @Modified @NotModified(after = "contents")
+            @Fluent @Independent @Modified
             ImmutableMultiset.Builder<E> setCount(@Independent(hc = true) @NotModified E element, int count) {
                 return null;
             }
@@ -3185,35 +3285,36 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified static <E> ImmutableMultiset.Builder<E> builder() { return null; }
         //override from com.google.common.collect.ImmutableCollection, com.google.common.collect.Multiset, java.util.AbstractCollection, java.util.Collection
         @NotModified
-        boolean contains(@Independent @NotModified Object object) { return false; }
+        boolean contains(@Independent @NotModified @Nullable Object object) { return false; }
 
         @Independent @NotModified
-        static <E> ImmutableMultiset<E> copyOf(@Independent @NotModified Iterable<? extends E> elements) { return null; }
+        static <E> ImmutableMultiset<E> copyOf(
+            @Independent(dependentReturnValue = true) @NotModified Iterable<? extends E> elements) { return null; }
 
         @Independent @NotModified
-        static <E> ImmutableMultiset<E> copyOf(@Independent @NotModified E [] elements) { return null; }
+        static <E> ImmutableMultiset<E> copyOf(@Independent @NotModified E[] elements) { return null; }
 
         @Independent @NotModified
         static <E> ImmutableMultiset<E> copyOf(@Independent @NotModified Iterator<? extends E> elements) { return null; }
 
         //override from com.google.common.collect.Multiset
-        @Independent(hc = true) @NotModified
+        @Immutable(hc = true) @Independent(hc = true) @NotModified
         ImmutableSet<E> elementSet() { return null; }
 
         //override from com.google.common.collect.Multiset
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSet<Multiset.Entry<E>> entrySet() { return null; }
 
         //override from com.google.common.collect.Multiset, java.lang.Object, java.util.Collection
         @NotModified
-        public boolean equals(@Independent @NotModified Object object) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object object) { return false; }
 
         //override from com.google.common.collect.Multiset, java.lang.Object, java.util.Collection
         @NotModified
         public int hashCode() { return 0; }
 
         //override from com.google.common.collect.ImmutableCollection, com.google.common.collect.Multiset, java.lang.Iterable, java.util.AbstractCollection, java.util.Collection
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         UnmodifiableIterator<E> iterator() { return null; }
         @Independent @NotModified static <E> ImmutableMultiset<E> of() { return null; }
         @Independent @NotModified static <E> ImmutableMultiset<E> of(@Independent @NotModified E e1) { return null; }
@@ -3249,11 +3350,11 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified E e4,
             @Independent @NotModified E e5,
             @Independent @NotModified E e6,
-            @Independent @NotModified E ... others) { return null; }
+            @Independent @NotModified E... others) { return null; }
 
         //override from com.google.common.collect.Multiset
         @NotModified
-        int remove(@Independent @NotModified Object element, int occurrences) { return 0; }
+        int remove(@Independent @NotModified @Nullable Object element, int occurrences) { return 0; }
 
         //override from com.google.common.collect.Multiset
         @NotModified
@@ -3272,7 +3373,7 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified ToIntFunction<? super T> countFunction) { return null; }
 
         //override from com.google.common.collect.Multiset, java.lang.Object, java.util.AbstractCollection
-        @NotModified
+        @UnmodifiableView @NotModified
         public String toString() { return null; }
     }
 
@@ -3289,8 +3390,8 @@ public class ComGoogleCommonCollect {
             @Independent @Modified ImmutableRangeMap<K, V> build() { return null; }
             @Fluent @Independent @Modified
             ImmutableRangeMap.Builder<K, V> put(
-                @Independent @NotModified Range<K> range,
-                @Independent @NotModified V value) { return null; }
+                @Independent(hc = true) @NotModified Range<K> range,
+                @Independent(hc = true) @NotModified V value) { return null; }
 
             @Fluent @Independent @Modified
             ImmutableRangeMap.Builder<K, V> putAll(@Independent @NotModified RangeMap<K, ? extends V> rangeMap) {
@@ -3299,11 +3400,11 @@ public class ComGoogleCommonCollect {
         }
 
         //override from com.google.common.collect.RangeMap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableMap<Range<K>, V> asDescendingMapOfRanges() { return null; }
 
         //override from com.google.common.collect.RangeMap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableMap<Range<K>, V> asMapOfRanges() { return null; }
 
         @Independent @NotModified
@@ -3315,19 +3416,19 @@ public class ComGoogleCommonCollect {
 
         @Independent @NotModified
         static <K extends Comparable<?>, V> ImmutableRangeMap<K, V> copyOf(
-            @Independent @NotModified RangeMap<K, ? extends V> rangeMap) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified RangeMap<K, ? extends V> rangeMap) { return null; }
 
         //override from com.google.common.collect.RangeMap, java.lang.Object
         @NotModified
-        public boolean equals(@Independent @NotModified Object o) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object o) { return false; }
 
         //override from com.google.common.collect.RangeMap
         @Independent(hc = true) @NotModified
-        V get(@Independent @NotModified K key) { return null; }
+        @Nullable V get(@Independent @NotModified K key) { return null; }
 
         //override from com.google.common.collect.RangeMap
-        @Independent @NotModified
-        Map.Entry<Range<K>, V> getEntry(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Map.Entry<Range<K>, V> getEntry(@Independent @NotModified K key) { return null; }
 
         //override from com.google.common.collect.RangeMap, java.lang.Object
         @NotModified
@@ -3338,9 +3439,12 @@ public class ComGoogleCommonCollect {
 
         void merge(
             @Independent @NotModified Range<K> range,
-            @Independent @NotModified V value,
+            @Independent @NotModified @Nullable V value,
             @Independent @NotModified BiFunction<? super V, ? super V, ? extends V> remappingFunction) { }
-        @Independent @NotModified static <K extends Comparable<?>, V> ImmutableRangeMap<K, V> of() { return null; }
+
+        @Independent(hc = true) @NotModified
+        static <K extends Comparable<?>, V> ImmutableRangeMap<K, V> of() { return null; }
+
         @Independent @NotModified
         static <K extends Comparable<?>, V> ImmutableRangeMap<K, V> of(
             @Independent @NotModified Range<K> range,
@@ -3363,11 +3467,11 @@ public class ComGoogleCommonCollect {
         void remove(@Independent @NotModified Range<K> range) { }
 
         //override from com.google.common.collect.RangeMap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         Range<K> span() { return null; }
 
         //override from com.google.common.collect.RangeMap
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableRangeMap<K, V> subRangeMap(@Independent @NotModified Range<K> range) { return null; }
 
         @Independent @NotModified
@@ -3376,7 +3480,7 @@ public class ComGoogleCommonCollect {
             @Independent @Modified java.util.function.Function<? super T, ? extends V> valueFunction) { return null; }
 
         //override from com.google.common.collect.RangeMap, java.lang.Object
-        @NotModified
+        @UnmodifiableView @NotModified
         public String toString() { return null; }
     }
 
@@ -3385,13 +3489,13 @@ public class ComGoogleCommonCollect {
     @Immutable(hc = true)
     class ImmutableRangeSet$<C extends Comparable> {
         //public static class Builder
-        //annotated as EXPECTED; computed @FinalFields @Independent (1) -- a builder: mutable, stores its arguments, never modifies them (GUAVA.md)
+        //annotated as EXPECTED; computed @FinalFields @Dependent @Container (1) -- a builder: mutable, stores its arguments, never modifies them (GUAVA.md)
         @Container
-        @Independent
+        @Independent(absent = true)
         class Builder<C extends Comparable<?>> {
             Builder() { }
             @Fluent @Independent @Modified
-            ImmutableRangeSet.Builder<C> add(@Independent @NotModified Range<C> range) { return null; }
+            ImmutableRangeSet.Builder<C> add(@Independent(hc = true) @NotModified Range<C> range) { return null; }
 
             @Fluent @Independent @Modified
             ImmutableRangeSet.Builder<C> addAll(@Independent(hc = true) @NotModified Iterable<Range<C>> ranges) {
@@ -3400,7 +3504,7 @@ public class ComGoogleCommonCollect {
 
             @Fluent @Independent @Modified
             ImmutableRangeSet.Builder<C> addAll(@Independent(hc = true) @NotModified RangeSet<C> ranges) { return null; }
-            @Independent @Modified ImmutableRangeSet<C> build() { return null; }
+            @Independent(hc = true) @Modified ImmutableRangeSet<C> build() { return null; }
         }
 
         //override from com.google.common.collect.AbstractRangeSet, com.google.common.collect.RangeSet
@@ -3423,49 +3527,49 @@ public class ComGoogleCommonCollect {
         @Independent(hc = true) @NotModified
         ImmutableSet<Range<C>> asRanges() { return null; }
 
-        @Independent @NotModified
+        @Independent(except = { "contains", "indexOf", "contains", "size", "contains", "size", "contains", "size"
+            }) @NotModified
         ImmutableSortedSet<C> asSet(@Independent @NotModified DiscreteDomain<C> domain) { return null; }
 
         @Independent @NotModified
         static <C extends Comparable<?>> ImmutableRangeSet.Builder<C> builder() { return null; }
 
         //override from com.google.common.collect.RangeSet
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableRangeSet<C> complement() { return null; }
 
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         static <C extends Comparable<?>> ImmutableRangeSet<C> copyOf(
             @Independent @NotModified Iterable<Range<C>> ranges) { return null; }
 
-        @Independent @NotModified
-        static <C extends Comparable> ImmutableRangeSet<C> copyOf(@Independent @Modified RangeSet<C> rangeSet) {
-            return null;
-        }
+        @Independent(hc = true) @NotModified
+        static <C extends Comparable> ImmutableRangeSet<C> copyOf(
+            @Independent(dependentReturnValue = true) @Modified RangeSet<C> rangeSet) { return null; }
 
-        @Independent @NotModified
-        ImmutableRangeSet<C> difference(@Independent @Modified RangeSet<C> other) { return null; }
+        @Independent(hc = true) @NotModified
+        ImmutableRangeSet<C> difference(@Independent @NotModified RangeSet<C> other) { return null; }
 
         //override from com.google.common.collect.AbstractRangeSet, com.google.common.collect.RangeSet
         @NotModified
         boolean encloses(@Independent @NotModified Range<C> otherRange) { return false; }
 
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableRangeSet<C> intersection(@Independent @Modified RangeSet<C> other) { return null; }
 
         //override from com.google.common.collect.AbstractRangeSet, com.google.common.collect.RangeSet
         @NotModified
-        boolean intersects(@Independent @NotModified Range<C> otherRange) { return false; }
+        boolean intersects(@Independent(hc = true) @NotModified Range<C> otherRange) { return false; }
 
         //override from com.google.common.collect.AbstractRangeSet, com.google.common.collect.RangeSet
         @NotModified
         boolean isEmpty() { return false; }
-        @Independent @NotModified static <C extends Comparable> ImmutableRangeSet<C> of() { return null; }
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified static <C extends Comparable> ImmutableRangeSet<C> of() { return null; }
+        @Independent(hc = true) @NotModified
         static <C extends Comparable> ImmutableRangeSet<C> of(@Independent @NotModified Range<C> range) { return null; }
 
         //override from com.google.common.collect.AbstractRangeSet, com.google.common.collect.RangeSet
-        @Independent @NotModified
-        Range<C> rangeContaining(@Independent @NotModified C value) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Range<C> rangeContaining(@Independent @NotModified C value) { return null; }
 
         //override from com.google.common.collect.AbstractRangeSet, com.google.common.collect.RangeSet
         @NotModified
@@ -3480,25 +3584,28 @@ public class ComGoogleCommonCollect {
         void removeAll(@Independent @NotModified RangeSet<C> other) { }
 
         //override from com.google.common.collect.RangeSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         Range<C> span() { return null; }
 
         //override from com.google.common.collect.RangeSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableRangeSet<C> subRangeSet(@Independent @NotModified Range<C> range) { return null; }
 
         @Independent @NotModified
         static <E extends Comparable<? super E>> Collector<Range<E>, ?, ImmutableRangeSet<E>> toImmutableRangeSet() {
             return null;
         }
-        @Independent @NotModified ImmutableRangeSet<C> union(@Independent @Modified RangeSet<C> other) { return null; }
-        @Independent @NotModified
+
+        @Independent(hc = true) @NotModified
+        ImmutableRangeSet<C> union(@Independent @NotModified RangeSet<C> other) { return null; }
+
+        @Independent(hc = true) @NotModified
         static <C extends Comparable<?>> ImmutableRangeSet<C> unionOf(
-            @Independent @NotModified Iterable<Range<C>> ranges) { return null; }
+            @Independent(hc = true) @NotModified Iterable<Range<C>> ranges) { return null; }
     }
 
     //public abstract class ImmutableSet extends ImmutableCollection<E> implements Set<E>
-    //annotated as EXPECTED; computed @FinalFields @Independent(hc = true) (conditional) (1), mutable @Dependent (1) -- G1: the abstract class is implemented by package-private classes sharing code with the mutable ones (GUAVA.md)
+    //annotated as EXPECTED; computed @FinalFields @Dependent (1), mutable @Dependent (1) -- G1: the abstract class is implemented by package-private classes sharing code with the mutable ones (GUAVA.md)
     @ImmutableContainer(hc = true)
     class ImmutableSet$<E> {
         //public static class Builder extends Builder<E>
@@ -3513,15 +3620,21 @@ public class ComGoogleCommonCollect {
 
             //override from com.google.common.collect.ImmutableCollection.Builder
             @Fluent @Independent @Modified
-            ImmutableSet.Builder<E> add(@Independent @NotModified E ... elements) { return null; }
+            ImmutableSet.Builder<E> add(@Independent(hc = true) @NotModified E... elements) { return null; }
 
             //override from com.google.common.collect.ImmutableCollection.Builder
             @Fluent @Independent @Modified
-            ImmutableSet.Builder<E> addAll(@Independent @NotModified Iterable<? extends E> elements) { return null; }
+
+            ImmutableSet.Builder<E> addAll(@Independent(hc = true) @NotModified Iterable<? extends E> elements) {
+                return null;
+            }
 
             //override from com.google.common.collect.ImmutableCollection.Builder
             @Fluent @Independent @Modified
-            ImmutableSet.Builder<E> addAll(@Independent @NotModified Iterator<? extends E> elements) { return null; }
+
+            ImmutableSet.Builder<E> addAll(@Independent(hc = true) @NotModified Iterator<? extends E> elements) {
+                return null;
+            }
 
             //override from com.google.common.collect.ImmutableCollection.Builder
             @Independent(hc = true) @Modified
@@ -3532,20 +3645,22 @@ public class ComGoogleCommonCollect {
         static <E> ImmutableSet.Builder<E> builderWithExpectedSize(int expectedSize) { return null; }
 
         @Independent @NotModified
-        static <E> ImmutableSet<E> copyOf(@Independent @NotModified Iterable<? extends E> elements) { return null; }
+        static <E> ImmutableSet<E> copyOf(
+            @Independent(dependentReturnValue = true) @NotModified Iterable<? extends E> elements) { return null; }
 
         @Independent @NotModified
-        static <E> ImmutableSet<E> copyOf(@Independent @NotModified E [] elements) { return null; }
+        static <E> ImmutableSet<E> copyOf(@Independent @NotModified E[] elements) { return null; }
 
         @Independent @NotModified
-        static <E> ImmutableSet<E> copyOf(@Independent @NotModified Collection<? extends E> elements) { return null; }
+        static <E> ImmutableSet<E> copyOf(
+            @Independent(dependentReturnValue = true) @NotModified Collection<? extends E> elements) { return null; }
 
         @Independent @NotModified
         static <E> ImmutableSet<E> copyOf(@Independent @NotModified Iterator<? extends E> elements) { return null; }
 
         //override from java.lang.Object, java.util.Collection, java.util.Set
         @NotModified
-        public boolean equals(@Independent @NotModified Object object) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object object) { return false; }
 
         //override from java.lang.Object, java.util.Collection, java.util.Set
         @NotModified
@@ -3588,22 +3703,22 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified E e4,
             @Independent @NotModified E e5,
             @Independent @NotModified E e6,
-            @Independent @NotModified E ... others) { return null; }
+            @Independent @NotModified E... others) { return null; }
         @Independent @NotModified static <E> Collector<E, ?, ImmutableSet<E>> toImmutableSet() { return null; }
     }
 
     //public class ImmutableSetMultimap extends ImmutableMultimap<K,V> implements SetMultimap<K,V>
-    //annotated as EXPECTED; computed @FinalFields @Independent(hc = true) (conditional) (1), mutable @Dependent (1) -- G1: the abstract class is implemented by package-private classes sharing code with the mutable ones (GUAVA.md)
+    //annotated as EXPECTED; computed @FinalFields @Dependent (1), mutable @Dependent (1) -- G1: the abstract class is implemented by package-private classes sharing code with the mutable ones (GUAVA.md)
     @ImmutableContainer(hc = true)
     class ImmutableSetMultimap$<K, V> {
         //public static final class Builder extends Builder<K,V>
-        //annotated as EXPECTED; computed mutable @Dependent @Container (1) -- a builder: mutable, stores its arguments, never modifies them (GUAVA.md)
+        //annotated as EXPECTED; computed mutable @Dependent (1) -- a builder: mutable, stores its arguments, never modifies them (GUAVA.md)
         @Container
         @Independent(absent = true)
         class Builder<K, V> {
             Builder() { }
             //override from com.google.common.collect.ImmutableMultimap.Builder
-            @Independent @NotModified
+            @Independent(hc = true) @NotModified
             ImmutableSetMultimap<K, V> build() { return null; }
 
             //override from com.google.common.collect.ImmutableMultimap.Builder
@@ -3627,7 +3742,7 @@ public class ComGoogleCommonCollect {
 
             ImmutableSetMultimap.Builder<K, V> put(
                 @Independent(hc = true) @NotModified K key,
-                @Independent @NotModified V value) { return null; }
+                @Independent(hc = true) @NotModified V value) { return null; }
 
             //override from com.google.common.collect.ImmutableMultimap.Builder
             @Fluent @Independent @Modified
@@ -3639,7 +3754,7 @@ public class ComGoogleCommonCollect {
             @Fluent @Independent @Modified
 
             ImmutableSetMultimap.Builder<K, V> putAll(
-                @Independent @NotModified Iterable<? extends Map.Entry<? extends K, ? extends V>> entries) {
+                @Independent(hc = true) @NotModified Iterable<? extends Map.Entry<? extends K, ? extends V>> entries) {
                 return null;
             }
 
@@ -3648,14 +3763,14 @@ public class ComGoogleCommonCollect {
 
             ImmutableSetMultimap.Builder<K, V> putAll(
                 @Independent(hc = true) @NotModified K key,
-                @Independent @NotModified Iterable<? extends V> values) { return null; }
+                @Independent(hc = true) @NotModified Iterable<? extends V> values) { return null; }
 
             //override from com.google.common.collect.ImmutableMultimap.Builder
             @Fluent @Independent @Modified
 
             ImmutableSetMultimap.Builder<K, V> putAll(
                 @Independent(hc = true) @NotModified K key,
-                @Independent @NotModified V ... values) { return null; }
+                @Independent @NotModified V... values) { return null; }
 
             //override from com.google.common.collect.ImmutableMultimap.Builder
             @Fluent @Independent @Modified
@@ -3673,10 +3788,12 @@ public class ComGoogleCommonCollect {
 
         @Independent @NotModified
         static <K, V> ImmutableSetMultimap<K, V> copyOf(
-            @Independent @NotModified Multimap<? extends K, ? extends V> multimap) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified Multimap<? extends K, ? extends V> multimap) {
+            return null;
+        }
 
         //override from com.google.common.collect.AbstractMultimap, com.google.common.collect.ImmutableMultimap, com.google.common.collect.Multimap, com.google.common.collect.SetMultimap
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSet<Map.Entry<K, V>> entries() { return null; }
 
         @Independent @NotModified
@@ -3690,7 +3807,7 @@ public class ComGoogleCommonCollect {
         ImmutableSet<V> get(@Independent @NotModified K key) { return null; }
 
         //override from com.google.common.collect.ImmutableMultimap
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSetMultimap<V, K> inverse() { return null; }
         @Independent @NotModified static <K, V> ImmutableSetMultimap<K, V> of() { return null; }
         @Independent @NotModified
@@ -3740,7 +3857,7 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.ImmutableMultimap, com.google.common.collect.Multimap, com.google.common.collect.SetMultimap
         @Independent @NotModified
-        ImmutableSet<V> removeAll(@Independent @NotModified Object key) { return null; }
+        ImmutableSet<V> removeAll(@Independent @NotModified @Nullable Object key) { return null; }
 
         //override from com.google.common.collect.AbstractMultimap, com.google.common.collect.ImmutableMultimap, com.google.common.collect.Multimap, com.google.common.collect.SetMultimap
         @Independent @NotModified
@@ -3766,7 +3883,7 @@ public class ComGoogleCommonCollect {
         class Builder<K, V> {
             Builder(@Independent @NotModified Comparator<? super K> comparator) { }
             //override from com.google.common.collect.ImmutableMap.Builder
-            @Independent @Modified
+            @Independent(hc = true) @Modified
             ImmutableSortedMap<K, V> build() { return null; }
 
             //override from com.google.common.collect.ImmutableMap.Builder
@@ -3774,7 +3891,7 @@ public class ComGoogleCommonCollect {
             ImmutableSortedMap<K, V> buildKeepingLast() { return null; }
 
             //override from com.google.common.collect.ImmutableMap.Builder
-            @Independent @Modified
+            @Independent(hc = true) @Modified
             ImmutableSortedMap<K, V> buildOrThrow() { return null; }
 
             //override from com.google.common.collect.ImmutableMap.Builder
@@ -3786,9 +3903,9 @@ public class ComGoogleCommonCollect {
             //override from com.google.common.collect.ImmutableMap.Builder
             @Fluent @Independent @Modified
 
-            ImmutableSortedMap.Builder<K, V> put(@Independent @NotModified K key, @Independent @NotModified V value) {
-                return null;
-            }
+            ImmutableSortedMap.Builder<K, V> put(
+                @Independent(hc = true) @NotModified K key,
+                @Independent(hc = true) @NotModified V value) { return null; }
 
             //override from com.google.common.collect.ImmutableMap.Builder
             @Fluent @Independent @Modified
@@ -3817,47 +3934,45 @@ public class ComGoogleCommonCollect {
         static <K, V> ImmutableSortedMap.Builder<K, V> builderWithExpectedSize(int expectedSize) { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        Map.Entry<K, V> ceilingEntry(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Map.Entry<K, V> ceilingEntry(@Independent @NotModified K key) { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        K ceilingKey(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable K ceilingKey(@Independent @NotModified K key) { return null; }
 
         //override from java.util.SortedMap
-        @Independent(hc = true) @NotModified
+        @UnmodifiableView @Independent(hc = true) @NotModified
         Comparator<? super K> comparator() { return null; }
 
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         static <K, V> ImmutableSortedMap<K, V> copyOf(
             @Independent @NotModified Iterable<? extends Map.Entry<? extends K, ? extends V>> entries) { return null; }
 
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         static <K, V> ImmutableSortedMap<K, V> copyOf(
             @Independent @NotModified Iterable<? extends Map.Entry<? extends K, ? extends V>> entries,
             @Independent @NotModified Comparator<? super K> comparator) { return null; }
 
-        @Independent @NotModified
-        static <K, V> ImmutableSortedMap<K, V> copyOf(@Independent @NotModified Map<? extends K, ? extends V> map) {
-            return null;
-        }
-
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         static <K, V> ImmutableSortedMap<K, V> copyOf(
-            @Independent @NotModified Map<? extends K, ? extends V> map,
+            @Independent(dependentReturnValue = true) @NotModified Map<? extends K, ? extends V> map) { return null; }
+
+        @Independent(hc = true) @NotModified
+        static <K, V> ImmutableSortedMap<K, V> copyOf(
+            @Independent(dependentReturnValue = true) @NotModified Map<? extends K, ? extends V> map,
             @Independent @NotModified Comparator<? super K> comparator) { return null; }
 
-        @Independent @NotModified
-        static <K, V> ImmutableSortedMap<K, V> copyOfSorted(@Independent @NotModified SortedMap<K, ? extends V> map) {
-            return null;
-        }
+        @Independent(hc = true) @NotModified
+        static <K, V> ImmutableSortedMap<K, V> copyOfSorted(
+            @Independent(dependentReturnValue = true) @NotModified SortedMap<K, ? extends V> map) { return null; }
 
         //override from java.util.NavigableMap
         @Independent(hc = true) @NotModified
         ImmutableSortedSet<K> descendingKeySet() { return null; }
 
         //override from java.util.NavigableMap
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSortedMap<K, V> descendingMap() { return null; }
 
         //override from com.google.common.collect.ImmutableMap, java.util.Map, java.util.SortedMap
@@ -3866,19 +3981,19 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.NavigableMap, java.util.SequencedMap
         @Independent @NotModified
-        Map.Entry<K, V> firstEntry() { return null; }
+        @Nullable Map.Entry<K, V> firstEntry() { return null; }
 
         //override from java.util.SortedMap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         K firstKey() { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        Map.Entry<K, V> floorEntry(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Map.Entry<K, V> floorEntry(@Independent @NotModified K key) { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        K floorKey(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable K floorKey(@Independent @NotModified K key) { return null; }
 
         //override from java.util.Map
         @NotModified
@@ -3886,23 +4001,23 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.ImmutableMap, java.util.Map
         @Independent(hc = true) @NotModified
-        V get(@Independent @NotModified Object key) { return null; }
+        @Nullable V get(@Independent @NotModified @Nullable Object key) { return null; }
 
         //override from java.util.NavigableMap, java.util.SortedMap
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSortedMap<K, V> headMap(@Independent @NotModified K toKey) { return null; }
 
         //override from java.util.NavigableMap
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSortedMap<K, V> headMap(@Independent @NotModified K toKey, boolean inclusive) { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        Map.Entry<K, V> higherEntry(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Map.Entry<K, V> higherEntry(@Independent @NotModified K key) { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        K higherKey(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable K higherKey(@Independent @NotModified K key) { return null; }
 
         //override from com.google.common.collect.ImmutableMap, java.util.Map, java.util.SortedMap
         @Independent(hc = true) @NotModified @GetSet("keySet")
@@ -3910,19 +4025,19 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.NavigableMap, java.util.SequencedMap
         @Independent @NotModified
-        Map.Entry<K, V> lastEntry() { return null; }
+        @Nullable Map.Entry<K, V> lastEntry() { return null; }
 
         //override from java.util.SortedMap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         K lastKey() { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        Map.Entry<K, V> lowerEntry(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Map.Entry<K, V> lowerEntry(@Independent @NotModified K key) { return null; }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
-        K lowerKey(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable K lowerKey(@Independent @NotModified K key) { return null; }
 
         @Independent @NotModified
         static <K extends Comparable<?>, V> ImmutableSortedMap.Builder<K, V> naturalOrder() { return null; }
@@ -3930,7 +4045,7 @@ public class ComGoogleCommonCollect {
         //override from java.util.NavigableMap
         @Independent(hc = true) @NotModified @GetSet("keySet")
         ImmutableSortedSet<K> navigableKeySet() { return null; }
-        @Independent @NotModified static <K, V> ImmutableSortedMap<K, V> of() { return null; }
+        @Independent(hc = true) @NotModified static <K, V> ImmutableSortedMap<K, V> of() { return null; }
         @Independent @NotModified
         static <K extends Comparable<? super K>, V> ImmutableSortedMap<K, V> of(
             @Independent @NotModified K k1,
@@ -4213,7 +4328,7 @@ public class ComGoogleCommonCollect {
 
         @Independent @NotModified
         static <K, V> ImmutableSortedMap<K, V> ofEntries(
-            @Independent @NotModified Map.Entry<? extends K, ? extends V> ... entries) { return null; }
+            @Independent @NotModified Map.Entry<? extends K, ? extends V>... entries) { return null; }
 
         @Independent @NotModified
         static <K, V> ImmutableSortedMap.Builder<K, V> orderedBy(@Independent @NotModified Comparator<K> comparator) {
@@ -4222,11 +4337,11 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.NavigableMap, java.util.SequencedMap
         @Independent @NotModified
-        Map.Entry<K, V> pollFirstEntry() { return null; }
+        @Nullable Map.Entry<K, V> pollFirstEntry() { return null; }
 
         //override from java.util.NavigableMap, java.util.SequencedMap
         @Independent @NotModified
-        Map.Entry<K, V> pollLastEntry() { return null; }
+        @Nullable Map.Entry<K, V> pollLastEntry() { return null; }
 
         @Independent @NotModified
         static <K extends Comparable<?>, V> ImmutableSortedMap.Builder<K, V> reverseOrder() { return null; }
@@ -4236,14 +4351,14 @@ public class ComGoogleCommonCollect {
         int size() { return 0; }
 
         //override from java.util.NavigableMap, java.util.SortedMap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
 
         ImmutableSortedMap<K, V> subMap(@Independent @NotModified K fromKey, @Independent @NotModified K toKey) {
             return null;
         }
 
         //override from java.util.NavigableMap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
 
         ImmutableSortedMap<K, V> subMap(
             @Independent @NotModified K fromKey,
@@ -4252,11 +4367,11 @@ public class ComGoogleCommonCollect {
             boolean toInclusive) { return null; }
 
         //override from java.util.NavigableMap, java.util.SortedMap
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSortedMap<K, V> tailMap(@Independent @NotModified K fromKey) { return null; }
 
         //override from java.util.NavigableMap
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSortedMap<K, V> tailMap(@Independent @NotModified K fromKey, boolean inclusive) { return null; }
 
         @Independent @NotModified
@@ -4310,29 +4425,27 @@ public class ComGoogleCommonCollect {
         class Builder<E> {
             Builder(@Independent @NotModified Comparator<? super E> comparator) { }
             //override from com.google.common.collect.ImmutableCollection.Builder, com.google.common.collect.ImmutableMultiset.Builder
-            @Fluent @Independent @Modified @NotModified(after = "contents")
-            ImmutableSortedMultiset.Builder<E> add(@Independent @NotModified E element) { return null; }
+            @Fluent @Independent @Modified
+            ImmutableSortedMultiset.Builder<E> add(@Independent(hc = true) @NotModified E element) { return null; }
 
             //override from com.google.common.collect.ImmutableCollection.Builder, com.google.common.collect.ImmutableMultiset.Builder
             @Fluent @Independent @Modified
-            ImmutableSortedMultiset.Builder<E> add(@Independent @NotModified E ... elements) { return null; }
-
-            //override from com.google.common.collect.ImmutableCollection.Builder, com.google.common.collect.ImmutableMultiset.Builder
-            @Fluent @Independent @Modified
-
-            ImmutableSortedMultiset.Builder<E> addAll(@Independent @NotModified Iterable<? extends E> elements) {
-                return null;
-            }
+            ImmutableSortedMultiset.Builder<E> add(@Independent(hc = true) @NotModified E... elements) { return null; }
 
             //override from com.google.common.collect.ImmutableCollection.Builder, com.google.common.collect.ImmutableMultiset.Builder
             @Fluent @Independent @Modified
 
-            ImmutableSortedMultiset.Builder<E> addAll(@Independent @NotModified Iterator<? extends E> elements) {
-                return null;
-            }
+            ImmutableSortedMultiset.Builder<E> addAll(
+                @Independent(hc = true) @NotModified Iterable<? extends E> elements) { return null; }
+
+            //override from com.google.common.collect.ImmutableCollection.Builder, com.google.common.collect.ImmutableMultiset.Builder
+            @Fluent @Independent @Modified
+
+            ImmutableSortedMultiset.Builder<E> addAll(
+                @Independent(hc = true) @NotModified Iterator<? extends E> elements) { return null; }
 
             //override from com.google.common.collect.ImmutableMultiset.Builder
-            @Fluent @Independent @Modified @NotModified(after = "contents")
+            @Fluent @Independent @Modified
 
             ImmutableSortedMultiset.Builder<E> addCopies(
                 @Independent(hc = true) @NotModified E element,
@@ -4343,7 +4456,7 @@ public class ComGoogleCommonCollect {
             ImmutableSortedMultiset<E> build() { return null; }
 
             //override from com.google.common.collect.ImmutableMultiset.Builder
-            @Fluent @Independent @Modified @NotModified(after = "contents")
+            @Fluent @Independent @Modified
 
             ImmutableSortedMultiset.Builder<E> setCount(@Independent(hc = true) @NotModified E element, int count) {
                 return null;
@@ -4351,27 +4464,26 @@ public class ComGoogleCommonCollect {
         }
         @Independent @NotModified static <E> ImmutableSortedMultiset.Builder<E> builder() { return null; }
         //override from com.google.common.collect.SortedIterable, com.google.common.collect.SortedMultiset
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         Comparator<? super E> comparator() { return null; }
 
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         static <E extends Comparable<? super E>> ImmutableSortedMultiset<E> copyOf(
-            @Independent @NotModified E [] elements) { return null; }
+            @Independent @NotModified E[] elements) { return null; }
+
+        @Independent(hc = true) @NotModified
+        static <E> ImmutableSortedMultiset<E> copyOf(
+            @Independent(dependentReturnValue = true) @NotModified Iterable<? extends E> elements) { return null; }
 
         @Independent @NotModified
-        static <E> ImmutableSortedMultiset<E> copyOf(@Independent @NotModified Iterable<? extends E> elements) {
-            return null;
-        }
+        static <Z> ImmutableSortedMultiset<Z> copyOf(@Independent @NotModified Z[] elements) { return null; }
 
-        @Independent @NotModified
-        static <Z> ImmutableSortedMultiset<Z> copyOf(@Independent @NotModified Z [] elements) { return null; }
-
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         static <E> ImmutableSortedMultiset<E> copyOf(
             @Independent @NotModified Comparator<? super E> comparator,
-            @Independent @NotModified Iterable<? extends E> elements) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified Iterable<? extends E> elements) { return null; }
 
-        @Independent @Modified
+        @Independent @NotModified
         static <E> ImmutableSortedMultiset<E> copyOf(
             @Independent @NotModified Comparator<? super E> comparator,
             @Independent @NotModified Iterator<? extends E> elements) { return null; }
@@ -4387,7 +4499,7 @@ public class ComGoogleCommonCollect {
         }
 
         //override from com.google.common.collect.SortedMultiset
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSortedMultiset<E> descendingMultiset() { return null; }
 
         //override from com.google.common.collect.ImmutableMultiset, com.google.common.collect.Multiset, com.google.common.collect.SortedMultiset, com.google.common.collect.SortedMultisetBridge
@@ -4443,7 +4555,7 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified E e4,
             @Independent @NotModified E e5,
             @Independent @NotModified E e6,
-            @Independent @NotModified E ... remaining) { return null; }
+            @Independent @NotModified E... remaining) { return null; }
 
         @Independent(hc = true) @Modified
         static <E> ImmutableSortedMultiset<E> of(@Independent(hc = true) @NotModified E e1) { return null; }
@@ -4482,7 +4594,7 @@ public class ComGoogleCommonCollect {
             @Independent(hc = true) @NotModified E e4,
             @Independent(hc = true) @NotModified E e5,
             @Independent(hc = true) @NotModified E e6,
-            @Independent(hc = true) @NotModified E ... remaining) { return null; }
+            @Independent(hc = true) @NotModified E... remaining) { return null; }
 
         @Independent @NotModified
         static <E> ImmutableSortedMultiset.Builder<E> orderedBy(@Independent @NotModified Comparator<E> comparator) {
@@ -4491,22 +4603,22 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.SortedMultiset
         @Independent @NotModified
-        Multiset.Entry<E> pollFirstEntry() { return null; }
+        @Nullable Multiset.Entry<E> pollFirstEntry() { return null; }
 
         //override from com.google.common.collect.SortedMultiset
         @Independent @NotModified
-        Multiset.Entry<E> pollLastEntry() { return null; }
+        @Nullable Multiset.Entry<E> pollLastEntry() { return null; }
 
         @Independent @NotModified
         static <E extends Comparable<?>> ImmutableSortedMultiset.Builder<E> reverseOrder() { return null; }
 
         //override from com.google.common.collect.SortedMultiset
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
 
         ImmutableSortedMultiset<E> subMultiset(
-            @Independent @NotModified E lowerBound,
+            @Independent(hc = true) @NotModified E lowerBound,
             @Independent @NotModified BoundType lowerBoundType,
-            @Independent @NotModified E upperBound,
+            @Independent(hc = true) @NotModified E upperBound,
             @Independent @NotModified BoundType upperBoundType) { return null; }
 
         //override from com.google.common.collect.SortedMultiset
@@ -4551,24 +4663,24 @@ public class ComGoogleCommonCollect {
 
             //override from com.google.common.collect.ImmutableCollection.Builder, com.google.common.collect.ImmutableSet.Builder
             @Fluent @Independent @Modified
-            ImmutableSortedSet.Builder<E> add(@Independent(hc = true) @NotModified E ... elements) { return null; }
+            ImmutableSortedSet.Builder<E> add(@Independent(hc = true) @NotModified E... elements) { return null; }
 
             //override from com.google.common.collect.ImmutableCollection.Builder, com.google.common.collect.ImmutableSet.Builder
             @Fluent @Independent @Modified
 
-            ImmutableSortedSet.Builder<E> addAll(@Independent @NotModified Iterable<? extends E> elements) {
+            ImmutableSortedSet.Builder<E> addAll(@Independent(hc = true) @NotModified Iterable<? extends E> elements) {
                 return null;
             }
 
             //override from com.google.common.collect.ImmutableCollection.Builder, com.google.common.collect.ImmutableSet.Builder
             @Fluent @Independent @Modified
 
-            ImmutableSortedSet.Builder<E> addAll(@Independent @NotModified Iterator<? extends E> elements) {
+            ImmutableSortedSet.Builder<E> addAll(@Independent(hc = true) @NotModified Iterator<? extends E> elements) {
                 return null;
             }
 
             //override from com.google.common.collect.ImmutableCollection.Builder, com.google.common.collect.ImmutableSet.Builder
-            @Independent(absent = true) @Modified
+            @Independent(hc = true) @Modified
             ImmutableSortedSet<E> build() { return null; }
         }
         @Independent @NotModified static <E> ImmutableSortedSet.Builder<E> builder() { return null; }
@@ -4576,38 +4688,38 @@ public class ComGoogleCommonCollect {
         static <E> ImmutableSortedSet.Builder<E> builderWithExpectedSize(int expectedSize) { return null; }
 
         //override from java.util.NavigableSet
-        @Independent @NotModified
-        E ceiling(@Independent @NotModified E e) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable E ceiling(@Independent(hc = true) @NotModified E e) { return null; }
 
         //override from com.google.common.collect.SortedIterable, java.util.SortedSet
         @Independent(hc = true) @NotModified @GetSet("comparator")
         Comparator<? super E> comparator() { return null; }
 
         @Independent @NotModified
-        static <E extends Comparable<? super E>> ImmutableSortedSet<E> copyOf(@Independent @NotModified E [] elements) {
-            return null;
-        }
-
-        @Independent @NotModified
-        static <E> ImmutableSortedSet<E> copyOf(@Independent @NotModified Iterable<? extends E> elements) { return null; }
-
-        @Independent @NotModified
-        static <Z> ImmutableSortedSet<Z> copyOf(@Independent @NotModified Z [] elements) { return null; }
-
-        @Independent @NotModified
-        static <E> ImmutableSortedSet<E> copyOf(@Independent @NotModified Collection<? extends E> elements) {
+        static <E extends Comparable<? super E>> ImmutableSortedSet<E> copyOf(@Independent @NotModified E[] elements) {
             return null;
         }
 
         @Independent @NotModified
         static <E> ImmutableSortedSet<E> copyOf(
-            @Independent @NotModified Comparator<? super E> comparator,
-            @Independent @NotModified Iterable<? extends E> elements) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified Iterable<? extends E> elements) { return null; }
+
+        @Independent @NotModified
+        static <Z> ImmutableSortedSet<Z> copyOf(@Independent @NotModified Z[] elements) { return null; }
+
+        @Independent @NotModified
+        static <E> ImmutableSortedSet<E> copyOf(
+            @Independent(dependentReturnValue = true) @NotModified Collection<? extends E> elements) { return null; }
 
         @Independent @NotModified
         static <E> ImmutableSortedSet<E> copyOf(
             @Independent @NotModified Comparator<? super E> comparator,
-            @Independent @NotModified Collection<? extends E> elements) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified Iterable<? extends E> elements) { return null; }
+
+        @Independent @NotModified
+        static <E> ImmutableSortedSet<E> copyOf(
+            @Independent @NotModified Comparator<? super E> comparator,
+            @Independent(dependentReturnValue = true) @NotModified Collection<? extends E> elements) { return null; }
 
         @Independent @NotModified
         static <E> ImmutableSortedSet<E> copyOf(
@@ -4617,48 +4729,50 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified
         static <E> ImmutableSortedSet<E> copyOf(@Independent @NotModified Iterator<? extends E> elements) { return null; }
 
-        @Independent @NotModified
-        static <E> ImmutableSortedSet<E> copyOfSorted(@Independent @NotModified SortedSet<E> sortedSet) { return null; }
+        @Independent(hc = true) @NotModified
+        static <E> ImmutableSortedSet<E> copyOfSorted(@Independent(hc = true) @NotModified SortedSet<E> sortedSet) {
+            return null;
+        }
 
         //override from java.util.NavigableSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         UnmodifiableIterator<E> descendingIterator() { return null; }
 
         //override from java.util.NavigableSet
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSortedSet<E> descendingSet() { return null; }
 
         //override from java.util.SortedSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         E first() { return null; }
 
         //override from java.util.NavigableSet
-        @Independent @NotModified
-        E floor(@Independent @NotModified E e) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable E floor(@Independent(hc = true) @NotModified E e) { return null; }
 
         //override from java.util.NavigableSet, java.util.SortedSet
-        @Independent @NotModified
-        ImmutableSortedSet<E> headSet(@Independent @NotModified E toElement) { return null; }
+        @Independent(hc = true) @NotModified
+        ImmutableSortedSet<E> headSet(@Independent(hc = true) @NotModified E toElement) { return null; }
 
         //override from java.util.NavigableSet
-        @Independent @NotModified
-        ImmutableSortedSet<E> headSet(@Independent @NotModified E toElement, boolean inclusive) { return null; }
+        @Independent(hc = true) @NotModified
+        ImmutableSortedSet<E> headSet(@Independent(hc = true) @NotModified E toElement, boolean inclusive) { return null; }
 
         //override from java.util.NavigableSet
-        @Independent @NotModified
-        E higher(@Independent @NotModified E e) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable E higher(@Independent(hc = true) @NotModified E e) { return null; }
 
         //override from com.google.common.collect.ImmutableCollection, com.google.common.collect.ImmutableSet, com.google.common.collect.SortedIterable, java.lang.Iterable, java.util.AbstractCollection, java.util.Collection, java.util.NavigableSet, java.util.Set
-        @Independent @NotModified @NotNull
+        @Independent(hc = true) @NotModified @NotNull
         UnmodifiableIterator<E> iterator() { return null; }
 
         //override from java.util.SortedSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         E last() { return null; }
 
         //override from java.util.NavigableSet
-        @Independent @NotModified
-        E lower(@Independent @NotModified E e) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable E lower(@Independent(hc = true) @NotModified E e) { return null; }
 
         @Independent @NotModified
         static <E extends Comparable<?>> ImmutableSortedSet.Builder<E> naturalOrder() { return null; }
@@ -4700,7 +4814,7 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified E e4,
             @Independent @NotModified E e5,
             @Independent @NotModified E e6,
-            @Independent @NotModified E ... remaining) { return null; }
+            @Independent @NotModified E... remaining) { return null; }
         @Independent @NotModified static <E> ImmutableSortedSet<E> of(@Independent @NotModified E e1) { return null; }
         @Independent @NotModified
         static <E> ImmutableSortedSet<E> of(@Independent @NotModified E e1, @Independent @NotModified E e2) {
@@ -4736,7 +4850,7 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified E e4,
             @Independent @NotModified E e5,
             @Independent @NotModified E e6,
-            @Independent @NotModified E ... remaining) { return null; }
+            @Independent @NotModified E... remaining) { return null; }
 
         @Independent @NotModified
         static <E> ImmutableSortedSet.Builder<E> orderedBy(@Independent @NotModified Comparator<E> comparator) {
@@ -4745,11 +4859,11 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.NavigableSet
         @Independent @NotModified
-        E pollFirst() { return null; }
+        @Nullable E pollFirst() { return null; }
 
         //override from java.util.NavigableSet
         @Independent @NotModified
-        E pollLast() { return null; }
+        @Nullable E pollLast() { return null; }
 
         @Independent @NotModified
         static <E extends Comparable<?>> ImmutableSortedSet.Builder<E> reverseOrder() { return null; }
@@ -4759,28 +4873,31 @@ public class ComGoogleCommonCollect {
         Spliterator<E> spliterator() { return null; }
 
         //override from java.util.NavigableSet, java.util.SortedSet
-        @Independent @NotModified
-
-        ImmutableSortedSet<E> subSet(@Independent @NotModified E fromElement, @Independent @NotModified E toElement) {
-            return null;
-        }
-
-        //override from java.util.NavigableSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
 
         ImmutableSortedSet<E> subSet(
-            @Independent @NotModified E fromElement,
+            @Independent(hc = true) @NotModified E fromElement,
+            @Independent(hc = true) @NotModified E toElement) { return null; }
+
+        //override from java.util.NavigableSet
+        @Independent(hc = true) @NotModified
+
+        ImmutableSortedSet<E> subSet(
+            @Independent(hc = true) @NotModified E fromElement,
             boolean fromInclusive,
-            @Independent @NotModified E toElement,
+            @Independent(hc = true) @NotModified E toElement,
             boolean toInclusive) { return null; }
 
         //override from java.util.NavigableSet, java.util.SortedSet
-        @Independent @NotModified
-        ImmutableSortedSet<E> tailSet(@Independent @NotModified E fromElement) { return null; }
+        @Independent(hc = true) @NotModified
+        ImmutableSortedSet<E> tailSet(@Independent(hc = true) @NotModified E fromElement) { return null; }
 
         //override from java.util.NavigableSet
-        @Independent @NotModified
-        ImmutableSortedSet<E> tailSet(@Independent @NotModified E fromElement, boolean inclusive) { return null; }
+        @Independent(hc = true) @NotModified
+
+        ImmutableSortedSet<E> tailSet(@Independent(hc = true) @NotModified E fromElement, boolean inclusive) {
+            return null;
+        }
         @Independent @NotModified static <E> Collector<E, ?, ImmutableSet<E>> toImmutableSet() { return null; }
         @Independent @NotModified
         static <E> Collector<E, ?, ImmutableSortedSet<E>> toImmutableSortedSet(
@@ -4792,13 +4909,13 @@ public class ComGoogleCommonCollect {
     @ImmutableContainer(hc = true)
     class ImmutableTable$<R, C, V> {
         //public static final class Builder
-        //annotated as EXPECTED; computed mutable @Independent(hc = true) @Container (1) -- a builder: mutable, stores its arguments, never modifies them (GUAVA.md)
+        //annotated as EXPECTED; computed mutable @Dependent (1) -- a builder: mutable, stores its arguments, never modifies them (GUAVA.md)
         @Container
-        @Independent(hc = true)
+        @Independent(absent = true)
         class Builder<R, C, V> {
             Builder() { }
-            @Independent @Modified ImmutableTable<R, C, V> build() { return null; }
-            @Independent @Modified ImmutableTable<R, C, V> buildOrThrow() { return null; }
+            @Independent(hc = true) @Modified ImmutableTable<R, C, V> build() { return null; }
+            @Independent(hc = true) @Modified ImmutableTable<R, C, V> buildOrThrow() { return null; }
             @Fluent @Independent @Modified
             ImmutableTable.Builder<R, C, V> orderColumnsBy(
                 @Independent @NotModified Comparator<? super C> columnComparator) { return null; }
@@ -4810,17 +4927,19 @@ public class ComGoogleCommonCollect {
 
             @Fluent @Independent @Modified
             ImmutableTable.Builder<R, C, V> put(
-                @Independent @NotModified R rowKey,
-                @Independent @NotModified C columnKey,
-                @Independent @NotModified V value) { return null; }
+                @Independent(hc = true) @NotModified R rowKey,
+                @Independent(hc = true) @NotModified C columnKey,
+                @Independent(hc = true) @NotModified V value) { return null; }
 
             @Fluent @Independent @Modified
             ImmutableTable.Builder<R, C, V> put(
-                @Independent @NotModified Table.Cell<? extends R, ? extends C, ? extends V> cell) { return null; }
+                @Independent(hc = true) @NotModified Table.Cell<? extends R, ? extends C, ? extends V> cell) {
+                return null;
+            }
 
             @Fluent @Independent @Modified
             ImmutableTable.Builder<R, C, V> putAll(
-                @Independent @NotModified Table<? extends R, ? extends C, ? extends V> table) { return null; }
+                @Independent(hc = true) @NotModified Table<? extends R, ? extends C, ? extends V> table) { return null; }
         }
         @Independent @NotModified static <R, C, V> ImmutableTable.Builder<R, C, V> builder() { return null; }
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
@@ -4832,11 +4951,11 @@ public class ComGoogleCommonCollect {
         void clear() { }
 
         //override from com.google.common.collect.Table
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableMap<R, V> column(@Independent @NotModified C columnKey) { return null; }
 
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSet<C> columnKeySet() { return null; }
 
         //override from com.google.common.collect.Table
@@ -4846,17 +4965,19 @@ public class ComGoogleCommonCollect {
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @NotModified
 
-        boolean contains(@Independent @NotModified Object rowKey, @Independent @NotModified Object columnKey) {
-            return false;
-        }
+        boolean contains(
+            @Independent @NotModified @Nullable Object rowKey,
+            @Independent @NotModified @Nullable Object columnKey) { return false; }
 
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @NotModified
-        boolean containsValue(@Independent @NotModified Object value) { return false; }
+        boolean containsValue(@Independent @NotModified @Nullable Object value) { return false; }
 
         @Independent @NotModified
         static <R, C, V> ImmutableTable<R, C, V> copyOf(
-            @Independent @NotModified Table<? extends R, ? extends C, ? extends V> table) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified Table<? extends R, ? extends C, ? extends V> table) {
+            return null;
+        }
         @Independent @NotModified static <R, C, V> ImmutableTable<R, C, V> of() { return null; }
         @Independent @NotModified
         static <R, C, V> ImmutableTable<R, C, V> of(
@@ -4867,7 +4988,7 @@ public class ComGoogleCommonCollect {
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @Independent @NotModified
 
-        V put(
+        @Nullable V put(
             @Independent @NotModified R rowKey,
             @Independent @NotModified C columnKey,
             @Independent @NotModified V value) { return null; }
@@ -4878,14 +4999,17 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
         @Independent @NotModified
-        V remove(@Independent @NotModified Object rowKey, @Independent @NotModified Object columnKey) { return null; }
+
+        @Nullable V remove(
+            @Independent @NotModified @Nullable Object rowKey,
+            @Independent @NotModified @Nullable Object columnKey) { return null; }
 
         //override from com.google.common.collect.Table
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableMap<C, V> row(@Independent @NotModified R rowKey) { return null; }
 
         //override from com.google.common.collect.AbstractTable, com.google.common.collect.Table
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         ImmutableSet<R> rowKeySet() { return null; }
 
         //override from com.google.common.collect.Table
@@ -4911,10 +5035,14 @@ public class ComGoogleCommonCollect {
     }
 
     //public interface Interner
+    //annotated as EXPECTED; computed not compared -- T: stores its arguments, never modifies them (GUAVA.md)
     @FinalFields
     @Container
-    @Independent
-    class Interner$<E> {@Independent @Modified E intern(@Independent @NotModified E sample) { return null; } }
+    @Independent(hc = true)
+    class Interner$<E> {
+        @Independent(hc = true) @Modified @NotModified(after = "map")
+        E intern(@Independent(dependentReturnValue = true) @NotModified E sample) { return null; }
+    }
 
     //public final class Interners
     //annotated as EXPECTED; computed @Immutable (1) -- static methods only (GUAVA.md)
@@ -4946,7 +5074,7 @@ public class ComGoogleCommonCollect {
         @NotModified
         static <T> boolean addAll(
             @Independent @Modified Collection<T> addTo,
-            @Independent @Modified Iterable<? extends T> elementsToAdd) { return false; }
+            @Independent @NotModified Iterable<? extends T> elementsToAdd) { return false; }
 
         @NotModified
         static <T> boolean all(
@@ -4959,7 +5087,8 @@ public class ComGoogleCommonCollect {
             @Independent @Modified Predicate<? super T> predicate) { return false; }
 
         @Independent @NotModified
-        static <T> Iterable<T> concat(@Independent(dependentReturnValue = true) @NotModified Iterable<? extends Iterable<? extends T>> inputs) {
+        static <T> Iterable<T> concat(
+            @Independent(dependentReturnValue = true) @NotModified Iterable<? extends Iterable<? extends T>> inputs) {
             return null;
         }
 
@@ -4982,7 +5111,8 @@ public class ComGoogleCommonCollect {
             @Independent(dependentReturnValue = true) @NotModified Iterable<? extends T> d) { return null; }
 
         @Independent @NotModified
-        static <T> Iterable<T> concat(@Independent(dependentReturnValue = true) @NotModified Iterable<? extends T> ... inputs) { return null; }
+        static <T> Iterable<T> concat(
+            @Independent(dependentReturnValue = true) @NotModified Iterable<? extends T>... inputs) { return null; }
 
         @Independent @NotModified
         static <T> Iterable<T> consumingIterable(@Independent @Modified Iterable<T> iterable) { return null; }
@@ -4990,13 +5120,15 @@ public class ComGoogleCommonCollect {
         @NotModified
         static boolean contains(
             @Independent @NotModified Iterable<?> iterable,
-            @Independent @NotModified Object element) { return false; }
+            @Independent @NotModified @Nullable Object element) { return false; }
 
         @Independent @NotModified
-        static <T> Iterable<T> cycle(@Independent(dependentReturnValue = true) @NotModified Iterable<T> iterable) { return null; }
+        static <T> Iterable<T> cycle(@Independent(dependentReturnValue = true) @NotModified Iterable<T> iterable) {
+            return null;
+        }
 
         @Independent @NotModified
-        static <T> Iterable<T> cycle(@Independent @NotModified T ... elements) { return null; }
+        static <T> Iterable<T> cycle(@Independent @NotModified T... elements) { return null; }
 
         @NotModified
         static boolean elementsEqual(
@@ -5004,9 +5136,9 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified Iterable<?> iterable2) { return false; }
 
         @Independent @NotModified
-        static <T> Iterable<T> filter(@Independent(dependentReturnValue = true) @NotModified Iterable<?> unfiltered, Class<T> desiredType) {
-            return null;
-        }
+        static <T> Iterable<T> filter(
+            @Independent(dependentReturnValue = true) @NotModified Iterable<?> unfiltered,
+            Class<T> desiredType) { return null; }
 
         @Independent @NotModified
         static <T> Iterable<T> filter(
@@ -5022,12 +5154,12 @@ public class ComGoogleCommonCollect {
         static <T> T find(
             @Independent @NotModified Iterable<? extends T> iterable,
             @Independent @Modified Predicate<? super T> predicate,
-            @Independent @NotModified T defaultValue) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified T defaultValue) { return null; }
 
         @NotModified
-        static int frequency(@Independent @Modified Iterable<?> iterable, @Independent @NotModified Object element) {
-            return 0;
-        }
+        static int frequency(
+            @Independent @Modified Iterable<?> iterable,
+            @Independent @NotModified @Nullable Object element) { return 0; }
 
         @Independent @NotModified
         static <T> T get(@Independent @NotModified Iterable<T> iterable, int position) { return null; }
@@ -5036,17 +5168,17 @@ public class ComGoogleCommonCollect {
         static <T> T get(
             @Independent @NotModified Iterable<? extends T> iterable,
             int position,
-            @Independent @NotModified T defaultValue) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified T defaultValue) { return null; }
 
         @Independent @NotModified
         static <T> T getFirst(
             @Independent @NotModified Iterable<? extends T> iterable,
-            @Independent @NotModified T defaultValue) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified T defaultValue) { return null; }
         @Independent @NotModified static <T> T getLast(@Independent @NotModified Iterable<T> iterable) { return null; }
         @Independent @NotModified
         static <T> T getLast(
             @Independent @NotModified Iterable<? extends T> iterable,
-            @Independent @NotModified T defaultValue) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified T defaultValue) { return null; }
 
         @Independent @NotModified
         static <T> T getOnlyElement(@Independent @NotModified Iterable<T> iterable) { return null; }
@@ -5054,7 +5186,7 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified
         static <T> T getOnlyElement(
             @Independent @NotModified Iterable<? extends T> iterable,
-            @Independent @NotModified T defaultValue) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified T defaultValue) { return null; }
 
         @NotModified
         static <T> int indexOf(
@@ -5062,7 +5194,9 @@ public class ComGoogleCommonCollect {
             @Independent @Modified Predicate<? super T> predicate) { return 0; }
         @NotModified static boolean isEmpty(@Independent @NotModified Iterable<?> iterable) { return false; }
         @Independent @NotModified
-        static <T> Iterable<T> limit(@Independent(dependentReturnValue = true) @NotModified Iterable<T> iterable, int limitSize) { return null; }
+        static <T> Iterable<T> limit(
+            @Independent(dependentReturnValue = true) @NotModified Iterable<T> iterable,
+            int limitSize) { return null; }
 
         @Independent @NotModified
         static <T> Iterable<T> mergeSorted(
@@ -5093,30 +5227,33 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified Collection<?> elementsToRetain) { return false; }
         @NotModified static int size(@Independent @NotModified Iterable<?> iterable) { return 0; }
         @Independent @NotModified
-        static <T> Iterable<T> skip(@Independent(dependentReturnValue = true) @NotModified Iterable<T> iterable, int numberToSkip) { return null; }
+        static <T> Iterable<T> skip(
+            @Independent(dependentReturnValue = true) @NotModified Iterable<T> iterable,
+            int numberToSkip) { return null; }
 
         @Independent @NotModified
-        static <T> T [] toArray(@Independent @NotModified Iterable<? extends T> iterable, Class<T> type) { return null; }
-        @NotModified static String toString(@Independent @NotModified Iterable<?> iterable) { return null; }
+        static <T> T[] toArray(@Independent @NotModified Iterable<? extends T> iterable, Class<T> type) { return null; }
+
+        @UnmodifiableView @NotModified
+        static String toString(@Independent @NotModified Iterable<?> iterable) { return null; }
+
         @Independent @NotModified
         static <F, T> Iterable<T> transform(
             @Independent(dependentReturnValue = true) @NotModified Iterable<F> fromIterable,
             @Independent @Modified Function<? super F, ? extends T> function) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static <T> Optional<T> tryFind(
             @Independent @NotModified Iterable<T> iterable,
             @Independent @Modified Predicate<? super T> predicate) { return null; }
 
         @Independent @NotModified
-        static <T> Iterable<T> unmodifiableIterable(@Independent @NotModified Iterable<? extends T> iterable) {
-            return null;
-        }
+        static <T> Iterable<T> unmodifiableIterable(
+            @Independent(dependentReturnValue = true) @NotModified Iterable<? extends T> iterable) { return null; }
 
         @Identity @Independent @NotModified
-        static <E> Iterable<E> unmodifiableIterable(@Independent @NotModified ImmutableCollection<E> iterable) {
-            return null;
-        }
+        static <E> Iterable<E> unmodifiableIterable(
+            @Independent(dependentReturnValue = true) @NotModified ImmutableCollection<E> iterable) { return null; }
     }
 
     //public final class Iterators
@@ -5139,10 +5276,12 @@ public class ComGoogleCommonCollect {
             @Independent @Modified Predicate<? super T> predicate) { return false; }
 
         @Independent @NotModified
-        static <T> Enumeration<T> asEnumeration(@Independent(dependentReturnValue = true) @NotModified Iterator<T> iterator) { return null; }
+        static <T> Enumeration<T> asEnumeration(
+            @Independent(dependentReturnValue = true) @NotModified Iterator<T> iterator) { return null; }
 
         @Independent @NotModified
-        static <T> Iterator<T> concat(@Independent(dependentReturnValue = true) @NotModified Iterator<? extends Iterator<? extends T>> inputs) {
+        static <T> Iterator<T> concat(
+            @Independent(dependentReturnValue = true) @NotModified Iterator<? extends Iterator<? extends T>> inputs) {
             return null;
         }
 
@@ -5165,21 +5304,25 @@ public class ComGoogleCommonCollect {
             @Independent(dependentReturnValue = true) @NotModified Iterator<? extends T> d) { return null; }
 
         @Independent @NotModified
-        static <T> Iterator<T> concat(@Independent(dependentReturnValue = true) @NotModified Iterator<? extends T> ... inputs) { return null; }
+        static <T> Iterator<T> concat(
+            @Independent(dependentReturnValue = true) @NotModified Iterator<? extends T>... inputs) { return null; }
 
         @Independent @NotModified
-        static <T> Iterator<T> consumingIterator(@Independent(dependentReturnValue = true) @NotModified Iterator<T> iterator) { return null; }
+        static <T> Iterator<T> consumingIterator(
+            @Independent(dependentReturnValue = true) @NotModified Iterator<T> iterator) { return null; }
 
         @NotModified
-        static boolean contains(@Independent @Modified Iterator<?> iterator, @Independent @NotModified Object element) {
-            return false;
+        static boolean contains(
+            @Independent @Modified Iterator<?> iterator,
+            @Independent @NotModified @Nullable Object element) { return false; }
+
+        @Independent @NotModified
+        static <T> Iterator<T> cycle(@Independent(dependentReturnValue = true) @NotModified Iterable<T> iterable) {
+            return null;
         }
 
         @Independent @NotModified
-        static <T> Iterator<T> cycle(@Independent(dependentReturnValue = true) @NotModified Iterable<T> iterable) { return null; }
-
-        @Independent @NotModified
-        static <T> Iterator<T> cycle(@Independent @NotModified T ... elements) { return null; }
+        static <T> Iterator<T> cycle(@Independent @NotModified T... elements) { return null; }
 
         @NotModified
         static boolean elementsEqual(
@@ -5187,9 +5330,9 @@ public class ComGoogleCommonCollect {
             @Independent @Modified Iterator<?> iterator2) { return false; }
 
         @Independent @NotModified
-        static <T> UnmodifiableIterator<T> filter(@Independent(dependentReturnValue = true) @NotModified Iterator<?> unfiltered, Class<T> desiredType) {
-            return null;
-        }
+        static <T> UnmodifiableIterator<T> filter(
+            @Independent(dependentReturnValue = true) @NotModified Iterator<?> unfiltered,
+            Class<T> desiredType) { return null; }
 
         @Independent @NotModified
         static <T> UnmodifiableIterator<T> filter(
@@ -5205,20 +5348,19 @@ public class ComGoogleCommonCollect {
         static <T> T find(
             @Independent @Modified Iterator<? extends T> iterator,
             @Independent @Modified Predicate<? super T> predicate,
-            @Independent @NotModified T defaultValue) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified T defaultValue) { return null; }
+
+        @Independent(absent = true) @NotModified
+        static <T> UnmodifiableIterator<T> forArray(@Independent @NotModified T... array) { return null; }
 
         @Independent @NotModified
-        static <T> UnmodifiableIterator<T> forArray(@Independent @NotModified T ... array) { return null; }
-
-        @Independent @NotModified
-        static <T> UnmodifiableIterator<T> forEnumeration(@Independent(dependentReturnValue = true) @NotModified Enumeration<T> enumeration) {
-            return null;
-        }
+        static <T> UnmodifiableIterator<T> forEnumeration(
+            @Independent(dependentReturnValue = true) @NotModified Enumeration<T> enumeration) { return null; }
 
         @NotModified
-        static int frequency(@Independent @Modified Iterator<?> iterator, @Independent @NotModified Object element) {
-            return 0;
-        }
+        static int frequency(
+            @Independent @Modified Iterator<?> iterator,
+            @Independent @NotModified @Nullable Object element) { return 0; }
 
         @Independent @NotModified
         static <T> T get(@Independent @Modified Iterator<T> iterator, int position) { return null; }
@@ -5227,17 +5369,17 @@ public class ComGoogleCommonCollect {
         static <T> T get(
             @Independent @Modified Iterator<? extends T> iterator,
             int position,
-            @Independent @NotModified T defaultValue) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified T defaultValue) { return null; }
         @Independent @NotModified static <T> T getLast(@Independent @Modified Iterator<T> iterator) { return null; }
         @Independent @NotModified
         static <T> T getLast(
             @Independent @Modified Iterator<? extends T> iterator,
-            @Independent @NotModified T defaultValue) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified T defaultValue) { return null; }
 
         @Independent @NotModified
         static <T> T getNext(
             @Independent @Modified Iterator<? extends T> iterator,
-            @Independent @NotModified T defaultValue) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified T defaultValue) { return null; }
 
         @Independent @NotModified
         static <T> T getOnlyElement(@Independent @Modified Iterator<T> iterator) { return null; }
@@ -5245,7 +5387,7 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified
         static <T> T getOnlyElement(
             @Independent @Modified Iterator<? extends T> iterator,
-            @Independent @NotModified T defaultValue) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified T defaultValue) { return null; }
 
         @NotModified
         static <T> int indexOf(
@@ -5253,32 +5395,32 @@ public class ComGoogleCommonCollect {
             @Independent @Modified Predicate<? super T> predicate) { return 0; }
 
         @Independent @NotModified
-        static <T> Iterator<T> limit(@Independent(dependentReturnValue = true) @NotModified Iterator<T> iterator, int limitSize) { return null; }
+        static <T> Iterator<T> limit(
+            @Independent(dependentReturnValue = true) @NotModified Iterator<T> iterator,
+            int limitSize) { return null; }
 
         @Independent @NotModified
         static <T> UnmodifiableIterator<T> mergeSorted(
-            @Independent @NotModified Iterable<? extends Iterator<? extends T>> iterators,
+            @Independent @Modified Iterable<? extends Iterator<? extends T>> iterators,
             @Independent @NotModified Comparator<? super T> comparator) { return null; }
 
         @Independent @NotModified
-        static <T> UnmodifiableIterator<List<T>> paddedPartition(@Independent(dependentReturnValue = true) @NotModified Iterator<T> iterator, int size) {
-            return null;
-        }
+        static <T> UnmodifiableIterator<List<T>> paddedPartition(
+            @Independent(dependentReturnValue = true) @NotModified Iterator<T> iterator,
+            int size) { return null; }
 
         @Independent @NotModified
-        static <T> UnmodifiableIterator<List<T>> partition(@Independent(dependentReturnValue = true) @NotModified Iterator<T> iterator, int size) {
-            return null;
-        }
+        static <T> UnmodifiableIterator<List<T>> partition(
+            @Independent(dependentReturnValue = true) @NotModified Iterator<T> iterator,
+            int size) { return null; }
 
         @Identity @Independent @NotModified
-        static <T> PeekingIterator<T> peekingIterator(@Independent @NotModified PeekingIterator<T> iterator) {
-            return null;
-        }
+        static <T> PeekingIterator<T> peekingIterator(
+            @Independent(dependentReturnValue = true) @NotModified PeekingIterator<T> iterator) { return null; }
 
         @Independent @NotModified
-        static <T> PeekingIterator<T> peekingIterator(@Independent(dependentReturnValue = true) @NotModified Iterator<? extends T> iterator) {
-            return null;
-        }
+        static <T> PeekingIterator<T> peekingIterator(
+            @Independent(dependentReturnValue = true) @NotModified Iterator<? extends T> iterator) { return null; }
 
         @NotModified
         static boolean removeAll(
@@ -5299,30 +5441,32 @@ public class ComGoogleCommonCollect {
         static <T> UnmodifiableIterator<T> singletonIterator(@Independent @NotModified T value) { return null; }
         @NotModified static int size(@Independent @Modified Iterator<?> iterator) { return 0; }
         @Independent @NotModified
-        static <T> T [] toArray(@Independent @Modified Iterator<? extends T> iterator, Class<T> type) { return null; }
-        @NotModified static String toString(@Independent @Modified Iterator<?> iterator) { return null; }
+        static <T> T[] toArray(@Independent @Modified Iterator<? extends T> iterator, Class<T> type) { return null; }
+
+        @UnmodifiableView @NotModified
+        static String toString(@Independent @Modified Iterator<?> iterator) { return null; }
+
         @Independent @NotModified
         static <F, T> Iterator<T> transform(
             @Independent(dependentReturnValue = true) @NotModified Iterator<F> fromIterator,
             @Independent @Modified Function<? super F, ? extends T> function) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static <T> Optional<T> tryFind(
             @Independent @Modified Iterator<T> iterator,
             @Independent @Modified Predicate<? super T> predicate) { return null; }
 
         @Identity @Independent @NotModified
         static <T> UnmodifiableIterator<T> unmodifiableIterator(
-            @Independent @NotModified UnmodifiableIterator<T> iterator) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified UnmodifiableIterator<T> iterator) { return null; }
 
         @Independent @NotModified
-        static <T> UnmodifiableIterator<T> unmodifiableIterator(@Independent(dependentReturnValue = true) @NotModified Iterator<? extends T> iterator) {
-            return null;
-        }
+        static <T> UnmodifiableIterator<T> unmodifiableIterator(
+            @Independent(dependentReturnValue = true) @NotModified Iterator<? extends T> iterator) { return null; }
     }
 
     //public final class LinkedHashMultimap extends AbstractSetMultimap<K,V>
-    //annotated as EXPECTED; computed mutable @Dependent @Container (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
+    //annotated as EXPECTED; computed mutable @Dependent (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
     @Container
     @Independent(absent = true)
     class LinkedHashMultimap$<K, V> {
@@ -5343,11 +5487,11 @@ public class ComGoogleCommonCollect {
         Set<K> keySet() { return null; }
 
         //override from com.google.common.collect.AbstractMapBasedMultimap, com.google.common.collect.AbstractMultimap, com.google.common.collect.AbstractSetMultimap, com.google.common.collect.Multimap, com.google.common.collect.SetMultimap
-        @Independent @Modified
+        @Independent(hc = true) @Modified
 
         Set<V> replaceValues(
             @Independent(hc = true) @NotModified K key,
-            @Independent @NotModified Iterable<? extends V> values) { return null; }
+            @Independent(hc = true) @NotModified Iterable<? extends V> values) { return null; }
 
         //override from com.google.common.collect.AbstractMapBasedMultimap, com.google.common.collect.AbstractMultimap, com.google.common.collect.Multimap
         @Independent(absent = true) @NotModified
@@ -5366,7 +5510,7 @@ public class ComGoogleCommonCollect {
     }
 
     //public class LinkedListMultimap extends AbstractMultimap<K,V> implements ListMultimap<K,V>, Serializable
-    //annotated as EXPECTED; computed mutable @Dependent @Container (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
+    //annotated as EXPECTED; computed mutable @Dependent (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
     @Container
     @Independent(absent = true)
     class LinkedListMultimap$<K, V> {
@@ -5376,11 +5520,11 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.Multimap
         @NotModified
-        boolean containsKey(@Independent @NotModified Object key) { return false; }
+        boolean containsKey(@Independent @NotModified @Nullable Object key) { return false; }
 
         //override from com.google.common.collect.AbstractMultimap, com.google.common.collect.Multimap
         @NotModified
-        boolean containsValue(@Independent @NotModified Object value) { return false; }
+        boolean containsValue(@Independent @NotModified @Nullable Object value) { return false; }
         @Independent @NotModified static <K, V> LinkedListMultimap<K, V> create() { return null; }
         @Independent @NotModified
         static <K, V> LinkedListMultimap<K, V> create(
@@ -5400,11 +5544,14 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.AbstractMultimap, com.google.common.collect.Multimap
         @Modified
-        boolean put(@Independent(hc = true) @NotModified K key, @Independent @NotModified V value) { return false; }
+
+        boolean put(@Independent(hc = true) @NotModified K key, @Independent(hc = true) @NotModified V value) {
+            return false;
+        }
 
         //override from com.google.common.collect.ListMultimap, com.google.common.collect.Multimap
         @Independent @Modified
-        List<V> removeAll(@Independent @NotModified Object key) { return null; }
+        List<V> removeAll(@Independent @NotModified @Nullable Object key) { return null; }
 
         //override from com.google.common.collect.AbstractMultimap, com.google.common.collect.ListMultimap, com.google.common.collect.Multimap
         @Independent @Modified
@@ -5433,7 +5580,10 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.Multimap, java.lang.Object
         @NotModified
-        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object obj) { return false; }
+
+        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object obj) {
+            return false;
+        }
 
         //override from com.google.common.collect.Multimap
         @Independent(absent = true) @NotModified
@@ -5441,10 +5591,10 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.Multimap
         @Independent(hc = true) @Modified
-        List<V> removeAll(@Immutable(hc = true) @Independent @NotModified Object key) { return null; }
+        List<V> removeAll(@Immutable(hc = true) @Independent @NotModified @Nullable Object key) { return null; }
 
         //override from com.google.common.collect.Multimap
-        @Independent @Modified
+        @Independent(hc = true) @Modified
 
         List<V> replaceValues(
             @Independent(hc = true) @NotModified K key,
@@ -5459,10 +5609,10 @@ public class ComGoogleCommonCollect {
         static <E> List<E> asList(
             @Independent @NotModified E first,
             @Independent @NotModified E second,
-            @Independent @NotModified E [] rest) { return null; }
+            @Independent @NotModified E[] rest) { return null; }
 
         @Independent @NotModified
-        static <E> List<E> asList(@Independent @NotModified E first, @Independent @NotModified E [] rest) { return null; }
+        static <E> List<E> asList(@Independent @NotModified E first, @Independent @NotModified E[] rest) { return null; }
 
         @Independent @NotModified
         static <B> List<List<B>> cartesianProduct(@Independent @Modified List<? extends List<? extends B>> lists) {
@@ -5470,7 +5620,7 @@ public class ComGoogleCommonCollect {
         }
 
         @Independent @NotModified
-        static <B> List<List<B>> cartesianProduct(@Independent @NotModified List<? extends B> ... lists) { return null; }
+        static <B> List<List<B>> cartesianProduct(@Independent @NotModified List<? extends B>... lists) { return null; }
 
         @Independent @NotModified
         static List<Character> charactersOf(@Independent @NotModified CharSequence sequence) { return null; }
@@ -5480,7 +5630,7 @@ public class ComGoogleCommonCollect {
         static <E> ArrayList<E> newArrayList(@Independent @NotModified Iterable<? extends E> elements) { return null; }
 
         @Independent @NotModified
-        static <E> ArrayList<E> newArrayList(@Independent @NotModified E ... elements) { return null; }
+        static <E> ArrayList<E> newArrayList(@Independent @NotModified E... elements) { return null; }
 
         @Independent @NotModified
         static <E> ArrayList<E> newArrayList(@Independent @Modified Iterator<? extends E> elements) { return null; }
@@ -5496,11 +5646,16 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified Iterable<? extends E> elements) { return null; }
         @Independent @NotModified static <E> LinkedList<E> newLinkedList() { return null; }
         @Independent @NotModified
-        static <E> LinkedList<E> newLinkedList(@Independent @Modified Iterable<? extends E> elements) { return null; }
+        static <E> LinkedList<E> newLinkedList(@Independent @NotModified Iterable<? extends E> elements) { return null; }
 
         @Independent @NotModified
-        static <T> List<List<T>> partition(@Independent(dependentReturnValue = true) @NotModified List<T> list, int size) { return null; }
-        @Independent @NotModified static <T> List<T> reverse(@Independent(dependentReturnValue = true) @NotModified List<T> list) { return null; }
+        static <T> List<List<T>> partition(
+            @Independent(dependentReturnValue = true) @NotModified List<T> list,
+            int size) { return null; }
+
+        @Independent @NotModified
+        static <T> List<T> reverse(@Independent(dependentReturnValue = true) @NotModified List<T> list) { return null; }
+
         @Independent @NotModified
         static <F, T> List<T> transform(
             @Independent(dependentReturnValue = true) @NotModified List<F> fromList,
@@ -5535,7 +5690,10 @@ public class ComGoogleCommonCollect {
         @Independent(hc = true) @NotModified Map<K, V> entriesOnlyOnRight() { return null; }
         //override from java.lang.Object
         @NotModified
-        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object object) { return false; }
+
+        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object object) {
+            return false;
+        }
 
         //override from java.lang.Object
         @NotModified
@@ -5543,15 +5701,16 @@ public class ComGoogleCommonCollect {
     }
 
     //public final class MapMaker
+    //annotated as EXPECTED; computed not compared -- T: a builder: the map it makes is new (GUAVA.md)
     @Container
     @Independent
     class MapMaker$ {
         MapMaker$() { }
         @Fluent @Independent @Modified MapMaker concurrencyLevel(int concurrencyLevel) { return null; }
         @Fluent @Independent @Modified MapMaker initialCapacity(int initialCapacity) { return null; }
-        @Fluent @Independent @NotModified <K, V> ConcurrentMap<K, V> makeMap() { return null; }
+        @Independent(hc = true) @NotModified <K, V> ConcurrentMap<K, V> makeMap() { return null; }
         //override from java.lang.Object
-        @NotModified
+        @UnmodifiableView @NotModified
         public String toString() { return null; }
         @Fluent @Independent @Modified MapMaker weakKeys() { return null; }
         @Fluent @Independent @Modified MapMaker weakValues() { return null; }
@@ -5562,6 +5721,7 @@ public class ComGoogleCommonCollect {
     @UtilityClass
     class Maps$ {
         //public interface EntryTransformer
+        //annotated as EXPECTED; computed not compared -- T: a function without side effects (GUAVA.md)
         @ImmutableContainer(hc = true)
         @Independent
         class EntryTransformer<K, V1, V2> {
@@ -5587,21 +5747,21 @@ public class ComGoogleCommonCollect {
             @Independent(dependentReturnValue = true) @NotModified SortedSet<K> set,
             @Independent @NotModified Function<? super K, V> function) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static <K, V> MapDifference<K, V> difference(
             @Independent @NotModified Map<? extends K, ? extends V> left,
-            @Independent @Modified Map<? extends K, ? extends V> right) { return null; }
+            @Independent @NotModified Map<? extends K, ? extends V> right) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static <K, V> MapDifference<K, V> difference(
             @Independent @NotModified Map<? extends K, ? extends V> left,
             @Independent @NotModified Map<? extends K, ? extends V> right,
             @Independent @Modified Equivalence<? super V> valueEquivalence) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static <K, V> SortedMapDifference<K, V> difference(
             @Independent @NotModified SortedMap<K, ? extends V> left,
-            @Independent @Modified Map<? extends K, ? extends V> right) { return null; }
+            @Independent @NotModified Map<? extends K, ? extends V> right) { return null; }
 
         @Independent @NotModified
         static <K, V> BiMap<K, V> filterEntries(
@@ -5673,7 +5833,7 @@ public class ComGoogleCommonCollect {
 
         @Independent @NotModified
         static <K extends Enum<K>, V> ImmutableMap<K, V> immutableEnumMap(
-            @Independent @NotModified Map<K, ? extends V> map) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified Map<K, ? extends V> map) { return null; }
         @Independent @NotModified static <K, V> ConcurrentMap<K, V> newConcurrentMap() { return null; }
         @Independent @NotModified
         static <K extends Enum<K>, V> EnumMap<K, V> newEnumMap(Class<K> type) { return null; }
@@ -5714,7 +5874,8 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified Range<K> range) { return null; }
 
         @Independent @NotModified
-        static <K, V> BiMap<K, V> synchronizedBiMap(@Independent(dependentReturnValue = true) @NotModified BiMap<K, V> bimap) { return null; }
+        static <K, V> BiMap<K, V> synchronizedBiMap(
+            @Independent(dependentReturnValue = true) @NotModified BiMap<K, V> bimap) { return null; }
 
         @Independent @NotModified
         static <K, V> NavigableMap<K, V> synchronizedNavigableMap(
@@ -5788,15 +5949,16 @@ public class ComGoogleCommonCollect {
 
         @Independent @NotModified
         static <K, V> NavigableMap<K, V> unmodifiableNavigableMap(
-            @Independent @NotModified NavigableMap<K, ? extends V> map) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified NavigableMap<K, ? extends V> map) { return null; }
     }
 
     //public final class MinMaxPriorityQueue extends AbstractQueue<E>
-    //annotated as EXPECTED; computed mutable @Dependent @Container (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
+    //annotated as EXPECTED; computed mutable @Dependent (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
     @Container
     @Independent(absent = true)
     class MinMaxPriorityQueue$<E> {
         //public static final class Builder
+        //annotated as EXPECTED; computed not compared -- T: a builder: mutable, never modifies its arguments (GUAVA.md)
         @Container
         @Independent
         class Builder<B> {
@@ -5806,10 +5968,10 @@ public class ComGoogleCommonCollect {
                 return null;
             }
 
-            @Fluent @Independent(absent = true) @Modified @GetSet("expectedSize")
+            @Fluent @Independent @Modified @GetSet("expectedSize")
             MinMaxPriorityQueue.Builder<B> expectedSize(int expectedSize) { return null; }
 
-            @Fluent @Independent(absent = true) @Modified @GetSet("maximumSize")
+            @Fluent @Independent @Modified @GetSet("maximumSize")
             MinMaxPriorityQueue.Builder<B> maximumSize(int maximumSize) { return null; }
         }
 
@@ -5824,7 +5986,7 @@ public class ComGoogleCommonCollect {
         //override from java.util.AbstractCollection, java.util.AbstractQueue, java.util.Collection
         @Modified
         void clear() { }
-        @Independent(hc = true) @NotModified @GetSet("ordering") Comparator<? super E> comparator() { return null; }
+        @Independent(absent = true) @NotModified Comparator<? super E> comparator() { return null; }
         @Independent @NotModified static <E extends Comparable<E>> MinMaxPriorityQueue<E> create() { return null; }
         @Independent @NotModified
         static <E extends Comparable<E>> MinMaxPriorityQueue<E> create(
@@ -5851,15 +6013,15 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.Queue
         @Independent(hc = true) @NotModified
-        E peek() { return null; }
-        @Independent(hc = true) @NotModified E peekFirst() { return null; }
-        @Independent(hc = true) @NotModified E peekLast() { return null; }
+        @Nullable E peek() { return null; }
+        @Independent(hc = true) @NotModified @Nullable E peekFirst() { return null; }
+        @Independent(hc = true) @NotModified @Nullable E peekLast() { return null; }
         //override from java.util.Queue
         @Independent(hc = true) @Modified
-        E poll() { return null; }
-        @Independent(hc = true) @Modified E pollFirst() { return null; }
-        @Independent(hc = true) @Modified E pollLast() { return null; }
-        @Independent @Modified E removeFirst() { return null; }
+        @Nullable E poll() { return null; }
+        @Independent(hc = true) @Modified @Nullable E pollFirst() { return null; }
+        @Independent(hc = true) @Modified @Nullable E pollLast() { return null; }
+        @Independent(hc = true) @Modified E removeFirst() { return null; }
         @Independent(hc = true) @Modified E removeLast() { return null; }
         //override from java.util.AbstractCollection, java.util.Collection
         @NotModified @GetSet("size")
@@ -5867,7 +6029,7 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.AbstractCollection, java.util.Collection
         @Independent @NotModified
-        Object [] toArray() { return null; }
+        Object[] toArray() { return null; }
     }
 
     //public final class MoreCollectors
@@ -5875,8 +6037,9 @@ public class ComGoogleCommonCollect {
     @Container
     @UtilityClass
     class MoreCollectors$ {
-        @Independent @NotModified static <T> Collector<T, ?, T> onlyElement() { return null; }
-        @Independent @NotModified static <T> Collector<T, ?, java.util.Optional<T>> toOptional() { return null; }
+        @Independent(absent = true) @NotModified static <T> Collector<T, ?, T> onlyElement() { return null; }
+        @Independent(absent = true) @NotModified
+        static <T> Collector<T, ?, java.util.Optional<T>> toOptional() { return null; }
     }
 
     //public interface Multimap
@@ -5888,15 +6051,21 @@ public class ComGoogleCommonCollect {
         @Modified void clear() { }
         @NotModified
         boolean containsEntry(
-            @Immutable(hc = true) @Independent @NotModified Object key,
-            @Immutable(hc = true) @Independent @NotModified Object value) { return false; }
-        @NotModified boolean containsKey(@Immutable(hc = true) @Independent @NotModified Object key) { return false; }
+            @Immutable(hc = true) @Independent @NotModified @Nullable Object key,
+            @Immutable(hc = true) @Independent @NotModified @Nullable Object value) { return false; }
+
         @NotModified
-        boolean containsValue(@Immutable(hc = true) @Independent @NotModified Object value) { return false; }
+        boolean containsKey(@Immutable(hc = true) @Independent @NotModified @Nullable Object key) { return false; }
+
+        @NotModified
+        boolean containsValue(@Immutable(hc = true) @Independent @NotModified @Nullable Object value) { return false; }
         @Independent(absent = true) @NotModified Collection<Map.Entry<K, V>> entries() { return null; }
         //override from java.lang.Object
         @NotModified
-        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object obj) { return false; }
+
+        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object obj) {
+            return false;
+        }
         @NotModified void forEach(@Independent @NotModified BiConsumer<? super K, ? super V> action) { }
         @Independent(absent = true) @NotModified
         Collection<V> get(@Independent(hc = true) @NotModified K key) { return null; }
@@ -5918,17 +6087,17 @@ public class ComGoogleCommonCollect {
             @Independent(hc = true) @NotModified Iterable<? extends V> values) { return false; }
 
         @Modified
-        boolean putAll(@Independent @NotModified Multimap<? extends K, ? extends V> multimap) { return false; }
+        boolean putAll(@Independent(hc = true) @NotModified Multimap<? extends K, ? extends V> multimap) { return false; }
 
         @Modified
         boolean remove(
-            @Immutable(hc = true) @Independent(hc = true) @NotModified Object key,
-            @Immutable(hc = true) @Independent @NotModified Object value) { return false; }
+            @Immutable(hc = true) @Independent(hc = true) @NotModified @Nullable Object key,
+            @Immutable(hc = true) @Independent @NotModified @Nullable Object value) { return false; }
 
-        @Independent(absent = true) @Modified
-        Collection<V> removeAll(@Immutable(hc = true) @Independent @NotModified Object key) { return null; }
+        @Independent(hc = true) @Modified
+        Collection<V> removeAll(@Immutable(hc = true) @Independent @NotModified @Nullable Object key) { return null; }
 
-        @Independent @Modified
+        @Independent(hc = true) @Modified
         Collection<V> replaceValues(
             @Independent(hc = true) @NotModified K key,
             @Independent(hc = true) @NotModified Iterable<? extends V> values) { return null; }
@@ -5959,33 +6128,36 @@ public class ComGoogleCommonCollect {
         @ImmutableContainer(hc = true)
         @Independent
         class MultimapBuilderWithKeys<K0> {
-            @Independent @NotModified
+            @UnmodifiableView @Independent @NotModified
             MultimapBuilder.ListMultimapBuilder<K0, Object> arrayListValues() { return null; }
 
-            @Independent @NotModified
+            @UnmodifiableView @Independent @NotModified
             MultimapBuilder.ListMultimapBuilder<K0, Object> arrayListValues(int expectedValuesPerKey) { return null; }
 
-            @Independent @NotModified
+            @UnmodifiableView @Independent @NotModified
             <V0 extends Enum<V0>> MultimapBuilder.SetMultimapBuilder<K0, V0> enumSetValues(Class<V0> valueClass) {
                 return null;
             }
-            @Independent @NotModified MultimapBuilder.SetMultimapBuilder<K0, Object> hashSetValues() { return null; }
-            @Independent @NotModified
+
+            @UnmodifiableView @Independent @NotModified
+            MultimapBuilder.SetMultimapBuilder<K0, Object> hashSetValues() { return null; }
+
+            @UnmodifiableView @Independent @NotModified
             MultimapBuilder.SetMultimapBuilder<K0, Object> hashSetValues(int expectedValuesPerKey) { return null; }
 
-            @Independent @NotModified
+            @UnmodifiableView @Independent @NotModified
             MultimapBuilder.SetMultimapBuilder<K0, Object> linkedHashSetValues() { return null; }
 
-            @Independent @NotModified
+            @UnmodifiableView @Independent @NotModified
             MultimapBuilder.SetMultimapBuilder<K0, Object> linkedHashSetValues(int expectedValuesPerKey) { return null; }
 
-            @Independent @NotModified
+            @UnmodifiableView @Independent @NotModified
             MultimapBuilder.ListMultimapBuilder<K0, Object> linkedListValues() { return null; }
 
-            @Independent @NotModified
+            @UnmodifiableView @Independent @NotModified
             MultimapBuilder.SortedSetMultimapBuilder<K0, Comparable> treeSetValues() { return null; }
 
-            @Independent @NotModified
+            @UnmodifiableView @Independent @NotModified
             <V0> MultimapBuilder.SortedSetMultimapBuilder<K0, V0> treeSetValues(
                 @Independent @NotModified Comparator<V0> comparator) { return null; }
         }
@@ -6024,24 +6196,27 @@ public class ComGoogleCommonCollect {
         <K extends K0, V extends V0> Multimap<K, V> build(
             @Independent @Modified Multimap<? extends K, ? extends V> multimap) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static <K0 extends Enum<K0>> MultimapBuilder.MultimapBuilderWithKeys<K0> enumKeys(Class<K0> keyClass) {
             return null;
         }
-        @Independent @NotModified static MultimapBuilder.MultimapBuilderWithKeys<Object> hashKeys() { return null; }
-        @Independent @NotModified
+
+        @UnmodifiableView @Independent @NotModified
+        static MultimapBuilder.MultimapBuilderWithKeys<Object> hashKeys() { return null; }
+
+        @UnmodifiableView @Independent @NotModified
         static MultimapBuilder.MultimapBuilderWithKeys<Object> hashKeys(int expectedKeys) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static MultimapBuilder.MultimapBuilderWithKeys<Object> linkedHashKeys() { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static MultimapBuilder.MultimapBuilderWithKeys<Object> linkedHashKeys(int expectedKeys) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static MultimapBuilder.MultimapBuilderWithKeys<Comparable> treeKeys() { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static <K0> MultimapBuilder.MultimapBuilderWithKeys<K0> treeKeys(
             @Independent @NotModified Comparator<K0> comparator) { return null; }
     }
@@ -6051,16 +6226,20 @@ public class ComGoogleCommonCollect {
     @UtilityClass
     class Multimaps$ {
         @Independent @NotModified
-        static <K, V> Map<K, List<V>> asMap(@Independent(dependentReturnValue = true) @NotModified ListMultimap<K, V> multimap) { return null; }
+        static <K, V> Map<K, List<V>> asMap(
+            @Independent(dependentReturnValue = true) @NotModified ListMultimap<K, V> multimap) { return null; }
 
         @Independent @NotModified
-        static <K, V> Map<K, Collection<V>> asMap(@Independent(dependentReturnValue = true) @NotModified Multimap<K, V> multimap) { return null; }
+        static <K, V> Map<K, Collection<V>> asMap(
+            @Independent(dependentReturnValue = true) @NotModified Multimap<K, V> multimap) { return null; }
 
         @Independent @NotModified
-        static <K, V> Map<K, Set<V>> asMap(@Independent(dependentReturnValue = true) @NotModified SetMultimap<K, V> multimap) { return null; }
+        static <K, V> Map<K, Set<V>> asMap(
+            @Independent(dependentReturnValue = true) @NotModified SetMultimap<K, V> multimap) { return null; }
 
         @Independent @NotModified
-        static <K, V> Map<K, SortedSet<V>> asMap(@Independent(dependentReturnValue = true) @NotModified SortedSetMultimap<K, V> multimap) { return null; }
+        static <K, V> Map<K, SortedSet<V>> asMap(
+            @Independent(dependentReturnValue = true) @NotModified SortedSetMultimap<K, V> multimap) { return null; }
 
         @Independent @NotModified
         static <K, V> Multimap<K, V> filterEntries(
@@ -6099,13 +6278,15 @@ public class ComGoogleCommonCollect {
 
         @Independent @NotModified
         static <T, K, V, M extends Multimap<K, V>> Collector<T, ?, M> flatteningToMultimap(
-            @Independent @Modified java.util.function.Function<? super T, ? extends K> keyFunction,
+            @Independent @NotModified java.util.function.Function<? super T, ? extends K> keyFunction,
             @Independent @NotModified java.util.function.Function<? super T, ? extends Stream<? extends V>>
                 valueFunction,
             @Independent @NotModified Supplier<M> multimapSupplier) { return null; }
 
         @Independent @NotModified
-        static <K, V> SetMultimap<K, V> forMap(@Independent(dependentReturnValue = true) @NotModified Map<K, V> map) { return null; }
+        static <K, V> SetMultimap<K, V> forMap(@Independent(dependentReturnValue = true) @NotModified Map<K, V> map) {
+            return null;
+        }
 
         @Independent @NotModified
         static <K, V> ImmutableListMultimap<K, V> index(
@@ -6120,7 +6301,7 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified
         static <K, V, M extends Multimap<K, V>> M invertFrom(
             @Independent @NotModified Multimap<? extends V, ? extends K> source,
-            @Independent @Modified M dest) { return null; }
+            @Independent(dependentReturnValue = true) @Modified M dest) { return null; }
 
         @Independent @NotModified
         static <K, V> ListMultimap<K, V> newListMultimap(
@@ -6143,19 +6324,16 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified com.google.common.base.Supplier<? extends SortedSet<V>> factory) { return null; }
 
         @Independent @NotModified
-        static <K, V> ListMultimap<K, V> synchronizedListMultimap(@Independent(dependentReturnValue = true) @NotModified ListMultimap<K, V> multimap) {
-            return null;
-        }
+        static <K, V> ListMultimap<K, V> synchronizedListMultimap(
+            @Independent(dependentReturnValue = true) @NotModified ListMultimap<K, V> multimap) { return null; }
 
         @Independent @NotModified
-        static <K, V> Multimap<K, V> synchronizedMultimap(@Independent(dependentReturnValue = true) @NotModified Multimap<K, V> multimap) {
-            return null;
-        }
+        static <K, V> Multimap<K, V> synchronizedMultimap(
+            @Independent(dependentReturnValue = true) @NotModified Multimap<K, V> multimap) { return null; }
 
         @Independent @NotModified
-        static <K, V> SetMultimap<K, V> synchronizedSetMultimap(@Independent(dependentReturnValue = true) @NotModified SetMultimap<K, V> multimap) {
-            return null;
-        }
+        static <K, V> SetMultimap<K, V> synchronizedSetMultimap(
+            @Independent(dependentReturnValue = true) @NotModified SetMultimap<K, V> multimap) { return null; }
 
         @Independent @NotModified
         static <K, V> SortedSetMultimap<K, V> synchronizedSortedSetMultimap(
@@ -6189,35 +6367,31 @@ public class ComGoogleCommonCollect {
 
         @Identity @Independent @NotModified
         static <K, V> ListMultimap<K, V> unmodifiableListMultimap(
-            @Independent @NotModified ImmutableListMultimap<K, V> delegate) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified ImmutableListMultimap<K, V> delegate) { return null; }
 
         @Independent @NotModified
-        static <K, V> ListMultimap<K, V> unmodifiableListMultimap(@Independent @NotModified ListMultimap<K, V> delegate) {
-            return null;
-        }
+        static <K, V> ListMultimap<K, V> unmodifiableListMultimap(
+            @Independent(dependentReturnValue = true) @NotModified ListMultimap<K, V> delegate) { return null; }
 
         @Identity @Independent @NotModified
-        static <K, V> Multimap<K, V> unmodifiableMultimap(@Independent @NotModified ImmutableMultimap<K, V> delegate) {
-            return null;
-        }
+        static <K, V> Multimap<K, V> unmodifiableMultimap(
+            @Independent(dependentReturnValue = true) @NotModified ImmutableMultimap<K, V> delegate) { return null; }
 
         @Independent @NotModified
-        static <K, V> Multimap<K, V> unmodifiableMultimap(@Independent @NotModified Multimap<K, V> delegate) {
-            return null;
-        }
+        static <K, V> Multimap<K, V> unmodifiableMultimap(
+            @Independent(dependentReturnValue = true) @NotModified Multimap<K, V> delegate) { return null; }
 
         @Identity @Independent @NotModified
         static <K, V> SetMultimap<K, V> unmodifiableSetMultimap(
-            @Independent @NotModified ImmutableSetMultimap<K, V> delegate) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified ImmutableSetMultimap<K, V> delegate) { return null; }
 
         @Independent @NotModified
-        static <K, V> SetMultimap<K, V> unmodifiableSetMultimap(@Independent @NotModified SetMultimap<K, V> delegate) {
-            return null;
-        }
+        static <K, V> SetMultimap<K, V> unmodifiableSetMultimap(
+            @Independent(dependentReturnValue = true) @NotModified SetMultimap<K, V> delegate) { return null; }
 
         @Independent @NotModified
         static <K, V> SortedSetMultimap<K, V> unmodifiableSortedSetMultimap(
-            @Independent @NotModified SortedSetMultimap<K, V> delegate) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified SortedSetMultimap<K, V> delegate) { return null; }
     }
 
     //public interface Multiset implements Collection<E>
@@ -6226,41 +6400,48 @@ public class ComGoogleCommonCollect {
     @Independent(absent = true)
     class Multiset$<E> {
         //interface Entry
-        @FinalFields
-        @Container
-        @Independent(hc = true)
+        @ImmutableContainer(hc = true)
         class Entry<E> {
             //override from java.lang.Object
             @NotModified
-            public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object o) { return false; }
-            @Modified int getCount() { return 0; }
+
+            public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object o) {
+                return false;
+            }
+            @NotModified int getCount() { return 0; }
             @Independent(hc = true) @NotModified E getElement() { return null; }
             //override from java.lang.Object
             @NotModified
             public int hashCode() { return 0; }
 
             //override from java.lang.Object
-            @NotModified @NotNull
+            @UnmodifiableView @NotModified @NotNull
             public String toString() { return null; }
         }
 
         //override from java.util.Collection
         @Modified
-        boolean add(@Independent @NotModified E element) { return false; }
+        boolean add(@Independent(hc = true) @NotModified E element) { return false; }
         @Modified int add(@Independent(hc = true) @NotModified E element, int occurrences) { return 0; }
         //override from java.util.Collection
         @NotModified
-        boolean contains(@Immutable(hc = true) @Independent @NotModified @Nullable Object element) { return false; }
+
+        boolean contains(@Immutable(hc = true) @Independent @NotModified @Nullable Object element) {
+            return false;
+        }
 
         //override from java.util.Collection
         @NotModified
         boolean containsAll(@Independent @NotModified @NotNull Collection<?> elements) { return false; }
-        @NotModified int count(@Immutable(hc = true) @Independent @NotModified Object element) { return 0; }
+        @NotModified int count(@Immutable(hc = true) @Independent @NotModified @Nullable Object element) { return 0; }
         @Independent(absent = true) @NotModified Set<E> elementSet() { return null; }
         @Independent(absent = true) @NotModified Set<Multiset.Entry<E>> entrySet() { return null; }
         //override from java.lang.Object, java.util.Collection
         @NotModified
-        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object object) { return false; }
+
+        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object object) {
+            return false;
+        }
 
         //override from java.lang.Iterable
         @NotModified
@@ -6276,10 +6457,15 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.Collection
         @Modified
-        boolean remove(@Immutable(hc = true) @Independent @NotModified @Nullable Object element) { return false; }
+
+        boolean remove(@Immutable(hc = true) @Independent @NotModified @Nullable Object element) {
+            return false;
+        }
 
         @Modified
-        int remove(@Immutable(hc = true) @Independent @NotModified Object element, int occurrences) { return 0; }
+        int remove(@Immutable(hc = true) @Independent(hc = true) @NotModified @Nullable Object element, int occurrences) {
+            return 0;
+        }
 
         //override from java.util.Collection
         @Modified
@@ -6301,7 +6487,7 @@ public class ComGoogleCommonCollect {
         Spliterator<E> spliterator() { return null; }
 
         //override from java.lang.Object
-        @NotModified @NotNull
+        @UnmodifiableView @NotModified @NotNull
         public String toString() { return null; }
     }
 
@@ -6329,7 +6515,7 @@ public class ComGoogleCommonCollect {
             @Independent(dependentReturnValue = true) @NotModified Multiset<E> unfiltered,
             @Independent @NotModified Predicate<? super E> predicate) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static <E> Multiset.Entry<E> immutableEntry(@Independent @NotModified E e, int n) { return null; }
 
         @Independent @NotModified
@@ -6369,14 +6555,12 @@ public class ComGoogleCommonCollect {
             @Independent @Modified Multiset<? extends E> multiset2) { return null; }
 
         @Identity @Independent @NotModified
-        static <E> Multiset<E> unmodifiableMultiset(@Independent @NotModified ImmutableMultiset<E> multiset) {
-            return null;
-        }
+        static <E> Multiset<E> unmodifiableMultiset(
+            @Independent(dependentReturnValue = true) @NotModified ImmutableMultiset<E> multiset) { return null; }
 
         @Independent @NotModified
-        static <E> Multiset<E> unmodifiableMultiset(@Independent @NotModified Multiset<? extends E> multiset) {
-            return null;
-        }
+        static <E> Multiset<E> unmodifiableMultiset(
+            @Independent(dependentReturnValue = true) @NotModified Multiset<? extends E> multiset) { return null; }
 
         @Independent @NotModified
         static <E> SortedMultiset<E> unmodifiableSortedMultiset(
@@ -6384,7 +6568,7 @@ public class ComGoogleCommonCollect {
     }
 
     //public final class MutableClassToInstanceMap extends ForwardingMap<Class<? extends B>,B> implements ClassToInstanceMap<B>, Serializable
-    //annotated as EXPECTED; computed @FinalFields @Dependent @Container (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
+    //annotated as EXPECTED; computed @FinalFields @Dependent (1) -- a mutable collection stores its arguments, never modifies them (GUAVA.md)
     @Container
     @Independent(absent = true)
     class MutableClassToInstanceMap$<B> {
@@ -6403,16 +6587,16 @@ public class ComGoogleCommonCollect {
         <T extends B> T getInstance(Class<T> type) { return null; }
 
         //override from com.google.common.collect.ForwardingMap, java.util.Map
-        @Independent @Modified
-        B put(Class<? extends B> key, @Independent @NotModified B value) { return null; }
+        @Independent(hc = true) @Modified
+        @Nullable B put(Class<? extends B> key, @Independent(hc = true) @NotModified B value) { return null; }
 
         //override from com.google.common.collect.ForwardingMap, java.util.Map
         @Modified
-        void putAll(@Independent @NotModified Map<? extends Class<? extends B>, ? extends B> map) { }
+        void putAll(@Independent(hc = true) @NotModified Map<? extends Class<? extends B>, ? extends B> map) { }
 
         //override from com.google.common.collect.ClassToInstanceMap
         @Independent @Modified
-        <T extends B> T putInstance(Class<T> type, @Independent @NotModified T value) { return null; }
+        <T extends B> T putInstance(Class<T> type, @Independent(hc = true) @NotModified T value) { return null; }
     }
 
     //public final class ObjectArrays
@@ -6420,27 +6604,26 @@ public class ComGoogleCommonCollect {
     @UtilityClass
     class ObjectArrays$ {
         @Independent @NotModified
-        static <T> T [] concat(@Independent @NotModified T element, @Independent @NotModified T [] array) { return null; }
+        static <T> T[] concat(@Independent @NotModified T element, @Independent @NotModified T[] array) { return null; }
 
         @Independent @NotModified
-        static <T> T [] concat(@Independent @NotModified T [] array, @Independent @NotModified T element) { return null; }
+        static <T> T[] concat(@Independent @NotModified T[] array, @Independent @NotModified T element) { return null; }
 
         @Independent @NotModified
-        static <T> T [] concat(
-            @Independent @NotModified T [] first,
-            @Independent @NotModified T [] second,
-            Class<T> type) { return null; }
-        @Independent @NotModified static <T> T [] newArray(Class<T> type, int length) { return null; }
+        static <T> T[] concat(@Independent @NotModified T[] first, @Independent @NotModified T[] second, Class<T> type) {
+            return null;
+        }
+        @Independent @NotModified static <T> T[] newArray(Class<T> type, int length) { return null; }
         @Independent @NotModified
-        static <T> T [] newArray(@Independent @NotModified T [] reference, int length) { return null; }
+        static <T> T[] newArray(@Independent @NotModified T[] reference, int length) { return null; }
     }
 
     //public abstract class Ordering implements Comparator<T>
+    //annotated as EXPECTED; computed not compared -- T: a comparator without state of its own (GUAVA.md)
     @Immutable(hc = true)
-    @Independent
     class Ordering$<T> {
         @Independent @NotModified static Ordering<Object> allEqual() { return null; }
-        @Independent @NotModified static Ordering<Object> arbitrary() { return null; }
+        @Independent(hc = true) @NotModified static Ordering<Object> arbitrary() { return null; }
         @NotModified
         int binarySearch(@Independent @NotModified List<? extends T> sortedList, @Independent @NotModified T key) {
             return 0;
@@ -6448,14 +6631,17 @@ public class ComGoogleCommonCollect {
 
         //override from java.util.Comparator
         @NotModified
-        int compare(@Independent @NotModified T left, @Independent @NotModified T right) { return 0; }
+
+        int compare(@Independent(hc = true) @NotModified T left, @Independent(hc = true) @NotModified T right) {
+            return 0;
+        }
 
         @Independent @NotModified
         static <T> Ordering<T> compound(@Independent @NotModified Iterable<? extends Comparator<? super T>> comparators) {
             return null;
         }
 
-        @Fluent @Independent @NotModified
+        @Independent @NotModified
         <U extends T> Ordering<U> compound(@Independent @NotModified Comparator<? super U> secondaryComparator) {
             return null;
         }
@@ -6463,21 +6649,25 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified
         static <T> Ordering<T> explicit(
             @Independent @NotModified T leastValue,
-            @Independent @NotModified T ... remainingValuesInOrder) { return null; }
+            @Independent @NotModified T... remainingValuesInOrder) { return null; }
 
         @Independent @NotModified
         static <T> Ordering<T> explicit(@Independent @NotModified List<T> valuesInOrder) { return null; }
 
         @Identity @Independent @NotModified
-        static <T> Ordering<T> from(@Independent @NotModified Ordering<T> ordering) { return null; }
+        static <T> Ordering<T> from(@Independent(dependentReturnValue = true) @NotModified Ordering<T> ordering) {
+            return null;
+        }
 
         @Independent @NotModified
-        static <T> Ordering<T> from(@Independent @NotModified Comparator<T> comparator) { return null; }
+        static <T> Ordering<T> from(@Independent(dependentReturnValue = true) @NotModified Comparator<T> comparator) {
+            return null;
+        }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         <E extends T> List<E> greatestOf(@Independent @NotModified Iterable<E> iterable, int k) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         <E extends T> List<E> greatestOf(@Independent @Modified Iterator<E> iterator, int k) { return null; }
 
         @Independent @NotModified
@@ -6488,42 +6678,48 @@ public class ComGoogleCommonCollect {
         @NotModified
         boolean isStrictlyOrdered(@Independent @NotModified Iterable<? extends T> iterable) { return false; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         <E extends T> List<E> leastOf(@Independent @NotModified Iterable<E> iterable, int k) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         <E extends T> List<E> leastOf(@Independent @Modified Iterator<E> iterator, int k) { return null; }
-        @Fluent @Independent @NotModified <S extends T> Ordering<Iterable<S>> lexicographical() { return null; }
+        @Independent @NotModified <S extends T> Ordering<Iterable<S>> lexicographical() { return null; }
         @Independent @NotModified <E extends T> E max(@Independent @NotModified Iterable<E> iterable) { return null; }
         //override from java.util.Comparator
         @Independent @NotModified
-        <E extends T> E max(@Independent @NotModified E a, @Independent @NotModified E b) { return null; }
+
+        <E extends T> E max(
+            @Independent(dependentReturnValue = true) @NotModified E a,
+            @Independent(dependentReturnValue = true) @NotModified E b) { return null; }
 
         @Independent @NotModified
         <E extends T> E max(
-            @Independent @NotModified E a,
-            @Independent @NotModified E b,
-            @Independent @NotModified E c,
-            @Independent @NotModified E ... rest) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified E a,
+            @Independent(dependentReturnValue = true) @NotModified E b,
+            @Independent(dependentReturnValue = true) @NotModified E c,
+            @Independent @NotModified E... rest) { return null; }
         @Independent @NotModified <E extends T> E max(@Independent @Modified Iterator<E> iterator) { return null; }
         @Independent @NotModified <E extends T> E min(@Independent @NotModified Iterable<E> iterable) { return null; }
         //override from java.util.Comparator
         @Independent @NotModified
-        <E extends T> E min(@Independent @NotModified E a, @Independent @NotModified E b) { return null; }
+
+        <E extends T> E min(
+            @Independent(dependentReturnValue = true) @NotModified E a,
+            @Independent(dependentReturnValue = true) @NotModified E b) { return null; }
 
         @Independent @NotModified
         <E extends T> E min(
-            @Independent @NotModified E a,
-            @Independent @NotModified E b,
-            @Independent @NotModified E c,
-            @Independent @NotModified E ... rest) { return null; }
+            @Independent(dependentReturnValue = true) @NotModified E a,
+            @Independent(dependentReturnValue = true) @NotModified E b,
+            @Independent(dependentReturnValue = true) @NotModified E c,
+            @Independent @NotModified E... rest) { return null; }
         @Independent @NotModified <E extends T> E min(@Independent @Modified Iterator<E> iterator) { return null; }
         @Independent @NotModified static <C extends Comparable> Ordering<C> natural() { return null; }
-        @Fluent @Independent @NotModified <S extends T> Ordering<S> nullsFirst() { return null; }
-        @Fluent @Independent @NotModified <S extends T> Ordering<S> nullsLast() { return null; }
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified <S extends T> Ordering<S> nullsFirst() { return null; }
+        @Independent(hc = true) @NotModified <S extends T> Ordering<S> nullsLast() { return null; }
+        @Independent(hc = true) @NotModified
         <F> Ordering<F> onResultOf(@Independent @NotModified Function<F, ? extends T> function) { return null; }
-        @Fluent @Independent @NotModified <S extends T> Ordering<S> reverse() { return null; }
+        @Independent(hc = true) @NotModified <S extends T> Ordering<S> reverse() { return null; }
         @Independent @NotModified
         <E extends T> List<E> sortedCopy(@Independent @NotModified Iterable<E> elements) { return null; }
         @Independent @NotModified static Ordering<Object> usingToString() { return null; }
@@ -6535,7 +6731,7 @@ public class ComGoogleCommonCollect {
     @Independent(hc = true)
     class PeekingIterator$<E> {
         //override from java.util.Iterator
-        @Independent @Modified
+        @Independent(hc = true) @Modified
         E next() { return null; }
         @Independent(hc = true) @Modified E peek() { return null; }
         //override from java.util.Iterator
@@ -6579,7 +6775,7 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified static <E> ArrayBlockingQueue<E> newArrayBlockingQueue(int capacity) { return null; }
         @Independent @NotModified static <E> ArrayDeque<E> newArrayDeque() { return null; }
         @Independent @NotModified
-        static <E> ArrayDeque<E> newArrayDeque(@Independent @Modified Iterable<? extends E> elements) { return null; }
+        static <E> ArrayDeque<E> newArrayDeque(@Independent @NotModified Iterable<? extends E> elements) { return null; }
         @Independent @NotModified static <E> ConcurrentLinkedQueue<E> newConcurrentLinkedQueue() { return null; }
         @Independent @NotModified
         static <E> ConcurrentLinkedQueue<E> newConcurrentLinkedQueue(
@@ -6610,20 +6806,24 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified static <E extends Comparable> PriorityQueue<E> newPriorityQueue() { return null; }
         @Independent @NotModified
         static <E extends Comparable> PriorityQueue<E> newPriorityQueue(
-            @Independent @Modified Iterable<? extends E> elements) { return null; }
+            @Independent @NotModified Iterable<? extends E> elements) { return null; }
         @Independent @NotModified static <E> SynchronousQueue<E> newSynchronousQueue() { return null; }
         @Independent @NotModified
-        static <E> Deque<E> synchronizedDeque(@Independent(dependentReturnValue = true) @NotModified Deque<E> deque) { return null; }
+        static <E> Deque<E> synchronizedDeque(@Independent(dependentReturnValue = true) @NotModified Deque<E> deque) {
+            return null;
+        }
 
         @Independent @NotModified
-        static <E> Queue<E> synchronizedQueue(@Independent(dependentReturnValue = true) @NotModified Queue<E> queue) { return null; }
+        static <E> Queue<E> synchronizedQueue(@Independent(dependentReturnValue = true) @NotModified Queue<E> queue) {
+            return null;
+        }
     }
 
     //public final class Range implements Predicate<C>, Serializable
-    //annotated as EXPECTED; computed @FinalFields @Dependent @Container (1) -- a value (GUAVA.md)
+    //annotated as EXPECTED; computed @FinalFields @Dependent (1) -- a value (GUAVA.md)
     @Immutable(hc = true)
     class Range$<C extends Comparable> {
-        @Independent @NotModified static <C extends Comparable<?>> Range<C> all() { return null; }
+        @Independent(hc = true) @NotModified static <C extends Comparable<?>> Range<C> all() { return null; }
         //override from com.google.common.base.Predicate
         @NotModified
         boolean apply(@Independent @NotModified C input) { return false; }
@@ -6634,7 +6834,7 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified
         static <C extends Comparable<?>> Range<C> atMost(@Independent @NotModified C endpoint) { return null; }
 
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         Range<C> canonical(@Independent @NotModified DiscreteDomain<C> domain) { return null; }
 
         @Independent @NotModified
@@ -6660,8 +6860,11 @@ public class ComGoogleCommonCollect {
         @NotModified boolean encloses(@Independent @NotModified Range<C> other) { return false; }
         //override from com.google.common.base.Predicate, java.lang.Object
         @NotModified
-        public boolean equals(@Independent @NotModified Object object) { return false; }
-        @Fluent @Independent @NotModified Range<C> gap(@Independent @NotModified Range<C> otherRange) { return null; }
+        public boolean equals(@Independent @NotModified @Nullable Object object) { return false; }
+
+        @Independent(hc = true) @NotModified
+        Range<C> gap(@Independent @NotModified Range<C> otherRange) { return null; }
+
         @Independent @NotModified
         static <C extends Comparable<?>> Range<C> greaterThan(@Independent @NotModified C endpoint) { return null; }
         @NotModified boolean hasLowerBound() { return false; }
@@ -6670,13 +6873,13 @@ public class ComGoogleCommonCollect {
         @NotModified
         public int hashCode() { return 0; }
 
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         Range<C> intersection(@Independent(hc = true) @NotModified Range<C> connectedRange) { return null; }
         @NotModified boolean isConnected(@Independent @NotModified Range<C> other) { return false; }
         @NotModified boolean isEmpty() { return false; }
         @Independent @NotModified
         static <C extends Comparable<?>> Range<C> lessThan(@Independent @NotModified C endpoint) { return null; }
-        @Independent @NotModified BoundType lowerBoundType() { return null; }
+        @UnmodifiableView @Independent @NotModified BoundType lowerBoundType() { return null; }
         @Independent(hc = true) @NotModified C lowerEndpoint() { return null; }
         @Independent @NotModified
         static <C extends Comparable<?>> Range<C> open(
@@ -6698,7 +6901,7 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified
         static <C extends Comparable<?>> Range<C> singleton(@Independent @NotModified C value) { return null; }
 
-        @Fluent @Independent @NotModified
+        @Independent(hc = true) @NotModified
         Range<C> span(@Independent(hc = true) @NotModified Range<C> other) { return null; }
 
         //override from com.google.common.base.Predicate, java.util.function.Predicate
@@ -6706,14 +6909,14 @@ public class ComGoogleCommonCollect {
         boolean test(@Independent @NotModified C input) { return false; }
 
         //override from java.lang.Object
-        @NotModified
+        @UnmodifiableView @NotModified
         public String toString() { return null; }
 
         @Independent @NotModified
         static <C extends Comparable<?>> Range<C> upTo(
             @Independent @NotModified C endpoint,
             @Independent @NotModified BoundType boundType) { return null; }
-        @Independent @NotModified BoundType upperBoundType() { return null; }
+        @UnmodifiableView @Independent @NotModified BoundType upperBoundType() { return null; }
         @Independent(hc = true) @NotModified C upperEndpoint() { return null; }
     }
 
@@ -6722,18 +6925,21 @@ public class ComGoogleCommonCollect {
     @Container
     @Independent(absent = true)
     class RangeMap$<K extends Comparable, V> {
-        @Independent @NotModified Map<Range<K>, V> asDescendingMapOfRanges() { return null; }
+        @Independent(absent = true) @NotModified Map<Range<K>, V> asDescendingMapOfRanges() { return null; }
         @Independent(absent = true) @NotModified Map<Range<K>, V> asMapOfRanges() { return null; }
         @Modified void clear() { }
         //override from java.lang.Object
         @NotModified
-        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object o) { return false; }
+
+        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object o) {
+            return false;
+        }
 
         @Independent(hc = true) @NotModified
-        V get(@Immutable(hc = true) @Independent @NotModified K key) { return null; }
+        @Nullable V get(@Immutable(hc = true) @Independent @NotModified K key) { return null; }
 
         @Independent(absent = true) @NotModified
-        Map.Entry<Range<K>, V> getEntry(@Immutable(hc = true) @Independent @NotModified K key) { return null; }
+        @Nullable Map.Entry<Range<K>, V> getEntry(@Immutable(hc = true) @Independent @NotModified K key) { return null; }
 
         //override from java.lang.Object
         @NotModified
@@ -6741,21 +6947,29 @@ public class ComGoogleCommonCollect {
 
         @Modified
         void merge(
-            @Independent(hc = true) @NotModified Range<K> range,
-            @Independent @NotModified V value,
+            @Immutable(hc = true) @Independent(hc = true) @NotModified Range<K> range,
+            @Independent @NotModified @Nullable V value,
             @IgnoreModifications @Independent @NotModified BiFunction<? super V, ? super V, ? extends V>
                 remappingFunction) { }
-        @Modified void put(@Independent(hc = true) @NotModified Range<K> range, @Independent @NotModified V value) { }
+
+        @Modified
+        void put(
+            @Immutable(hc = true) @Independent(hc = true) @NotModified Range<K> range,
+            @Independent(hc = true) @NotModified V value) { }
         @Modified void putAll(@Independent @NotModified RangeMap<K, ? extends V> rangeMap) { }
         @Modified
-        void putCoalescing(@Independent(hc = true) @NotModified Range<K> range, @Independent @NotModified V value) { }
-        @Modified void remove(@Independent(hc = true) @NotModified Range<K> range) { }
-        @Independent(hc = true) @NotModified Range<K> span() { return null; }
+        void putCoalescing(
+            @Immutable(hc = true) @Independent(hc = true) @NotModified Range<K> range,
+            @Independent(hc = true) @NotModified V value) { }
+        @Modified void remove(@Immutable(hc = true) @Independent(hc = true) @NotModified Range<K> range) { }
+        @Immutable(hc = true) @Independent(hc = true) @NotModified Range<K> span() { return null; }
         @Independent(absent = true) @NotModified
-        RangeMap<K, V> subRangeMap(@Independent(absent = true) @NotModified Range<K> range) { return null; }
+        RangeMap<K, V> subRangeMap(@Immutable(hc = true) @Independent(hc = true) @NotModified Range<K> range) {
+            return null;
+        }
 
         //override from java.lang.Object
-        @NotModified @NotNull
+        @UnmodifiableView @NotModified @NotNull
         public String toString() { return null; }
     }
 
@@ -6764,37 +6978,45 @@ public class ComGoogleCommonCollect {
     @Container
     @Independent(absent = true)
     class RangeSet$<C extends Comparable> {
-        @Modified void add(@Independent(hc = true) @NotModified Range<C> range) { }
-        @Modified void addAll(@Independent @NotModified Iterable<Range<C>> ranges) { }
+        @Modified void add(@Immutable(hc = true) @Independent(hc = true) @NotModified Range<C> range) { }
+        @Modified void addAll(@Independent(hc = true) @NotModified Iterable<Range<C>> ranges) { }
         @Modified void addAll(@Independent @NotModified RangeSet<C> other) { }
         @Independent(absent = true) @NotModified Set<Range<C>> asDescendingSetOfRanges() { return null; }
         @Independent(absent = true) @NotModified Set<Range<C>> asRanges() { return null; }
         @Modified void clear() { }
         @Independent(absent = true) @NotModified RangeSet<C> complement() { return null; }
         @NotModified boolean contains(@Immutable(hc = true) @Independent @NotModified C value) { return false; }
-        @NotModified boolean encloses(@Independent @NotModified Range<C> otherRange) { return false; }
+        @NotModified
+        boolean encloses(@Immutable(hc = true) @Independent @NotModified Range<C> otherRange) { return false; }
         @NotModified boolean enclosesAll(@Independent @NotModified Iterable<Range<C>> other) { return false; }
         @NotModified boolean enclosesAll(@Independent @NotModified RangeSet<C> other) { return false; }
         //override from java.lang.Object
         @NotModified
-        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object obj) { return false; }
+
+        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object obj) {
+            return false;
+        }
 
         //override from java.lang.Object
         @NotModified
         public int hashCode() { return 0; }
-        @NotModified boolean intersects(@Independent @NotModified Range<C> otherRange) { return false; }
+
+        @NotModified
+        boolean intersects(@Immutable(hc = true) @Independent(hc = true) @NotModified Range<C> otherRange) {
+            return false;
+        }
         @NotModified boolean isEmpty() { return false; }
-        @Independent(absent = true) @NotModified
-        Range<C> rangeContaining(@Immutable(hc = true) @Independent @NotModified C value) { return null; }
-        @Modified void remove(@Independent(hc = true) @NotModified Range<C> range) { }
-        @Modified void removeAll(@Independent @NotModified Iterable<Range<C>> ranges) { }
+        @Immutable(hc = true) @Independent(hc = true) @NotModified
+        @Nullable Range<C> rangeContaining(@Immutable(hc = true) @Independent @NotModified C value) { return null; }
+        @Modified void remove(@Immutable(hc = true) @Independent(hc = true) @NotModified Range<C> range) { }
+        @Modified void removeAll(@Independent(hc = true) @NotModified Iterable<Range<C>> ranges) { }
         @Modified void removeAll(@Independent @NotModified RangeSet<C> other) { }
-        @Independent @NotModified Range<C> span() { return null; }
+        @Immutable(hc = true) @Independent(hc = true) @NotModified Range<C> span() { return null; }
         @Independent(absent = true) @NotModified
-        RangeSet<C> subRangeSet(@Independent(absent = true) @NotModified Range<C> view) { return null; }
+        RangeSet<C> subRangeSet(@Immutable(hc = true) @Independent(hc = true) @NotModified Range<C> view) { return null; }
 
         //override from java.lang.Object
-        @NotModified @NotNull
+        @UnmodifiableView @NotModified @NotNull
         public String toString() { return null; }
     }
 
@@ -6827,18 +7049,21 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.Multimap, java.lang.Object
         @NotModified
-        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object obj) { return false; }
+
+        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object obj) {
+            return false;
+        }
 
         //override from com.google.common.collect.Multimap
         @Independent(absent = true) @NotModified
         Set<V> get(@Independent(hc = true) @NotModified K key) { return null; }
 
         //override from com.google.common.collect.Multimap
-        @Independent(absent = true) @Modified
-        Set<V> removeAll(@Immutable(hc = true) @Independent @NotModified Object key) { return null; }
+        @Independent(hc = true) @Modified
+        Set<V> removeAll(@Immutable(hc = true) @Independent @NotModified @Nullable Object key) { return null; }
 
         //override from com.google.common.collect.Multimap
-        @Independent @Modified
+        @Independent(hc = true) @Modified
 
         Set<V> replaceValues(
             @Independent(hc = true) @NotModified K key,
@@ -6865,20 +7090,20 @@ public class ComGoogleCommonCollect {
             @NotModified
             void clear() { }
 
-            @Identity @Independent @NotModified
-            <S extends Set<E>> S copyInto(@Independent @Modified S set) { return null; }
+            @Identity @Independent(hc = true) @NotModified
+            <S extends Set<E>> S copyInto(@Independent(dependentReturnValue = true) @Modified S set) { return null; }
 
             //override from java.lang.Object, java.util.AbstractSet, java.util.Collection, java.util.Set
             @NotModified
-            public boolean equals(@Independent @NotModified Object object) { return false; }
-            @Independent @NotModified ImmutableSet<E> immutableCopy() { return null; }
+            public boolean equals(@Independent @NotModified @Nullable Object object) { return false; }
+            @Independent(hc = true) @NotModified ImmutableSet<E> immutableCopy() { return null; }
             //override from java.lang.Iterable, java.util.AbstractCollection, java.util.Collection, java.util.Set
             @Independent @NotModified @NotNull
             UnmodifiableIterator<E> iterator() { return null; }
 
             //override from java.util.AbstractCollection, java.util.Collection, java.util.Set
             @NotModified
-            boolean remove(@Independent @NotModified Object object) { return false; }
+            boolean remove(@Independent @NotModified @Nullable Object object) { return false; }
 
             //override from java.util.AbstractCollection, java.util.AbstractSet, java.util.Collection, java.util.Set
             @NotModified
@@ -6899,7 +7124,7 @@ public class ComGoogleCommonCollect {
         }
 
         @Independent @NotModified
-        static <B> Set<List<B>> cartesianProduct(@Independent @NotModified Set<? extends B> ... sets) { return null; }
+        static <B> Set<List<B>> cartesianProduct(@Independent @NotModified Set<? extends B>... sets) { return null; }
 
         @Independent @NotModified
         static <E> Set<Set<E>> combinations(@Independent @NotModified Set<E> set, int size) { return null; }
@@ -6937,12 +7162,11 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified
         static <E extends Enum<E>> ImmutableSet<E> immutableEnumSet(
             @Independent @NotModified E anElement,
-            @Independent @NotModified E ... otherElements) { return null; }
+            @Independent @NotModified E... otherElements) { return null; }
 
         @Independent @NotModified
-        static <E extends Enum<E>> ImmutableSet<E> immutableEnumSet(@Independent @NotModified Iterable<E> elements) {
-            return null;
-        }
+        static <E extends Enum<E>> ImmutableSet<E> immutableEnumSet(
+            @Independent(dependentReturnValue = true) @NotModified Iterable<E> elements) { return null; }
 
         @Independent @NotModified
         static <E> Sets.SetView<E> intersection(
@@ -6950,7 +7174,7 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified Set<?> set2) { return null; }
         @Independent @NotModified static <E> Set<E> newConcurrentHashSet() { return null; }
         @Independent @NotModified
-        static <E> Set<E> newConcurrentHashSet(@Independent @Modified Iterable<? extends E> elements) { return null; }
+        static <E> Set<E> newConcurrentHashSet(@Independent @NotModified Iterable<? extends E> elements) { return null; }
         @Independent @NotModified static <E> CopyOnWriteArraySet<E> newCopyOnWriteArraySet() { return null; }
         @Independent @NotModified
         static <E> CopyOnWriteArraySet<E> newCopyOnWriteArraySet(
@@ -6958,14 +7182,14 @@ public class ComGoogleCommonCollect {
 
         @Independent @NotModified
         static <E extends Enum<E>> EnumSet<E> newEnumSet(
-            @Independent @Modified Iterable<E> iterable,
+            @Independent @NotModified Iterable<E> iterable,
             Class<E> elementType) { return null; }
         @Independent @NotModified static <E> HashSet<E> newHashSet() { return null; }
         @Independent @NotModified
         static <E> HashSet<E> newHashSet(@Independent @NotModified Iterable<? extends E> elements) { return null; }
 
         @Independent @NotModified
-        static <E> HashSet<E> newHashSet(@Independent @NotModified E ... elements) { return null; }
+        static <E> HashSet<E> newHashSet(@Independent @NotModified E... elements) { return null; }
 
         @Independent @NotModified
         static <E> HashSet<E> newHashSet(@Independent @Modified Iterator<? extends E> elements) { return null; }
@@ -6973,7 +7197,7 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified static <E> Set<E> newIdentityHashSet() { return null; }
         @Independent @NotModified static <E> LinkedHashSet<E> newLinkedHashSet() { return null; }
         @Independent @NotModified
-        static <E> LinkedHashSet<E> newLinkedHashSet(@Independent @Modified Iterable<? extends E> elements) {
+        static <E> LinkedHashSet<E> newLinkedHashSet(@Independent @NotModified Iterable<? extends E> elements) {
             return null;
         }
 
@@ -6981,10 +7205,12 @@ public class ComGoogleCommonCollect {
         static <E> LinkedHashSet<E> newLinkedHashSetWithExpectedSize(int expectedSize) { return null; }
 
         @Independent @NotModified
-        static <E> Set<E> newSetFromMap(@Independent(dependentReturnValue = true) @NotModified Map<E, Boolean> map) { return null; }
+        static <E> Set<E> newSetFromMap(@Independent(dependentReturnValue = true) @NotModified Map<E, Boolean> map) {
+            return null;
+        }
         @Independent @NotModified static <E extends Comparable> TreeSet<E> newTreeSet() { return null; }
         @Independent @NotModified
-        static <E extends Comparable> TreeSet<E> newTreeSet(@Independent @Modified Iterable<? extends E> elements) {
+        static <E extends Comparable> TreeSet<E> newTreeSet(@Independent @NotModified Iterable<? extends E> elements) {
             return null;
         }
 
@@ -7005,9 +7231,8 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified Set<? extends E> set2) { return null; }
 
         @Independent @NotModified
-        static <E> NavigableSet<E> synchronizedNavigableSet(@Independent(dependentReturnValue = true) @NotModified NavigableSet<E> navigableSet) {
-            return null;
-        }
+        static <E> NavigableSet<E> synchronizedNavigableSet(
+            @Independent(dependentReturnValue = true) @NotModified NavigableSet<E> navigableSet) { return null; }
 
         @Independent @NotModified
         static <E extends Enum<E>> Collector<E, ?, ImmutableSet<E>> toImmutableEnumSet() { return null; }
@@ -7018,9 +7243,8 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified Set<? extends E> set2) { return null; }
 
         @Independent @NotModified
-        static <E> NavigableSet<E> unmodifiableNavigableSet(@Independent @NotModified NavigableSet<E> set) {
-            return null;
-        }
+        static <E> NavigableSet<E> unmodifiableNavigableSet(
+            @Independent(dependentReturnValue = true) @NotModified NavigableSet<E> set) { return null; }
     }
 
     //public interface SortedMapDifference implements MapDifference<K,V>
@@ -7060,7 +7284,10 @@ public class ComGoogleCommonCollect {
         //override from com.google.common.collect.Multiset
         @Independent(absent = true) @NotModified
         Set<Multiset.Entry<E>> entrySet() { return null; }
-        @Independent(hc = true) @Modified Multiset.Entry<E> firstEntry() { return null; }
+
+        @UnmodifiableView @Immutable(hc = true) @Independent(hc = true) @Modified
+        @Nullable Multiset.Entry<E> firstEntry() { return null; }
+
         @Independent(absent = true) @NotModified
         SortedMultiset<E> headMultiset(
             @Independent(hc = true) @NotModified E upperBound,
@@ -7069,9 +7296,16 @@ public class ComGoogleCommonCollect {
         //override from com.google.common.collect.Multiset, com.google.common.collect.SortedIterable, java.lang.Iterable, java.util.Collection
         @Independent(hc = true, except = "remove") @NotModified @NotNull
         Iterator<E> iterator() { return null; }
-        @Independent(hc = true) @Modified Multiset.Entry<E> lastEntry() { return null; }
-        @Independent @Modified Multiset.Entry<E> pollFirstEntry() { return null; }
-        @Independent @Modified Multiset.Entry<E> pollLastEntry() { return null; }
+
+        @UnmodifiableView @Immutable(hc = true) @Independent(hc = true) @Modified
+        @Nullable Multiset.Entry<E> lastEntry() { return null; }
+
+        @Immutable(hc = true) @Independent(hc = true) @Modified
+        @Nullable Multiset.Entry<E> pollFirstEntry() { return null; }
+
+        @Immutable(hc = true) @Independent(hc = true) @Modified
+        @Nullable Multiset.Entry<E> pollLastEntry() { return null; }
+
         @Independent(absent = true) @NotModified
         SortedMultiset<E> subMultiset(
             @Independent(hc = true) @NotModified E lowerBound,
@@ -7086,7 +7320,7 @@ public class ComGoogleCommonCollect {
     }
 
     //public interface SortedSetMultimap implements SetMultimap<K,V>
-    //annotated as EXPECTED; computed @FinalFields @Dependent (1) -- a collection contract with mutators, shared by mutable and immutable implementations (GUAVA.md)
+    //annotated as EXPECTED; computed @FinalFields @Dependent @Container (1) -- a collection contract with mutators, shared by mutable and immutable implementations (GUAVA.md)
     @Container
     @Independent(absent = true)
     class SortedSetMultimap$<K, V> {
@@ -7096,21 +7330,21 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.Multimap, com.google.common.collect.SetMultimap
         @Independent(absent = true) @NotModified
-        SortedSet<V> get(@Independent(hc = true) @NotModified K key) { return null; }
+        SortedSet<V> get(@Independent @NotModified K key) { return null; }
 
         //override from com.google.common.collect.Multimap, com.google.common.collect.SetMultimap
-        @Independent @Modified
-        SortedSet<V> removeAll(@Immutable(hc = true) @Independent @NotModified Object key) { return null; }
+        @Independent(hc = true) @Modified
+        SortedSet<V> removeAll(@Immutable(hc = true) @Independent @NotModified @Nullable Object key) { return null; }
 
         //override from com.google.common.collect.Multimap, com.google.common.collect.SetMultimap
-        @Independent @Modified
+        @Independent(hc = true) @Modified
 
         SortedSet<V> replaceValues(
             @Independent(hc = true) @NotModified K key,
             @Independent(hc = true) @NotModified Iterable<? extends V> values) { return null; }
 
-        @Immutable(hc = true) @Independent(hc = true) @Modified
-        Comparator<? super V> valueComparator() { return null; }
+        @Immutable(hc = true) @Independent(hc = true) @NotModified
+        @Nullable Comparator<? super V> valueComparator() { return null; }
     }
 
     //public final class Streams
@@ -7118,55 +7352,53 @@ public class ComGoogleCommonCollect {
     @UtilityClass
     class Streams$ {
         //public interface DoubleFunctionWithIndex
-        @FinalFields
-        @Container
-        @Independent(hc = true)
+        @ImmutableContainer(hc = true)
+        @Independent
         class DoubleFunctionWithIndex<R> {
-            @Independent(hc = true) @Modified R apply(double from, long index) { return null; }
+            @UnmodifiableView @Independent @NotModified R apply(double from, long index) { return null; }
         }
 
         //public interface FunctionWithIndex
-        @FinalFields
-        @Container
-        @Independent(hc = true)
+        @ImmutableContainer(hc = true)
+        @Independent
         class FunctionWithIndex<T, R> {
-            @Independent(hc = true) @Modified
-            R apply(@Independent(hc = true) @NotModified T from, long index) { return null; }
+            @UnmodifiableView @Independent @NotModified
+            R apply(@Independent @NotModified T from, long index) { return null; }
         }
 
         //public interface IntFunctionWithIndex
-        @FinalFields
-        @Container
-        @Independent(hc = true)
-        class IntFunctionWithIndex<R> {@Independent(hc = true) @Modified R apply(int from, long index) { return null; } }
+        @ImmutableContainer(hc = true)
+        @Independent
+        class IntFunctionWithIndex<R> {
+            @UnmodifiableView @Independent @NotModified R apply(int from, long index) { return null; }
+        }
 
         //public interface LongFunctionWithIndex
-        @FinalFields
-        @Container
-        @Independent(hc = true)
+        @ImmutableContainer(hc = true)
+        @Independent
         class LongFunctionWithIndex<R> {
-            @Independent(hc = true) @Modified R apply(long from, long index) { return null; }
+            @UnmodifiableView @Independent @NotModified R apply(long from, long index) { return null; }
         }
 
         @Independent @NotModified
-        static DoubleStream concat(@Independent @NotModified DoubleStream ... streams) { return null; }
+        static DoubleStream concat(@Independent @Modified DoubleStream... streams) { return null; }
+        @Independent @NotModified static IntStream concat(@Independent @Modified IntStream... streams) { return null; }
+        @Independent @NotModified
+        static LongStream concat(@Independent @Modified LongStream... streams) { return null; }
 
         @Independent @NotModified
-        static IntStream concat(@Independent @NotModified IntStream ... streams) { return null; }
+        static <T> Stream<T> concat(@Independent @Modified Stream<? extends T>... streams) { return null; }
 
-        @Independent @NotModified
-        static LongStream concat(@Independent @NotModified LongStream ... streams) { return null; }
+        @UnmodifiableView @Independent @NotModified
+        static OptionalDouble findLast(@Independent @NotModified DoubleStream stream) { return null; }
 
-        @Independent @NotModified
-        static <T> Stream<T> concat(@Independent @NotModified Stream<? extends T> ... streams) { return null; }
+        @UnmodifiableView @Independent @NotModified
+        static OptionalInt findLast(@Independent @Modified IntStream stream) { return null; }
 
-        @Independent @NotModified
-        static OptionalDouble findLast(@Independent @Modified DoubleStream stream) { return null; }
-        @Independent @NotModified static OptionalInt findLast(@Independent @Modified IntStream stream) { return null; }
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static OptionalLong findLast(@Independent @Modified LongStream stream) { return null; }
 
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static <T> java.util.Optional<T> findLast(@Independent @Modified Stream<T> stream) { return null; }
 
         @NotModified
@@ -7178,25 +7410,25 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified
         static <R> Stream<R> mapWithIndex(
             @Independent @Modified DoubleStream stream,
-            @Independent @Modified Streams.DoubleFunctionWithIndex<R> function) { return null; }
+            @Independent @NotModified Streams.DoubleFunctionWithIndex<R> function) { return null; }
 
         @Independent @NotModified
         static <R> Stream<R> mapWithIndex(
             @Independent @Modified IntStream stream,
-            @Independent @Modified Streams.IntFunctionWithIndex<R> function) { return null; }
+            @Independent @NotModified Streams.IntFunctionWithIndex<R> function) { return null; }
 
         @Independent @NotModified
         static <R> Stream<R> mapWithIndex(
             @Independent @Modified LongStream stream,
-            @Independent @Modified Streams.LongFunctionWithIndex<R> function) { return null; }
+            @Independent @NotModified Streams.LongFunctionWithIndex<R> function) { return null; }
 
         @Independent @NotModified
         static <T, R> Stream<R> mapWithIndex(
             @Independent @Modified Stream<T> stream,
-            @Independent @Modified Streams.FunctionWithIndex<? super T, ? extends R> function) { return null; }
+            @Independent @NotModified Streams.FunctionWithIndex<? super T, ? extends R> function) { return null; }
 
         @Independent @NotModified
-        static <T> Stream<T> stream(@Independent @Modified Iterable<T> iterable) { return null; }
+        static <T> Stream<T> stream(@Independent @NotModified Iterable<T> iterable) { return null; }
 
         @Independent @NotModified
         static <T> Stream<T> stream(@Independent @NotModified Optional<T> optional) { return null; }
@@ -7217,7 +7449,7 @@ public class ComGoogleCommonCollect {
         static IntStream stream(@Independent @NotModified OptionalInt optional) { return null; }
 
         @Independent @NotModified
-        static LongStream stream(@Independent @Modified OptionalLong optional) { return null; }
+        static LongStream stream(@Independent @NotModified OptionalLong optional) { return null; }
 
         @Independent @NotModified
         static <A, B, R> Stream<R> zip(
@@ -7232,11 +7464,15 @@ public class ComGoogleCommonCollect {
     @Independent(absent = true)
     class Table$<R, C, V> {
         //interface Cell
+        //annotated as EXPECTED; computed not compared -- T: its getters read (GUAVA.md)
         @ImmutableContainer(hc = true)
         class Cell<R, C, V> {
             //override from java.lang.Object
             @NotModified
-            public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object obj) { return false; }
+
+            public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object obj) {
+                return false;
+            }
             @Independent(hc = true) @NotModified C getColumnKey() { return null; }
             @Independent(hc = true) @NotModified R getRowKey() { return null; }
             @Independent(hc = true) @NotModified V getValue() { return null; }
@@ -7252,42 +7488,52 @@ public class ComGoogleCommonCollect {
         @Independent(absent = true) @NotModified Map<C, Map<R, V>> columnMap() { return null; }
         @NotModified
         boolean contains(
-            @Immutable(hc = true) @Independent @NotModified Object rowKey,
-            @Immutable(hc = true) @Independent @NotModified Object columnKey) { return false; }
+            @Immutable(hc = true) @Independent @NotModified @Nullable Object rowKey,
+            @Immutable(hc = true) @Independent @NotModified @Nullable Object columnKey) { return false; }
 
         @NotModified
-        boolean containsColumn(@Immutable(hc = true) @Independent @NotModified Object columnKey) { return false; }
+        boolean containsColumn(@Immutable(hc = true) @Independent @NotModified @Nullable Object columnKey) {
+            return false;
+        }
 
         @NotModified
-        boolean containsRow(@Immutable(hc = true) @Independent @NotModified Object rowKey) { return false; }
+        boolean containsRow(@Immutable(hc = true) @Independent @NotModified @Nullable Object rowKey) { return false; }
 
         @NotModified
-        boolean containsValue(@Immutable(hc = true) @Independent @NotModified Object value) { return false; }
+        boolean containsValue(@Immutable(hc = true) @Independent @NotModified @Nullable Object value) { return false; }
 
         //override from java.lang.Object
         @NotModified
-        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object obj) { return false; }
+
+        public boolean equals(@Immutable(hc = true) @Independent @NotModified @Nullable Object obj) {
+            return false;
+        }
 
         @Independent(hc = true) @NotModified
-        V get(
-            @Immutable(hc = true) @Independent @NotModified Object rowKey,
-            @Immutable(hc = true) @Independent @NotModified Object columnKey) { return null; }
+        @Nullable V get(
+            @Immutable(hc = true) @Independent @NotModified @Nullable Object rowKey,
+            @Immutable(hc = true) @Independent @NotModified @Nullable Object columnKey) { return null; }
 
         //override from java.lang.Object
         @NotModified
         public int hashCode() { return 0; }
         @NotModified boolean isEmpty() { return false; }
         @Independent(hc = true) @Modified
-        V put(
+        @Nullable V put(
             @Independent(hc = true) @NotModified R rowKey,
             @Independent(hc = true) @NotModified C columnKey,
             @Independent(hc = true) @NotModified V value) { return null; }
-        @Modified void putAll(@Independent @NotModified Table<? extends R, ? extends C, ? extends V> table) { }
-        @Independent @Modified
-        V remove(
-            @Immutable(hc = true) @Independent @NotModified Object rowKey,
-            @Immutable(hc = true) @Independent @NotModified Object columnKey) { return null; }
-        @Independent(absent = true) @NotModified Map<C, V> row(@Independent(hc = true) @NotModified R rowKey) { return null; }
+
+        @Modified
+        void putAll(@Independent(hc = true) @NotModified Table<? extends R, ? extends C, ? extends V> table) { }
+
+        @Independent(hc = true) @Modified
+        @Nullable V remove(
+            @Immutable(hc = true) @Independent @NotModified @Nullable Object rowKey,
+            @Immutable(hc = true) @Independent @NotModified @Nullable Object columnKey) { return null; }
+
+        @Independent(absent = true) @NotModified
+        Map<C, V> row(@Independent(hc = true) @NotModified R rowKey) { return null; }
         @Independent(absent = true) @NotModified Set<R> rowKeySet() { return null; }
         @Independent(absent = true) @NotModified Map<R, Map<C, V>> rowMap() { return null; }
         @NotModified int size() { return 0; }
@@ -7309,8 +7555,9 @@ public class ComGoogleCommonCollect {
             @Independent(dependentReturnValue = true) @NotModified Map<R, Map<C, V>> backingMap,
             @Independent @NotModified com.google.common.base.Supplier<? extends Map<C, V>> factory) { return null; }
 
-        @Independent @NotModified
-        static <R, C, V> Table<R, C, V> synchronizedTable(@Independent(dependentReturnValue = true) @NotModified Table<R, C, V> table) { return null; }
+        @UnmodifiableView @Independent @NotModified
+        static <R, C, V> Table<R, C, V> synchronizedTable(
+            @Independent(dependentReturnValue = true) @NotModified Table<R, C, V> table) { return null; }
 
         @Independent @NotModified
         static <T, R, C, V, I extends Table<R, C, V>> Collector<T, ?, I> toTable(
@@ -7333,7 +7580,8 @@ public class ComGoogleCommonCollect {
             @Independent @NotModified Function<? super V1, V2> function) { return null; }
 
         @Independent @NotModified
-        static <R, C, V> Table<C, R, V> transpose(@Independent(dependentReturnValue = true) @NotModified Table<R, C, V> table) { return null; }
+        static <R, C, V> Table<C, R, V> transpose(
+            @Independent(dependentReturnValue = true) @NotModified Table<R, C, V> table) { return null; }
 
         @Independent @NotModified
         static <R, C, V> RowSortedTable<R, C, V> unmodifiableRowSortedTable(
@@ -7367,7 +7615,7 @@ public class ComGoogleCommonCollect {
         //override from com.google.common.collect.StandardTable, com.google.common.collect.Table
         @Independent(absent = true) @NotModified
         SortedMap<C, V> row(@Independent @NotModified R rowKey) { return null; }
-        @Independent @NotModified Comparator<? super R> rowComparator() { return null; }
+        @UnmodifiableView @Independent @NotModified Comparator<? super R> rowComparator() { return null; }
     }
 
     //public class TreeMultimap extends AbstractSortedKeySortedSetMultimap<K,V>
@@ -7422,7 +7670,7 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.Multiset
         @NotModified
-        int count(@Independent @NotModified Object element) { return 0; }
+        int count(@Independent @NotModified @Nullable Object element) { return 0; }
         @Independent @NotModified static <E extends Comparable> TreeMultiset<E> create() { return null; }
         @Independent @NotModified
         static <E extends Comparable> TreeMultiset<E> create(@Independent @NotModified Iterable<? extends E> elements) {
@@ -7449,7 +7697,7 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.AbstractMultiset, com.google.common.collect.Multiset
         @Modified
-        int remove(@Independent @NotModified Object element, int occurrences) { return 0; }
+        int remove(@Independent @NotModified @Nullable Object element, int occurrences) { return 0; }
 
         //override from com.google.common.collect.AbstractMultiset, com.google.common.collect.Multiset
         @Modified
@@ -7477,7 +7725,7 @@ public class ComGoogleCommonCollect {
     @Independent(absent = true)
     class TreeRangeMap$<K extends Comparable, V> {
         //override from com.google.common.collect.RangeMap
-        @Independent @NotModified
+        @Independent(absent = true) @NotModified
         Map<Range<K>, V> asDescendingMapOfRanges() { return null; }
 
         //override from com.google.common.collect.RangeMap
@@ -7494,15 +7742,15 @@ public class ComGoogleCommonCollect {
         @Independent @NotModified static <K extends Comparable, V> TreeRangeMap<K, V> create() { return null; }
         //override from com.google.common.collect.RangeMap, java.lang.Object
         @NotModified
-        public boolean equals(@Independent @NotModified Object o) { return false; }
+        public boolean equals(@Independent @NotModified @Nullable Object o) { return false; }
 
         //override from com.google.common.collect.RangeMap
-        @Independent @NotModified
-        V get(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable V get(@Independent @NotModified K key) { return null; }
 
         //override from com.google.common.collect.RangeMap
-        @Independent @NotModified
-        Map.Entry<Range<K>, V> getEntry(@Independent @NotModified K key) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Map.Entry<Range<K>, V> getEntry(@Independent @NotModified K key) { return null; }
 
         //override from com.google.common.collect.RangeMap, java.lang.Object
         @NotModified
@@ -7513,12 +7761,12 @@ public class ComGoogleCommonCollect {
 
         void merge(
             @Independent(hc = true) @NotModified Range<K> range,
-            @Independent @NotModified V value,
+            @Independent @NotModified @Nullable V value,
             @Independent @NotModified BiFunction<? super V, ? super V, ? extends V> remappingFunction) { }
 
         //override from com.google.common.collect.RangeMap
         @Modified
-        void put(@Independent(hc = true) @NotModified Range<K> range, @Independent @NotModified V value) { }
+        void put(@Independent(hc = true) @NotModified Range<K> range, @Independent(hc = true) @NotModified V value) { }
 
         //override from com.google.common.collect.RangeMap
         @Modified
@@ -7526,14 +7774,17 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.RangeMap
         @Modified
-        void putCoalescing(@Independent(hc = true) @NotModified Range<K> range, @Independent @NotModified V value) { }
+
+        void putCoalescing(
+            @Independent(hc = true) @NotModified Range<K> range,
+            @Independent(hc = true) @NotModified V value) { }
 
         //override from com.google.common.collect.RangeMap
         @Modified
         void remove(@Independent(hc = true) @NotModified Range<K> rangeToRemove) { }
 
         //override from com.google.common.collect.RangeMap
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         Range<K> span() { return null; }
 
         //override from com.google.common.collect.RangeMap
@@ -7541,7 +7792,7 @@ public class ComGoogleCommonCollect {
         RangeMap<K, V> subRangeMap(@Independent @NotModified Range<K> subRange) { return null; }
 
         //override from com.google.common.collect.RangeMap, java.lang.Object
-        @NotModified
+        @UnmodifiableView @NotModified
         public String toString() { return null; }
     }
 
@@ -7582,23 +7833,23 @@ public class ComGoogleCommonCollect {
 
         //override from com.google.common.collect.AbstractRangeSet, com.google.common.collect.RangeSet
         @NotModified
-        boolean intersects(@Independent @NotModified Range<C> range) { return false; }
+        boolean intersects(@Independent(hc = true) @NotModified Range<C> range) { return false; }
 
         //override from com.google.common.collect.AbstractRangeSet, com.google.common.collect.RangeSet
-        @Independent @NotModified
-        Range<C> rangeContaining(@Independent @NotModified C value) { return null; }
+        @Independent(hc = true) @NotModified
+        @Nullable Range<C> rangeContaining(@Independent @NotModified C value) { return null; }
 
         //override from com.google.common.collect.AbstractRangeSet, com.google.common.collect.RangeSet
         @Modified
         void remove(@Independent(hc = true) @NotModified Range<C> rangeToRemove) { }
 
         //override from com.google.common.collect.RangeSet
-        @Independent @NotModified
+        @Independent(hc = true) @NotModified
         Range<C> span() { return null; }
 
         //override from com.google.common.collect.RangeSet
         @Independent(absent = true) @NotModified
-        RangeSet<C> subRangeSet(@Independent @NotModified Range<C> view) { return null; }
+        RangeSet<C> subRangeSet(@Independent(hc = true) @NotModified Range<C> view) { return null; }
     }
 
     //public abstract class TreeTraverser
@@ -7608,10 +7859,12 @@ public class ComGoogleCommonCollect {
         TreeTraverser$() { }
         @Independent @NotModified
         FluentIterable<T> breadthFirstTraversal(@Independent @NotModified T root) { return null; }
-        @Independent @NotModified Iterable<T> children(@Independent @NotModified T root) { return null; }
+
+        @Independent @NotModified
+        Iterable<T> children(@Independent(dependentReturnValue = true) @NotModified T root) { return null; }
         @Independent @NotModified FluentIterable<T> postOrderTraversal(@Independent @Modified T root) { return null; }
         @Independent @NotModified FluentIterable<T> preOrderTraversal(@Independent @Modified T root) { return null; }
-        @Independent @NotModified
+        @UnmodifiableView @Independent @NotModified
         static <T> TreeTraverser<T> using(
             @Independent @Modified Function<T, ? extends Iterable<T>> nodeToChildrenFunction) { return null; }
     }
