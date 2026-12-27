@@ -58,6 +58,26 @@ public class PartlyFailedCaptureTest {
                 "per failed module, its first [ERROR] line: openmrs-test-omod's second error is not repeated");
     }
 
+    /* Maven stops at the first failure: what comes after it in the reactor was not compiled either */
+    @Test
+    public void skippedModules(@TempDir Path dir) throws Exception {
+        Path root = CompileLogCaptureTest.project(dir);
+        CaptureSpec spec = CaptureSpec.compileLog(root, CompileLogCaptureTest.printing(
+                "echo '" + CompileLogCaptureTest.javacLine(root) + "'; "
+                + "echo '[INFO] Tests are SKIPPED'; "
+                + "echo '[INFO] Reactor Summary for OpenMRS 3.0.0-SNAPSHOT:'; echo '[INFO] '; "
+                + "echo '[INFO] openmrs-api ........................................ SUCCESS [  4.210 s]'; "
+                + "echo '[INFO] openmrs-test-omod .................................. FAILURE [  0.012 s]'; "
+                + "echo '[INFO] OpenMRS Performance Tests .......................... SKIPPED'; "
+                + "echo '[INFO] a module whose name leaves no room for any dots  SKIPPED'; "
+                + "echo '[INFO] BUILD FAILURE'; echo '" + MAVEN_FAILURE + "'; exit 1"), null, null, List.of());
+        BuildFailure failure = CompileLogCapture.capture(spec, dir.resolve("work"), List.of(), CaptureListener.NONE)
+                .failure();
+        assertEquals(1, failure.failedModules().size(), failure::toString);
+        assertEquals(List.of("OpenMRS Performance Tests", "a module whose name leaves no room for any dots"),
+                failure.skippedModules());
+    }
+
     @Test
     public void gradleTasks(@TempDir Path dir) throws Exception {
         Path root = CompileLogCaptureTest.project(dir);

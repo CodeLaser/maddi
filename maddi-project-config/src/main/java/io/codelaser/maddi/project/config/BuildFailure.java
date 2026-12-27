@@ -39,18 +39,41 @@ import java.util.stream.Stream;
  *                      {@code [ERROR] Failed to execute goal ... on project <module>: ...}, Gradle's
  *                      {@code > Task :<project>:<task> FAILED}. Empty when the log names no module: then the tail of
  *                      {@code buildLog} is all there is
+ * @param skippedModules the modules Maven did not come to after the failure, by the display name its reactor summary
+ *                      prints ({@code <name>}, not the artifact id). Gradle names none
  */
-public record BuildFailure(int exitCode, Path buildLog, List<String> failedModules) {
+public record BuildFailure(int exitCode, Path buildLog, List<String> failedModules, List<String> skippedModules) {
+
+    public BuildFailure {
+        failedModules = failedModules == null ? List.of() : List.copyOf(failedModules);
+        skippedModules = skippedModules == null ? List.of() : List.copyOf(skippedModules);
+    }
 
     private static final Pattern MAVEN = Pattern.compile("^\\[ERROR] (Failed to execute goal .*? on project ([^\\s:]+):.*)$");
     private static final Pattern GRADLE = Pattern.compile("^> Task (:(?:[^:\\s]+:)*)[^:\\s]+ FAILED$");
+    // the reactor summary: a header, then a line per module, its name padded with dots
+    private static final Pattern MAVEN_SUMMARY = Pattern.compile("^\\[INFO] Reactor Summary\\b.*$");
+    private static final Pattern MAVEN_SKIPPED = Pattern.compile("^\\[INFO] (\\S.*?)(?: \\.+)? +SKIPPED$");
 
     /** the failure of a build that exited with {@code exitCode}, its modules read from {@code buildLog} */
     static BuildFailure of(int exitCode, Path buildLog) {
         Map<String, String> first = new LinkedHashMap<>();
+        List<String> skipped = new ArrayList<>();
+        boolean[] summary = new boolean[1];
         if (buildLog != null && Files.isRegularFile(buildLog)) {
             try (Stream<String> lines = Files.lines(buildLog)) {
                 lines.forEach(line -> {
+                    if (MAVEN_SUMMARY.matcher(line).matches()) {
+                        summary[0] = true;
+                        return;
+                    }
+                    if (summary[0]) {
+                        Matcher skip = MAVEN_SKIPPED.matcher(line);
+                        if (skip.matches()) {
+                            skipped.add(skip.group(1));
+                            return;
+                        }
+                    }
                     Matcher maven = MAVEN.matcher(line);
                     if (maven.matches()) {
                         first.putIfAbsent(maven.group(2), maven.group(1));
@@ -69,6 +92,6 @@ public record BuildFailure(int exitCode, Path buildLog, List<String> failedModul
         }
         List<String> modules = new ArrayList<>();
         first.forEach((module, line) -> modules.add(module + ": " + line));
-        return new BuildFailure(exitCode, buildLog, List.copyOf(modules));
+        return new BuildFailure(exitCode, buildLog, modules, skipped);
     }
 }
