@@ -88,6 +88,7 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
     private final Map<String, Optional<SourceSet>> platformModuleSourceSets = new ConcurrentHashMap<>();
     private final Map<String, SourceSet> sourceSetMap;
     private final Map<String, SourceSet> sourceSetDirPrefixes;
+    private final InputConfiguration inputConfiguration;
     private final ComputeMethodOverrides computeMethodOverrides;
     private final MaddiDiagnosticCollector diagnosticCollector;
     // when non-null, supplies faithful formal parameter names for class-file methods (javac only gives arg0,...)
@@ -165,6 +166,7 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
         this.sourceSetOfCurrentTask = sourceSetOfCurrentTask;
         assert inputConfiguration.sourceSets().contains(sourceSetOfCurrentTask);
         this.scannedSourceSets = Set.copyOf(inputConfiguration.sourceSets());
+        this.inputConfiguration = inputConfiguration;
         this.diagnosticCollector = maddiDiagnosticCollector;
         this.parameterNameIndex = parameterNameIndex;
         this.jdkInternals = jdkInternals;
@@ -1079,6 +1081,10 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
                     .max(Comparator.comparingInt(e -> e.getKey().length()))
                     .map(Map.Entry::getValue)
                     .orElse(null);
+            // java.base's 'file:/' holds every directory: not an answer when a source set's class directory does
+            if (dir != null && !dir.partOfJdk()) return dir;
+            SourceSet generated = compiledClassesOfSourceSet(cs, uri);
+            if (generated != null) return generated;
             if (dir != null) return dir;
         }
         Symbol.ModuleSymbol module = findModule(cs);
@@ -1127,6 +1133,75 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
         // reports a miss rather than minting an unusable type.
         LOGGER.debug("No source set for compiled type {} at {}; treating as off-classpath", cs.flatName(), uri);
         return null;
+    }
+
+    /**
+     * A class file in the class directory of one of the configuration's own source sets, without a source in that
+     * set: an annotation processor wrote it (quarkus' {@code PanacheEntity_}, {@code WithId_}). javac reads a source
+     * set's dependencies from their class directories, so it finds such a type there, and nothing was parsed for it:
+     * "Cannot map javac's type ... registered copies: []" (TestGeneratedClassOfSourceSet).
+     * <p>
+     * It is a compiled type, so it gets a library set of its own beside the source set, named after it: as part of
+     * the source set itself it would count as source, whose method bodies are expected.
+     * <p>
+     * ⚠ NOT a type the set does have a source for. That one is missing because its unit was dropped or not read yet;
+     * its class file would stand in silently, as a second definition once the source is scanned. It stays a miss,
+     * which is reported.
+     */
+    private SourceSet compiledClassesOfSourceSet(Symbol.ClassSymbol cs, URI uri) {
+        Path classFile = Path.of(uri);
+        // the longest: one set's class directory can lie inside another's (META-INF/versions/9)
+        SourceSet owner = classDirectories().entrySet().stream()
+                .filter(e -> classFile.startsWith(e.getKey()))
+                .max(Comparator.comparingInt(e -> e.getKey().getNameCount()))
+                .map(Map.Entry::getValue)
+                .orElse(null);
+        if (owner == null || hasSourceIn(owner, cs)) return null;
+        return new SourceSetImpl.Builder().setName(owner.name() + COMPILED_CLASSES).setUri(owner.uri())
+                .setSourceDirectories(List.of()).setTest(owner.test())
+                .setLibrary(true).setExternalLibrary(true).build();
+    }
+
+    // the source sets by class directory, as configured and as javac reports it (symbolic links resolved). Made when a
+    // class file is met that nothing else accounts for: most scans never need it, and it asks the file system
+    private volatile Map<Path, SourceSet> classDirectories;
+
+    private Map<Path, SourceSet> classDirectories() {
+        Map<Path, SourceSet> known = classDirectories;
+        if (known != null) return known;
+        Map<Path, SourceSet> map = new HashMap<>();
+        for (SourceSet set : inputConfiguration.sourceSets()) {
+            URI uri = set.uri();
+            if (set.externalLibrary() || uri == null || uri.isOpaque() || !"file".equals(uri.getScheme())) continue;
+            Path dir = Path.of(uri);
+            if (dir.getNameCount() == 0 || !Files.isDirectory(dir)) continue;
+            map.putIfAbsent(dir, set);
+            try {
+                map.putIfAbsent(dir.toRealPath(), set);
+            } catch (IOException e) {
+                LOGGER.debug("Cannot discover real path of {}", dir);
+            }
+        }
+        classDirectories = Map.copyOf(map);
+        return classDirectories;
+    }
+
+    /** What the name of a source set's library of source-less classes adds to the source set's. */
+    static final String COMPILED_CLASSES = "[classes]";
+
+    /* the class file's SourceFile attribute, looked up in the set's source directories; none: no source is known */
+    private boolean hasSourceIn(SourceSet set, Symbol.ClassSymbol cs) {
+        JavaFileObject source = cs.sourcefile != null ? cs.sourcefile : cs.outermostClass().sourcefile;
+        if (source == null) return false;
+        String name = source.getName();
+        String fileName = name.substring(Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1);
+        // another language's: its front-end registers the type, and a Kotlin file need not sit in its package's folder
+        if (!fileName.endsWith(".java")) return true;
+        String relative = cs.packge().getQualifiedName().toString().replace('.', '/') + "/" + fileName;
+        Path workingDirectory = inputConfiguration.workingDirectory();
+        return set.sourceDirectories().stream()
+                .map(d -> d.isAbsolute() || workingDirectory == null ? d : workingDirectory.resolve(d))
+                .anyMatch(d -> Files.isRegularFile(d.resolve(relative.startsWith("/") ? fileName : relative)));
     }
 
     /** javac's release table: the file {@code --release N} reads the platform from, instead of the jmods. */
