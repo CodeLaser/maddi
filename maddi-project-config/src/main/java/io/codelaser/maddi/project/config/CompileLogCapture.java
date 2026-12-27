@@ -95,8 +95,11 @@ public final class CompileLogCapture {
             }
         } else {
             buildLog = workDirectory.resolve(BUILD_LOG);
-            List<String> command = spec.kind() == ConfiguredBy.GRADLE_CAPTURE
-                    ? spec.gradleCommand(gradleInitScript(workDirectory)) : spec.command();
+            List<String> command = switch (spec.kind()) {
+                case GRADLE_CAPTURE -> spec.gradleCommand(gradleInitScript(workDirectory));
+                case MAVEN_CAPTURE -> spec.mavenCommand(acceptPartial);
+                default -> spec.command();
+            };
             Process process = BuildProcess.builder(command, spec.root()).start();
             listener.process(process);
             try (BufferedReader reader = process.inputReader(StandardCharsets.UTF_8);

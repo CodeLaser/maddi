@@ -76,6 +76,62 @@ public class MavenCaptureTest {
         assertEquals(BuildFileCheck.State.FRESH, opened.after().state());
     }
 
+    private static void module(Path root, String name, String dependency, String source) throws Exception {
+        Path module = Files.createDirectories(root.resolve(name));
+        Files.writeString(module.resolve("pom.xml"), """
+                <project xmlns="http://maven.apache.org/POM/4.0.0">
+                  <modelVersion>4.0.0</modelVersion>
+                  <parent><groupId>x</groupId><artifactId>parent</artifactId><version>1</version></parent>
+                  <artifactId>%s</artifactId>
+                  %s
+                </project>
+                """.formatted(name, dependency == null ? "" : "<dependencies><dependency><groupId>x</groupId>"
+                + "<artifactId>" + dependency + "</artifactId><version>1</version></dependency></dependencies>"));
+        Files.writeString(Files.createDirectories(module.resolve("src/main/java/x")).resolve("X.java"), source);
+    }
+
+    /* a module that fails takes only the modules that need it along: the others, later in the reactor, compile */
+    @Test
+    public void goesOnAfterAFailedModule(@TempDir Path dir) throws Exception {
+        Assumptions.assumeTrue(onPath("mvn"), "no mvn on the PATH");
+        Path root = Files.createDirectories(dir.resolve("reactor")).toRealPath();
+        Files.writeString(root.resolve("pom.xml"), """
+                <project xmlns="http://maven.apache.org/POM/4.0.0">
+                  <modelVersion>4.0.0</modelVersion>
+                  <groupId>x</groupId><artifactId>parent</artifactId><version>1</version>
+                  <packaging>pom</packaging>
+                  <modules>
+                    <module>first</module><module>broken</module><module>dependent</module><module>last</module>
+                  </modules>
+                  <properties>
+                    <maven.compiler.release>21</maven.compiler.release>
+                    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+                  </properties>
+                </project>
+                """);
+        module(root, "first", null, "package x;\nclass X { }\n");
+        module(root, "broken", null, "package x;\nclass X { Missing missing; }\n");
+        module(root, "dependent", "broken", "package x;\nclass X { }\n");
+        module(root, "last", null, "package x;\nclass X { }\n");
+
+        CaptureSpec spec = CaptureSpec.maven(root);
+        CaptureResult result = CompileLogCapture.capture(spec, dir.resolve("work"), List.of(), CaptureListener.NONE);
+        List<Path> dirs = BuildFileCheck.sourceDirectoriesOf(result.inputConfiguration());
+        assertTrue(dirs.contains(root.resolve("first/src/main/java")), dirs::toString);
+        assertTrue(dirs.contains(root.resolve("last/src/main/java")), dirs::toString);
+        assertFalse(dirs.contains(root.resolve("dependent/src/main/java")), dirs::toString);
+        BuildFailure failure = result.failure();
+        assertEquals(1, failure.failedModules().size(), failure::toString);
+        assertTrue(failure.failedModules().getFirst().startsWith("broken: "), failure::toString);
+        assertEquals(List.of("dependent"), failure.skippedModules());
+
+        // a capture that refuses a failed build stops at the failure
+        CaptureException e = assertThrows(CaptureException.class, () -> CompileLogCapture.capture(spec,
+                dir.resolve("refused"), List.of(), CaptureListener.NONE, false));
+        assertFalse(Files.readString(e.buildLog()).contains("--fail-at-end"));
+        assertEquals(List.of("dependent", "last"), BuildFailure.of(e.exitCode(), e.buildLog()).skippedModules());
+    }
+
     private static boolean onPath(String tool) {
         for (String dir : System.getenv().getOrDefault("PATH", "").split(File.pathSeparator)) {
             if (Files.isExecutable(Path.of(dir, tool))) return true;

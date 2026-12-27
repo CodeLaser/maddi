@@ -86,7 +86,8 @@ public record CaptureSpec(ConfiguredBy kind, Path root, List<String> command, Pa
 
     /**
      * Maven, main and test sources compiled with {@code -X}, which logs javac's arguments. {@code clean} first: the
-     * compiler plugin skips a module that is up to date, and a skipped module logs nothing.
+     * compiler plugin skips a module that is up to date, and a skipped module logs nothing. How it goes on after a
+     * failure is decided when it runs ({@link #mavenCommand}).
      */
     public static CaptureSpec maven(Path root) {
         return maven(root, null);
@@ -138,6 +139,21 @@ public record CaptureSpec(ConfiguredBy kind, Path root, List<String> command, Pa
         List<String> out = new ArrayList<>(command);
         out.addAll(List.of("-I", initScript.toString(), "--debug", "--no-build-cache", "--no-configuration-cache",
                 "--console=plain", "maddiCompileAll"));
+        return out;
+    }
+
+    /**
+     * A Maven capture's full command. By default Maven stops at the first module that fails, and skips every module
+     * after it, whether or not it needs the failed one.
+     *
+     * @param acceptPartial true: what compiles is configured, so compile as much as possible ({@code --fail-at-end}:
+     *                      only the modules that depend on a failed one are skipped). False: any failure refuses the
+     *                      capture, so the first one may as well end the build
+     */
+    List<String> mavenCommand(boolean acceptPartial) {
+        if (!acceptPartial) return command;
+        List<String> out = new ArrayList<>(command);
+        out.add("--fail-at-end");
         return out;
     }
 
