@@ -26,6 +26,8 @@ import java.util.Set;
 import java.util.SortedMap;
 
 import io.codelaser.maddi.annotation.Immutable;
+import io.codelaser.maddi.annotation.ImmutableContainer;
+import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.annotation.Nullable;
 import io.codelaser.maddi.annotation.NotNull;
 
@@ -74,5 +76,25 @@ public class JavaNioCharset {
     
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         Charset$(@NotNull java.lang.String p0, @Nullable java.lang.String[] p1) { }
+    }
+
+    //public abstract class CharsetDecoder
+    // decode, flush, reset and the setters modify it, the default
+    class CharsetDecoder$ {
+        @NotModified Charset charset() { return null; }
+        @NotModified float averageCharsPerByte() { return 0.0F; }
+        @NotModified float maxCharsPerByte() { return 0.0F; }
+    }
+
+    //public final class CoderResult
+    // a type and a length, both final
+    @ImmutableContainer
+    class CoderResult$ {
+        boolean isUnderflow() { return false; }
+        boolean isOverflow() { return false; }
+        boolean isError() { return false; }
+        boolean isMalformed() { return false; }
+        boolean isUnmappable() { return false; }
+        int length() { return 0; }
     }
 }

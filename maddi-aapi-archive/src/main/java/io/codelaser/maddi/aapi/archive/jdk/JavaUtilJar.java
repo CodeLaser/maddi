@@ -36,6 +36,7 @@ public class JavaUtilJar {
         // on first use), and a memo is not a modification (maddi#208)
         @NotModified @Nullable Manifest getManifest() { return null; }
 
+        @NotModified java.util.Enumeration<JarEntry> entries() { return null; }
         @NotModified @Nullable JarEntry getJarEntry(@NotNull String name) { return null; }
     
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
@@ -52,6 +53,15 @@ public class JavaUtilJar {
         // a query, declared so (generated from the assumed-defaults list)
         @NotModified java.lang.Runtime.Version getVersion() { return null; }
         @NotModified boolean isMultiRelease() { return false; }
+    }
+
+    //public class Manifest implements Cloneable
+    // read(InputStream) and clear() modify it, the default
+    class Manifest$ {
+        // the manifest's own objects, not copies: a change to them is a change to the manifest
+        @NotModified java.util.jar.Attributes getMainAttributes() { return null; }
+        @NotModified java.util.Map<String, java.util.jar.Attributes> getEntries() { return null; }
+        @NotModified @Nullable java.util.jar.Attributes getAttributes(@NotNull String name) { return null; }
     }
 
     //public class JarInputStream extends ZipInputStream

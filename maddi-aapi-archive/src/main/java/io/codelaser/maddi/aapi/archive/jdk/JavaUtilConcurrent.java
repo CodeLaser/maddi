@@ -1104,6 +1104,7 @@ public class JavaUtilConcurrent {
         @Modified E takeLast() { return null; }
     }
     class BlockingQueue$<E> {
+        @NotModified int remainingCapacity() { return 0; }
         @Modified @Nullable E poll(long timeout, @NotNull TimeUnit unit) { return null; }
     
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
@@ -1119,6 +1120,7 @@ public class JavaUtilConcurrent {
         @Modified E take() { return null; }
     }
     class PriorityBlockingQueue$<E> {
+        @NotModified int remainingCapacity() { return 0; }
         @Nullable @NotModified Comparator<? super E> comparator() { return null; }
     
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
@@ -1160,6 +1162,7 @@ public class JavaUtilConcurrent {
 
     //public java.util.concurrent.ArrayBlockingQueue (shadow created for its nullability, generated)
     class ArrayBlockingQueue$<E> {
+        @NotModified int remainingCapacity() { return 0; }
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         ArrayBlockingQueue$(int p0, boolean p1, @NotNull java.util.Collection<? extends E> p2) { }
         boolean contains(@Nullable java.lang.Object p0) { return false; }
@@ -1377,6 +1380,7 @@ public class JavaUtilConcurrent {
 
     //public java.util.concurrent.DelayQueue (shadow created for its nullability, generated)
     class DelayQueue$<E extends java.util.concurrent.Delayed> {
+        @NotModified int remainingCapacity() { return 0; }
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         DelayQueue$(@NotNull java.util.Collection<? extends E> p0) { }
         @Modified int drainTo(@NotNull java.util.Collection<? super E> p0) { return 0; }
@@ -1476,6 +1480,7 @@ public class JavaUtilConcurrent {
 
     //public java.util.concurrent.LinkedBlockingDeque (shadow created for its nullability, generated)
     class LinkedBlockingDeque$<E> {
+        @NotModified int remainingCapacity() { return 0; }
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         LinkedBlockingDeque$(@NotNull java.util.Collection<? extends E> p0) { }
         @Modified boolean addAll(@NotNull java.util.Collection<? extends E> p0) { return false; }
@@ -1520,6 +1525,7 @@ public class JavaUtilConcurrent {
 
     //public java.util.concurrent.LinkedBlockingQueue (shadow created for its nullability, generated)
     class LinkedBlockingQueue$<E> {
+        @NotModified int remainingCapacity() { return 0; }
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         LinkedBlockingQueue$(@NotNull java.util.Collection<? extends E> p0) { }
         boolean contains(@Nullable java.lang.Object p0) { return false; }
@@ -1544,6 +1550,7 @@ public class JavaUtilConcurrent {
 
     //public java.util.concurrent.LinkedTransferQueue (shadow created for its nullability, generated)
     class LinkedTransferQueue$<E> {
+        @NotModified int remainingCapacity() { return 0; }
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         LinkedTransferQueue$(@NotNull java.util.Collection<? extends E> p0) { }
         boolean contains(@Nullable java.lang.Object p0) { return false; }
@@ -1619,6 +1626,7 @@ public class JavaUtilConcurrent {
 
     //public java.util.concurrent.SynchronousQueue (shadow created for its nullability, generated)
     class SynchronousQueue$<E> {
+        @NotModified int remainingCapacity() { return 0; }
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         boolean contains(@Nullable java.lang.Object p0) { return false; }
         boolean containsAll(@NotNull java.util.Collection<?> p0) { return false; }
@@ -1714,5 +1722,19 @@ public class JavaUtilConcurrent {
         // a query, declared so (generated from the assumed-defaults list)
         @NotModified int getWaitingConsumerCount() { return 0; }
         @NotModified boolean hasWaitingConsumer() { return false; }
+    }
+
+    //public class CountDownLatch
+    // await() and countDown() wait for and change the count: modifying, the default
+    class CountDownLatch$ {
+        @NotModified long getCount() { return 0L; }
+    }
+
+    //public class CyclicBarrier
+    // await() and reset() are modifying, the default
+    class CyclicBarrier$ {
+        @NotModified int getParties() { return 0; }
+        @NotModified int getNumberWaiting() { return 0; }
+        @NotModified boolean isBroken() { return false; }
     }
 }

@@ -46,6 +46,8 @@ public class JavaNio {
 
     //public abstract class java.nio.ByteBuffer extends java.nio.Buffer implements Comparable<ByteBuffer>
     class ByteBuffer$ {
+        // the backing array itself, not a copy
+        @NotModified byte[] array() { return null; }
         @NotModified boolean hasArray() { return false; }
         @NotModified int arrayOffset() { return 0; }
         @NotModified boolean isDirect() { return false; }
@@ -74,5 +76,19 @@ public class JavaNio {
         @Modified java.nio.ByteBuffer put(int index, @Independent @NotModified byte[] src, int offset, int length) { return null; }
         @NotModified java.nio.ByteBuffer get(int index, @Independent @Modified byte[] dst) { return null; }
         @NotModified java.nio.ByteBuffer get(int index, @Independent @Modified byte[] dst, int offset, int length) { return null; }
+    }
+
+    //public abstract class java.nio.CharBuffer extends java.nio.Buffer implements Comparable<CharBuffer>, CharSequence
+    class CharBuffer$ {
+        // the backing array itself, not a copy
+        @NotModified char[] array() { return null; }
+        @NotModified boolean hasArray() { return false; }
+        @NotModified int arrayOffset() { return 0; }
+        @NotModified boolean isDirect() { return false; }
+        @NotModified java.nio.ByteOrder order() { return null; }
+        // absolute, or relative to a position that stays
+        @NotModified char get(int index) { return 0; }
+        @NotModified char charAt(int index) { return 0; }
+        @NotModified int length() { return 0; }
     }
 }

@@ -32,7 +32,7 @@ public class JavaUtilStream {
     class BaseStream$<T, S extends BaseStream<T, S>> {
         Iterator<T> iterator() { return null; }
         Spliterator<T> spliterator() { return null; }
-        boolean isParallel() { return false; }
+        @NotModified boolean isParallel() { return false; }
         S sequential() { return null; }
         S parallel() { return null; }
         S unordered() { return null; }
@@ -59,6 +59,9 @@ public class JavaUtilStream {
         @NotNull(content = true)
         @Modified
         Function<A, R> finisher();
+
+        @NotModified
+        Set<Collector.Characteristics> characteristics();
     
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         static <T, R> java.util.stream.Collector<T, R, R> of(@NotNull java.util.function.Supplier<R> p0, @NotNull java.util.function.BiConsumer<R, T> p1, @NotNull java.util.function.BinaryOperator<R> p2, @NotNull java.util.stream.Collector.Characteristics... p3) { return null; }

@@ -1557,6 +1557,8 @@ public class JavaUtil {
     // set/clear/flip/and/or/xor/andNot modify this and stay @Modified; the queries below do not.
     @Container
     class BitSet$ {
+        // the copy has its own bits
+        @NotModified @Independent public Object clone() { return null; }
         @NotModified boolean get(int bitIndex) { return false; }
         @NotModified BitSet get(int fromIndex, int toIndex) { return null; }
         @NotModified int cardinality() { return 0; }
@@ -2162,6 +2164,8 @@ public class JavaUtil {
     //public class EnumMap<K extends Enum<K>, V> extends AbstractMap<K, V> implements Cloneable, Serializable
     @Container
     class EnumMap$<K extends Enum<K>, V> {
+        // copies the table; the copy shares the values
+        @NotModified @Independent(hc = true) public EnumMap<K, V> clone() { return null; }
         EnumMap$(/*@NotModified[O]*/ @Independent(hc = true) @NotNull Map<K, ? extends V> m) { }
     
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
@@ -2177,7 +2181,8 @@ public class JavaUtil {
 
     //public abstract class EnumSet<E extends Enum<E>> extends AbstractSet<E> implements Cloneable, Serializable
     @Container
-    class EnumSet$<E> { 
+    class EnumSet$<E extends Enum<E>> {
+        @NotModified @Independent(hc = true) public EnumSet<E> clone() { return null; }
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         static <E extends java.lang.Enum<E>> java.util.EnumSet<E> allOf(@NotNull java.lang.Class<E> p0) { return null; }
         static <E extends java.lang.Enum<E>> java.util.EnumSet<E> complementOf(@NotNull java.util.EnumSet<E> p0) { return null; }
@@ -2848,12 +2853,14 @@ public class JavaUtil {
     class ListIterator$<E> {
         // a modifying method, declared so (generated from the assumed-defaults list)
         @Modified void add(E p0) { }
-        @Modified int nextIndex() { return 0; }
         @Modified void set(E p0) { }
 
         // a query, declared so (generated from the assumed-defaults list)
         @NotModified boolean hasNext() { return false; }
         @NotModified boolean hasPrevious() { return false; }
+        // the cursor, which next() and previous() move
+        @NotModified int nextIndex() { return 0; }
+        @NotModified int previousIndex() { return 0; }
     }
 
     //public final class Locale implements Cloneable, Serializable
@@ -3830,6 +3837,8 @@ public class JavaUtil {
     //public class Properties extends Hashtable<Object, Object>
     @Container
     class Properties$ {
+        // enumerates a copy of the keys, those of the defaults included
+        @NotModified @Independent(hc = true) Enumeration<?> propertyNames() { return null; }
         @Nullable @NotModified String getProperty(/*@Independent[M] @NotModified[O]*/ @NotNull String key) { return null; }
         @NotModified
         String getProperty(/*@Independent[M] @NotModified[O]*/ @NotNull String key, @Nullable String defaultValue) { return null; }
@@ -4245,6 +4254,8 @@ public class JavaUtil {
     @Container
     @Independent(hc = true)
     class Spliterator$<T> {
+        @NotModified int characteristics() { return 0; }
+        @NotModified long estimateSize() { return 0L; }
         @NotModified boolean hasCharacteristics(int characteristics) { return false; }
         @NotModified long getExactSizeIfKnown() { return 0L; }
         @Nullable @NotModified Comparator<? super T> getComparator() { return null; }

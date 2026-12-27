@@ -56,7 +56,7 @@ public class JavaSecurity {
         int getDigestLength() { return 0; }
         //override from java.lang.Object, java.security.MessageDigestSpi
         //@Immutable(hc=true)[T] @Independent(hc=true)[H]
-        protected Object clone() { return null; }
+        @NotModified protected Object clone() { return null; }
     
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
         MessageDigest$(@NotNull java.lang.String p0) { }

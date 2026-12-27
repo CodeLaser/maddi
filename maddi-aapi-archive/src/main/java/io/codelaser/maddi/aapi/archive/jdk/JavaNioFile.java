@@ -463,4 +463,18 @@ public class JavaNioFile {
         static java.nio.file.FileSystem newFileSystem(@NotNull java.net.URI p0, @NotNull java.util.Map<java.lang.String, ?> p1) { return null; }
         static java.nio.file.FileSystem newFileSystem(@NotNull java.net.URI p0, @NotNull java.util.Map<java.lang.String, ?> p1, @Nullable java.lang.ClassLoader p2) { return null; }
     }
+
+    //public abstract class FileSystem implements Closeable
+    // close() modifies it, and so may newWatchService(): the default
+    class FileSystem$ {
+        @NotModified Path getPath(@NotNull String first, @NotNull @NotModified String... more) { return null; }
+        @NotModified Iterable<Path> getRootDirectories() { return null; }
+        @NotModified Iterable<FileStore> getFileStores() { return null; }
+        @NotModified Set<String> supportedFileAttributeViews() { return null; }
+        @NotModified PathMatcher getPathMatcher(@NotNull String syntaxAndPattern) { return null; }
+        @NotModified UserPrincipalLookupService getUserPrincipalLookupService() { return null; }
+        @NotModified String getSeparator() { return null; }
+        @NotModified boolean isOpen() { return false; }
+        @NotModified boolean isReadOnly() { return false; }
+    }
 }

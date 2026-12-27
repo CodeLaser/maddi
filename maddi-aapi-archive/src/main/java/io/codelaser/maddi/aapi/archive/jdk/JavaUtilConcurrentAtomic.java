@@ -344,4 +344,96 @@ public class JavaUtilConcurrentAtomic {
         @NotModified long getAndAccumulate(@Modified T p0, long p1, @NotNull java.util.function.LongBinaryOperator p2) { return 0; }
         @NotModified long accumulateAndGet(@Modified T p0, long p1, @NotNull java.util.function.LongBinaryOperator p2) { return 0; }
     }
+
+    //public class AtomicLongArray implements Serializable
+    // a mutable array of its own: the constructor copies its argument
+    @Container
+    @Independent
+    class AtomicLongArray$ {
+        AtomicLongArray$(@NotNull @NotModified long[] array) { }
+        @NotModified int length() { return 0; }
+        @NotModified long get(int i) { return 0L; }
+        @NotModified long getPlain(int i) { return 0L; }
+        @NotModified long getOpaque(int i) { return 0L; }
+        @NotModified long getAcquire(int i) { return 0L; }
+        @Modified void set(int i, long newValue) { }
+        @Modified void lazySet(int i, long newValue) { }
+        @Modified void setPlain(int i, long newValue) { }
+        @Modified void setOpaque(int i, long newValue) { }
+        @Modified void setRelease(int i, long newValue) { }
+        @Modified long getAndSet(int i, long newValue) { return 0L; }
+        @Modified long getAndIncrement(int i) { return 0L; }
+        @Modified long getAndDecrement(int i) { return 0L; }
+        @Modified long incrementAndGet(int i) { return 0L; }
+        @Modified long decrementAndGet(int i) { return 0L; }
+        @Modified long getAndAdd(int i, long delta) { return 0L; }
+        @Modified long addAndGet(int i, long delta) { return 0L; }
+        @Modified boolean compareAndSet(int i, long expectedValue, long newValue) { return false; }
+        @Modified boolean weakCompareAndSet(int i, long expectedValue, long newValue) { return false; }
+        @Modified boolean weakCompareAndSetPlain(int i, long expectedValue, long newValue) { return false; }
+        @Modified boolean weakCompareAndSetVolatile(int i, long expectedValue, long newValue) { return false; }
+        @Modified boolean weakCompareAndSetAcquire(int i, long expectedValue, long newValue) { return false; }
+        @Modified boolean weakCompareAndSetRelease(int i, long expectedValue, long newValue) { return false; }
+        @Modified long compareAndExchange(int i, long expectedValue, long newValue) { return 0L; }
+        @Modified long compareAndExchangeAcquire(int i, long expectedValue, long newValue) { return 0L; }
+        @Modified long compareAndExchangeRelease(int i, long expectedValue, long newValue) { return 0L; }
+        @Modified long getAndUpdate(int i, @NotNull LongUnaryOperator f) { return 0L; }
+        @Modified long updateAndGet(int i, @NotNull LongUnaryOperator f) { return 0L; }
+        @Modified long getAndAccumulate(int i, long x, @NotNull LongBinaryOperator f) { return 0L; }
+        @Modified long accumulateAndGet(int i, long x, @NotNull LongBinaryOperator f) { return 0L; }
+    }
+
+    //public class AtomicIntegerArray implements Serializable
+    // a mutable array of its own: the constructor copies its argument
+    @Container
+    @Independent
+    class AtomicIntegerArray$ {
+        AtomicIntegerArray$(@NotNull @NotModified int[] array) { }
+        @NotModified int length() { return 0; }
+        @NotModified int get(int i) { return 0; }
+        @NotModified int getPlain(int i) { return 0; }
+        @NotModified int getOpaque(int i) { return 0; }
+        @NotModified int getAcquire(int i) { return 0; }
+        @Modified void set(int i, int newValue) { }
+        @Modified void lazySet(int i, int newValue) { }
+        @Modified void setPlain(int i, int newValue) { }
+        @Modified void setOpaque(int i, int newValue) { }
+        @Modified void setRelease(int i, int newValue) { }
+        @Modified int getAndSet(int i, int newValue) { return 0; }
+        @Modified int getAndIncrement(int i) { return 0; }
+        @Modified int getAndDecrement(int i) { return 0; }
+        @Modified int incrementAndGet(int i) { return 0; }
+        @Modified int decrementAndGet(int i) { return 0; }
+        @Modified int getAndAdd(int i, int delta) { return 0; }
+        @Modified int addAndGet(int i, int delta) { return 0; }
+        @Modified boolean compareAndSet(int i, int expectedValue, int newValue) { return false; }
+        @Modified boolean weakCompareAndSet(int i, int expectedValue, int newValue) { return false; }
+        @Modified boolean weakCompareAndSetPlain(int i, int expectedValue, int newValue) { return false; }
+        @Modified boolean weakCompareAndSetVolatile(int i, int expectedValue, int newValue) { return false; }
+        @Modified boolean weakCompareAndSetAcquire(int i, int expectedValue, int newValue) { return false; }
+        @Modified boolean weakCompareAndSetRelease(int i, int expectedValue, int newValue) { return false; }
+        @Modified int compareAndExchange(int i, int expectedValue, int newValue) { return 0; }
+        @Modified int compareAndExchangeAcquire(int i, int expectedValue, int newValue) { return 0; }
+        @Modified int compareAndExchangeRelease(int i, int expectedValue, int newValue) { return 0; }
+        @Modified int getAndUpdate(int i, @NotNull IntUnaryOperator f) { return 0; }
+        @Modified int updateAndGet(int i, @NotNull IntUnaryOperator f) { return 0; }
+        @Modified int getAndAccumulate(int i, int x, @NotNull IntBinaryOperator f) { return 0; }
+        @Modified int accumulateAndGet(int i, int x, @NotNull IntBinaryOperator f) { return 0; }
+    }
+
+    //public class LongAdder extends Striped64 implements Serializable
+    @Container
+    @Independent
+    class LongAdder$ {
+        @NotModified long sum() { return 0L; }
+        @NotModified long longValue() { return 0L; }
+        @NotModified int intValue() { return 0; }
+        @NotModified float floatValue() { return 0.0F; }
+        @NotModified double doubleValue() { return 0.0; }
+        @Modified void add(long x) { }
+        @Modified void increment() { }
+        @Modified void decrement() { }
+        @Modified void reset() { }
+        @Modified long sumThenReset() { return 0L; }
+    }
 }
