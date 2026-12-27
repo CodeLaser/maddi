@@ -96,7 +96,7 @@ public final class CompileLogCapture {
         } else {
             buildLog = workDirectory.resolve(BUILD_LOG);
             List<String> command = switch (spec.kind()) {
-                case GRADLE_CAPTURE -> spec.gradleCommand(gradleInitScript(workDirectory));
+                case GRADLE_CAPTURE -> spec.gradleCommand(gradleInitScript(workDirectory), acceptPartial);
                 case MAVEN_CAPTURE -> spec.mavenCommand(acceptPartial);
                 default -> spec.command();
             };

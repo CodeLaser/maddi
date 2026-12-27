@@ -134,11 +134,16 @@ public record CaptureSpec(ConfiguredBy kind, Path root, List<String> command, Pa
         return kind.key() + ": " + what + " in " + root;
     }
 
-    /** A Gradle capture's full command: the build's own, then the init script and the flags that make it log. */
-    List<String> gradleCommand(Path initScript) {
+    /**
+     * A Gradle capture's full command: the build's own, then the init script and the flags that make it log.
+     *
+     * @param acceptPartial as for {@link #mavenCommand}; Gradle's flag is {@code --continue}
+     */
+    List<String> gradleCommand(Path initScript, boolean acceptPartial) {
         List<String> out = new ArrayList<>(command);
         out.addAll(List.of("-I", initScript.toString(), "--debug", "--no-build-cache", "--no-configuration-cache",
                 "--console=plain", "maddiCompileAll"));
+        if (acceptPartial) out.add("--continue");
         return out;
     }
 

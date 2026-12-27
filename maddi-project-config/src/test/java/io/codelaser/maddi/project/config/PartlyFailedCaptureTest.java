@@ -89,6 +89,18 @@ public class PartlyFailedCaptureTest {
         assertEquals(List.of(":app: > Task :app:compileTestJava FAILED"), result.failure().failedModules());
     }
 
+    /* the lines of Gradle 9.8 with --debug, as the Gradle capture runs it */
+    @Test
+    public void gradleTasksInADebugLog(@TempDir Path dir) throws Exception {
+        String at = "2026-12-27T08:23:29.488+0100 [LIFECYCLE] [class org.gradle.internal.buildevents.TaskExecutionLogger] ";
+        Path log = Files.write(dir.resolve("build.log"), List.of(at + "> Task :app:compileJava FAILED",
+                at + "> Task :lib:core:processResources NO-SOURCE", at + "> Task :lib:core:compileTestJava FAILED",
+                at + "> Task :app:compileTestJava FAILED", at + "> Task :compileJava FAILED"));
+        assertEquals(List.of(":app: > Task :app:compileJava FAILED",
+                ":lib:core: > Task :lib:core:compileTestJava FAILED", ":: > Task :compileJava FAILED"),
+                BuildFailure.of(1, log).failedModules());
+    }
+
     @Test
     public void aBuildThatPassedHasNoFailure(@TempDir Path dir) throws Exception {
         Path root = CompileLogCaptureTest.project(dir);

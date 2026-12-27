@@ -50,7 +50,9 @@ public record BuildFailure(int exitCode, Path buildLog, List<String> failedModul
     }
 
     private static final Pattern MAVEN = Pattern.compile("^\\[ERROR] (Failed to execute goal .*? on project ([^\\s:]+):.*)$");
-    private static final Pattern GRADLE = Pattern.compile("^> Task (:(?:[^:\\s]+:)*)[^:\\s]+ FAILED$");
+    // with --debug, as the capture runs it: "<timestamp> [LIFECYCLE] [<logger>] > Task ..."
+    private static final Pattern GRADLE = Pattern.compile(
+            "^(?:\\S+ \\[LIFECYCLE] \\[[^]]+] )?(> Task (:(?:[^:\\s]+:)*)[^:\\s]+ FAILED)$");
     // the reactor summary: a header, then a line per module, its name padded with dots
     private static final Pattern MAVEN_SUMMARY = Pattern.compile("^\\[INFO] Reactor Summary\\b.*$");
     private static final Pattern MAVEN_SKIPPED = Pattern.compile("^\\[INFO] (\\S.*?)(?: \\.+)? +SKIPPED$");
@@ -81,9 +83,9 @@ public record BuildFailure(int exitCode, Path buildLog, List<String> failedModul
                     }
                     Matcher gradle = GRADLE.matcher(line);
                     if (gradle.matches()) {
-                        String project = gradle.group(1).length() > 1
-                                ? gradle.group(1).substring(0, gradle.group(1).length() - 1) : ":";
-                        first.putIfAbsent(project, line);
+                        String path = gradle.group(2);
+                        first.putIfAbsent(path.length() > 1 ? path.substring(0, path.length() - 1) : ":",
+                                gradle.group(1));
                     }
                 });
             } catch (IOException e) {
