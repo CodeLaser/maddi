@@ -144,9 +144,13 @@ launcher; the Kotlin zip also carries `lib-k2/`, below). Publish these as **GitH
   `checkThirdPartyNotices` keeps the last in step). ⚠ The daemon's `bin/maddi-ide-daemon` must stay
   executable in the zip: `distZip`, unlike `installDist`, dropped its x bit until the distribution spec set it
   (2026-10-31). Smoke-tested from the unpacked zip over stdio: initialize, configure, analyze, explain.
+* `maddi-daemon` — the IDE daemon alone, from `maddi-ide-daemon:distZip` → `maddi-daemon-<version>.zip` (18 MB),
+  from 0.9.8, for a plugin that downloads its daemon (`DaemonInstaller` in maddi-ide-client, CodeLaser/maddi-dist#8).
+  Not the `maddi-kotlin` zip, which is five times its size. A plugin accepts a daemon of the same protocol version,
+  whatever its release; `PreviousReleaseTest` (slowTest) checks that against an earlier release.
 
 **DONE**: both runners set `applicationName` so the launcher/archive names are `maddi` / `maddi-kotlin`
-(not the module names). The build+upload is wired in `release-cli.sh <tag>` (builds the three `distZip`s and
+(not the module names). The build+upload is wired in `release-cli.sh <tag>` (builds the `distZip`s and
 `gh release create`/`upload`s the zips with their checksums).
 
 **Homebrew (since 0.9.6, 2026-10-31).** [CodeLaser/homebrew-tap](https://github.com/CodeLaser/homebrew-tap) holds
