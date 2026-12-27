@@ -44,20 +44,21 @@ public class JavaUtilStream {
 
     @Container
     interface Collector$<T, A, R> {
+        // each hands out a function, and changes nothing; what the function does to its arguments is the stream's affair
         @NotNull(content = true)
-        @Modified
+        @NotModified
         Supplier<A> supplier();
 
         @NotNull
-        @Modified
+        @NotModified
         BiConsumer<A, T> accumulator();
 
         @NotNull(content = true)
-        @Modified
+        @NotModified
         BinaryOperator<A> combiner();
 
         @NotNull(content = true)
-        @Modified
+        @NotModified
         Function<A, R> finisher();
 
         @NotModified
