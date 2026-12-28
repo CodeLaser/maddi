@@ -32,7 +32,8 @@ A contract on library methods.
 
 |{ignoreModifications}
 |contract
-|Implicit on parameters of function type (<<function-types>>), in the annotated APIs only.
+|Implicit on parameters of function type (<<function-types>>), in source code and in the annotated APIs;
+`NOFUNCTIONPARAMETERIGNORED` restricts that to the annotated APIs.
 The separation check of <<confinement-guard>> reports the warning `ignore-modifications-not-confined`; it does not
 lower the immutability verdict.
 
@@ -206,8 +207,8 @@ concern an example are marked as such in the test.
 === Immutability
 
 * An abstract method of a source type is computed from its implementations. When the analysed code has none, the
-analyzer follows <<abstract-methods>> and takes the method to be {modified}, with its parameters of a mutable type, as
-outside code may still implement it (CodeLaser/maddi-mod#168): `Counters` in <<accessible-hidden-content>> is
+analyzer follows <<abstract-methods>> and takes the method to be {modified}, with its parameters of a mutable type
+other than a function type, as outside code may still implement it (CodeLaser/maddi-mod#168): `Counters` in <<accessible-hidden-content>> is
 {finalFields}, as the text concludes.
 It does not when no implementation can be added: the type is effectively private, declared in a method body, or
 sealed without a `non-sealed` subtype.
@@ -215,15 +216,14 @@ Annotation members, bodiless re-declarations of `equals`, `hashCode`, `toString`
 elements keep their contract.
 In a closed world, where the analysed code is the whole program, such a method never runs, and it is computed {nm}.
 The switch is the one of ownership's closed world; `NOIMPLLESSMODIFIED` turns the rule off.
+The independence of a method without implementations follows from its return type (CodeLaser/maddi-mod#326):
+`List<String> list()` is `@Dependent`, `T get()` is {independentHC}. `NOIMPLLESSBYTYPE` makes it {independent} always.
 * `SetBasedContainer4` in <<immutability>> is computed {finalFields}: rule 2 is decided on the declared type of the
 public field, `Set`, and not on the immutable object that `Set.copyOf` puts there.
-* The convention that a parameter of function type is {ignoreModifications} (<<function-types>>) is applied in the
-annotated APIs only. In source code, the `consumer` parameter of `visit` and of the generic `forEach` is computed
-{modified}.
-As a consequence `NonEmptyImmutableList`, `One`, `OneWithOne` and `ImmutableOne` are not computed {container},
-and `OneWithOne.visit` and the generic `forEach` are computed {modified}.
-Written out on a method with a body, the annotation is honoured.
-Written out on a method without a body in source code, it is not: the parameter is computed {modified}.
+* `OneWithOne.visit` in <<immutability>> and the generic `forEach` in <<hidden-content>> are computed {modified},
+where the text has {nm}.
+The `consumer` parameter of `ImmutableOne.visit` and of `forEach` is computed {independent}, where the text has
+{independentHC}.
 * A method that hands a function on to the `forEach` of a field, `list.forEach(consumer)`, leaves the field modified
 in its hidden content, and the type stops at {finalFields}: rule 1 is decided on the deep verdict, where
 <<accessible-hidden-content>> holds that a type is not responsible for modifications to its hidden content.

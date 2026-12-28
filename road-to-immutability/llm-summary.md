@@ -142,12 +142,15 @@ Rules (each level requires the previous):
   function gets the modification (`PassedFunction`).
 - **An abstract method of a source type that NO analysed class implements depends on the world**
   (CodeLaser/maddi-mod#168). Open world, the default: `@Modified`, as the book's "abstract methods are `@Modified`
-  unless annotated" has it, and so is each of its parameters of a non-immutable type (the reachability pass seeds
+  unless annotated" has it, and so is each of its parameters of a non-immutable type, function types excepted (the reachability pass seeds
   them; `Configuration.implLessModified`, opt-out `NOIMPLLESSMODIFIED`). Not when no implementation can be added
   (an effectively private type, one declared in a method body, a sealed hierarchy without a non-sealed member), nor
   for annotation members, bodiless re-declarations of `equals`/`hashCode`/`toString`/`compareTo`, or an element
   carrying a maddi annotation. Closed world (`ownershipClosedWorld`, one switch for both): `@NotModified`, the method
   never runs. So the book's `Counters` (045) is `@FinalFields` (`TestBook045Linking`).
+  Its INDEPENDENCE follows from its return type (CodeLaser/maddi-mod#326, gate `NOIMPLLESSBYTYPE`), as for a library
+  method: `List<String> list()` is `@Dependent`, `T get()` is `@Independent(hc=true)`; until 2026-12-28 it was
+  `@Independent` always.
 - **Level 2 vs 3 (hidden content)**: `@Immutable` (hc-free, level 3) additionally requires that every
   instance field's type is itself deeply immutable (level 3) -- INHERITED instance fields included, of source
   and jar superclasses alike (a superclass's own hc verdict is not consulted: `Record`/`Enum` are hc because
@@ -470,13 +473,16 @@ immutability verdicts are derived.
   (`System.setOut`) — never contracted on an instance method like `logger.info`, nor on `java.util.logging`.
   The book follows since 2026-11-24: its logger examples of an escape (`setLevel`, `addAppender`) left 050; the
   examples there are a stream and `System.setOut`.
-- **No `java.util.function` special case in the source analysis.** The implicit `@IgnoreModifications` on
-  functional-interface parameters is a SHALLOW default (`ShallowMethodAnalyzer.computeParameterIgnoreModifications`,
-  `FunctionTypes.isLibraryFunctionType`: `java.util.function`, `Runnable`, Kotlin's function types, plus an interface
-  with ONE abstract method that is annotated `@FunctionalInterface` or extends a standard one -- NOT any SAM type:
-  `Iterable`, `Comparable`, `Executor` stay out); source lambdas are handled by link lifting (§The link system).
-  The book (080, anchor `function-types`) defines *function type* this way and states the convention for EVERY method,
-  with or without a body (Bart, 2026-11-24); that the analyzer applies it to library methods only is a deviation (109).
+- **A parameter of function type is implicitly `@IgnoreModifications`, on library AND source methods**, with or
+  without a body, unless annotated `@Modified` (080, anchor `function-types`; on source since 2026-12-28,
+  CodeLaser/maddi-mod#160, gate `NOFUNCTIONPARAMETERIGNORED`). Library methods get it from
+  `ShallowMethodAnalyzer.computeParameterIgnoreModifications`, source methods from `ShadowModificationPass`. *Function
+  type* is `FunctionTypes.isLibraryFunctionType`: `java.util.function`, `Runnable`, Kotlin's function types, plus an
+  interface with ONE abstract method that is annotated `@FunctionalInterface` or extends a standard one -- NOT any SAM
+  type: `Iterable`, `Comparable`, `Executor` stay out. Only the function itself is disclaimed. What it does to its
+  ARGUMENT still counts: against the caller that supplies the function when the argument is a parameter of the method,
+  on the spot otherwise (`f.accept(this.list)`, a captured function). Source lambdas are handled by link lifting
+  (§The link system).
 - **There are no "transparent types"** (the term left the book on 2026-11-24): accessible vs hidden goes by the
   DECLARED type, never by whether the type's methods are actually called. Book 050's `OddPair` is `@FinalFields
   @Container` (dependent constructor and getters), not `@ImmutableContainer(hc=true)`; replacing a concrete type by
@@ -508,7 +514,4 @@ appendix A annotation overview. (090/100 exist on disk but are excluded: pre-sv 
 - CodeLaser/maddi-mod#159: container elements of a concrete type, accessible or hidden for the holder (see §Core
   vocabulary); with it the `copyOf` shapes, the receiver gap of the fixpoint engine's structural verdict, and whether
   a modification of hidden content only (`list.forEach(consumer)` on a field) should count against rule 1.
-- CodeLaser/maddi-mod#160: the function-type convention (implicit `@IgnoreModifications`) in source code.
-- CodeLaser/maddi-mod#161: an explicit `@IgnoreModifications` on a parameter of a bodiless source method is read
-  as `@Modified`.
 - Book 080 `Leaf`/`Bag`/`reset` still disagree until #159 is decided (045 `Counters` agrees since #168).
