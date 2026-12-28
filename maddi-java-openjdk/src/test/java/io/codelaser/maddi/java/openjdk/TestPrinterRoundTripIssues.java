@@ -197,6 +197,116 @@ public class TestPrinterRoundTripIssues extends CommonTest {
         assertFalse(out.contains("java.lang.String"), "nothing hides String: " + out);
     }
 
+    /** mybatis' Delete: the annotations of a type stand outside its body, where its nested types have no short name. */
+    @DisplayName("a nested type in an annotation of its own enclosing type is printed with the enclosing type")
+    @Test
+    public void nestedTypeInAnnotationOfEnclosingType() {
+        TypeInfo ti = scan("a.b.Delete", """
+                package a.b;
+                import java.lang.annotation.Repeatable;
+                @Repeatable(Delete.List.class)
+                public @interface Delete {
+                    String value();
+                    @interface List { Delete[] value(); }
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("@Repeatable(Delete.List.class)"), out);
+        assertTrue(out.contains(" List {"), out);
+    }
+
+    /** mybatis' JBoss6VFS extends VFS, and declares its own nested type VFS. */
+    @DisplayName("a type of the same package hidden by a nested type keeps its full name")
+    @Test
+    public void samePackageTypeHiddenByNestedType() {
+        TypeInfo ti = scan(false, "a.b.VFS", """
+                package a.b;
+                public abstract class VFS {
+                    protected static int invoke(int i) { return i; }
+                }
+                """, "a.b.Sub", """
+                package a.b;
+                public class Sub extends VFS {
+                    static class VFS { }
+                    VFS own;
+                    static class File { int call() { return invoke(3); } }
+                }
+                """).get("a.b.Sub");
+        String out = print(ti);
+        assertTrue(out.contains("a.b.VFS.invoke(3)"), out);
+        assertTrue(out.contains("extends a.b.VFS") || out.contains("extends VFS"), out);
+        assertTrue(out.contains("Sub.VFS own;"), out);
+    }
+
+    /** commons-lang's TypeUtilsTest: the superclass is an inner class, and the constructor is given its outer instance. */
+    @DisplayName("outer.super() keeps its outer instance")
+    @Test
+    public void qualifiedSuperCall() {
+        TypeInfo ti = scan("a.b.Q", """
+                package a.b;
+                class Q {
+                    static class Outer { class Inner { Inner(int i) { } } }
+                    static class Sub extends Outer.Inner {
+                        Sub(Outer outer) { outer.super(3); }
+                    }
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("outer.super(3);"), out);
+    }
+
+    /** commons-lang's ClassUtilsShortClassNameTest: an anonymous class has no name to print. */
+    @DisplayName("a type nested in an anonymous class is printed without the anonymous class")
+    @Test
+    public void typeNestedInAnonymousClass() {
+        TypeInfo ti = scan("a.b.A", """
+                package a.b;
+                class A {
+                    Object o = new Object() {
+                        class Inner { class Deep { } }
+                        Class<?> c = Inner.Deep.class;
+                    };
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("Inner.Deep.class"), out);
+        assertFalse(out.contains("$"), out);
+    }
+
+    @DisplayName("a type nested in a local class is printed from the local class")
+    @Test
+    public void typeNestedInLocalClass() {
+        TypeInfo ti = scan("a.b.L", """
+                package a.b;
+                class L {
+                    Object m() {
+                        class Local { class Inner { class Deep { } } }
+                        return Local.Inner.Deep.class;
+                    }
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("return Local.Inner.Deep.class"), out);
+    }
+
+    /** commons-lang's TypeUtilsTest: Outer<String>.InnerU<Integer>, named outside Outer. */
+    @DisplayName("an inner type of a parameterized type keeps the type arguments of its outer type")
+    @Test
+    public void innerTypeOfParameterizedType() {
+        TypeInfo ti = scan("a.b.G", """
+                package a.b;
+                class G {
+                    static class Outer<T> {
+                        class InnerU<U> { }
+                        InnerU<Integer> inside;
+                    }
+                    Outer<String>.InnerU<Integer> member;
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("Outer<String>.InnerU<Integer> member"), out);
+    }
+
     @DisplayName("a nested type of java.lang, written in full, keeps its outer type")
     @Test
     public void nestedTypeOfJavaLang() {

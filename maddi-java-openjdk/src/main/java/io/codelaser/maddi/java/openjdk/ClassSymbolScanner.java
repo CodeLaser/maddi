@@ -2176,8 +2176,12 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
         }
         if (type instanceof JCTree.JCTypeApply apply) {
             ParameterizedType base = convertTree(apply.getType(), dsb);
-            List<ParameterizedType> parameters = apply.getTypeArguments().stream()
-                    .map(ta -> convertTree(ta, dsb)).toList();
+            List<ParameterizedType> parameters = new ArrayList<>();
+            // Outer<String>.Inner<Integer>: the outer type's arguments come first, as in outerArguments
+            if (apply.clazz instanceof JCTree.JCFieldAccess && apply.type instanceof Type.ClassType ct) {
+                parameters.addAll(outerArguments(ct, new HashSet<>()));
+            }
+            apply.getTypeArguments().forEach(ta -> parameters.add(convertTree(ta, dsb)));
             ParameterizedType applied = runtime.newParameterizedType(base.typeInfo(), parameters);
             /*
              ⛔ CARRY THE BASE'S ANNOTATIONS. javac binds a type-use annotation to the BASE identifier, so

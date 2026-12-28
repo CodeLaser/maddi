@@ -220,8 +220,11 @@ public record TypePrinterImpl(TypeInfo typeInfo, boolean formatter2) implements 
         // with the import computer's qualification, as the members are: it knows the types it did not import, and a
         // class literal written qualified, '@Restricted(org.kohsuke.accmod.restrictions.NoExternalUse.class)', must
         // stay qualified (GitHub #169). Not insideType: the type's own members are not in scope in its annotations.
+        // On a level of its own, for the same reason: importData's level holds the nested types that may be written by
+        // their short name inside the body, and '@Repeatable(List.class) @interface Delete' does not know Delete.List.
+        Qualification onDeclaration = new QualificationImpl(importData.insideType());
         Stream<OutputBuilder> annotationStream = doTypeDeclaration
-                ? allAnnots.map(ae -> ae.print(importData.insideType()))
+                ? allAnnots.map(ae -> ae.print(onDeclaration))
                 : Stream.of();
 
         return outputBuilder.add(Stream.concat(annotationStream, Stream.of(afterAnnotations))
