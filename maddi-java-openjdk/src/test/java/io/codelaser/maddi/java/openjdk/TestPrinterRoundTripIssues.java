@@ -237,4 +237,21 @@ public class TestPrinterRoundTripIssues extends CommonTest {
         assertTrue(out.contains("extends a.b.VFS") || out.contains("extends VFS"), out);
         assertTrue(out.contains("Sub.VFS own;"), out);
     }
+
+    /** commons-lang's TypeUtilsTest: the superclass is an inner class, and the constructor is given its outer instance. */
+    @DisplayName("outer.super() keeps its outer instance")
+    @Test
+    public void qualifiedSuperCall() {
+        TypeInfo ti = scan("a.b.Q", """
+                package a.b;
+                class Q {
+                    static class Outer { class Inner { Inner(int i) { } } }
+                    static class Sub extends Outer.Inner {
+                        Sub(Outer outer) { outer.super(3); }
+                    }
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("outer.super(3);"), out);
+    }
 }

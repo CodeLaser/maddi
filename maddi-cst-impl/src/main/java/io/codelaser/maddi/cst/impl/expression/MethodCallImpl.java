@@ -288,6 +288,8 @@ public class MethodCallImpl extends ExpressionImpl implements MethodCall {
         boolean start = false;
         GuideImpl.GuideGenerator gg = null;
 
+        // 'outer.super(3)', in a class whose superclass is an inner class, is a call to that class' constructor
+        String simpleName = methodInfo.isConstructor() ? "super" : methodInfo.name();
         String methodName;
         if (!typeArguments.isEmpty()) {
             // TODO this is a hack; type arguments interfere with the QualifiedNameImpl implementation
@@ -296,9 +298,9 @@ public class MethodCallImpl extends ExpressionImpl implements MethodCall {
                     .map(pt -> pt.print(qualification, false, DiamondEnum.SHOW_ALL))
                     .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_ANGLE_BRACKET,
                             SymbolEnum.RIGHT_ANGLE_BRACKET, GuideImpl.defaultGuideGenerator()))).toString();
-            methodName = ta + methodInfo.name(); // `Collections.<T>emptyList()` (#49)
+            methodName = ta + simpleName; // `Collections.<T>emptyList()` (#49)
         } else {
-            methodName = methodInfo.name();
+            methodName = simpleName;
         }
 
         // Java requires a qualifier for explicit type arguments ('X.<T>empty()', 'this.<T>two(x)': '<T> two(x)' is a
