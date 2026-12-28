@@ -21,6 +21,7 @@ import java.util.Arrays;
 
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
+import io.codelaser.maddi.cst.impl.expression.util.Repeatable;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 import io.codelaser.maddi.util.IntUtil;
 
@@ -40,7 +41,7 @@ public class EvalInequality {
     }
 
     public Expression greater(Expression lhs, Expression rhs, boolean allowEquals) {
-        if (!allowEquals && lhs.equals(rhs)) return runtime.constantFalse(); // also for NaN, whose terms do not cancel
+        if (!allowEquals && Repeatable.sameValue(lhs, rhs)) return runtime.constantFalse(); // also for NaN, whose terms do not cancel
         Expression sum = runtime.sum(lhs, negateExactly(rhs));
         return compute(sum, allowEquals);
     }

@@ -102,6 +102,10 @@ public class QualificationImpl implements Qualification {
         for (QualificationImpl level = this; level != null; level = level.parent) {
             if (level.inheritedIntoScope.contains(typeInfo)) return TypeNameImpl.Required.SIMPLE;
         }
+        TypeNameImpl.Required ofPrimary = typeInfo.isPrimaryType() ? null
+                : top.typesNotImported.get(typeInfo.primaryType());
+        // java.lang.Thread.State, also when State itself is not imported, as it is written in full
+        if (ofPrimary == TypeNameImpl.Required.FQN_ALSO_JAVA_LANG) return ofPrimary;
         TypeNameImpl.Required r = top.typesNotImported.get(typeInfo);
         if (r != null) {
             return r;
@@ -110,9 +114,6 @@ public class QualificationImpl implements Qualification {
         // type. When the primary type was not imported because its name is taken (by the unit's own 'Try', or by
         // another import), 'Try.Data' would resolve against the wrong 'Try': fully qualified instead
         // (CodeLaser/maddi#114)
-        TypeNameImpl.Required ofPrimary = typeInfo.isPrimaryType() ? null
-                : top.typesNotImported.get(typeInfo.primaryType());
-        if (ofPrimary == TypeNameImpl.Required.FQN_ALSO_JAVA_LANG) return ofPrimary; // java.lang.Thread.State
         if (!typeInfo.isPrimaryType()
             && (typeNameRequired == TypeNameImpl.Required.QUALIFIED_FROM_PRIMARY_TYPE
                 || typeNameRequired == TypeNameImpl.Required.QUALIFIED_FROM_PRIMARY_TYPE_FOLLOW_EXISTING)

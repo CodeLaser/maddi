@@ -23,6 +23,7 @@ import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.variable.Variable;
 import io.codelaser.maddi.cst.impl.expression.util.LhsRhs;
+import io.codelaser.maddi.cst.impl.expression.util.Repeatable;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalInlineConditional {
@@ -48,16 +49,19 @@ public class EvalInlineConditional {
         Expression edgeCase = edgeCases(runtime, condition, ifTrue, ifFalse);
         if (edgeCase != null) return edgeCase;
 
+        // x ? (x ? a : b) : c is about one value of x
+        boolean sameCondition = Repeatable.sameValueTwice(condition);
+
         // NOTE that x, !x cannot always be detected by the presence of Negation (see GreaterThanZero,
         // x>=10 and x<=9 for integer x
         InlineConditional ifTrueCv;
         if ((ifTrueCv = ifTrue.asInstanceOf(InlineConditional.class)) != null) {
             // x ? (x? a: b): c === x ? a : c
-            if (ifTrueCv.condition().equals(condition)) {
+            if (sameCondition && ifTrueCv.condition().equals(condition)) {
                 return eval(condition, ifTrueCv.ifTrue(), ifFalse, myself, modifying);
             }
             // x ? (!x ? a: b): c === x ? b : c
-            if (ifTrueCv.condition().equals(runtime.negate(condition))) {
+            if (sameCondition && ifTrueCv.condition().equals(runtime.negate(condition))) {
                 return eval(condition, ifTrueCv.ifFalse(), ifFalse, myself, modifying);
             }
             // x ? (y ? a: b): b --> x && y ? a : b
@@ -77,11 +81,11 @@ public class EvalInlineConditional {
         InlineConditional ifFalseCv;
         if ((ifFalseCv = ifFalse.asInstanceOf(InlineConditional.class)) != null) {
             // x ? a: (x ? b:c) === x?a:c
-            if (ifFalseCv.condition().equals(condition)) {
+            if (sameCondition && ifFalseCv.condition().equals(condition)) {
                 return eval(condition, ifTrue, ifFalseCv.ifFalse(), myself, modifying);
             }
             // x ? a: (!x ? b:c) === x?a:b
-            if (ifFalseCv.condition().equals(runtime.negate(condition))) {
+            if (sameCondition && ifFalseCv.condition().equals(runtime.negate(condition))) {
                 return eval(condition, ifTrue, ifFalseCv.ifTrue(), myself, modifying);
             }
             // x ? a: (y ? a: b) --> x || y ? a: b
@@ -96,7 +100,7 @@ public class EvalInlineConditional {
                         ifTrue, ifFalseCv.ifTrue(), myself, modifying);
             }
             // 4==i ? a : 3==i ? b : c --> 3==i first, then 4==i
-            if (hiddenSwitch(condition, ifFalseCv.condition()) && condition.compareTo(ifFalseCv.condition()) > 0) {
+            if (sameCondition && hiddenSwitch(condition, ifFalseCv.condition()) && condition.compareTo(ifFalseCv.condition()) > 0) {
                 if (!modifying) {
                     // swap
                     Expression result = eval(condition, ifTrue, ifFalseCv.ifFalse(), myself, modifying);
@@ -123,7 +127,7 @@ public class EvalInlineConditional {
         // x ? x||y : z   -->   x ? true : z   --> x||z
         // x ? !x||y : z  -->   x ? y : z
         Or or1;
-        if ((or1 = ifTrue.asInstanceOf(Or.class)) != null) {
+        if (sameCondition && (or1 = ifTrue.asInstanceOf(Or.class)) != null) {
             if (or1.expressions().contains(condition)) {
                 return runtime.or(condition, ifFalse);
             }
@@ -137,7 +141,7 @@ public class EvalInlineConditional {
         // x ? y : x||z --> x ? y: z
         // x ? y : !x||z --> x ? y: true --> !x || y
         Or or2;
-        if ((or2 = ifFalse.asInstanceOf(Or.class)) != null) {
+        if (sameCondition && (or2 = ifFalse.asInstanceOf(Or.class)) != null) {
             if (or2.expressions().contains(condition)) {
                 Expression newOr = runtime.or(or2.expressions().stream()
                         .filter(e -> !e.equals(condition)).toList());
@@ -151,7 +155,7 @@ public class EvalInlineConditional {
         // x ? x&&y : z --> x ? y : z
         // x ? !x&&y : z --> x ? false : z --> !x && z
         And and2;
-        if ((and2 = ifTrue.asInstanceOf(And.class)) != null) {
+        if (sameCondition && (and2 = ifTrue.asInstanceOf(And.class)) != null) {
             if (and2.expressions().contains(condition)) {
                 Expression newAnd = runtime.and(
                         and2.expressions().stream().filter(e -> !e.equals(condition)).toArray(Expression[]::new));
@@ -165,7 +169,7 @@ public class EvalInlineConditional {
         // x ? y : !x&&z => x ? y : z
         // x ? y : x&&z --> x ? y : false --> x && y
         And and3;
-        if ((and3 = ifFalse.asInstanceOf(And.class)) != null) {
+        if (sameCondition && (and3 = ifFalse.asInstanceOf(And.class)) != null) {
             if (and3.expressions().contains(condition)) {
                 return runtime.and(condition, ifTrue);
             }
@@ -179,7 +183,7 @@ public class EvalInlineConditional {
 
         // myself == x ? x : y --> y
         Equals equals;
-        if ((equals = condition.asInstanceOf(Equals.class)) != null && myself != null) {
+        if (sameCondition && (equals = condition.asInstanceOf(Equals.class)) != null && myself != null) {
             VariableExpression vel;
             VariableExpression ver;
             if ((vel = equals.lhs().asInstanceOf(VariableExpression.class)) != null
@@ -215,7 +219,7 @@ public class EvalInlineConditional {
     }
 
     private static Expression removeCommonClauses(Runtime runtime, Expression condition, And and) {
-        Expression[] filtered = and.expressions().stream().filter(e -> !inExpression(e, condition)).toArray(Expression[]::new);
+        Expression[] filtered = and.expressions().stream().filter(e -> !inExpression(e, condition) || !Repeatable.sameValueTwice(e)).toArray(Expression[]::new);
         if (filtered.length == and.expressions().size()) return and;
         return runtime.and(filtered);
     }
@@ -287,7 +291,7 @@ public class EvalInlineConditional {
         // x ? a : a == a
         if (ifTrue.equals(ifFalse)) return ifTrue;
         // a ? a : !a == a == !a ? !a : a
-        if (condition.equals(ifTrue) && condition.equals(runtime.negate(ifFalse))) {
+        if (Repeatable.sameValue(condition, ifTrue) && condition.equals(runtime.negate(ifFalse))) {
             return runtime.constantTrue();
         }
         // !a ? a : !a == !a == a ? !a : a --> will not happen, as we've already swapped
@@ -316,6 +320,8 @@ public class EvalInlineConditional {
         if (ifTrue.equals(ifFalse)) {// && evaluationContext.getProperty(condition, VariableProperty.MODIFIED) == Level.FALSE) {
             return ifTrue;
         }
+
+        if (!Repeatable.sameValueTwice(condition)) return null;
 
         LhsRhs eq = LhsRhs.equalsMethodCall(condition);
         // a.equals(b) ? a : b ---> b

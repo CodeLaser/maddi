@@ -28,6 +28,7 @@ import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.impl.expression.SumImpl;
 import io.codelaser.maddi.cst.impl.expression.util.NumericWidth;
+import io.codelaser.maddi.cst.impl.expression.util.Repeatable;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalSum {
@@ -45,7 +46,7 @@ public class EvalSum {
         if (EvalBudget.tickNested()) {
             return new SumImpl(runtime, l, r);
         }
-        if (l.equals(r))
+        if (Repeatable.sameValue(l, r))
             return runtime.product(runtime.newInt(2), l);
 
         Double ln = l.numericValue();
@@ -58,7 +59,8 @@ public class EvalSum {
         if (rn != null && rn == 0.0) return l;
 
         if ((l instanceof Negation nl && nl.expression().equals(r) ||
-             r instanceof Negation nr && nr.expression().equals(l)) && !WrappingArithmetic.mayBeNaN(l)) {
+             r instanceof Negation nr && nr.expression().equals(l))
+            && !WrappingArithmetic.mayBeNaN(l) && Repeatable.sameValueTwice(l)) {
             return runtime.intZero();
         }
 
@@ -159,7 +161,7 @@ public class EvalSum {
                 boolean cancel = f1.factor == -f2.factor;
                 // x - x is NaN when x is NaN: keep both terms (maddi#272); 0*x is only there because of that
                 boolean keep = (cancel || f1.factor == 0 || f2.factor == 0) && WrappingArithmetic.mayBeNaN(f1.term);
-                if (f1.term.equals(f2.term) && !keep) {
+                if (!keep && Repeatable.sameValue(f1.term, f2.term)) {
                     if (cancel) {
                         result.set(latestIndex, runtime.intZero());
                     } else {
