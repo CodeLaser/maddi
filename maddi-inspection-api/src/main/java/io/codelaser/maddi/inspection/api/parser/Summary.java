@@ -43,9 +43,10 @@ public interface Summary {
     /**
      * A re-parse only: the types the caller asked to rewire ({@code InvalidationState.REWIRE}) that were parsed again
      * instead, because they rely on a declaration that changed, and the types that had to be parsed with them: those of
-     * the same file, or of the whole source set where javac cannot be given single files. javac may resolve a name in them differently now, which
-     * a rewired copy would not show. They are new objects without analysis data, so an analysis that starts from the
-     * changed types must start from these too, and must not copy their earlier results onto them.
+     * the same file, or of the whole source set where javac cannot be given single files. javac may resolve a name in
+     * them differently now, which a rewired copy would not show. They are new objects without analysis data, so an
+     * analysis that starts from the changed types must start from these too, and must not copy their earlier results
+     * onto them.
      *
      * @return the types as the objects of the generation before the re-parse; empty when every type was rewired
      */
@@ -58,6 +59,12 @@ public interface Summary {
     Set<String> declarationsChanged();
 
     void addDependentsParsedAgain(Set<String> declarationsChanged, Set<TypeInfo> dependents);
+
+    /**
+     * Drop the types and the messages of these files: a re-parse is about to parse them once more, and what an earlier
+     * round said about them does not count.
+     */
+    void forget(SourceSet sourceSet, Set<URI> files);
 
     boolean haveErrors();
 

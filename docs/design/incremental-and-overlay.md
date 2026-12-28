@@ -277,7 +277,8 @@ What the reparse has to do differently, whichever of the three is chosen:
    adds when in doubt and counts a type it cannot walk as affected.
    *Since 2026-12-28:* there is no exception and no second call. `reparse` parses the affected `REWIRE` types again
    itself, after the changed files and before the rewire (`parseAffectedDependentsAgain`), in rounds: a type parsed
-   again can have changed declarations of its own. Everything else is rewired once, at the end, and one `Summary` holds
+   again can have changed declarations of its own. A file of an earlier round, a changed one included, is parsed once more
+   when it relies on such a declaration: it was scanned against the dependent's old object. Everything else is rewired once, at the end, and one `Summary` holds
    the diagnostics of all rounds. `Summary.dependentsParsedAgain()` names the types: a consumer must seed its analysis
    with them and must not copy their earlier results. `DeclarationsChangedException` was removed because a caller had to
    catch it and start over: jfocus did so by parsing every dependent again and lost the diagnostics of a new file, the

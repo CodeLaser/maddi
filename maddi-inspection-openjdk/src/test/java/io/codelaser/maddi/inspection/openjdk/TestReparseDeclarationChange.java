@@ -159,6 +159,94 @@ public class TestReparseDeclarationChange {
         assertAsCold(inspector, after, set);
     }
 
+    private static final String ROOT = "package a;\npublic class Root {\n    public static class Inner {\n"
+                                       + "        public int id() { return 1; }\n    }\n}\n";
+    private static final String MID = "package a;\npublic class Mid extends Root {\n}\n";
+    // Mid.Inner is no longer Root.Inner
+    private static final String MID_WITH_INNER = "package a;\npublic class Mid extends Root {\n"
+                                                 + "    public static class Inner {\n"
+                                                 + "        public int id() { return 2; }\n    }\n}\n";
+    private static final String HOLDER = "package a;\npublic class Holder {\n    private Mid mid;\n"
+                                         + "    public int take(Mid.Inner inner) { return inner.id(); }\n}\n";
+
+    /*
+     Go is changed too, and scanned in the first round, when Holder still has its old object with take(Root.Inner).
+     Holder is parsed again after it, and has take(Mid.Inner): Go must be parsed once more, or it refers to a method
+     that is gone.
+     */
+    @DisplayName("a changed file calls a dependent whose signature changes: it is parsed again after the dependent")
+    @Test
+    public void changedFileCallsDependentParsedAgain() throws IOException {
+        String go = "package a;\npublic class Go {\n    public int go(Holder holder) { return 1; }\n}\n";
+        SourceSet set = sources(Map.of("a/Root", ROOT, "a/Mid", MID, "a/Holder", HOLDER, "a/Go", go));
+        JavaInspector inspector = inspector(set);
+        parse(inspector);
+        write("a/Mid", MID_WITH_INNER);
+        write("a/Go", go.replace("return 1;", "return holder.take(new Mid.Inner());"));
+        Summary summary = reparse(inspector, Map.of("a.Mid", INVALID, "a.Go", INVALID, "a.Holder", REWIRE), true);
+        assertEquals(List.of("a.Holder.take(a.Mid.Inner)"), calls(summary.parseResult(), "a.Go"));
+        assertEquals(Set.of("a.Holder"), names(summary.dependentsParsedAgain()), "Go is no dependent, it changed");
+        assertAsCold(inspector, summary.parseResult(), set);
+    }
+
+    @DisplayName("the changed type itself calls such a dependent; every file of the set is INVALID but the dependent's")
+    @Test
+    public void changedTypeCallsDependentParsedAgain() throws IOException {
+        SourceSet set = sources(Map.of("a/Root", ROOT, "a/Mid", MID, "a/Holder", HOLDER));
+        JavaInspector inspector = inspector(set);
+        parse(inspector);
+        write("a/Mid", MID_WITH_INNER.replace("    }\n}\n",
+                "    }\n    int call(Holder holder) { return holder.take(new Inner()); }\n}\n"));
+        ParseResult after = reparse(inspector, Map.of("a.Mid", INVALID, "a.Root", INVALID, "a.Holder", REWIRE), true)
+                .parseResult();
+        assertEquals(List.of("a.Holder.take(a.Mid.Inner)"), calls(after, "a.Mid"));
+        assertAsCold(inspector, after, set);
+    }
+
+    @DisplayName("the same over three source sets: all of the first and the last scanned at first, then the middle, then the last")
+    @Test
+    public void changedSetCallsDependentInAnotherSet() throws IOException {
+        SourceSet main = standIn("main", List.of(), Map.of("a/Root", ROOT, "a/Mid", MID));
+        SourceSet middle = standIn("middle", List.of(main), Map.of("b/Holder",
+                HOLDER.replace("package a;", "package b;\nimport a.Mid;")));
+        String go = "package c;\npublic class Go {\n    public int go(b.Holder holder) { return 1; }\n}\n";
+        String other = "package c;\npublic class Other {\n    public int other(Go go) { return go.go(null); }\n}\n";
+        SourceSet last = standIn("last", List.of(middle, main), Map.of("c/Go", go, "c/Other", other));
+        JavaInspector inspector = inspector(main, middle, last);
+        parse(inspector);
+        write("main", "a/Mid", MID_WITH_INNER);
+        write("last", "c/Go", go.replace("return 1;", "return holder.take(new a.Mid.Inner());"));
+        write("last", "c/Other", other.replace("null", "new b.Holder()"));
+        ParseResult after = reparse(inspector, Map.of("a.Root", INVALID, "a.Mid", INVALID, "b.Holder", REWIRE,
+                "c.Go", INVALID, "c.Other", INVALID), true).parseResult();
+        assertEquals(List.of("b.Holder.take(a.Mid.Inner)"), calls(after, "c.Go"));
+        assertAsCold(inspector, after, main, middle, last);
+    }
+
+    // no class files: the source directory stands in for them
+    private SourceSet standIn(String name, List<SourceSet> dependencies, Map<String, String> files) throws IOException {
+        for (Map.Entry<String, String> e : files.entrySet()) write(name, e.getKey(), e.getValue());
+        Path src = root.resolve(name);
+        return new SourceSetImpl.Builder().setName(name).setSourceDirectories(List.of(src)).setUri(src.toUri())
+                .setDependencies(dependencies).build();
+    }
+
+    @DisplayName("an error in a changed file that is parsed twice is reported once")
+    @Test
+    public void diagnosticsOfAFileParsedTwice() throws IOException {
+        String go = "package a;\npublic class Go {\n    public int go(Holder holder) { return 1; }\n}\n";
+        SourceSet set = sources(Map.of("a/Root", ROOT, "a/Mid", MID, "a/Holder", HOLDER, "a/Go", go));
+        JavaInspector inspector = inspector(set);
+        parse(inspector);
+        write("a/Mid", MID_WITH_INNER);
+        write("a/Go", go.replace("return 1;", "return holder.take(new Mid.Inner());")
+                .replace("public class Go {", "public class Go {\n    int n = \"not an int\";"));
+        Summary summary = reparse(inspector, Map.of("a.Mid", INVALID, "a.Go", INVALID, "a.Holder", REWIRE), false);
+        assertEquals(1, summary.parseWarnings().stream()
+                .filter(w -> w.uri() != null && w.uri().toString().endsWith("a/Go.java")).count(),
+                "reported: " + summary.parseWarnings());
+    }
+
     @DisplayName("two source sets, the caller in the second; a new file in the first refers to the live types")
     @Test
     public void twoSourceSetsAndANewFile() throws IOException {

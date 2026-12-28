@@ -17,6 +17,7 @@
 
 package io.codelaser.maddi.inspection.resource;
 
+import java.net.URI;
 import java.util.*;
 
 import io.codelaser.maddi.cst.api.element.ModuleInfo;
@@ -48,6 +49,16 @@ public class SummaryImpl implements Summary {
     public synchronized void addDependentsParsedAgain(Set<String> declarationsChanged, Set<TypeInfo> dependents) {
         this.declarationsChanged.addAll(declarationsChanged);
         this.dependentsParsedAgain.addAll(dependents);
+    }
+
+    @Override
+    public synchronized void forget(SourceSet sourceSet, Set<URI> files) {
+        types.removeIf(t -> files.contains(t.compilationUnit().uri())
+                            && sourceSet.equals(t.compilationUnit().sourceSet()));
+        // by path: a javac diagnostic and a compilation unit may spell the URI of one file differently
+        Set<String> paths = new HashSet<>();
+        files.forEach(uri -> paths.add(uri.getPath()));
+        messages.removeIf(m -> m.uri() != null && m.uri().getPath() != null && paths.contains(m.uri().getPath()));
     }
 
     @Override

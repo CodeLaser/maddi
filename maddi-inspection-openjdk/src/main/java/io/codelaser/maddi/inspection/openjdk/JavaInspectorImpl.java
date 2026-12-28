@@ -957,9 +957,13 @@ public class JavaInspectorImpl implements JavaInspector {
      resolve them the same way now, and no longer when it relies on a declaration that changed: with print(String) added
      beside print(Object), the unchanged call print("x") means the new method. Such a type is parsed again here, and
      leaves toRewire. Its own declarations may turn out to have changed with it, so the types to rewire are checked
-     against those in turn. Every round takes at least one type out of toRewire, which ends the loop.
+     against those in turn.
+     So are the files scanned in an earlier round, the caller's INVALID types first of all: they were scanned while the
+     type parsed again since still had its old object, and can refer to a method by a signature that is gone. A file
+     that no longer has a type, dropped for that reason or for another, is always parsed again: nothing is left to check.
      A type that does not rely on a changed declaration stays in toRewire: a write to an unrelated type must not cost it
      its analysis data.
+     The sources stand still, so the declarations settle, and with them the loop; the bound is there for a defect.
      */
     private void parseAffectedDependentsAgain(Summary summary,
                                               Map<String, String> sourcesByFqn,
@@ -970,9 +974,22 @@ public class JavaInspectorImpl implements JavaInspector {
                                               Set<SourceSet> rescanned,
                                               Map<SourceSet, Set<URI>> partiallyRescanned) {
         Map<SourceSet, List<TypeInfo>> replacedNow = replaced;
-        while (!toRewire.isEmpty()) {
-            Map<SourceSet, List<TypeInfo>> current = typesBySourceSet();
-            Set<String> changed = declarationsChanged(replacedNow, current);
+        Map<SourceSet, List<TypeInfo>> current = typesBySourceSet();
+        // the files of the last round, which were scanned together, and those of the rounds before it
+        Map<SourceSet, Set<URI>> lastRound = new HashMap<>();
+        rescanned.forEach(set -> lastRound.put(set, filesOf(current.getOrDefault(set, List.of()))));
+        partiallyRescanned.forEach((set, files) -> lastRound.put(set, new HashSet<>(files)));
+        Map<SourceSet, Set<URI>> earlierRounds = new HashMap<>();
+        // what the caller made INVALID, and what is new: not dependents (Summary.dependentsParsedAgain)
+        Set<TypeInfo> firstRound = new HashSet<>();
+        replaced.values().forEach(firstRound::addAll);
+        lastRound.forEach((set, files) -> current.getOrDefault(set, List.of()).stream()
+                .filter(t -> files.contains(t.compilationUnit().uri())).forEach(firstRound::add));
+
+        int maxRounds = 2 * (toRewire.size() + firstRound.size() + 1);
+        for (int round = 1; !toRewire.isEmpty() || !earlierRounds.isEmpty(); ++round) {
+            Map<SourceSet, List<TypeInfo>> now = typesBySourceSet();
+            Set<String> changed = declarationsChanged(replacedNow, now);
             if (changed.isEmpty()) return;
             Map<SourceSet, Set<URI>> affectedFiles = new HashMap<>();
             for (TypeInfo typeInfo : toRewire) {
@@ -981,41 +998,71 @@ public class JavaInspectorImpl implements JavaInspector {
                             .add(typeInfo.compilationUnit().uri());
                 }
             }
+            earlierRounds.forEach((sourceSet, files) -> {
+                Map<URI, List<TypeInfo>> typesByFile = now.getOrDefault(sourceSet, List.of()).stream()
+                        .collect(Collectors.groupingBy(t -> t.compilationUnit().uri()));
+                for (URI file : files) {
+                    List<TypeInfo> types = typesByFile.get(file);
+                    if (types == null || types.stream().anyMatch(t -> dependsOnAny(t, changed))) {
+                        affectedFiles.computeIfAbsent(sourceSet, _ -> new HashSet<>()).add(file);
+                    }
+                }
+            });
             if (affectedFiles.isEmpty()) {
                 LOGGER.debug("Re-parse: the declarations of {} changed; none of the {} type(s) to rewire relies on "
                              + "them", changed, toRewire.size());
                 return;
             }
+            if (round > maxRounds) {
+                throw new IllegalStateException("No end to the re-parse after " + maxRounds + " rounds; the declarations"
+                                                + " of " + changed + " still change");
+            }
+            lastRound.forEach((set, files) -> earlierRounds.computeIfAbsent(set, _ -> new HashSet<>()).addAll(files));
+            lastRound.clear();
             replacedNow = new HashMap<>();
             Set<TypeInfo> parsedAgain = new HashSet<>();
             for (SourceSet sourceSet : linearization) {
                 Set<URI> files = affectedFiles.get(sourceSet);
                 if (files == null) continue;
-                List<TypeInfo> types = current.getOrDefault(sourceSet, List.of());
+                List<TypeInfo> types = now.getOrDefault(sourceSet, List.of());
                 List<TypeInfo> old;
                 if (partialRescanPossible(sourceSet, sourcesByFqn, parseOptions)) {
                     // every type of the file: one file is one compilation unit
                     old = types.stream().filter(t -> files.contains(t.compilationUnit().uri())).toList();
+                    summary.forget(sourceSet, files);
                     scanFiles(summary, sourcesByFqn, sourceSet, parseOptions, files, old);
-                    // a set scanned in full before holds no type to rewire, so it does not come here
-                    partiallyRescanned.computeIfAbsent(sourceSet, _ -> new HashSet<>()).addAll(files);
+                    // of a set that was scanned in full, every type counts as rebuilt already
+                    if (!rescanned.contains(sourceSet)) {
+                        partiallyRescanned.computeIfAbsent(sourceSet, _ -> new HashSet<>()).addAll(files);
+                    }
+                    lastRound.put(sourceSet, files);
                 } else {
                     old = List.copyOf(types);
+                    Set<URI> all = filesOf(types);
+                    all.addAll(files);
+                    summary.forget(sourceSet, all);
                     scanWholeSet(summary, sourcesByFqn, sourceSet, parseOptions, types);
                     rescanned.add(sourceSet);
+                    lastRound.put(sourceSet, all);
                 }
                 replacedNow.put(sourceSet, old);
                 parsedAgain.addAll(old);
             }
-            int before = toRewire.size();
+            lastRound.forEach((set, files) -> {
+                Set<URI> earlier = earlierRounds.get(set);
+                if (earlier != null) earlier.removeAll(files);
+            });
+            earlierRounds.values().removeIf(Set::isEmpty);
             toRewire.removeAll(parsedAgain);
-            if (toRewire.size() == before) {
-                throw new IllegalStateException("The files of " + affectedFiles + " hold none of the types to rewire");
-            }
-            summary.addDependentsParsedAgain(changed, parsedAgain);
-            LOGGER.info("Re-parse: the declarations of {} changed; parsed {} dependent type(s) again, {} left to "
-                        + "rewire", changed, parsedAgain.size(), toRewire.size());
+            LOGGER.info("Re-parse: the declarations of {} changed; parsed {} type(s) again, {} left to rewire",
+                    changed, parsedAgain.size(), toRewire.size());
+            parsedAgain.removeAll(firstRound);
+            if (!parsedAgain.isEmpty()) summary.addDependentsParsedAgain(changed, parsedAgain);
         }
+    }
+
+    private static Set<URI> filesOf(List<TypeInfo> types) {
+        return types.stream().map(t -> t.compilationUnit().uri()).collect(Collectors.toCollection(HashSet::new));
     }
 
     /* javac + CST over the whole set; 'types' are the ones it held */
