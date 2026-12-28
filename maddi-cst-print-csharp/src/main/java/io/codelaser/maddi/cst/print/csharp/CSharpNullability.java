@@ -152,8 +152,10 @@ final class CSharpNullability {
     /**
      * The value assigned to {@code target}, {@code printed}: with {@code !} when it may be null, a {@code null} too,
      * and the target is not nullable (CS8625, CS8601): an array's element, which C# prints without {@code ?}
-     * ({@code arr[i] = null!} holds the null as Java's does), or a field the analysis finds non-null. A local's type
-     * is {@code T?} already.
+     * ({@code arr[i] = null!} holds the null as Java's does), a field the analysis finds non-null, or such a
+     * parameter: its verdict is the caller's value only, so its type stays {@code T} for the callers and the
+     * overrides, and what the body assigns is asserted ({@code head = head.GetFirst()!}, CS8600). A local's type is
+     * {@code T?} already.
      */
     static OutputBuilder intoVariable(Expression value, Variable target, OutputBuilder printed) {
         if (!facts().nullabilityAnalysed() || !nullOrMayBeNull(value) || valueType(target.parameterizedType())) {
@@ -163,6 +165,9 @@ final class CSharpNullability {
             case DependentVariable dv -> true;
             case FieldReference fr -> facts().nullable(fr.fieldInfo()) != NullableState.NULLABLE
                                       && !CSharpTypeName.optional(fr.fieldInfo().type());
+            case ParameterInfo pi -> facts().nullable(pi) != NullableState.NULLABLE
+                                     && !CSharpValueNulls.candidate(pi.parameterizedType())
+                                     && !CSharpTypeName.optional(pi.parameterizedType());
             default -> false;
         };
         return nonNull ? asserted(value, printed) : printed;

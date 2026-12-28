@@ -895,6 +895,78 @@ public class TestJavaToCSharpFacts extends CommonJavaToCSharp {
         contains(cs, "Func<object, object>? IJoiner.Mapping(int i) { var f = Mapping(i); return f == null ? null : x0_ => f((A) x0_!); }");
     }
 
+    @Language("java")
+    private static final String REASSIGNED_PARAMETERS = """
+            package org.example.reassigned;
+            class Chains {
+                enum Kind { OPEN, CLOSED }
+                static class Link {
+                    Kind kind;
+                    Link next;
+                    Link next() { return next; }
+                    Link self() { return this; }
+                }
+                static Link firstOpen(Link link) {
+                    while (link != null && link.kind != Kind.OPEN) {
+                        link = link.next();
+                    }
+                    return link;
+                }
+                static Link orNull(Link given) {
+                    if (given.kind == Kind.CLOSED) given = null;
+                    return given;
+                }
+                static Link same(Link own) {
+                    own = own.self();
+                    return own;
+                }
+                static Link skip(Link maybe) {
+                    if (maybe != null) maybe = maybe.next();
+                    return maybe;
+                }
+                static Kind reset(Kind kind) {
+                    if (kind == Kind.OPEN) kind = null;
+                    return kind;
+                }
+            }
+            """;
+
+    /**
+     * A parameter's verdict is the caller's value; a null that the body assigns to one that is not nullable is
+     * asserted (CS8600, CS8625), and its type stays T: fernflower's DecHelper.findIfHead (maddi-mod#9).
+     */
+    @Test
+    public void reassignedParameters() {
+        policy = CSharpProgram.Policy.DEFAULT.withFacts(new CSharpFacts() {
+            @Override
+            public NullableState nullable(ParameterInfo parameter) {
+                return "maybe".equals(parameter.name()) ? NullableState.NULLABLE : NullableState.NONNULL;
+            }
+
+            @Override
+            public NullableState nullable(MethodInfo method) {
+                return Set.of("self", "same").contains(method.name()) ? NullableState.NONNULL : NullableState.NULLABLE;
+            }
+
+            @Override
+            public boolean nullabilityAnalysed() {
+                return true;
+            }
+        });
+        String cs = translate("Chains", REASSIGNED_PARAMETERS);
+        contains(cs, "FirstOpen(Link link)");
+        contains(cs, "link = link.Next!;");
+        contains(cs, "given = null!;");
+        // the value is not null
+        contains(cs, "own = own.Self();");
+        // the parameter is nullable: its type has the ?
+        contains(cs, "Skip(Link? maybe)");
+        contains(cs, "maybe = maybe!.Next;");
+        // an enum that a null reaches is Kind? already
+        contains(cs, "Reset(Kind? kind)");
+        contains(cs, "kind = null;");
+    }
+
     /** A cast through object of a value that may be null goes through object? (CS8600). */
     @Test
     public void nullableCastThroughObject() {
