@@ -96,7 +96,7 @@ public class InequalityHelper {
 
     private static OneVariable extractOneVariable(Expression expression) {
         VariableExpression ve;
-        if ((ve = expression.asInstanceOf(VariableExpression.class)) != null) return ve.variable();
+        if ((ve = expression.asInstanceOf(VariableExpression.class)) != null) return VersionedVariable.of(ve);
         MethodCall mc;
         if ((mc = expression.asInstanceOf(MethodCall.class)) != null
                 && mc.object().isInstanceOf(VariableExpression.class)) {

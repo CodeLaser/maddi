@@ -69,7 +69,7 @@ public class InequalitySolver {
         e.visit(element -> {
             MethodCall methodCall;
             if ((methodCall = element.asInstanceOf(MethodCall.class)) != null) {
-                if (methodCall.parameterizedType().isNumeric() && !methodCall.methodInfo().isNonModifying()) {
+                if (methodCall.parameterizedType().isNumeric() && methodCall.methodInfo().isNonModifying()) {
                     oneVariables.add(methodCall);
                 } else {
                     invalid.set(true);
@@ -79,7 +79,7 @@ public class InequalitySolver {
             VariableExpression ve;
             if ((ve = element.asInstanceOf(VariableExpression.class)) != null) {
                 if (ve.variable().parameterizedType().isNumeric()) {
-                    oneVariables.add(ve.variable());
+                    oneVariables.add(VersionedVariable.of(ve));
                 } else {
                     invalid.set(true);
                 }
