@@ -41,6 +41,22 @@ public class TestPrinterRoundTripIssues extends CommonTest {
         return new Formatter2Impl(runtime, options).write(ob);
     }
 
+    @DisplayName("every type of a cast to an intersection type is imported")
+    @Test
+    public void castToIntersectionType() {
+        TypeInfo ti = scan("a.b.Cast", """
+                package a.b;
+                import java.io.Serializable;
+                import java.util.function.Function;
+                class Cast {
+                    Object o = (Function<String, String> & Serializable) String::trim;
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("import java.io.Serializable;"), out);
+        assertTrue(out.contains("import java.util.function.Function;"), out);
+    }
+
     @DisplayName("#106: a call with explicit type arguments keeps its qualifier")
     @Test
     public void explicitTypeArguments() {
