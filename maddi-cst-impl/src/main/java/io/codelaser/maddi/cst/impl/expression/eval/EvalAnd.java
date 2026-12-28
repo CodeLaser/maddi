@@ -33,6 +33,7 @@ import io.codelaser.maddi.cst.impl.expression.util.AndOrSorter;
 import io.codelaser.maddi.cst.impl.expression.util.InequalitySolver;
 import io.codelaser.maddi.cst.impl.expression.util.LhsRhs;
 import io.codelaser.maddi.cst.impl.expression.util.OperandOrder;
+import io.codelaser.maddi.cst.impl.expression.util.Repeatable;
 import io.codelaser.maddi.util.IntUtil;
 
 public class EvalAnd {
@@ -122,11 +123,12 @@ public class EvalAnd {
                             LOGGER.debug("Return FALSE in And, found FALSE");
                             return runtime.constantFalse();
                         }
-                    } else if (value.equals(prev)) {
+                    } else if (Repeatable.sameValue(value, prev)) {
                         it.remove(); // duplicates can be removed
                         order.duplicate(prev, value);
                         continue; // prev is the one we keep
-                    } else if (EARLY_CAP_OFF.get() && prev != null && runtime.isNegationOf(value, prev)) {
+                    } else if (EARLY_CAP_OFF.get() && prev != null && runtime.isNegationOf(value, prev)
+                               && Repeatable.sameValueTwice(value)) {
                         return runtime.constantFalse();
                     }
                     prev = value;
@@ -137,7 +139,8 @@ public class EvalAnd {
             if (!EARLY_CAP_OFF.get()) {
                 Expression prev = null;
                 for (Expression value : concat) {
-                    if (prev != null && (tooComplex ? isPlainNegation(value, prev) : runtime.isNegationOf(value, prev))) {
+                    if (prev != null && (tooComplex ? isPlainNegation(value, prev) : runtime.isNegationOf(value, prev))
+                        && Repeatable.sameValueTwice(value)) {
                         return runtime.constantFalse();
                     }
                     prev = value;
@@ -205,7 +208,7 @@ public class EvalAnd {
         // A && A ? B : C --> A && B
         InlineConditional conditionalValue;
         if ((conditionalValue = value.asInstanceOf(InlineConditional.class)) != null
-            && conditionalValue.condition().equals(prev)) {
+            && Repeatable.sameValue(conditionalValue.condition(), prev)) {
             newConcat.add(conditionalValue.ifTrue());
             return Action.SKIP;
         }
@@ -213,11 +216,95 @@ public class EvalAnd {
         InlineConditional conditionalValue2;
         if (prev != null
             && (conditionalValue2 = prev.asInstanceOf(InlineConditional.class)) != null
-            && conditionalValue2.condition().equals(runtime.negate(value))) {
+            && conditionalValue2.condition().equals(runtime.negate(value))
+            && Repeatable.sameValueTwice(value)) {
             newConcat.set(newConcat.size() - 1, conditionalValue2.ifFalse());
             return Action.ADD;
         }
 
+        if (Repeatable.sameValueTwice(value)) {
+            Action action = analyseSameValue(newConcat, prev, value);
+            if (action != null) return action;
+        }
+
+        // simplification of the OrValue
+
+        if (value instanceof Or orValue) {
+            if (orValue.expressions().size() == 1) {
+                newConcat.add(orValue.expressions().get(0));
+                LOGGER.debug("Simplification of OR into single And clause: {}", value);
+                return Action.SKIP;
+            }
+
+            // A || B &&  A || !B ==> A
+            // resolution: valid only when both ORs have the same components apart from exactly one opposite pair
+            // (A || B || C && A || !B keeps C; A || B || X && !A || !B || X does not imply X)
+            if (prev instanceof Or && Repeatable.sameValueTwice(value)) {
+                List<Expression> components = components(value);
+                List<Expression> prevComponents = components(prev);
+                List<Expression> equal = new ArrayList<>();
+                int opposites = 0;
+                boolean ok = true;
+                for (Expression value1 : components) {
+                    if (prevComponents.contains(value1)) {
+                        equal.add(value1);
+                    } else if (prevComponents.contains(runtime.negate(value1))) {
+                        ++opposites;
+                    } else {
+                        // not opposite, e.g. C
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok && opposites == 1 && !equal.isEmpty()
+                    && components.size() == equal.size() + 1
+                    && prevComponents.size() == equal.size() + 1) {
+                    Expression newOr = runtime.or(equal);
+                    newConcat.set(newConcat.size() - 1, newOr);
+                    LOGGER.debug("Skipping {} in OR, simplified to {}", value, newOr);
+                    return Action.SKIP;
+                }
+            }
+
+            List<Expression> newOrExpressions = new ArrayList<>(orValue.expressions().size());
+            boolean change = false;
+            for (Expression e : orValue.expressions()) {
+                if (newConcat.stream().anyMatch(e::equals) && Repeatable.sameValueTwice(e)) {
+                    // A && (B || A) ---> A, the whole OR construct can go
+                    return Action.SKIP;
+                }
+                if (newConcat.stream().anyMatch(f -> runtime.isNegationOf(e, f)) && Repeatable.sameValueTwice(e)) {
+                    // A && (B || !A || C)  --> A && (B || C)
+                    change = true; // skip this clause in the OR
+                } else {
+                    if (e instanceof And and) {
+                        // A && (B || A&&C) --> A && (B || C)
+                        Expression simplifiedAnd = simplifyAnd(newConcat, and);
+                        if (simplifiedAnd != null) {
+                            change = true;
+                            newOrExpressions.add(simplifiedAnd);
+                        } else {
+                            newOrExpressions.add(e);
+                        }
+                    } else {
+                        newOrExpressions.add(e);
+                    }
+                }
+            }
+            if (newOrExpressions.isEmpty()) {
+                return Action.FALSE; // nothing left
+            }
+            if (change) {
+                newConcat.add(runtime.or(newOrExpressions));
+                return Action.SKIP;
+            }
+        }
+
+        return Action.ADD;
+    }
+
+    // the reductions that take what the operands have in common to have one value; null when there is none
+    private Action analyseSameValue(ArrayList<Expression> newConcat, Expression prev, Expression value) {
         // combinations with equality and inequality (GE)
 
         GreaterThanZero gt0;
@@ -258,84 +345,7 @@ public class EvalAnd {
         Action actionGeGe = analyseGeGe(newConcat, prev, value);
         if (actionGeGe != null) return actionGeGe;
 
-        Action actionInstanceOf = analyseInstanceOf(prev, value);
-        if (actionInstanceOf != null) return actionInstanceOf;
-
-
-        // simplification of the OrValue
-
-        if (value instanceof Or orValue) {
-            if (orValue.expressions().size() == 1) {
-                newConcat.add(orValue.expressions().get(0));
-                LOGGER.debug("Simplification of OR into single And clause: {}", value);
-                return Action.SKIP;
-            }
-
-            // A || B &&  A || !B ==> A
-            // resolution: valid only when both ORs have the same components apart from exactly one opposite pair
-            // (A || B || C && A || !B keeps C; A || B || X && !A || !B || X does not imply X)
-            if (prev instanceof Or) {
-                List<Expression> components = components(value);
-                List<Expression> prevComponents = components(prev);
-                List<Expression> equal = new ArrayList<>();
-                int opposites = 0;
-                boolean ok = true;
-                for (Expression value1 : components) {
-                    if (prevComponents.contains(value1)) {
-                        equal.add(value1);
-                    } else if (prevComponents.contains(runtime.negate(value1))) {
-                        ++opposites;
-                    } else {
-                        // not opposite, e.g. C
-                        ok = false;
-                        break;
-                    }
-                }
-                if (ok && opposites == 1 && !equal.isEmpty()
-                    && components.size() == equal.size() + 1
-                    && prevComponents.size() == equal.size() + 1) {
-                    Expression newOr = runtime.or(equal);
-                    newConcat.set(newConcat.size() - 1, newOr);
-                    LOGGER.debug("Skipping {} in OR, simplified to {}", value, newOr);
-                    return Action.SKIP;
-                }
-            }
-
-            List<Expression> newOrExpressions = new ArrayList<>(orValue.expressions().size());
-            boolean change = false;
-            for (Expression e : orValue.expressions()) {
-                if (newConcat.stream().anyMatch(e::equals)) {
-                    // A && (B || A) ---> A, the whole OR construct can go
-                    return Action.SKIP;
-                }
-                if (newConcat.stream().anyMatch(f -> runtime.isNegationOf(e, f))) {
-                    // A && (B || !A || C)  --> A && (B || C)
-                    change = true; // skip this clause in the OR
-                } else {
-                    if (e instanceof And and) {
-                        // A && (B || A&&C) --> A && (B || C)
-                        Expression simplifiedAnd = simplifyAnd(newConcat, and);
-                        if (simplifiedAnd != null) {
-                            change = true;
-                            newOrExpressions.add(simplifiedAnd);
-                        } else {
-                            newOrExpressions.add(e);
-                        }
-                    } else {
-                        newOrExpressions.add(e);
-                    }
-                }
-            }
-            if (newOrExpressions.isEmpty()) {
-                return Action.FALSE; // nothing left
-            }
-            if (change) {
-                newConcat.add(runtime.or(newOrExpressions));
-                return Action.SKIP;
-            }
-        }
-
-        return Action.ADD;
+        return analyseInstanceOf(prev, value);
     }
 
     // A && (B || A&&C) --> A && (B || C)
@@ -343,7 +353,7 @@ public class EvalAnd {
         boolean change = false;
         List<Expression> newAnd = new ArrayList<>(and.expressions().size());
         for (Expression e : and.expressions()) {
-            if (newConcat.stream().anyMatch(e::equals)) {
+            if (newConcat.stream().anyMatch(e::equals) && Repeatable.sameValueTwice(e)) {
                 change = true;
             } else {
                 newAnd.add(e);
