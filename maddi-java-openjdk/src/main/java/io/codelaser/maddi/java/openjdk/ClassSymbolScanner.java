@@ -116,6 +116,7 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
 
     private final InfoByFqn infoByFqn; // Javac qualified name -> typeInfo, methodInfo, fieldInfo
     private final Map<Symbol.MethodSymbol, MethodInfo> methodSymbolMap = new IdentityHashMap<>();
+    private final Map<MethodInfo, Symbol.MethodSymbol> symbolOfMethod = new IdentityHashMap<>(); // the other way round
     private final Map<Symbol.VarSymbol, FieldInfo> varSymbolMap = new IdentityHashMap<>();
     private final Map<String, Map<String, TypeParameter>> tmpMethodTypeParameterMap = new HashMap<>();
     private final CreateSyntheticFieldsForGetSet createSyntheticFieldsForGetSet;
@@ -2814,6 +2815,7 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
     @Override
     public void put(Symbol.MethodSymbol methodSymbol, MethodInfo methodInfo) {
         MethodInfo prev = methodSymbolMap.put(methodSymbol, methodInfo);
+        symbolOfMethod.put(methodInfo, methodSymbol);
         assert prev == null : "Duplicating MethodInfo " + methodInfo;
     }
 
@@ -2865,7 +2867,14 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
         if (parameters.size() != params.size()) return false;
         int i = 0;
         for (ParameterInfo pi : parameters) {
-            String erased = pi.parameterizedType().erasedForFQN().fullyQualifiedName();
+            ParameterizedType pt = pi.parameterizedType();
+            // A type parameter whose bounds wait for the declaration (addMethodToType) erases to Object. Its symbol knows
+            // better: without it, '<T extends Throwable> T m(T t)', called before its class was scanned, was taken for
+            // '<T> T m(T t)' of the same class, and one of the two methods was lost.
+            Symbol.MethodSymbol own = pt.isTypeParameter() && !pt.typeParameter().hasBeenInspected()
+                    ? symbolOfMethod.get(pi.methodInfo()) : null;
+            String erased = own != null ? erasedFqn(types.erasure(own.params.get(pi.index()).type))
+                    : pt.erasedForFQN().fullyQualifiedName();
             Symbol.VarSymbol vs = params.get(i++);
             String erased2 = erasedFqn(types.erasure(vs.type));
             if (!erased.equals(erased2)) return false;
