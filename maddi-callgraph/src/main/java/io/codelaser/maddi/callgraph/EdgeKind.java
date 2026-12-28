@@ -80,7 +80,7 @@ public enum EdgeKind {
     FIELD_WRITE_TARGET(ComputeCallGraph.REFERENCES),
     /** A type named in a body, an initializer or an annotation's argument. */
     TYPE_IN_BODY(ComputeCallGraph.REFERENCES),
-    /** The type of an annotation, counted for an annotated element in a body, or on a type named there. */
+    /** The type of an annotation on an element in a body, a local variable for example, or on a type named there. */
     ANNOTATION_IN_BODY(ComputeCallGraph.REFERENCES),
     /** A reference a front end recorded because its CST does not hold it. How the target is used is not known. */
     RECORDED(ComputeCallGraph.REFERENCES),

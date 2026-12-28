@@ -537,13 +537,13 @@ public class ComputeCallGraph {
         });
         typeInfo.typeParameters().forEach(tp -> tp.typeBounds()
                 .forEach(pt -> addType(typeInfo, pt, SIGNATURE_TYPE))); // C
-        doAnnotations(typeInfo, ANNOTATED_WITH);
+        doAnnotations(typeInfo, typeInfo, ANNOTATED_WITH);
         typeInfo.constructorAndMethodStream().forEach(mi -> {
             doJavadoc(mi);
-            doAnnotations(mi, ANNOTATED_WITH);
+            doAnnotations(mi, mi, ANNOTATED_WITH);
             mi.exceptionTypes().forEach(pt -> addType(mi, pt, SIGNATURE_TYPE)); // C
             mi.parameters().forEach(pi -> {
-                doAnnotations(pi, ANNOTATED_WITH);
+                doAnnotations(pi, pi, ANNOTATED_WITH);
                 addType(mi, pi.parameterizedType(), SIGNATURE_TYPE);
             }); // C
             if (mi.hasReturnValue()) { // C
@@ -562,7 +562,7 @@ public class ComputeCallGraph {
         });
         typeInfo.fields().forEach(fi -> {
             doJavadoc(fi);
-            doAnnotations(fi, ANNOTATED_WITH);
+            doAnnotations(fi, fi, ANNOTATED_WITH);
             addType(fi, fi.type(), SIGNATURE_TYPE); // C
             edge(typeInfo, fi, CONTAINS); // A
             if (fi.initializer() != null && !fi.initializer().isEmpty()) {
@@ -820,18 +820,22 @@ public class ComputeCallGraph {
         }
     }
 
-    private void doAnnotations(Info from, EdgeKind kind) {
+    /*
+    'annotated' is 'from' itself for a declaration; in a body, it is the annotated local variable, cast, ... in the
+    member 'from', whose own annotations are none of its business (maddi#291).
+     */
+    private void doAnnotations(Info from, Element annotated, EdgeKind kind) {
         // references to classes: use accept(), not externalsToAccept, so that an annotation whose type is a
         // source (internal) type -- e.g. a project-defined @Inject -- is recorded like any other declaration
         // reference. externalsToAccept only decides which EXTERNAL types to keep; internal types are covered by
         // the primaryTypes check inside accept(). Using externalsToAccept here silently dropped every internal
         // annotation edge (addType, for ordinary references, correctly uses accept()).
-        from.annotations().stream()
+        annotated.annotations().stream()
                 .map(AnnotationExpression::typeInfo)
                 .filter(this::accept)
                 .forEach(to -> edge(from, to, kind));
         // references to fields
-        from.annotations().stream()
+        annotated.annotations().stream()
                 .flatMap(ae -> ae.keyValuePairs().stream().map(AnnotationExpression.KV::value))
                 .forEach(e -> {
                     Visitor visitor = new Visitor(from);
@@ -849,7 +853,7 @@ public class ComputeCallGraph {
         }
 
         public boolean test(Element e) {
-            if (!e.annotations().isEmpty()) doAnnotations(info, ANNOTATION_IN_BODY);
+            if (!e.annotations().isEmpty()) doAnnotations(info, e, ANNOTATION_IN_BODY);
             if (e instanceof VariableExpression ve
                 && ve.variable() instanceof FieldReference fr
                 && accept(fr.fieldInfo().owner())) {
