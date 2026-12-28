@@ -146,6 +146,9 @@ public class ComputeCallGraph {
     private TypedEdges typedEdges;
     private VertexKeys.InBodyTypes inBodyTypes;
     private CallGraphSink sink;
+    // with typed edges only: what keys() is made of, and what it made
+    private List<Part> parts;
+    private CallGraphKeys keys;
 
     /**
      * Also keep the {@link EdgeKind}s of each edge, see {@link #typedEdges()}. The graph and its weights are the same
@@ -168,6 +171,21 @@ public class ComputeCallGraph {
     /** The edges with their kinds, or null without {@link #withTypedEdges()}. */
     public TypedEdges typedEdges() {
         return typedEdges;
+    }
+
+    /**
+     * Between the elements of this run's parse and the keys that the rows of {@link #withSink} use for them, or null
+     * without {@link #withTypedEdges()}, or before the walk. There as soon as the sink receives its first rows, and for
+     * all of them; made when first asked for. It holds on to the objects of the parse, as {@link #graph()} does.
+     */
+    public synchronized CallGraphKeys keys() {
+        if (keys == null && parts != null) {
+            VertexKeys vertexKeys = new VertexKeys();
+            parts.forEach(part -> vertexKeys.add(part.inBodyTypes));
+            keys = new CallGraphKeys(vertexKeys, parts.stream().map(ComputeCallGraph::vertices).toList(),
+                    parts.stream().map(Part::typedEdges).toList());
+        }
+        return keys;
     }
 
     // by-name recognition is OFF until a caller declares sinks: with an empty list nothing below runs, no row is
@@ -348,27 +366,35 @@ public class ComputeCallGraph {
         }
     }
 
-    private void toSink(List<Part> parts) {
-        if (sink == null) return;
-        VertexKeys keys = new VertexKeys();
-        parts.forEach(part -> keys.add(part.inBodyTypes));
-        for (Part part : parts) {
-            Set<Info> declared = new LinkedHashSet<>();
-            declared.add(part.owner);
-            List<CallGraphRows.Edge> edges = new ArrayList<>();
-            part.typedEdges.forEachFrom((from, tos) -> {
-                declared.add(from); // an annotated parameter has edges, and nothing contains it
-                tos.forEach((to, kinds) -> {
-                    if (kinds.has(CONTAINS)) declared.add(to);
-                    edges.add(new CallGraphRows.Edge(keys.key(from), keys.key(to), kinds));
-                });
+    /* the owner and what is declared in it, in the order of the walk; an annotated parameter only by its own edges */
+    private static Set<Info> vertices(Part part) {
+        Set<Info> declared = new LinkedHashSet<>();
+        declared.add(part.owner);
+        part.typedEdges.forEachFrom((from, tos) -> {
+            declared.add(from); // an annotated parameter has edges, and nothing contains it
+            tos.forEach((to, kinds) -> {
+                if (kinds.has(CONTAINS)) declared.add(to);
             });
+        });
+        return declared;
+    }
+
+    private void toSink(List<Part> parts) {
+        if (typedEdges == null) return;
+        this.parts = parts;
+        this.keys = null;
+        if (sink == null) return;
+        CallGraphKeys keys = keys();
+        for (Part part : parts) {
+            List<CallGraphRows.Edge> edges = new ArrayList<>();
+            part.typedEdges.forEachFrom((from, tos) -> tos.forEach((to, kinds) ->
+                    edges.add(new CallGraphRows.Edge(keys.keyOf(from), keys.keyOf(to), kinds))));
             edges.sort(Comparator.comparing(CallGraphRows.Edge::from).thenComparing(CallGraphRows.Edge::to));
-            List<CallGraphRows.Vertex> vertices = declared.stream()
-                    .map(info -> new CallGraphRows.Vertex(keys.key(info), vertexKind(info), info.isSynthetic(),
+            List<CallGraphRows.Vertex> vertices = vertices(part).stream()
+                    .map(info -> new CallGraphRows.Vertex(keys.keyOf(info), vertexKind(info), info.isSynthetic(),
                             info instanceof MethodInfo mi && recursive.contains(mi)))
                     .sorted(Comparator.comparing(CallGraphRows.Vertex::key)).toList();
-            sink.accept(new CallGraphRows(keys.key(part.owner), part.reused, vertices, List.copyOf(edges)));
+            sink.accept(new CallGraphRows(keys.keyOf(part.owner), part.reused, vertices, List.copyOf(edges)));
         }
     }
 

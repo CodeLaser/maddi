@@ -172,7 +172,8 @@ the method to the field. The second one does.
 
 `withSink(..)` hands out the same edges as rows without objects of the parse (`CallGraphRows`), to store them or compare
 two runs. A vertex is then a `VertexKey`: a binary name, an erased signature, and for a lambda or anonymous type its
-number within the member it is written in.
+number within the member it is written in. `keys()` leads from a `VertexKey` to the `Info` it names in the same run, and
+back (`CallGraphKeys`, maddi#295).
 
 ### Analysis: the heart of the project (maddi-mod, except the archive)
 

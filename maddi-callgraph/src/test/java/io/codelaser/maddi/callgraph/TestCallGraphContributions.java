@@ -355,12 +355,21 @@ public class TestCallGraphContributions {
                     default -> UNCHANGED;
                 })
                 .build();
+        TypeInfo previousA = pr.findType("p.A");
         pr = inspector.parse(Map.of(), options).parseResult();
         List<CallGraphRows> second = new ArrayList<>();
         ComputeCallGraph ccg = new ComputeCallGraph(inspector.runtime(), pr, noExternals).withSink(second::add)
                 .go(contributions);
         assertAsFullWalk(ccg, pr);
         assertEquals(List.of("p.C"), second.stream().filter(CallGraphRows::reused).map(r -> r.owner().name()).toList());
+        // the keys lead to the objects of this parse, for the reused rows as well; those of the first rows too
+        second.forEach(rows -> TestTypedEdges.assertRoundTrip(ccg, rows));
+        first.forEach(rows -> TestTypedEdges.assertRoundTrip(ccg, rows));
+        for (TypeInfo type : pr.primaryTypes()) {
+            assertSame(type, ccg.keys().infoOf(ccg.keys().keyOf(type)));
+            type.constructorAndMethodStream().forEach(m -> assertSame(m, ccg.keys().infoOf(ccg.keys().keyOf(m))));
+        }
+        assertNull(ccg.keys().keyOf(previousA), "rewired: an object of the previous parse");
         // other objects, the same rows
         assertEquals(edges(first), edges(second));
         List<CallGraphRows> full = new ArrayList<>();

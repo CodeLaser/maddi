@@ -21,7 +21,8 @@ package io.codelaser.maddi.callgraph;
  * Receives the call graph as rows, to store it or to build another graph from it: see
  * {@link ComputeCallGraph#withSink}. Called once for each primary type, in the order of the walk, and then once for each
  * module, after the whole graph has been walked. A type that is gone since the previous run is not reported: it is the
- * one no rows came for.
+ * one no rows came for. {@link ComputeCallGraph#keys()} leads from the rows to the elements they name, also while they
+ * are being received.
  */
 @FunctionalInterface
 public interface CallGraphSink {

@@ -18,7 +18,9 @@
 package io.codelaser.maddi.callgraph;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -33,6 +35,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import io.codelaser.maddi.cst.api.info.Info;
+import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.graph.G;
 
@@ -320,5 +323,67 @@ public class TestTypedEdges extends CommonTest {
         List<CallGraphRows> again = new ArrayList<>();
         new ComputeCallGraph(runtime, Set.of(X), List.of(), _ -> false).withSink(again::add).go();
         assertEquals(rows, again);
+    }
+
+    @DisplayName("keys: from every vertex of the rows to its element, and back; there before the first rows are")
+    @Test
+    public void testKeysAndInfos() {
+        for (String input : List.of(INPUT, KEYS)) {
+            ComputeCallGraph ccg = callGraph(input);
+            assertNull(ccg.keys(), "typed edges not asked for");
+            int[] count = {0};
+            ccg.withSink(rows -> {
+                ++count[0];
+                assertRoundTrip(ccg, rows);
+            });
+            assertNull(ccg.keys(), "not walked yet");
+            ccg.go();
+            assertEquals(1, count[0]);
+            // the vertices of the graph itself
+            ccg.graph().vertices().forEach(v -> assertSame(v.t(), ccg.keys().infoOf(ccg.keys().keyOf(v.t()))));
+        }
+    }
+
+    static void assertRoundTrip(ComputeCallGraph ccg, CallGraphRows rows) {
+        CallGraphKeys keys = ccg.keys();
+        assertEquals(rows.owner(), keys.keyOf(keys.infoOf(rows.owner())));
+        for (CallGraphRows.Vertex vertex : rows.vertices()) {
+            Info info = keys.infoOf(vertex.key());
+            assertNotNull(info, vertex.toString());
+            assertEquals(vertex.key(), keys.keyOf(info));
+            assertTrue(ccg.graph() == null || ccg.graph().vertex(info) != null, vertex.toString());
+        }
+        rows.edges().forEach(e -> assertEquals(e.kinds(),
+                ccg.typedEdges().kinds(keys.infoOf(e.from()), keys.infoOf(e.to())), e.toString()));
+    }
+
+    @DisplayName("keys: an external target has one; an array constructor, an unknown key and a plain parameter lead nowhere")
+    @Test
+    public void testKeysOfOtherElements() {
+        TypeInfo X = javaInspector.parse(ABX, """
+                package a.b;
+                import java.util.function.IntFunction;
+                class X {
+                    X(int i) { }
+                    IntFunction<X[]> array() { return X[]::new; }
+                    java.util.List<String> list;
+                }
+                """);
+        ComputeCallGraph ccg = new ComputeCallGraph(runtime, Set.of(X), List.of(),
+                t -> "java.util.List".equals(t.fullyQualifiedName())).withTypedEdges().go();
+        CallGraphKeys keys = ccg.keys(); // without a sink
+        TypeInfo list = X.getFieldByName("list", true).type().typeInfo();
+        assertEquals("java.util.List", keys.keyOf(list).name());
+        assertSame(list, keys.infoOf(keys.keyOf(list)));
+
+        MethodInfo array = ccg.typedEdges().from(X.findUniqueMethod("array", 0)).keySet().stream()
+                .filter(i -> i instanceof MethodInfo mi && mi.isSyntheticArrayConstructor()).map(i -> (MethodInfo) i)
+                .findFirst().orElseThrow();
+        assertEquals("a.b.X[]#<init>(int)", keys.keyOf(array).name());
+        assertNull(keys.infoOf(keys.keyOf(array)));
+
+        assertNull(keys.infoOf(new VertexKey(keys.keyOf(X).sourceSet(), "a.b.Gone")));
+        assertNull(keys.infoOf(new VertexKey("elsewhere", "a.b.X")));
+        assertNull(keys.keyOf(X.findConstructor(1).parameters().getFirst()));
     }
 }
