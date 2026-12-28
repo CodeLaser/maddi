@@ -17,6 +17,8 @@
 
 package io.codelaser.maddi.cst.impl.output;
 
+import java.util.regex.Pattern;
+
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.output.FormattingOptions;
 import io.codelaser.maddi.cst.api.output.TypeNameRequired;
@@ -56,10 +58,31 @@ public record TypeNameImpl(String simpleName,
         String simpleName = typeInfo.simpleName();
         String fqn = typeInfo.doesNotRequirePackage() && requiresQualifier != Required.FQN_ALSO_JAVA_LANG
                 ? simpleName : typeInfo.fullyQualifiedName();
-        return new TypeNameImpl(simpleName, fqn, typeInfo.descriptor(),
-                typeInfo.isPrimaryType() ? simpleName : typeInfo.fromPrimaryTypeDownwards(),
-                requiresQualifier, annotation);
+        boolean source = requiresQualifier == Required.QUALIFIED_FROM_PRIMARY_TYPE
+                         || requiresQualifier == Required.QUALIFIED_FROM_PRIMARY_TYPE_FOLLOW_EXISTING;
+        String downwards = typeInfo.isPrimaryType() ? simpleName
+                : source ? asWrittenInSource(typeInfo) : typeInfo.fromPrimaryTypeDownwards();
+        return new TypeNameImpl(simpleName, fqn, typeInfo.descriptor(), downwards, requiresQualifier, annotation);
     }
+
+    /**
+     * From the primary type downwards, except below a class that cannot be named from outside: a type nested in an
+     * anonymous class starts after it ('Inner.Deep', not 'A.$0.Inner.Deep'), one nested in a local class starts with
+     * that class ('Local.Inner', not 'A.Local.Inner').
+     */
+    private static String asWrittenInSource(TypeInfo typeInfo) {
+        String name = typeInfo.simpleName();
+        TypeInfo t = typeInfo;
+        while (t.enclosingMethod() == null && t.compilationUnitOrEnclosingType().isRight()) {
+            t = t.compilationUnitOrEnclosingType().getRight();
+            if (ANONYMOUS.matcher(t.simpleName()).matches()) break;
+            name = t.simpleName() + "." + name;
+        }
+        return name;
+    }
+
+    // the name maddi gives an anonymous class; '$range' is a name a source may use
+    private static final Pattern ANONYMOUS = Pattern.compile("\\$\\d+");
 
     @Override
     public String minimal() {

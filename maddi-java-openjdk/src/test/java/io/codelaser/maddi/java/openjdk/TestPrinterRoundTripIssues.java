@@ -254,4 +254,38 @@ public class TestPrinterRoundTripIssues extends CommonTest {
         String out = print(ti);
         assertTrue(out.contains("outer.super(3);"), out);
     }
+
+    /** commons-lang's ClassUtilsShortClassNameTest: an anonymous class has no name to print. */
+    @DisplayName("a type nested in an anonymous class is printed without the anonymous class")
+    @Test
+    public void typeNestedInAnonymousClass() {
+        TypeInfo ti = scan("a.b.A", """
+                package a.b;
+                class A {
+                    Object o = new Object() {
+                        class Inner { class Deep { } }
+                        Class<?> c = Inner.Deep.class;
+                    };
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("Inner.Deep.class"), out);
+        assertFalse(out.contains("$"), out);
+    }
+
+    @DisplayName("a type nested in a local class is printed from the local class")
+    @Test
+    public void typeNestedInLocalClass() {
+        TypeInfo ti = scan("a.b.L", """
+                package a.b;
+                class L {
+                    Object m() {
+                        class Local { class Inner { class Deep { } } }
+                        return Local.Inner.Deep.class;
+                    }
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("return Local.Inner.Deep.class"), out);
+    }
 }
