@@ -48,20 +48,16 @@ public record Interval(double left, boolean leftIncluded, double right, boolean 
         return Double.isFinite(left) && Double.isFinite(right);
     }
 
+    /**
+     * The values in both; null when there are none, as we cannot represent that. The two may bound the same side,
+     * {@code f<0 && f<3}: EvalAnd removes such a redundant bound only when the two are next to each other.
+     */
     public Interval combine(Interval other) {
-        if (isOpenLeft()) {
-            assert other.isOpenRight();
-            return new Interval(other.left, other.leftIncluded, right, other.rightIncluded);
-        }
-        if (isOpenRight()) {
-            assert other.isOpenLeft();
-            if (left > other.right) {
-                // we cannot represent this interval: [a,inf] and [-inf,b], with a > b
-                return null;
-            }
-            return new Interval(left, leftIncluded, other.right, other.rightIncluded);
-        }
-        throw new IllegalStateException();
+        double l = Math.max(left, other.left);
+        double r = Math.min(right, other.right);
+        boolean lIncluded = (left < l || leftIncluded) && (other.left < l || other.leftIncluded);
+        boolean rIncluded = (right > r || rightIncluded) && (other.right > r || other.rightIncluded);
+        return l < r || l == r && lIncluded && rIncluded ? new Interval(l, lIncluded, r, rIncluded) : null;
     }
 
     public static Interval extractInterval(List<Expression> expressions) {

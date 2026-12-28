@@ -306,4 +306,36 @@ public class TestPrinterRoundTripIssues extends CommonTest {
         String out = print(ti);
         assertTrue(out.contains("Outer<String>.InnerU<Integer> member"), out);
     }
+
+    @DisplayName("a nested type of java.lang, written in full, keeps its outer type")
+    @Test
+    public void nestedTypeOfJavaLang() {
+        TypeInfo ti = scan("a.b.Nested", """
+                package a.b;
+                class Nested {
+                    java.lang.Thread.State full = java.lang.Thread.State.NEW;
+                    Thread.State usual;
+                    java.lang.String string;
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("Thread.State full = Thread.State.NEW;"), out);
+        assertTrue(out.contains("Thread.State usual;"), out);
+        assertFalse(out.contains(" State "), out);
+        assertTrue(out.contains(" String string;"), out);
+    }
+
+    @DisplayName("a nested type of java.lang keeps its full name when its outer type is hidden")
+    @Test
+    public void nestedTypeOfHiddenJavaLang() {
+        TypeInfo ti = scan("a.b.Hidden", """
+                package a.b;
+                class Hidden {
+                    static class Thread { }
+                    java.lang.Thread.State full = java.lang.Thread.State.NEW;
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("java.lang.Thread.State full = java.lang.Thread.State.NEW;"), out);
+    }
 }

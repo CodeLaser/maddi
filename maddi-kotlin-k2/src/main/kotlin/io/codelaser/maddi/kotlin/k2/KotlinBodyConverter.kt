@@ -6564,7 +6564,7 @@ internal class KotlinBodyConverter(
         // a member called on an implicit receiver that is not this class's own `this`: the receiver of the extension
         // function the call is written in (`append(…)` inside `fun Md.h1()` is `$receiver.append(…)`), or an
         // enclosing receiver. K2 names the receiver; the name-based routes above could only guess at it.
-        if (receiver == null && defaults == null) implicitDispatchCall(call, name, arguments, method, locals)?.let { return it }
+        if (receiver == null) implicitDispatchCall(call, name, arguments, method, locals, defaults)?.let { return it }
 
         val ownerType = receiver?.second ?: method.typeInfo()
         val callee = defaults ?: resolveCallee(ownerType, name, arguments, callReturnFqn(call, method))
@@ -6689,16 +6689,21 @@ internal class KotlinBodyConverter(
             ?: (value as? KaSmartCastedReceiverValue)?.let { mapType(it.type, method.typeInfo()).typeInfo() }
             ?: obj.parameterizedType().typeInfo()
 
+    /**
+     * A member called on an implicit receiver, or null when that is the class's own `this`, the caller's default.
+     * [defaults], the member's `$default`, when the call omits an argument: it is called on the same receiver.
+     */
     @OptIn(KaExperimentalApi::class)
     private fun KaSession.implicitDispatchCall(call: KtCallExpression, name: String, arguments: List<Expression>,
-                                               method: MethodInfo, locals: Map<String, Variable>): Expression? {
+                                               method: MethodInfo, locals: Map<String, Variable>,
+                                               defaults: MethodInfo? = null): Expression? {
         val resolved = call.resolveToCall()?.singleFunctionCallOrNull()
         val dispatch = resolved?.partiallyAppliedSymbol?.dispatchReceiver
         val obj = implicitReceiverValue(dispatch, method, locals) ?: return null
         val type = receiverLookupType(dispatch, obj, method, resolved?.symbol?.callableId?.classId) ?: return null
         // this class's own `this` is the fallback's business below, unchanged
         if (obj is VariableExpression && obj.variable() is This && type == method.typeInfo()) return null
-        val callee = resolveCallee(members(type), name, arguments, callReturnFqn(call, method)) ?: return null
+        val callee = defaults ?: resolveCallee(members(type), name, arguments, callReturnFqn(call, method)) ?: return null
         return runtime.newMethodCallBuilder()
             .setObject(obj).setObjectIsImplicit(true)
             .setMethodInfo(callee).setParameterExpressions(arguments)

@@ -26,6 +26,7 @@ import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.impl.expression.EqualsImpl;
 import io.codelaser.maddi.cst.impl.expression.util.NumericWidth;
+import io.codelaser.maddi.cst.impl.expression.util.Repeatable;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 import io.codelaser.maddi.util.IntUtil;
 
@@ -37,7 +38,7 @@ public class EvalEquals {
     }
 
     public Expression evalMethod(MethodCall methodCall, Expression lhs, Expression rhs) {
-        if (lhs.equals(rhs)) return runtime.constantTrue();
+        if (Repeatable.sameValue(lhs, rhs)) return runtime.constantTrue();
         if (lhs == methodCall.object() && rhs == methodCall.parameterExpressions().get(0)) {
             // don't touch, no change
             return methodCall;
@@ -57,7 +58,7 @@ public class EvalEquals {
 
     public Expression eval(Expression lhs, Expression rhs) {
         // x == x is false when x is NaN (maddi#272); the terms below do not cancel then either
-        if (lhs.equals(rhs) && !WrappingArithmetic.mayBeNaN(lhs)) return runtime.constantTrue();
+        if (Repeatable.sameValue(lhs, rhs) && !WrappingArithmetic.mayBeNaN(lhs)) return runtime.constantTrue();
 
         ConstantExpression<?> lc, rc;
         if ((lc = lhs.asInstanceOf(ConstantExpression.class)) != null
@@ -220,7 +221,7 @@ public class EvalEquals {
         InlineConditional inline2;
         if ((inline2 = c.asInstanceOf(InlineConditional.class)) != null) {
             // silly check a1?b1:c1 == a1?b2:c2 === b1 == b2 && c1 == c2
-            if (inline2.condition().equals(inlineConditional.condition())) {
+            if (Repeatable.sameValue(inline2.condition(), inlineConditional.condition())) {
                 return runtime.and(
                         eval(inlineConditional.ifTrue(), inline2.ifTrue()),
                         eval(inlineConditional.ifFalse(), inline2.ifFalse()));
@@ -302,7 +303,7 @@ public class EvalEquals {
         InlineConditional inline2;
         if ((inline2 = c.asInstanceOf(InlineConditional.class)) != null) {
             // silly check a1?b1:c1 != a1?b2:c2 === b1 != b2 || c1 != c2
-            if (inline2.condition().equals(inlineConditional.condition())) {
+            if (Repeatable.sameValue(inline2.condition(), inlineConditional.condition())) {
                 return runtime.or(
                         runtime.negate(eval(inlineConditional.ifTrue(), inline2.ifTrue())),
                         runtime.negate(eval(inlineConditional.ifFalse(), inline2.ifFalse())));

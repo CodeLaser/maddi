@@ -34,7 +34,7 @@ public record TypeNameImpl(String simpleName,
 
     public enum Required implements TypeNameRequired {
         DOLLARIZED_FQN, // com.foo.Bar$Bar2
-        FQN, // com.foo.Bar.Bar2, but String for java.lang.String
+        FQN, // com.foo.Bar.Bar2, but without the package for java.lang: String, Thread.State
         FQN_ALSO_JAVA_LANG, // java.lang.Class, where Class alone is another type
         DESCRIPTOR, // source_set::com.foo.Bar.Bar2
         QUALIFIED_FROM_PRIMARY_TYPE, // Bar.Bar2
@@ -56,12 +56,13 @@ public record TypeNameImpl(String simpleName,
 
     public static TypeName typeName(TypeInfo typeInfo, TypeNameRequired requiresQualifier, boolean annotation) {
         String simpleName = typeInfo.simpleName();
+        String fromPrimaryTypeDownwards = typeInfo.isPrimaryType() ? simpleName : typeInfo.fromPrimaryTypeDownwards();
+        // only the package of java.lang.Thread.State can go: State alone is not in scope
         String fqn = typeInfo.doesNotRequirePackage() && requiresQualifier != Required.FQN_ALSO_JAVA_LANG
-                ? simpleName : typeInfo.fullyQualifiedName();
+                ? fromPrimaryTypeDownwards : typeInfo.fullyQualifiedName();
         boolean source = requiresQualifier == Required.QUALIFIED_FROM_PRIMARY_TYPE
                          || requiresQualifier == Required.QUALIFIED_FROM_PRIMARY_TYPE_FOLLOW_EXISTING;
-        String downwards = typeInfo.isPrimaryType() ? simpleName
-                : source ? asWrittenInSource(typeInfo) : typeInfo.fromPrimaryTypeDownwards();
+        String downwards = source && !typeInfo.isPrimaryType() ? asWrittenInSource(typeInfo) : fromPrimaryTypeDownwards;
         return new TypeNameImpl(simpleName, fqn, typeInfo.descriptor(), downwards, requiresQualifier, annotation);
     }
 

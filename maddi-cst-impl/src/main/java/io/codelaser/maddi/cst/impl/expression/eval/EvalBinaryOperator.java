@@ -23,6 +23,7 @@ import io.codelaser.maddi.cst.api.expression.Numeric;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.impl.expression.util.NumericWidth;
+import io.codelaser.maddi.cst.impl.expression.util.Repeatable;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
 public class EvalBinaryOperator {
@@ -173,7 +174,7 @@ public class EvalBinaryOperator {
 
     private Expression determineValue(Expression l, Expression r, MethodInfo operator) {
         if (operator == runtime.equalsOperatorObject()) {
-            if (l.equals(r)) {
+            if (Repeatable.sameValue(l, r)) {
                 return runtime.constantTrue();
             }
             if (l.isNullConstant() && runtime.isNotNull0(r)) return runtime.constantFalse();
@@ -184,7 +185,7 @@ public class EvalBinaryOperator {
             return runtime.equals(l, r); // true for equal operands, unless they may be NaN
         }
         if (operator == runtime.notEqualsOperatorObject()) {
-            if (l.equals(r)) return runtime.constantFalse();
+            if (Repeatable.sameValue(l, r)) return runtime.constantFalse();
 
             // HERE are the !=null checks
             if (l.isNullConstant() && runtime.isNotNull0(r)) return runtime.constantTrue();

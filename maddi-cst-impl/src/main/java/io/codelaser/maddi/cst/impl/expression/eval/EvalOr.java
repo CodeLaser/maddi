@@ -29,6 +29,7 @@ import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.impl.expression.OrImpl;
 import io.codelaser.maddi.cst.impl.expression.util.AndOrSorter;
 import io.codelaser.maddi.cst.impl.expression.util.OperandOrder;
+import io.codelaser.maddi.cst.impl.expression.util.Repeatable;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 import io.codelaser.maddi.util.IntUtil;
 
@@ -100,12 +101,13 @@ public class EvalOr {
                     }
                     // remove a "false"
                     iterator.remove();
-                } else if (e.equals(p)) {
+                } else if (Repeatable.sameValue(e, p)) {
                     // A || A == A
                     iterator.remove();
                     order.duplicate(p, e);
                     continue; // p is the one we keep
-                } else if (EvalAnd.EARLY_CAP_OFF.get() && p != null && runtime.isNegationOf(p, e)) {
+                } else if (EvalAnd.EARLY_CAP_OFF.get() && p != null && runtime.isNegationOf(p, e)
+                           && Repeatable.sameValueTwice(e)) {
                     // A || !A == true
                     return runtime.constantTrue();
                 }
@@ -119,7 +121,8 @@ public class EvalOr {
             if (!EvalAnd.EARLY_CAP_OFF.get()) {
                 Expression prev = null;
                 for (Expression e : concat) {
-                    if (prev != null && (tooComplex ? EvalAnd.isPlainNegation(prev, e) : runtime.isNegationOf(prev, e))) {
+                    if (prev != null && (tooComplex ? EvalAnd.isPlainNegation(prev, e) : runtime.isNegationOf(prev, e))
+                        && Repeatable.sameValueTwice(e)) {
                         return runtime.constantTrue();
                     }
                     prev = e;
@@ -161,11 +164,13 @@ public class EvalOr {
     }
 
     private R actions(Expression prev, Expression value, ArrayList<Expression> newConcat) {
-        R r1 = numericComparisons(prev, value, newConcat);
-        if (r1.change) return r1;
+        if (Repeatable.sameValueTwice(value)) {
+            R r1 = numericComparisons(prev, value, newConcat);
+            if (r1.change) return r1;
 
-        R r2 = twoAnds(prev, value, newConcat);
-        if (r2.change) return r2;
+            R r2 = twoAnds(prev, value, newConcat);
+            if (r2.change) return r2;
+        }
 
         if (prev != null) {
             R r3 = removeFromAnds(value, newConcat);
@@ -185,7 +190,7 @@ public class EvalOr {
 
     private R removeAnds(Expression prev, Expression value) {
         // A || A&&B  -> remove A&&B
-        if (value instanceof And and && and.expressions().stream().anyMatch(prev::equals)) {
+        if (value instanceof And and && and.expressions().stream().anyMatch(e -> Repeatable.sameValue(prev, e))) {
             return CHANGE;
         }
         return NO_CHANGE;
@@ -198,7 +203,7 @@ public class EvalOr {
             boolean change = false;
             List<Expression> newList = new ArrayList<>(and.expressions().size());
             for (Expression e : and.expressions()) {
-                if (newConcat.stream().anyMatch(f -> runtime.isNegationOf(e, f))) {
+                if (newConcat.stream().anyMatch(f -> runtime.isNegationOf(e, f)) && Repeatable.sameValueTwice(e)) {
                     change = true;
                 } else {
                     newList.add(e);
@@ -217,7 +222,7 @@ public class EvalOr {
         if (value instanceof And and) {
             boolean inAllClauses = true;
             for (Expression e : and.expressions()) {
-                if (!(e instanceof Or or) || or.expressions().stream().noneMatch(prev::equals)) {
+                if (!(e instanceof Or or) || or.expressions().stream().noneMatch(o -> Repeatable.sameValue(prev, o))) {
                     inAllClauses = false;
                     break;
                 }

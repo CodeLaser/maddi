@@ -92,11 +92,10 @@ public class RunMixedPrepAnalyzer {
      * the mixed runner now serves a command line with the SAME flags as the Java one (see
      * {@code kotlinmain.Main}), so this list grows with the options the mixed pipeline learns to honour —
      * and an option it does NOT honour is refused there by name, never quietly dropped.
-     */
-    /**
-     * @param reachability the reachability pass (MODREACH) after the fixpoint, as the analysis engine's environment
-     *                     gates and the IDE daemon run it; it also records culprits when Culprits.ENABLED. Off here by
-     *                     default: the Kotlin runner's verdicts so far are the fixpoint's.
+     *
+     * @param reachability the reachability pass (MODREACH) after the fixpoint, as the Java command line and the IDE
+     *                     daemon run it; it also records culprits when Culprits.ENABLED. On by default; the
+     *                     environment variable {@code MODREACH=0} turns it off, as for Java.
      */
     public record Options(boolean modification, List<String> analysisResultsDirs, boolean parallel,
                           boolean warnNearMisses, String analysisResultsTargetDir, boolean ownership,
@@ -105,7 +104,7 @@ public class RunMixedPrepAnalyzer {
                        boolean warnNearMisses, String analysisResultsTargetDir, boolean ownership,
                        boolean closedWorld) {
             this(modification, analysisResultsDirs, parallel, warnNearMisses, analysisResultsTargetDir, ownership,
-                    closedWorld, false);
+                    closedWorld, !"0".equals(System.getenv("MODREACH")));
         }
 
         public Options(boolean modification, List<String> analysisResultsDirs) {
