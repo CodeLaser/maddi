@@ -214,4 +214,27 @@ public class TestPrinterRoundTripIssues extends CommonTest {
         assertTrue(out.contains("@Repeatable(Delete.List.class)"), out);
         assertTrue(out.contains(" List {"), out);
     }
+
+    /** mybatis' JBoss6VFS extends VFS, and declares its own nested type VFS. */
+    @DisplayName("a type of the same package hidden by a nested type keeps its full name")
+    @Test
+    public void samePackageTypeHiddenByNestedType() {
+        TypeInfo ti = scan(false, "a.b.VFS", """
+                package a.b;
+                public abstract class VFS {
+                    protected static int invoke(int i) { return i; }
+                }
+                """, "a.b.Sub", """
+                package a.b;
+                public class Sub extends VFS {
+                    static class VFS { }
+                    VFS own;
+                    static class File { int call() { return invoke(3); } }
+                }
+                """).get("a.b.Sub");
+        String out = print(ti);
+        assertTrue(out.contains("a.b.VFS.invoke(3)"), out);
+        assertTrue(out.contains("extends a.b.VFS") || out.contains("extends VFS"), out);
+        assertTrue(out.contains("Sub.VFS own;"), out);
+    }
 }

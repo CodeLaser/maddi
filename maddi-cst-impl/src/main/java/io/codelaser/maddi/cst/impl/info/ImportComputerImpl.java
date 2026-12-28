@@ -20,6 +20,7 @@ package io.codelaser.maddi.cst.impl.info;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -165,6 +166,12 @@ public class ImportComputerImpl implements ImportComputer {
         return pt.parameters().stream().anyMatch(p -> mentions(p, ti));
     }
 
+    // a call to an inherited static method names the supertype when it is printed, and not in the source
+    private static Stream<TypeInfo> superTypes(CompilationUnit compilationUnit) {
+        return compilationUnit.types().stream().flatMap(TypeInfo::recursiveSubTypeStream)
+                .flatMap(ti -> ti.superTypesExcludingJavaLangObject().stream());
+    }
+
     private static class PerPackage {
         final List<TypeInfo> types = new LinkedList<>();
 
@@ -258,6 +265,16 @@ public class ImportComputerImpl implements ImportComputer {
                               && !sameFile(ti.compilationUnit(), compilationUnit))
                 .collect(Collectors.toUnmodifiableSet());
         hidden.forEach(qualification::addTypeNotImported);
+        // A type of the unit's own package needs no import, but a nested type of this unit hides it all the same:
+        // mybatis' JBoss6VFS extends VFS and declares a nested VFS, where 'VFS.invoke(..)' is not the superclass.
+        Set<String> nestedNames = compilationUnit.types().stream()
+                .flatMap(ti -> ti.subTypes().stream()).flatMap(TypeInfo::recursiveSubTypeStream)
+                .map(TypeInfo::simpleName).collect(Collectors.toUnmodifiableSet());
+        Stream.concat(typesReferenced.stream(), superTypes(compilationUnit))
+                .filter(ti -> ti.isPrimaryType() && myPackage.equals(ti.packageName())
+                              && nestedNames.contains(ti.simpleName())
+                              && !sameFile(ti.compilationUnit(), compilationUnit))
+                .forEach(qualification::addTypeNotImported);
         typesReferenced.forEach(ti -> {
             String packageName = ti.packageName();
             // Sharing a package puts a TOP-LEVEL type's simple name in scope, but not a nested one's: to write
