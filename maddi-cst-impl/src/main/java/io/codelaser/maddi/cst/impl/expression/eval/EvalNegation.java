@@ -18,6 +18,7 @@
 package io.codelaser.maddi.cst.impl.expression.eval;
 
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,8 +27,13 @@ import io.codelaser.maddi.annotation.NotNull;
 import io.codelaser.maddi.annotation.rare.IgnoreModifications;
 import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
+import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
+import io.codelaser.maddi.cst.api.variable.DependentVariable;
+import io.codelaser.maddi.cst.api.variable.FieldReference;
 import io.codelaser.maddi.cst.api.variable.LocalVariable;
+import io.codelaser.maddi.cst.api.variable.This;
+import io.codelaser.maddi.cst.api.variable.Variable;
 import io.codelaser.maddi.cst.impl.expression.NegationImpl;
 import io.codelaser.maddi.cst.impl.expression.util.WrappingArithmetic;
 
@@ -69,6 +75,12 @@ public class EvalNegation {
      purely FQN-based (VariableImpl.fqnForEquality): a local's FQN is a bare name, a field's is dotted and a
      parameter's is method-qualified, so a local-bearing expression can never be equal() to a local-free one.
      Nothing local-bearing is ever stored, hence nothing local-bearing can ever hit.
+
+     A HIT COUNTS ONLY WHEN IT IS ON THE SAME ELEMENTS. An fqn is unique within one source set, not within a session:
+     with one class in two source sets, `input[i + 1]`, `this.f` and `X.g` in the one copy are equal() to those in the
+     other, and the second copy was handed the first one's expression, on another method's parameter
+     (CodeLaser/maddi-mod#335). So the entry keeps the expression it was made from, and a lookup compares the
+     parameters, fields and types of the two, which do tell source sets apart. Another copy's entry is replaced.
      */
     private static final int CACHE_MIN_COMPLEXITY = 3;
     private static final int CACHE_MAX_SIZE = 8192;
@@ -76,8 +88,39 @@ public class EvalNegation {
     // scale; the degraded-result guard above keeps the memoized values canonical, so the mutation is
     // observationally invisible. The last never-forms holdout of the eventual cluster (2026-08-01).
     @IgnoreModifications
-    private final ConcurrentHashMap<Expression, Expression> negationCache =
-            new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Expression, Entry> negationCache = new ConcurrentHashMap<>();
+
+    /* 'of' and not the map's key: when an entry is replaced, the map holds on to its first, equal, key */
+    private record Entry(Expression of, Expression negation) {
+    }
+
+    private Expression cached(Expression v) {
+        Entry entry = negationCache.get(v);
+        return entry != null && (entry.of == v || onSameElements(entry.of, v)) ? entry.negation : null;
+    }
+
+    /* for two equal expressions */
+    private boolean onSameElements(Expression e1, Expression e2) {
+        Iterator<Variable> it1 = e1.variables(runtime.descendModeYes()).iterator();
+        Iterator<Variable> it2 = e2.variables(runtime.descendModeYes()).iterator();
+        while (it1.hasNext() && it2.hasNext()) {
+            Variable v1 = it1.next();
+            Variable v2 = it2.next();
+            if (v1 != v2 && !sameElement(v1, v2)) return false;
+        }
+        return !it1.hasNext() && !it2.hasNext();
+    }
+
+    private static boolean sameElement(Variable v1, Variable v2) {
+        return switch (v1) {
+            case ParameterInfo pi -> pi.equals(v2);
+            // the scope, and the array and index of an array element, are among the variables themselves
+            case FieldReference fr1 -> v2 instanceof FieldReference fr2 && fr1.fieldInfo().equals(fr2.fieldInfo());
+            case This this1 -> v2 instanceof This this2 && this1.typeInfo().equals(this2.typeInfo());
+            case DependentVariable _ -> v2 instanceof DependentVariable;
+            default -> false;
+        };
+    }
 
     /*
      A re-parse that replaces types makes every cached expression a generation old: one entry reaches its types, and
@@ -134,7 +177,7 @@ public class EvalNegation {
     /** The memoized negation of {@code v}, from either memo, or null: a lookup, never a computation. */
     public Expression memoized(Expression v) {
         if (v.complexity() < CACHE_MIN_COMPLEXITY) return null;
-        Expression cached = negationCache.get(v);
+        Expression cached = cached(v);
         if (cached != null) return cached;
         if (SCOPED_MEMO_OFF.get() || EvalBudget.operationId() < 0) return null;
         return SCOPED.get().forCurrentOperation().get(v);
@@ -143,7 +186,7 @@ public class EvalNegation {
     public Expression eval(@NotNull Expression v) {
         Objects.requireNonNull(v);
         if (v.complexity() < CACHE_MIN_COMPLEXITY) return compute(v);
-        Expression cached = negationCache.get(v);
+        Expression cached = cached(v);
         if (cached != null) return cached;
         if (SCOPED_MEMO_OFF.get()) {
             Expression result = compute(v);
@@ -171,7 +214,7 @@ public class EvalNegation {
         // state leaks nondeterministically across top-level operations (see EvalBudget.overBudget)
         if (!EvalBudget.overBudget() && !mentionsLocalVariable(v)) {
             if (negationCache.size() >= CACHE_MAX_SIZE) negationCache.clear();
-            negationCache.put(v, result);
+            negationCache.put(v, new Entry(v, result));
         }
     }
 
