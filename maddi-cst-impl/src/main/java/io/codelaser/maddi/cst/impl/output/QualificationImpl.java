@@ -110,10 +110,13 @@ public class QualificationImpl implements Qualification {
         // type. When the primary type was not imported because its name is taken (by the unit's own 'Try', or by
         // another import), 'Try.Data' would resolve against the wrong 'Try': fully qualified instead
         // (CodeLaser/maddi#114)
+        TypeNameImpl.Required ofPrimary = typeInfo.isPrimaryType() ? null
+                : top.typesNotImported.get(typeInfo.primaryType());
+        if (ofPrimary == TypeNameImpl.Required.FQN_ALSO_JAVA_LANG) return ofPrimary; // java.lang.Thread.State
         if (!typeInfo.isPrimaryType()
             && (typeNameRequired == TypeNameImpl.Required.QUALIFIED_FROM_PRIMARY_TYPE
                 || typeNameRequired == TypeNameImpl.Required.QUALIFIED_FROM_PRIMARY_TYPE_FOLLOW_EXISTING)
-            && top.typesNotImported.get(typeInfo.primaryType()) == TypeNameImpl.Required.FQN) {
+            && ofPrimary == TypeNameImpl.Required.FQN) {
             return TypeNameImpl.Required.FQN;
         }
         // the simple name is the type's when the type was imported; when another type took it, 'Outer.Impl.Builder'
@@ -232,6 +235,17 @@ public class QualificationImpl implements Qualification {
     public void addTypeNotImported(TypeInfo typeInfo) {
         assert typesNotImported != null;
         typesNotImported.put(typeInfo, TypeNameImpl.Required.FQN);
+    }
+
+    /** A java.lang type whose simple name means another type in this file: printed with its package. */
+    public void addHiddenJavaLangType(TypeInfo typeInfo) {
+        typesNotImported.put(typeInfo, TypeNameImpl.Required.FQN_ALSO_JAVA_LANG);
+    }
+
+    /** Whether the simple name means a type of this file, a reserved one, or an imported one. */
+    public boolean isSimpleNameTaken(String simpleName) {
+        return simpleTypeNames != null && simpleTypeNames.containsKey(simpleName)
+               || declaredSimpleNames != null && declaredSimpleNames.contains(simpleName);
     }
 
     public boolean addTypeReturnImport(TypeInfo typeInfo) {

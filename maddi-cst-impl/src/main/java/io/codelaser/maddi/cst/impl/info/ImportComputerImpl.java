@@ -197,11 +197,15 @@ public class ImportComputerImpl implements ImportComputer {
         and TypeReferenceNature.FULLY_QUALIFIED.
          */
         Set<TypeInfo> typesReferenced = new HashSet<>(extra);
+        Set<TypeInfo> javaLangReferenced = new HashSet<>(); // in scope without an import, unless hidden
         boolean keepPrimary = qualification.typeNameRequired() == TypeNameImpl.Required.QUALIFIED_FROM_PRIMARY_TYPE;
         compilationUnit.types().stream()
                 .flatMap(typeInfo -> typeInfo.typesReferenced(null))
                 .filter(Element.TypeReference::explicit)
                 .forEach(tr -> {
+                    if ("java.lang".equals(tr.typeInfo().packageName())) {
+                        javaLangReferenced.add(tr.typeInfo().primaryType());
+                    }
                     TypeInfo typeToImport = tr.typeToImport();
                     if (typeToImport != null) {
                         TypeInfo toImport;
@@ -246,6 +250,14 @@ public class ImportComputerImpl implements ImportComputer {
                               && !sameFile(ti.compilationUnit(), compilationUnit))
                 .map(TypeInfo::simpleName)
                 .forEach(qualification::reserveSimpleNameAgainstImport);
+        // In the body of a type, a nested type it inherits hides an imported or java.lang type of that name: in a
+        // subclass of jsoup's Evaluator, which declares a nested type Class, 'Class' is not java.lang.Class.
+        Set<String> inheritedNames = namesOfInheritedNestedTypes(compilationUnit);
+        Set<TypeInfo> hidden = typesReferenced.stream()
+                .filter(ti -> ti.isPrimaryType() && inheritedNames.contains(ti.simpleName())
+                              && !sameFile(ti.compilationUnit(), compilationUnit))
+                .collect(Collectors.toUnmodifiableSet());
+        hidden.forEach(qualification::addTypeNotImported);
         typesReferenced.forEach(ti -> {
             String packageName = ti.packageName();
             // Sharing a package puts a TOP-LEVEL type's simple name in scope, but not a nested one's: to write
@@ -270,7 +282,7 @@ public class ImportComputerImpl implements ImportComputer {
                                            || myPackage.equals(packageName)
                                               && (ti.isPrimaryType() || !extra.contains(ti))
                                            || inherited;
-            if (packageName != null && !inScopeWithoutImport && !doNotImport.contains(ti)) {
+            if (packageName != null && !inScopeWithoutImport && !doNotImport.contains(ti) && !hidden.contains(ti)) {
                 boolean doImport = qualification.addTypeReturnImport(ti);
                 LOGGER.debug("Do import of {}? {}", ti, doImport);
                 if (doImport) {
@@ -279,6 +291,12 @@ public class ImportComputerImpl implements ImportComputer {
                 }
             }
         });
+
+        // after the imports: one of them may have taken the name as well
+        javaLangReferenced.stream()
+                .filter(ti -> !myPackage.equals(ti.packageName()))
+                .filter(ti -> inheritedNames.contains(ti.simpleName()) || qualification.isSimpleNameTaken(ti.simpleName()))
+                .forEach(qualification::addHiddenJavaLangType);
 
         LOGGER.debug("Types per package: {}", typesPerPackage);
         Map<String, List<Comment>> originalComments = compilationUnit
@@ -327,6 +345,15 @@ public class ImportComputerImpl implements ImportComputer {
             }
         }
         return false;
+    }
+
+    private static Set<String> namesOfInheritedNestedTypes(CompilationUnit compilationUnit) {
+        return compilationUnit.types().stream()
+                .flatMap(TypeInfo::recursiveSubTypeStream)
+                .flatMap(t -> t.superTypesExcludingJavaLangObject().stream()).distinct()
+                .flatMap(superType -> superType.subTypes().stream())
+                .filter(nested -> nested.access() == null || !nested.access().isPrivate()) // not inherited
+                .map(TypeInfo::simpleName).collect(Collectors.toUnmodifiableSet());
     }
 
     private static boolean allowInImport(TypeInfo typeInfo) {
