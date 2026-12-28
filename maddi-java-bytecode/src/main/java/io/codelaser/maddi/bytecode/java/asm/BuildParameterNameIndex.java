@@ -18,6 +18,8 @@
 package io.codelaser.maddi.bytecode.java.asm;
 
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 
@@ -39,15 +41,30 @@ import io.codelaser.maddi.inspection.api.resource.SourceFile;
 public class BuildParameterNameIndex {
     private static final Logger LOGGER = LoggerFactory.getLogger(BuildParameterNameIndex.class);
 
-    public static ParameterNameIndex build(CompiledTypesManager compiledTypesManager, Resources resources,
-                                           SourceSet sourceSet, Predicate<SourceFile> filter) {
+    /**
+     * @param index  the names of the types that loaded
+     * @param failed the types that did not, and why: their methods are missing from the index
+     */
+    public record Result(ParameterNameIndex index, SortedMap<String, String> failed) {
+        /** The index, when it is complete. */
+        public ParameterNameIndex orElseThrow() {
+            if (failed.isEmpty()) return index;
+            throw new IllegalStateException(failed.size() + " type(s) failed to load, the index would lack their"
+                                            + " methods: " + failed);
+        }
+    }
+
+    public static Result build(CompiledTypesManager compiledTypesManager, Resources resources,
+                               SourceSet sourceSet, Predicate<SourceFile> filter) {
         Set<String> primaryFqns = new TreeSet<>();
         resources.visit(new String[0], (_, sourceFiles) -> {
             for (SourceFile sourceFile : sourceFiles) {
                 if (sourceFile.path().endsWith(".class") && filter.test(sourceFile)) {
                     String fqn = sourceFile.fullyQualifiedNameFromPath();
-                    // primary types only; subtypes are reached via ParameterNameIndex.putRecursively
-                    if (fqn.indexOf('$') < 0
+                    // primary types only; subtypes are reached via ParameterNameIndex.putRecursively. By the path: in
+                    // the fully qualified name, every '$' is a '.' already. A top-level type with a '$' of its own,
+                    // jdk.internal.ffi's generated errno_h$shared, is left out with them
+                    if (sourceFile.path().indexOf('$') < 0
                         && !fqn.endsWith("module-info") && !fqn.endsWith("package-info")) {
                         primaryFqns.add(fqn);
                     }
@@ -55,23 +72,24 @@ public class BuildParameterNameIndex {
             }
         });
         ParameterNameIndex index = new ParameterNameIndex();
-        int failed = 0;
+        SortedMap<String, String> failed = new TreeMap<>();
         for (String fqn : primaryFqns) {
             try {
                 TypeInfo typeInfo = compiledTypesManager.type(fqn, sourceSet);
                 if (typeInfo != null) index.putRecursively(typeInfo);
-            } catch (RuntimeException re) {
-                failed++;
-                LOGGER.warn("Skipping {} while indexing parameter names: {}", fqn, re.toString());
+            } catch (RuntimeException | AssertionError | StackOverflowError e) {
+                // go on, so that the result names all of them
+                failed.put(fqn, e.toString());
+                LOGGER.warn("Skipping {} while indexing parameter names: {}", fqn, e.toString());
             }
         }
         LOGGER.info("Parameter name index: {} methods from {} primary types ({} failed to load)",
-                index.size(), primaryFqns.size(), failed);
-        return index;
+                index.size(), primaryFqns.size(), failed.size());
+        return new Result(index, failed);
     }
 
-    public static ParameterNameIndex build(CompiledTypesManager compiledTypesManager, Resources resources,
-                                           SourceSet sourceSet) {
+    public static Result build(CompiledTypesManager compiledTypesManager, Resources resources,
+                               SourceSet sourceSet) {
         return build(compiledTypesManager, resources, sourceSet, _ -> true);
     }
 }

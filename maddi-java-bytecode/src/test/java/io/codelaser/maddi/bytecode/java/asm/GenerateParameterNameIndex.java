@@ -84,7 +84,14 @@ public class GenerateParameterNameIndex {
             cp.addJmod(new SourceFile(uri.getRawSchemeSpecificPart(), uri, sourceSet, null));
         }
         SourceSet primary = javaBase != null ? javaBase : byModule.values().iterator().next();
-        CompiledTypesManagerImpl mgr = new CompiledTypesManagerImpl(primary, cp);
+        CompiledTypesManagerImpl mgr = new CompiledTypesManagerImpl(primary, cp) {
+            // jdk.internal.* too, which a parse leaves alone by default: --jdk-internals needs their names, and a type
+            // that merely mentions one ('enum CABI extends Enum<CABI>', in jdk.internal itself) would not load
+            @Override
+            public boolean acceptFQN(String fqn) {
+                return true;
+            }
+        };
         ByteCodeInspectorImpl byteCodeInspector = new ByteCodeInspectorImpl(runtime, mgr, true,
                 false);
         mgr.setByteCodeInspector(byteCodeInspector);
@@ -104,14 +111,19 @@ public class GenerateParameterNameIndex {
         if (sourceSet == null) throw new IllegalArgumentException("Module not in setup: " + module);
         // strictly this module's own types (each class file carries its originating jmod's source set)
         return BuildParameterNameIndex.build(setup.ctm(), setup.resources(), sourceSet,
-                sf -> module.equals(sf.sourceSet().name()));
+                sf -> module.equals(sf.sourceSet().name())).orElseThrow();
     }
 
     public static void writeToFile(ParameterNameIndex index, Path outputFile) throws IOException {
         index.write(outputFile); // gzip-compressed when the name ends with .gz
     }
 
-    /** args: {@code <outputDir> [module...]}; defaults to the archive parameterNames dir and java.base/desktop/net.http. */
+    /**
+     * Writes nothing for a module with a type that does not load: the file would lack its methods.
+     * <p>
+     * args: {@code <outputDir> [module...]}; defaults to the archive parameterNames dir and
+     * java.base/desktop/net.http.
+     */
     public static void main(String[] args) throws IOException {
         Path outputDir = Path.of(args.length > 0 ? args[0] : DEFAULT_OUTPUT_DIR);
         List<String> modules = args.length > 1 ? Arrays.asList(args).subList(1, args.length) : DEFAULT_MODULES;
@@ -145,13 +157,24 @@ public class GenerateParameterNameIndex {
         Setup setup = setup(List.of(Path.of(System.getProperty("java.home"), "jmods", "java.base.jmod")));
         ParameterNameIndex index = BuildParameterNameIndex.build(setup.ctm(), setup.resources(),
                 setup.sourceSetByModule().get("java.base"),
-                sf -> sf.fullyQualifiedNameFromPath().startsWith("java.lang.ref."));
+                sf -> sf.fullyQualifiedNameFromPath().startsWith("java.lang.ref.")).orElseThrow();
         assertTrue(index.size() > 0, "expected some methods, got " + index.size());
 
         Path out = Path.of("build/test-parameterNames/java.lang.ref.paramnames.gz");
         writeToFile(index, out);
         ParameterNameIndex reloaded = ParameterNameIndex.read(out); // gzip detected by extension
         assertEquals(index.size(), reloaded.size());
+    }
+
+    /* CABI is an enum: its header names 'Enum<jdk.internal.foreign.CABI>' */
+    @Test
+    public void testJdkInternal() throws IOException {
+        requireJmodsDirectory();
+        Setup setup = setup(List.of(Path.of(System.getProperty("java.home"), "jmods", "java.base.jmod")));
+        ParameterNameIndex index = BuildParameterNameIndex.build(setup.ctm(), setup.resources(),
+                setup.sourceSetByModule().get("java.base"),
+                sf -> sf.path().startsWith("jdk/internal/foreign/CABI")).orElseThrow();
+        assertEquals(List.of("name"), index.parameterNames("jdk.internal.foreign.CABI.valueOf(String)"));
     }
 
     @Test
@@ -165,7 +188,7 @@ public class GenerateParameterNameIndex {
         ParameterNameIndex index = BuildParameterNameIndex.build(setup.ctm(), setup.resources(),
                 setup.sourceSetByModule().get("java.desktop"),
                 sf -> "java.desktop".equals(sf.sourceSet().name())
-                      && sf.fullyQualifiedNameFromPath().startsWith("java.awt.geom."));
+                      && sf.fullyQualifiedNameFromPath().startsWith("java.awt.geom.")).orElseThrow();
         assertTrue(index.size() > 0, "expected java.awt.geom methods (loaded with java.base in scope)");
 
         // strictly this module: no java.base type leaked into the file despite being in scope
