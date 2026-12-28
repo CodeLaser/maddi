@@ -206,7 +206,8 @@ public class ParameterizedTypePrinter {
      */
     private static String qualifierBeforeSimpleName(Qualification qualification, TypeInfo typeInfo) {
         TypeNameRequired required = qualification.qualifierRequired(typeInfo);
-        if (required != TypeNameImpl.Required.FQN && required != TypeNameImpl.Required.QUALIFIED_FROM_PRIMARY_TYPE
+        if (required != TypeNameImpl.Required.FQN && required != TypeNameImpl.Required.FQN_ALSO_JAVA_LANG
+            && required != TypeNameImpl.Required.QUALIFIED_FROM_PRIMARY_TYPE
             && required != TypeNameImpl.Required.QUALIFIED_FROM_PRIMARY_TYPE_FOLLOW_EXISTING) {
             return null;
         }
