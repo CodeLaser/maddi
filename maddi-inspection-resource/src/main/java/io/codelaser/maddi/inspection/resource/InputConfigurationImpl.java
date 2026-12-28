@@ -22,7 +22,6 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.*;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.annotation.Container;
@@ -159,7 +158,7 @@ public record InputConfigurationImpl(Path workingDirectory,
                 boolean jmod = isJmod(cpp);
                 classPathParts.add(new SourceSetImpl.Builder()
                         .setName(cppName)
-                        .setUri(createURI(cpp))
+                        .setUri(PathUri.ofPathOrUri(cpp))
                         .setLibrary(true)
                         .setExternalLibrary(true)
                         .setPartOfJdk(jmod)
@@ -171,7 +170,7 @@ public record InputConfigurationImpl(Path workingDirectory,
                 boolean jmod = isJmod(cpp);
                 classPathParts.add(new SourceSetImpl.Builder()
                         .setName(cppName)
-                        .setUri(createURI(cpp))
+                        .setUri(PathUri.ofPathOrUri(cpp))
                         .setLibrary(true)
                         .setExternalLibrary(true)
                         .setPartOfJdk(jmod)
@@ -184,7 +183,7 @@ public record InputConfigurationImpl(Path workingDirectory,
                 boolean jmod = isJmod(cpp);
                 classPathParts.add(new SourceSetImpl.Builder()
                         .setName(cppName)
-                        .setUri(createURI(cpp))
+                        .setUri(PathUri.ofPathOrUri(cpp))
                         .setLibrary(true)
                         .setExternalLibrary(true)
                         .setPartOfJdk(jmod)
@@ -197,7 +196,7 @@ public record InputConfigurationImpl(Path workingDirectory,
                 boolean jmod = isJmod(cpp);
                 classPathParts.add(new SourceSetImpl.Builder()
                         .setName(cppName)
-                        .setUri(createURI(cpp))
+                        .setUri(PathUri.ofPathOrUri(cpp))
                         .setLibrary(true)
                         .setExternalLibrary(true)
                         .setPartOfJdk(jmod)
@@ -209,7 +208,7 @@ public record InputConfigurationImpl(Path workingDirectory,
             for (SourceSetNamePath sourceDir : sourceDirs) {
                 List<SourceSet> allDependencies = Stream.concat(classPathParts.stream(),
                         sourceSets.stream()).toList();
-                URI uri = createURI(sourceDir.path);
+                URI uri = PathUri.ofPathOrUri(sourceDir.path);
                 List<Path> list = uri.getScheme().equals("file") ? List.of(Path.of(sourceDir.path)) : List.of();
                 sourceSets.add(new SourceSetImpl.Builder()
                         .setName(sourceDir.name)
@@ -223,7 +222,7 @@ public record InputConfigurationImpl(Path workingDirectory,
             for (SourceSetNamePath sourceDir : testSourceDirs) {
                 List<SourceSet> allDependencies = Stream.concat(classPathParts.stream(),
                         sourceSets.stream()).toList();
-                URI uri = createURI(sourceDir.path);
+                URI uri = PathUri.ofPathOrUri(sourceDir.path);
                 List<Path> list = uri.getScheme().equals("file") ? List.of(Path.of(sourceDir.path)) : List.of();
                 sourceSets.add(new SourceSetImpl.Builder()
                         .setName(sourceDir.name)
@@ -251,34 +250,8 @@ public record InputConfigurationImpl(Path workingDirectory,
         // when DEFAULT_MODULES is used in a test setup
         private String removeJmod(String cpp) {
             if (cpp.startsWith("jmod:")) return cpp.substring(5);
-            int lastIndex = WINDOWS_DRIVE.matcher(cpp).lookingAt()
-                    ? Math.max(cpp.lastIndexOf('/'), cpp.lastIndexOf('\\')) : cpp.lastIndexOf('/');
-            if (lastIndex >= 0 && cpp.endsWith(".jar")) {
-                return cpp.substring(lastIndex + 1);
-            }
+            if (cpp.endsWith(".jar")) return PathUri.fileName(cpp);
             return cpp;
-        }
-
-        private static final Pattern SCHEME = Pattern.compile("([A-Za-z-]+):.+");
-
-        private static final Pattern WINDOWS_DRIVE = Pattern.compile("[A-Za-z]:[\\\\/]");
-
-        static URI createURI(String path) {
-            // C:\x is file:/C:/x, not a URI with the scheme C
-            if (WINDOWS_DRIVE.matcher(path).lookingAt()) return createURI("/" + path.replace('\\', '/'));
-            if (SCHEME.matcher(path).matches()) {
-                return URI.create(path);
-            }
-            try {
-                return URI.create("file:" + path);
-            } catch (IllegalArgumentException e) {
-                // a path with a space (quarkus's "simple with space"): percent-encoded, the same URI otherwise
-                try {
-                    return new URI("file", null, path, null);
-                } catch (java.net.URISyntaxException e2) {
-                    throw new IllegalArgumentException("Cannot make a file URI of " + path, e2);
-                }
-            }
         }
 
         private static boolean isJmod(String classPathPart) {

@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.File;
 import java.io.IOException;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -35,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import io.codelaser.maddi.cst.api.element.SourceSet;
+import io.codelaser.maddi.inspection.resource.PathUri;
 import io.codelaser.maddi.inspection.resource.SourceSetImpl;
 
 /**
@@ -103,7 +103,7 @@ public class TestAnnotationProcessorOutput {
         return new SourceSetImpl.Builder()
                 .setName(name)
                 .setSourceDirectories(sourceDirectories)
-                .setUri(URI.create("file:" + destination))
+                .setUri(PathUri.ofPath(destination.toString()))
                 .setDependencies(dependencies)
                 .build();
     }
@@ -114,6 +114,15 @@ public class TestAnnotationProcessorOutput {
                     .map(p -> directory.relativize(p).toString().replace(File.separatorChar, '/'))
                     .sorted().toList();
         }
+    }
+
+    /** A build directory may hold characters that mean something in a URI: "URI has a fragment component". */
+    @Test
+    public void aHashInThePath(@TempDir Path root) throws IOException {
+        Fixture fixture = compile(root.resolve("C#"));
+        SourceSet main = sourceSet("m/main", fixture.destination(), List.of(fixture.source()), List.of());
+        AnnotationProcessorOutput.Result result = new AnnotationProcessorOutput().materialise(List.of(main));
+        assertEquals(1, result.libraries().size(), "the generated classes");
     }
 
     /**

@@ -16,8 +16,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import io.codelaser.maddi.cst.api.element.SourceSet;
-import io.codelaser.maddi.run.config.javac.Javac;
+import io.codelaser.maddi.inspection.resource.PathUri;
 import io.codelaser.maddi.inspection.resource.SourceSetImpl;
+import io.codelaser.maddi.run.config.javac.Javac;
 
 /**
  * Turns a list of {@link CompileInvocation}s (parsed {@code javac} or {@code kotlinc} command lines) into a
@@ -522,34 +523,12 @@ public class CompileListToSourceSets {
         return classPath;
     }
 
-    /**
-     * `file:` + [path], as before for an ordinary path; a path with characters a URI may not hold (quarkus's
-     * "integration-tests/simple with space", rejoined by Javac.parse) is percent-encoded instead of aborting the
-     * derivation ("Illegal character in path"). Not Path.toUri(): it would add `//` and, for an existing directory,
-     * a trailing slash, and these URIs are compared with others built here. A Windows path, {@code C:\x}, becomes
-     * {@code file:/C:/x}.
-     */
-    static URI fileUri(String path) {
-        if (WINDOWS_DRIVE.matcher(path).lookingAt()) return fileUri("/" + path.replace('\\', '/'));
-        try {
-            return URI.create("file:" + path);
-        } catch (IllegalArgumentException e) {
-            try {
-                return new URI("file", null, path, null);
-            } catch (java.net.URISyntaxException e2) {
-                throw new IllegalArgumentException("Cannot make a file URI of " + path, e2);
-            }
-        }
-    }
-
-    private static final Pattern WINDOWS_DRIVE = Pattern.compile("[A-Za-z]:[\\\\/]");
-
     private static void handleDirectoryInClasspath(Map<String, SourceSet> sourceSetsByPath,
                                                    String part,
                                                    Map<String, SourceSet> classPath) {
         SourceSet inMap = sourceSetsByPath.get(part);
         if (inMap == null) {
-            URI uri = fileUri(part);
+            URI uri = PathUri.ofPath(part);
             SourceSet sourceSet = new SourceSetImpl.Builder()
                     .setName(part)
                     .setSourceDirectories(List.of())
@@ -571,7 +550,7 @@ public class CompileListToSourceSets {
         if (sourceSetsByPath.containsKey(part)) return;
         String lastPart = lastPart(part);
         SourceSet inMap = classPath.get(lastPart);
-        URI uri = fileUri(part);
+        URI uri = PathUri.ofPath(part);
         String name = lastPart;
         if (inMap != null) {
             if (uri.equals(inMap.uri())) return;
@@ -606,7 +585,7 @@ public class CompileListToSourceSets {
      */
     private static String distinguishingName(String part, Map<String, SourceSet> classPath) {
         // as the URIs have it, with '/' on every system
-        String uriPath = Objects.requireNonNullElse(fileUri(part).getPath(), part);
+        String uriPath = Objects.requireNonNullElse(PathUri.ofPath(part).getPath(), part);
         String[] components = uriPath.split("/");
         String leaf = components[components.length - 1];
         List<String[]> others = classPath.values().stream()
@@ -776,7 +755,7 @@ public class CompileListToSourceSets {
                                       Map<String, Integer> duplicateNamePrevention) {
         String destination = inv.destination();
         ComputeNameResult result = computeName(buildRoot, buildUnitByDestination, destination);
-        URI uri = fileUri(inv.destination());
+        URI uri = PathUri.ofPath(inv.destination());
         // sourcePath() may be null (javac with no -sourcepath); source dirs are then inferred from source files
         List<String> sourcePath = inv.sourcePath();
         List<Path> sourceDirs = new ArrayList<>(sourcePath == null ? List.of()
