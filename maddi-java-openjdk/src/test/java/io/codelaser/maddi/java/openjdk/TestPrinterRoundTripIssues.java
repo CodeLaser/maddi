@@ -288,4 +288,22 @@ public class TestPrinterRoundTripIssues extends CommonTest {
         String out = print(ti);
         assertTrue(out.contains("return Local.Inner.Deep.class"), out);
     }
+
+    /** commons-lang's TypeUtilsTest: Outer<String>.InnerU<Integer>, named outside Outer. */
+    @DisplayName("an inner type of a parameterized type keeps the type arguments of its outer type")
+    @Test
+    public void innerTypeOfParameterizedType() {
+        TypeInfo ti = scan("a.b.G", """
+                package a.b;
+                class G {
+                    static class Outer<T> {
+                        class InnerU<U> { }
+                        InnerU<Integer> inside;
+                    }
+                    Outer<String>.InnerU<Integer> member;
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("Outer<String>.InnerU<Integer> member"), out);
+    }
 }

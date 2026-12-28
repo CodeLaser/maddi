@@ -251,8 +251,12 @@ public class ParameterizedTypePrinter {
         OutputBuilder result = new OutputBuilderImpl();
         for (TypeAndParameters tap : taps) {
             if (!result.isEmpty()) result.add(SymbolEnum.DOT);
-            result.add(singleType(qualification, tap.typeInfo, diamond, !tap.isPrimaryType, tap.typeParameters,
-                    printTypeBounds));
+            // the first name may need its own enclosing type, 'G.Outer<String>.Inner<Integer>'; not when it is an inner
+            // class whose outer type has no arguments here: 'Outer.Inner<Integer>' does not compile when Outer has some
+            // Nor in the type's name, as opposed to source: that stays 'Outer<String>.Inner<Integer>' (toString).
+            boolean simple = !result.isEmpty() || !tap.isPrimaryType
+                                                  && (qualification.isFullyQualifiedNames() || !tap.typeInfo.isStatic());
+            result.add(singleType(qualification, tap.typeInfo, diamond, simple, tap.typeParameters, printTypeBounds));
         }
         return result;
     }
