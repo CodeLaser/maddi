@@ -93,9 +93,16 @@ public interface JavaInspector {
     @FunctionalInterface
     interface Invalidated extends Function<TypeInfo, InvalidationState> {
         /**
-         * Whether a re-parse may rewire the {@code REWIRE} types although the declarations of a re-parsed type
-         * changed ({@link DeclarationsChangedException}). False, unless the caller knows that the edit cannot change
-         * how javac resolves a name in the dependents: see {@link #acrossDeclarationChanges}.
+         * Whether a re-parse rewires every {@code REWIRE} type, also when the declarations of a re-parsed type changed
+         * ({@link io.codelaser.maddi.inspection.api.util.DeclarationSignature}). Rewiring copies a type with every
+         * reference re-pointed at the object of the same name, which is only right when javac would resolve its names
+         * as before. After an added overload, an override of an inherited method, a changed supertype or constant it
+         * may not, and a member that is gone cannot be re-pointed at all. By default (false) the {@code REWIRE} types
+         * that rely on such a declaration ({@link io.codelaser.maddi.inspection.api.util.DeclarationDependencies})
+         * are therefore parsed again in the same re-parse, and the others are rewired; the summary names the first
+         * group ({@link io.codelaser.maddi.inspection.api.parser.Summary#dependentsParsedAgain()}). True only when the
+         * caller knows that the edit cannot change how a name in the dependents resolves: see
+         * {@link #acrossDeclarationChanges}.
          */
         default boolean rewireAcrossDeclarationChanges() {
             return false;
@@ -114,50 +121,6 @@ public interface JavaInspector {
                     return true;
                 }
             };
-        }
-    }
-
-    /**
-     * A re-parse found that the declarations of a re-parsed type changed
-     * ({@link io.codelaser.maddi.inspection.api.util.DeclarationSignature}) while types that depend on them
-     * ({@link io.codelaser.maddi.inspection.api.util.DeclarationDependencies}) were to be rewired onto it: those are
-     * {@link #affected()}. A {@code REWIRE} type that does not depend on a changed declaration is rewired as usual,
-     * and does not raise this. Rewiring copies a dependent with every reference re-pointed at the object of the same name, which is
-     * only right when javac would resolve the dependent's names as before; after an added overload, an override of
-     * an inherited method, a changed supertype or constant it would not, and a member that is gone cannot be
-     * re-pointed at all. Thrown after the changed types were scanned and before anything was rewired: the changed
-     * types are live as their new objects, the {@code REWIRE} types still as their old ones. The caller parses again
-     * with the affected types {@code INVALID}, the other {@code REWIRE} types {@code REWIRE} again and the changed
-     * types {@code REWIRE}, which is what {@code ReparseWithDependents} (maddi-callgraph) does, or starts from a cold
-     * parse. That parse can raise this again: a re-parsed dependent's own declarations may move (a constant computed
-     * from a changed one).
-     */
-    class DeclarationsChangedException extends RuntimeException {
-        private final Set<String> types;
-        private final Set<TypeInfo> affected;
-
-        public DeclarationsChangedException(Set<String> types) {
-            this(types, Set.of());
-        }
-
-        public DeclarationsChangedException(Set<String> types, Set<TypeInfo> affected) {
-            super("The declarations of " + types + " changed: " + affected.size()
-                  + " dependent type(s) must be parsed again, not rewired");
-            this.types = Set.copyOf(types);
-            this.affected = Set.copyOf(affected);
-        }
-
-        /**
-         * The {@code REWIRE} types of the re-parse that depend on a changed declaration, as the objects that re-parse
-         * was handed (it rewired nothing): they must be parsed again.
-         */
-        public Set<TypeInfo> affected() {
-            return affected;
-        }
-
-        /** The fully qualified names of the primary types whose declarations changed. */
-        public Set<String> types() {
-            return types;
         }
     }
 

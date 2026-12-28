@@ -246,7 +246,7 @@ What the reparse has to do differently, whichever of the three is chosen:
    type of the set).
 2. Seed the `InfoMap`'s `rebuilt` set with the `INVALID` types only, so that `REWIRE` types of the *same* set are
    copied by the rewire phases instead of rebuilt by javac.
-3. **A signature change must re-attribute the same-set dependents** (*done 2026-11-09, by refusing the rewire*). Today a caller in the same set whose
+3. **A signature change must re-attribute the same-set dependents** (*done 2026-11-09; within one re-parse since 2026-12-28*). Today a caller in the same set whose
    callee lost a method fails attribution and its unit is dropped, which is at least visible. With a partial scan the
    caller is `REWIRE`, copied with references the `InfoMap` cannot map, and nothing says so. The cheapest sound rule
    is to hand javac `INVALID` ∪ (`REWIRE` ∩ same set) for attribution and rebuild what fails; whether the rest of
@@ -275,6 +275,13 @@ What the reparse has to do differently, whichever of the three is chosen:
    seeded with its previous output as the early cutoff's prior. Pinned by `TestReparseWithDependents`
    (`unrelatedDependent`, `chain`, `cascade`). A missed dependency keeps a stale resolution silently, so the walk
    adds when in doubt and counts a type it cannot walk as affected.
+   *Since 2026-12-28:* there is no exception and no second call. `reparse` parses the affected `REWIRE` types again
+   itself, after the changed files and before the rewire (`parseAffectedDependentsAgain`), in rounds: a type parsed
+   again can have changed declarations of its own. Everything else is rewired once, at the end, and one `Summary` holds
+   the diagnostics of all rounds. `Summary.dependentsParsedAgain()` names the types: a consumer must seed its analysis
+   with them and must not copy their earlier results. `DeclarationsChangedException` was removed because a caller had to
+   catch it and start over: jfocus did so by parsing every dependent again and lost the diagnostics of a new file, the
+   IDE daemon by a cold run. `ReparseWithDependents` is now one call. Pinned by `TestReparseDeclarationChange`.
 4. `lastScanUnits` and the loader task: a partial scan's task serves `getOrLoad` for the set as the full scan's did;
    nothing changes, but the compiled-type loader must not be built from a task that only parsed a subset of the set
    with (b) or (c), since its `SOURCE_PATH`/`CLASS_PATH` differ from a full scan's.

@@ -1,0 +1,339 @@
+package io.codelaser.maddi.inspection.openjdk;
+
+import static io.codelaser.maddi.inspection.api.integration.JavaInspector.InvalidationState.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+import javax.tools.ToolProvider;
+
+import org.intellij.lang.annotations.Language;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import io.codelaser.maddi.cst.api.element.SourceSet;
+import io.codelaser.maddi.cst.api.expression.MethodCall;
+import io.codelaser.maddi.cst.api.info.TypeInfo;
+import io.codelaser.maddi.inspection.api.integration.JavaInspector;
+import io.codelaser.maddi.inspection.api.parser.ParseResult;
+import io.codelaser.maddi.inspection.api.parser.Summary;
+import io.codelaser.maddi.inspection.api.resource.InputConfiguration;
+import io.codelaser.maddi.inspection.resource.InputConfigurationImpl;
+import io.codelaser.maddi.inspection.resource.SourceSetImpl;
+import io.codelaser.maddi.run.rewire.ReparseOracle;
+
+/**
+ * A re-parse in which the declarations of a changed type are not what they were: a method is added, for example. The
+ * types to rewire that rely on the changed type are parsed again within the same call, the others are rewired, and
+ * {@link Summary#dependentsParsedAgain()} names the first group. Every case ends with {@link ReparseOracle}: no
+ * reference to an outdated object, and the same code as a cold parse of the same files.
+ */
+public class TestReparseDeclarationChange {
+
+    @Language("java")
+    private static final String PRINTER = """
+            package a;
+            public class Printer {
+                public int print(Object o) { return 1; }
+            }
+            """;
+    private static final String PRINTER_WITH_STRING = PRINTER.replace("public int print(Object o) { return 1; }",
+            "public int print(Object o) { return 1; }\n    public int print(String s) { return 2; }");
+
+    // relies on Printer
+    @Language("java")
+    private static final String PRINTER_TEST = """
+            package a;
+            public class PrinterTest {
+                public int run(Printer printer) { return printer.print("hello"); }
+            }
+            """;
+
+    // uses PrinterTest, and does not rely on Printer
+    @Language("java")
+    private static final String PRINTER_SUITE = """
+            package a;
+            public class PrinterSuite {
+                public String name(PrinterTest test) { return test.toString(); }
+            }
+            """;
+
+    @TempDir
+    Path root;
+
+    @DisplayName("a method is added: the caller is parsed again and calls it, the caller's user is rewired")
+    @Test
+    public void onlyTheAffectedTypeIsParsedAgain() throws IOException {
+        SourceSet set = sources(Map.of("a/Printer", PRINTER, "a/PrinterTest", PRINTER_TEST,
+                "a/PrinterSuite", PRINTER_SUITE));
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        assertEquals(List.of("a.Printer.print(Object)"), calls(before, "a.PrinterTest"));
+
+        write("a/Printer", PRINTER_WITH_STRING);
+        Summary summary = reparse(inspector, Map.of("a.Printer", INVALID, "a.PrinterTest", REWIRE,
+                "a.PrinterSuite", REWIRE), true);
+        ParseResult after = summary.parseResult();
+        assertEquals(List.of("a.Printer.print(String)"), calls(after, "a.PrinterTest"));
+        assertTrue(parsedAgain(before, after, "a.PrinterTest"));
+        assertFalse(parsedAgain(before, after, "a.PrinterSuite"), "PrinterSuite must be rewired, not parsed again");
+        assertEquals(Set.of("a.PrinterTest"), names(summary.dependentsParsedAgain()));
+        assertSame(before.findType("a.PrinterTest"), summary.dependentsParsedAgain().iterator().next(),
+                "the object of the generation before the re-parse");
+        assertEquals(Set.of("a.Printer"), summary.declarationsChanged());
+        assertAsCold(inspector, after, set);
+    }
+
+    @DisplayName("a method body changes: every dependent is rewired, none is reported as parsed again")
+    @Test
+    public void bodyChange() throws IOException {
+        SourceSet set = sources(Map.of("a/Printer", PRINTER, "a/PrinterTest", PRINTER_TEST));
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        write("a/Printer", PRINTER.replace("return 1;", "return 3;"));
+        Summary summary = reparse(inspector, Map.of("a.Printer", INVALID, "a.PrinterTest", REWIRE), true);
+        assertFalse(parsedAgain(before, summary.parseResult(), "a.PrinterTest"));
+        assertEquals(Set.of(), summary.dependentsParsedAgain());
+        assertEquals(Set.of(), summary.declarationsChanged());
+        assertAsCold(inspector, summary.parseResult(), set);
+    }
+
+    /*
+     Printer is scanned while PrinterTest still has its old object, so the scanned Printer refers to the old PrinterTest.
+     No type is left to rewire once PrinterTest is parsed again; Printer must follow it all the same.
+     */
+    @DisplayName("the changed type and its only user refer to each other: both end up at the live object")
+    @Test
+    public void mutualReference() throws IOException {
+        String printer = PRINTER.replace("public int print(Object o)",
+                "public PrinterTest test() { return new PrinterTest(); }\n    public int print(Object o)");
+        SourceSet set = sources(Map.of("a/Printer", printer, "a/PrinterTest", PRINTER_TEST));
+        JavaInspector inspector = inspector(set);
+        parse(inspector);
+        write("a/Printer", printer.replace("public int print(Object o) { return 1; }",
+                "public int print(Object o) { return 1; }\n    public int print(String s) { return 2; }"));
+        ParseResult after = reparse(inspector, Map.of("a.Printer", INVALID, "a.PrinterTest", REWIRE), true)
+                .parseResult();
+        assertSame(after.findType("a.PrinterTest"), after.findType("a.Printer").findUniqueMethod("test", 0)
+                .returnType().typeInfo(), "Printer must reach the live PrinterTest");
+        assertEquals(List.of("a.Printer.print(String)"), calls(after, "a.PrinterTest"));
+        assertAsCold(inspector, after, set);
+    }
+
+    /*
+     'Mid.Inner' is Root.Inner until Mid declares an Inner of its own. Holder names it in a method's return type, so
+     Holder's own declarations change with it; User never mentions Mid, and is found through Holder only.
+     */
+    @DisplayName("a type parsed again has changed declarations itself: its user is parsed again too")
+    @Test
+    public void secondRound() throws IOException {
+        String mid = "package a;\npublic class Mid extends Root {\n}\n";
+        SourceSet set = sources(Map.of(
+                "a/Root", "package a;\npublic class Root {\n    public static class Inner {\n"
+                          + "        public int id() { return 1; }\n    }\n}\n",
+                "a/Mid", mid,
+                "a/Holder", "package a;\npublic class Holder {\n"
+                            + "    private Mid mid;\n"
+                            + "    public Mid.Inner inner() { return new Mid.Inner(); }\n}\n",
+                "a/User", "package a;\npublic class User {\n"
+                          + "    public int id(Holder holder) { return holder.inner().id(); }\n}\n"));
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        assertEquals(List.of("a.Root.Inner.id()", "a.Holder.inner()"), calls(before, "a.User"));
+
+        write("a/Mid", "package a;\npublic class Mid extends Root {\n    public static class Inner {\n"
+                       + "        public int id() { return 2; }\n    }\n}\n");
+        Summary summary = reparse(inspector, Map.of("a.Mid", INVALID, "a.Holder", REWIRE, "a.User", REWIRE), true);
+        ParseResult after = summary.parseResult();
+        assertEquals(List.of("a.Mid.Inner.id()", "a.Holder.inner()"), calls(after, "a.User"));
+        assertEquals(Set.of("a.Holder", "a.User"), names(summary.dependentsParsedAgain()));
+        assertEquals(Set.of("a.Mid", "a.Holder"), summary.declarationsChanged());
+        assertAsCold(inspector, after, set);
+    }
+
+    @DisplayName("two source sets, the caller in the second; a new file in the first refers to the live types")
+    @Test
+    public void twoSourceSetsAndANewFile() throws IOException {
+        // javac resolves the second set against the class files of the build, which has run after the edit
+        twoSourceSets(ClassFiles.BUILD);
+    }
+
+    /*
+     javac then parses the first set's sources from its class path when it compiles the second. A re-parse of single
+     files sets a source path, with which javac no longer looks for sources there: Printer was unresolved, and
+     PrinterTest dropped from the result.
+     */
+    @DisplayName("the same, without class files: the first set's source directory stands in for its class output")
+    @Test
+    public void twoSourceSetsWithoutClassFiles() throws IOException {
+        twoSourceSets(ClassFiles.NONE);
+    }
+
+    @DisplayName("the same, with class files that maddi generates: a set is then always scanned as a whole")
+    @Test
+    public void twoSourceSetsWithGeneratedClassFiles() throws IOException {
+        twoSourceSets(ClassFiles.GENERATED);
+    }
+
+    private enum ClassFiles {BUILD, GENERATED, NONE}
+
+    private void twoSourceSets(ClassFiles classFiles) throws IOException {
+        boolean generate = classFiles == ClassFiles.GENERATED;
+        SourceSet main = sources("main", List.of(), Map.of("a/Printer", PRINTER));
+        if (classFiles == ClassFiles.NONE) {
+            Path src = root.resolve("main");
+            main = new SourceSetImpl.Builder().setName("main").setSourceDirectories(List.of(src))
+                    .setUri(src.toUri()).build();
+        }
+        SourceSet test = sources("test", List.of(main), Map.of("a/PrinterTest", PRINTER_TEST,
+                "a/PrinterSuite", PRINTER_SUITE));
+        if (classFiles == ClassFiles.BUILD) build("a/Printer");
+        JavaInspector inspector = new JavaInspectorImpl(true, false);
+        if (generate) inspector.setGeneratedClassesDirectory(root.resolve("generated"));
+        inspector.initialize(configuration(main, test));
+        ParseResult before = parse(inspector);
+
+        write("main", "a/Printer", PRINTER_WITH_STRING);
+        write("main", "a/Extra", "package a;\npublic class Extra {\n"
+                                 + "    public int go(Printer printer) { return printer.print(\"extra\"); }\n}\n");
+        // with GENERATED for the cold parse only
+        if (classFiles != ClassFiles.NONE) build("a/Printer", "a/Extra");
+        inspector.reloadSources(configuration(main, test), Map.of());
+        Summary summary = reparse(inspector, Map.of("a.Printer", INVALID, "a.PrinterTest", REWIRE,
+                "a.PrinterSuite", REWIRE), true);
+        ParseResult after = summary.parseResult();
+        assertEquals(List.of("a.Printer.print(String)"), calls(after, "a.PrinterTest"));
+        assertEquals(List.of("a.Printer.print(String)"), calls(after, "a.Extra"));
+        assertEquals(generate, parsedAgain(before, after, "a.PrinterSuite"));
+        assertEquals(generate ? Set.of("a.PrinterTest", "a.PrinterSuite") : Set.of("a.PrinterTest"),
+                names(summary.dependentsParsedAgain()));
+        assertAsCold(inspector, after, main, test);
+    }
+
+    @DisplayName("errors in a changed file, and in a type parsed again, are both in the one summary, once")
+    @Test
+    public void diagnosticsOfEveryRound() throws IOException {
+        SourceSet set = sources(Map.of("a/Printer", PRINTER, "a/PrinterTest", PRINTER_TEST));
+        JavaInspector inspector = inspector(set);
+        parse(inspector);
+        // int print(Object) becomes String print(Object): PrinterTest.run no longer compiles
+        write("a/Printer", PRINTER.replace("public int print(Object o) { return 1; }",
+                "int n = \"not an int\";\n    public String print(Object o) { return \"\"; }"));
+        Summary summary = reparse(inspector, Map.of("a.Printer", INVALID, "a.PrinterTest", REWIRE), false);
+        for (String file : List.of("a/Printer.java", "a/PrinterTest.java")) {
+            assertEquals(1, summary.parseWarnings().stream()
+                    .filter(w -> w.uri() != null && w.uri().toString().endsWith(file)).count(),
+                    file + " has one error; reported: " + summary.parseWarnings());
+        }
+    }
+
+    @DisplayName("a file with two types, one affected: both come from the file that was parsed again")
+    @Test
+    public void twoTypesInOneFile() throws IOException {
+        SourceSet set = sources(Map.of("a/Printer", PRINTER, "a/PrinterTest", PRINTER_TEST
+                + "class Second {\n    String name(PrinterTest test) { return test.toString(); }\n}\n"));
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        write("a/Printer", PRINTER_WITH_STRING);
+        Summary summary = reparse(inspector, Map.of("a.Printer", INVALID, "a.PrinterTest", REWIRE,
+                "a.Second", REWIRE), true);
+        assertTrue(parsedAgain(before, summary.parseResult(), "a.Second"));
+        assertEquals(Set.of("a.PrinterTest", "a.Second"), names(summary.dependentsParsedAgain()));
+        assertAsCold(inspector, summary.parseResult(), set);
+    }
+
+    // ---- helpers
+
+    private static Set<String> names(Set<TypeInfo> types) {
+        Set<String> names = new TreeSet<>();
+        types.forEach(t -> names.add(t.fullyQualifiedName()));
+        return names;
+    }
+
+    // a rewired type shares the fingerprint object it was parsed with; a type parsed again has a new one
+    private static boolean parsedAgain(ParseResult before, ParseResult after, String fqn) {
+        return before.findType(fqn).compilationUnit().fingerPrintOrNull()
+               != after.findType(fqn).compilationUnit().fingerPrintOrNull();
+    }
+
+    private static List<String> calls(ParseResult parseResult, String fqn) {
+        List<String> calls = new ArrayList<>();
+        parseResult.findType(fqn).methods().forEach(m -> m.methodBody().visit(e -> {
+            if (e instanceof MethodCall mc) calls.add(mc.methodInfo().fullyQualifiedName());
+            return true;
+        }));
+        return calls;
+    }
+
+    private static void assertAsCold(JavaInspector warm, ParseResult warmResult, SourceSet... sets) {
+        List<String> stale = ReparseOracle.staleReferences(warmResult);
+        assertTrue(stale.isEmpty(), "references to outdated objects: " + stale);
+        JavaInspector cold = inspector(sets);
+        List<String> differences = ReparseOracle.differences(warm, warmResult, null, cold, parse(cold), null);
+        assertTrue(differences.isEmpty(), String.join("\n", differences));
+    }
+
+    private SourceSet sources(Map<String, String> files) throws IOException {
+        return sources("main", List.of(), files);
+    }
+
+    private SourceSet sources(String name, List<SourceSet> dependencies, Map<String, String> files)
+            throws IOException {
+        for (Map.Entry<String, String> e : files.entrySet()) write(name, e.getKey(), e.getValue());
+        Path src = root.resolve(name);
+        return new SourceSetImpl.Builder().setName(name).setSourceDirectories(List.of(src))
+                .setUri(root.resolve(name + "-classes").toUri()).setDependencies(dependencies).build();
+    }
+
+    // the build of the main set
+    private void build(String... types) throws IOException {
+        List<String> arguments = new ArrayList<>(List.of("-d", root.resolve("main-classes").toString()));
+        for (String type : types) arguments.add(root.resolve("main").resolve(type + ".java").toString());
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, arguments.toArray(String[]::new)));
+    }
+
+    private void write(String type, String content) throws IOException {
+        write("main", type, content);
+    }
+
+    private void write(String set, String type, String content) throws IOException {
+        Path file = root.resolve(set).resolve(type + ".java");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content);
+    }
+
+    private static InputConfiguration configuration(SourceSet... sets) {
+        return new InputConfigurationImpl.Builder().addSourceSets(sets)
+                .addClassPath(InputConfigurationImpl.DEFAULT_MODULES).build();
+    }
+
+    private static JavaInspector inspector(SourceSet... sets) {
+        try {
+            JavaInspector inspector = new JavaInspectorImpl(true, false);
+            inspector.initialize(configuration(sets));
+            return inspector;
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private static ParseResult parse(JavaInspector inspector) {
+        return inspector.parse(Map.of(), JavaInspectorImpl.DETAILED_SOURCES).parseResult();
+    }
+
+    /** a type not named is UNCHANGED */
+    private static Summary reparse(JavaInspector inspector, Map<String, JavaInspector.InvalidationState> states,
+                                   boolean failFast) {
+        return inspector.parse(Map.of(), new JavaInspector.ParseOptions.Builder().setDetailedSources(true)
+                .setFailFast(failFast)
+                .setInvalidated(ti -> states.getOrDefault(ti.fullyQualifiedName(), UNCHANGED)).build());
+    }
+}

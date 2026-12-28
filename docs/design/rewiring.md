@@ -53,7 +53,10 @@ the map with the **new** objects makes lookups of the **old** ones resolve to th
 
 - **in-house** (`maddi-inspection-integration`): per **source file**. It has a `sourceFiles` map seeded at
   `initialize()`, and re-parses individual files.
-- **openjdk** (`maddi-inspection-openjdk`): per **source set**, because that is javac's unit — one `JavacTask` over
+- **openjdk**, since 2026-11: per **file** within a source set, and a dependent that relies on a changed declaration is
+  parsed again instead of rewired. `incremental-and-overlay.md` §5 describes the present state; what follows about the
+  source set as the unit holds only where javac cannot be given single files (`JavaInspectorImpl.partialRescanPossible`).
+- **openjdk, as first built** (`maddi-inspection-openjdk`): per **source set**, because that is javac's unit — one `JavacTask` over
   a whole set. A source set holding any INVALID type is re-scanned *in full*, so its unchanged types are rebuilt
   too. This was a deliberate choice (a coarser first step); a selective CST build within a set is the obvious next
   refinement. Consequence to remember: **in a single-source-set project nothing is ever rewired** — everything is
@@ -357,6 +360,8 @@ run had ~10 random victims. **The carry work can now be validated on a normal ru
   never populate it. `removeType` avoids the hazard by rebuilding.
 
 ## Plan: call-graph-granular rewiring (per type, not per source set)
+
+*Implemented since; see `incremental-and-overlay.md` §5. The text below is the plan as it was written.*
 
 Today the openjdk reload's unit is the **source set** (`reparse` → `actionFor` → `scanSourceSet`): a set with *any*
 INVALID type is `RESCAN`ned whole (`actionFor` returns `RESCAN` on the first INVALID), and every type in it — INVALID
