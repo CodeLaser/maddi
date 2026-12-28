@@ -285,8 +285,8 @@ public class AnnotationProcessorOutput {
     private static Path destinationOf(SourceSet sourceSet) {
         URI uri = sourceSet.uri();
         if (uri == null || !"file".equals(uri.getScheme())) return null;
-        String path = uri.getPath();
-        return path == null ? null : Path.of(path);
+        // not Path.of(uri.getPath()): on Windows that is "/C:/x", which is no path
+        return uri.getPath() == null ? null : Path.of(uri);
     }
 
     /**

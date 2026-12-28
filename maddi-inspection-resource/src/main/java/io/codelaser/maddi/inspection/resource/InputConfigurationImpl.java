@@ -251,7 +251,8 @@ public record InputConfigurationImpl(Path workingDirectory,
         // when DEFAULT_MODULES is used in a test setup
         private String removeJmod(String cpp) {
             if (cpp.startsWith("jmod:")) return cpp.substring(5);
-            int lastIndex = cpp.lastIndexOf('/');
+            int lastIndex = WINDOWS_DRIVE.matcher(cpp).lookingAt()
+                    ? Math.max(cpp.lastIndexOf('/'), cpp.lastIndexOf('\\')) : cpp.lastIndexOf('/');
             if (lastIndex >= 0 && cpp.endsWith(".jar")) {
                 return cpp.substring(lastIndex + 1);
             }
@@ -260,7 +261,11 @@ public record InputConfigurationImpl(Path workingDirectory,
 
         private static final Pattern SCHEME = Pattern.compile("([A-Za-z-]+):.+");
 
-        private static URI createURI(String path) {
+        private static final Pattern WINDOWS_DRIVE = Pattern.compile("[A-Za-z]:[\\\\/]");
+
+        static URI createURI(String path) {
+            // C:\x is file:/C:/x, not a URI with the scheme C
+            if (WINDOWS_DRIVE.matcher(path).lookingAt()) return createURI("/" + path.replace('\\', '/'));
             if (SCHEME.matcher(path).matches()) {
                 return URI.create(path);
             }

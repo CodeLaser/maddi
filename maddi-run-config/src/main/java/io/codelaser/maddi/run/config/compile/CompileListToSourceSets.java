@@ -102,7 +102,7 @@ public class CompileListToSourceSets {
         String[] first = null;
         int common = 0;
         for (String buildUnit : new TreeSet<>(buildUnitByDestination.values())) {
-            String[] parts = buildUnit.split(SEPARATOR);
+            String[] parts = components(buildUnit);
             if (first == null) {
                 first = parts;
                 common = parts.length;
@@ -449,8 +449,7 @@ public class CompileListToSourceSets {
     private static final Pattern PATTERN = Pattern.compile("[.-]");
 
     private String computeModuleName(String modulePart, Map<String, String> moduleNameToDestination) {
-        int lastSlash = modulePart.lastIndexOf('/');
-        String lastModulePart = lastSlash < 0 ? modulePart : modulePart.substring(lastSlash + 1);
+        String lastModulePart = lastPart(modulePart);
         // ⛔ A CLASSIFIED JAR IS NOT ITS MODULE'S MAIN OUTPUT, and "<prefix>/main" would claim it all the same:
         // x-1.0-test-fixtures.jar has the prefix x. Claimed, it leaves the parse (handleClasspath does not make a
         // claimed jar a library), and the fixtures with it -- computePackagedJars records what that cost on
@@ -689,7 +688,7 @@ public class CompileListToSourceSets {
      * have {@code test} in that position, so this reads no further up than the one parent it needs.
      */
     private static String leafKind(String destination) {
-        String[] split = destination.split(SEPARATOR);
+        String[] split = components(destination);
         String leaf = split[split.length - 1];
         if (split.length >= 3 && "test".equals(split[split.length - 2])
             && BUILD_OUTPUT_NAMES.contains(split[split.length - 3])) {
@@ -721,7 +720,7 @@ public class CompileListToSourceSets {
     Returns null when no output directory is recognised: an unknown grouping must not be guessed at.
      */
     private static String computeBuildUnit(String destination) {
-        String[] split = destination.split(SEPARATOR);
+        String[] split = components(destination);
         for (int i = split.length - 1; i > 0; --i) {
             if (BUILD_OUTPUT_NAMES.contains(split[i])) {
                 return combine(split, 0, i);
@@ -738,7 +737,7 @@ public class CompileListToSourceSets {
      * single place that knows what a build output directory is called.
      */
     static Path buildOutputDirectory(String destination) {
-        String[] split = destination.split(SEPARATOR);
+        String[] split = components(destination);
         for (int i = split.length - 1; i > 0; --i) {
             if (BUILD_OUTPUT_NAMES.contains(split[i])) {
                 return Path.of(combine(split, 0, i + 1));
@@ -939,7 +938,7 @@ public class CompileListToSourceSets {
      */
     private static ComputeNameResult computeName(String buildRoot, Map<String, String> buildUnitByDestination,
                                                  String destination) {
-        String[] split = destination.split(SEPARATOR);
+        String[] split = components(destination);
         String leaf = leafKind(destination);
         String testName = testSourceSetName(leaf);
         String language = language(split);
@@ -967,7 +966,7 @@ public class CompileListToSourceSets {
         }
         if (buildRoot == null || buildRoot.isEmpty() || buildUnit.equals(buildRoot)) return lastPart(buildUnit);
         if (buildUnit.startsWith(buildRoot + SEPARATOR)) {
-            return buildUnit.substring(buildRoot.length() + SEPARATOR.length());
+            return buildUnit.substring(buildRoot.length() + SEPARATOR.length()).replace(SEPARATOR, "/"); // a name
         }
         // outside the build root: a configured root can be wrong or partial, and an absolute path is not a name
         LOGGER.warn("Build unit {} is not below the build root {}; naming it after its own directory", buildUnit,
@@ -1029,6 +1028,11 @@ public class CompileListToSourceSets {
         int lastIndex = path.lastIndexOf(SEPARATOR);
         if (lastIndex >= 0) return path.substring(lastIndex + SEPARATOR.length());
         return path;
+    }
+
+    /** The path's parts. Quoted: {@code split} takes a regular expression, and Windows' {@code \} alone is not one. */
+    private static String[] components(String path) {
+        return path.split(Pattern.quote(SEPARATOR));
     }
 
     private static String combine(String[] parts, int from, int to) {
