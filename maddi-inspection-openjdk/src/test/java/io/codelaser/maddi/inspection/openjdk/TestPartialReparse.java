@@ -524,6 +524,37 @@ public class TestPartialReparse {
         assertPrintsAsCold(inspector, pr2, mainSet, midSet, topSet);
     }
 
+    /*
+     main has no class files; its source directory stands in for them, and javac parses main's sources from the class
+     path. A partial re-scan sets a source path, with which javac no longer looks for sources there: a.Base was
+     unresolved, and Mid dropped from the result.
+     */
+    @DisplayName("a file of a set that depends on a source directory instead of class files is re-parsed on its own")
+    @Test
+    public void testDependencyWithoutClassFiles() throws IOException {
+        Path mainSrc = root.resolve("main-src");
+        write(mainSrc, "a/Base.java", BASE);
+        Path midSrc = root.resolve("mid-src");
+        write(midSrc, "m/Mid.java", MID);
+        write(midSrc, "m/Kept.java", "package m;\npublic class Kept {\n}\n");
+        SourceSet mainSet = new SourceSetImpl.Builder().setName("main")
+                .setSourceDirectories(List.of(mainSrc)).setUri(mainSrc.toUri()).build();
+        SourceSet midSet = new SourceSetImpl.Builder().setName("mid")
+                .setSourceDirectories(List.of(midSrc)).setUri(midSrc.toUri())
+                .setDependencies(List.of(mainSet)).build();
+        JavaInspector inspector = inspector(mainSet, midSet);
+        ParseResult pr1 = parse(inspector);
+
+        write(midSrc, "m/Mid.java", MID.replace("return base.name();", "return \"mid: \" + base.name();"));
+        ParseResult pr2 = reparse(inspector, Map.of("m.Mid", INVALID));
+
+        assertSame(pr1.findType("m.Kept"), pr2.findType("m.Kept"), "only Mid's file is scanned");
+        assertSame(pr1.findType("a.Base"), pr2.findType("m.Mid").findUniqueMethod("fromBase", 1).parameters()
+                .getFirst().parameterizedType().typeInfo(), "Mid must reach the kept Base");
+        assertNoStaleReferences(pr2);
+        assertPrintsAsCold(inspector, pr2, mainSet, midSet);
+    }
+
     // ---- the oracle: ReparseOracle, the corpus driver's
 
     private static void assertNoStaleReferences(ParseResult parseResult) {
