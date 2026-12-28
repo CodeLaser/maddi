@@ -110,6 +110,42 @@ public class TestTypedEdges extends CommonTest {
         assertEquals(edges(typed.graph()), edges(typed.typedEdges().weightedGraph()));
     }
 
+    /*
+     Only a method's access to a field of its own type is reversed in the graph, and a doc link to that field is not: two
+     edges there, one here. The other way round, a field whose initializer calls a method that reads the field has one
+     edge in the graph, and two here. So the numbers of edges differ, and each kind has to be reversed on its own.
+     */
+    @DisplayName("a method and a field of its own type, related in two ways: other numbers of edges, the same graph")
+    @Test
+    public void testBothDirections() {
+        ComputeCallGraph ccg = callGraph("""
+                package a.b;
+                class X {
+                    int linked;
+                    int qualified;
+                    int computed = compute();
+                    /** see {@link #linked} */
+                    int read() { return linked; }
+                    int other(X other) { return qualified + other.qualified; }
+                    int compute() { return computed; }
+                }
+                """).withTypedEdges().go();
+        assertEquals("linked: FIELD_READ, DOC", from(ccg, "read()"));
+        assertEquals("qualified: FIELD_READ*2", from(ccg, "other(a.b.X)"));
+        assertEquals("computed: FIELD_READ", from(ccg, "compute()"));
+        assertEquals("compute(): CALL", from(ccg, "computed"));
+
+        Set<String> graph = edges(ccg.graph());
+        assertEquals(2, count(graph, "linked", "read()"));
+        assertEquals(1, count(graph, "qualified", "other(a.b.X)"));
+        assertEquals(1, count(graph, "computed", "compute()"));
+        assertEquals(graph, edges(ccg.typedEdges().weightedGraph()));
+    }
+
+    private static long count(Set<String> edges, String field, String method) {
+        return edges.stream().filter(e -> e.contains("a.b.X." + field) && e.contains("a.b.X." + method)).count();
+    }
+
     @DisplayName("constructors: this(..), super(..), new X(..) and new X(..) { } apart")
     @Test
     public void testConstructors() {
