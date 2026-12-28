@@ -165,6 +165,15 @@ If you are asking "what does this member touch", you need both corrections. Cons
 by each of them; the second one silently under-reported every member-move lever in the refactoring
 metrics until it was found.
 
+**Or ask for the typed edges** (`ComputeCallGraph.withTypedEdges()`, maddi-mod#337). They stand next to the graph, which
+stays as it is, and say what each edge means (`EdgeKind`: a call, a `super` call, a field read or write, `new X(..)`,
+`super(..)`, ...), with a count per kind. There, the first convention does not hold: every access to a field goes from
+the method to the field. The second one does.
+
+`withSink(..)` hands out the same edges as rows without objects of the parse (`CallGraphRows`), to store them or compare
+two runs. A vertex is then a `VertexKey`: a binary name, an erased signature, and for a lambda or anonymous type its
+number within the member it is written in.
+
 ### Analysis: the heart of the project (maddi-mod, except the archive)
 
 | Module | Repo | Purpose | Start reading |

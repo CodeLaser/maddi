@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -322,5 +323,52 @@ public class TestCallGraphContributions {
         Path file = sourceRoot.resolve(relative);
         Files.createDirectories(file.getParent());
         Files.writeString(file, content);
+    }
+
+    @DisplayName("typed edges and rows: reused with the contribution, and the same as a full walk's")
+    @Test
+    public void testTypedEdges() throws IOException {
+        Path src = root.resolve("src");
+        write(src, "p/A.java", A);
+        write(src, "p/B.java", B);
+        write(src, "p/C.java", C);
+        SourceSet set = new SourceSetImpl.Builder().setName("main").setSourceDirectories(List.of(src))
+                .setUri(src.toUri()).build();
+        JavaInspector inspector = inspector(set);
+        ParseResult pr = inspector.parse(Map.of(), JavaInspectorImpl.DETAILED_SOURCES).parseResult();
+        CallGraphContributions contributions = new CallGraphContributions();
+        Predicate<TypeInfo> noExternals = _ -> false;
+        new ComputeCallGraph(inspector.runtime(), pr, noExternals).go(contributions);
+        assertEquals(3, contributions.computed());
+
+        List<CallGraphRows> first = new ArrayList<>();
+        new ComputeCallGraph(inspector.runtime(), pr, noExternals).withSink(first::add).go(contributions);
+        assertEquals(3, contributions.computed(), "the ones there had no typed edges");
+        assertEquals(List.of(false, false, false), first.stream().map(CallGraphRows::reused).toList());
+
+        write(src, "p/B.java", "// edited\n" + B);
+        JavaInspector.ParseOptions options = new JavaInspector.ParseOptions.Builder()
+                .setDetailedSources(true).setFailFast(true)
+                .setInvalidated(ti -> switch (ti.fullyQualifiedName()) {
+                    case "p.B" -> INVALID;
+                    case "p.A" -> REWIRE;
+                    default -> UNCHANGED;
+                })
+                .build();
+        pr = inspector.parse(Map.of(), options).parseResult();
+        List<CallGraphRows> second = new ArrayList<>();
+        ComputeCallGraph ccg = new ComputeCallGraph(inspector.runtime(), pr, noExternals).withSink(second::add)
+                .go(contributions);
+        assertAsFullWalk(ccg, pr);
+        assertEquals(List.of("p.C"), second.stream().filter(CallGraphRows::reused).map(r -> r.owner().name()).toList());
+        // other objects, the same rows
+        assertEquals(edges(first), edges(second));
+        List<CallGraphRows> full = new ArrayList<>();
+        new ComputeCallGraph(inspector.runtime(), pr, noExternals).withSink(full::add).go();
+        assertEquals(edges(full), edges(second));
+    }
+
+    private static Map<VertexKey, List<CallGraphRows.Edge>> edges(List<CallGraphRows> rows) {
+        return rows.stream().collect(Collectors.toMap(CallGraphRows::owner, CallGraphRows::edges));
     }
 }

@@ -56,6 +56,9 @@ import io.codelaser.maddi.inspection.api.parser.ParseResult;
  * removed, re-parsed, or added as a nested type under a kept name changes that); and the {@code static final} field a
  * name came through, possibly in another type, is a target like any other. Another list of sinks clears everything.
  * <p>
+ * The typed edges ({@link ComputeCallGraph#withTypedEdges}) are part of a contribution when the run asked for them; a
+ * later run that asks for them walks a type again whose contribution has none.
+ * <p>
  * Not thread-safe. Hold one per sequence of parses of the same inspector: a contribution holds the objects of the
  * generation it was computed on, and is dropped when its type leaves the universe.
  */
@@ -63,7 +66,8 @@ public class CallGraphContributions {
 
     record Contribution(G.Builder<Info> builder, Set<MethodInfo> recursive, Set<TypeInfo> targets,
                         List<ByNameReference> byNameReferences, List<ByNameDangling> byNameDanglings,
-                        int unresolvedSinkCalls, Map<String, List<TypeInfo>> resolutions) {
+                        int unresolvedSinkCalls, Map<String, List<TypeInfo>> resolutions,
+                        TypedEdges typedEdges, VertexKeys.InBodyTypes inBodyTypes) {
     }
 
     private final Map<TypeInfo, Contribution> byType = new IdentityHashMap<>();
@@ -150,15 +154,17 @@ public class CallGraphContributions {
         return true;
     }
 
-    Contribution get(TypeInfo primaryType) {
+    /* one that was computed without typed edges does not hold when they are asked for */
+    Contribution get(TypeInfo primaryType, boolean typed) {
         Contribution c = byType.get(primaryType);
+        if (c != null && typed && c.typedEdges() == null) return null;
         if (c != null) ++reused;
         return c;
     }
 
     Contribution put(TypeInfo primaryType, G.Builder<Info> builder, Set<MethodInfo> recursive,
                      List<ByNameReference> byNameReferences, List<ByNameDangling> byNameDanglings,
-                     int unresolvedSinkCalls) {
+                     int unresolvedSinkCalls, TypedEdges typedEdges, VertexKeys.InBodyTypes inBodyTypes) {
         Set<TypeInfo> targets = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Info vertex : builder.vertices()) {
             TypeInfo type = vertex instanceof TypeInfo ti ? ti : vertex.typeInfo();
@@ -181,7 +187,8 @@ public class CallGraphContributions {
             resolutions.computeIfAbsent(d.binaryName(), this::resolve);
         }
         Contribution c = new Contribution(builder, Set.copyOf(recursive), targets, List.copyOf(byNameReferences),
-                List.copyOf(byNameDanglings), unresolvedSinkCalls, Map.copyOf(resolutions));
+                List.copyOf(byNameDanglings), unresolvedSinkCalls, Map.copyOf(resolutions),
+                typedEdges, inBodyTypes);
         byType.put(primaryType, c);
         ++computed;
         return c;

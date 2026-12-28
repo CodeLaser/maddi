@@ -33,7 +33,7 @@ java {
 
 dependencies {
     api(project(":maddi-cst-api"))
-    testImplementation(project(":maddi-support"))
+    implementation(project(":maddi-support"))
     api(project(":maddi-graph"))
     api(project(":maddi-inspection-api"))
     implementation(project(":maddi-cst-analysis"))

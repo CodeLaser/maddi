@@ -18,14 +18,17 @@
 package io.codelaser.maddi.callgraph;
 
 
+import static io.codelaser.maddi.callgraph.EdgeKind.*;
 import static io.codelaser.maddi.cst.impl.analysis.PropertyImpl.RECURSIVE_METHOD;
 import static io.codelaser.maddi.cst.impl.analysis.ValueImpl.BoolImpl.TRUE;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,6 +43,7 @@ import io.codelaser.maddi.cst.api.expression.*;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.Info;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
+import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.statement.ExplicitConstructorInvocation;
@@ -48,6 +52,7 @@ import io.codelaser.maddi.cst.api.statement.LocalVariableCreation;
 import io.codelaser.maddi.cst.api.statement.TryStatement;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.api.variable.FieldReference;
+import io.codelaser.maddi.cst.api.variable.This;
 import io.codelaser.maddi.graph.G;
 import io.codelaser.maddi.graph.ImmutableGraph;
 import io.codelaser.maddi.inspection.api.byname.ByNameDangling;
@@ -124,7 +129,46 @@ public class ComputeCallGraph {
         return result;
     }
 
+    /** {@code count} edges of one kind: its weight times the count, saturating at the maximum of its lane. */
+    static long times(long laneUnit, int count) {
+        for (int i = 0; i + 1 < LANES.length; i++) {
+            if (LANES[i] == laneUnit) {
+                long max = Long.divideUnsigned(LANES[i + 1] - laneUnit, laneUnit);
+                return Math.min(count, max) * laneUnit;
+            }
+        }
+        throw new IllegalArgumentException("Not the weight of one edge: " + laneUnit);
+    }
+
     private G<Info> graph;
+
+    // what the weights merge, see EdgeKind; null, and no work at all, until a caller asks for them
+    private TypedEdges typedEdges;
+    private VertexKeys.InBodyTypes inBodyTypes;
+    private CallGraphSink sink;
+
+    /**
+     * Also keep the {@link EdgeKind}s of each edge, see {@link #typedEdges()}. The graph and its weights are the same
+     * with and without. Call before {@link #go()}.
+     */
+    public ComputeCallGraph withTypedEdges() {
+        if (typedEdges == null) typedEdges = new TypedEdges();
+        return this;
+    }
+
+    /**
+     * Also hand the graph to {@code sink}, as rows without objects of the parse. Implies {@link #withTypedEdges()}. Call
+     * before {@link #go()}.
+     */
+    public ComputeCallGraph withSink(CallGraphSink sink) {
+        this.sink = sink;
+        return sink == null ? this : withTypedEdges();
+    }
+
+    /** The edges with their kinds, or null without {@link #withTypedEdges()}. */
+    public TypedEdges typedEdges() {
+        return typedEdges;
+    }
 
     // by-name recognition is OFF until a caller declares sinks: with an empty list nothing below runs, no row is
     // produced and no bit of the BY_NAME lane is ever set, so every existing maddi user sees the graph it saw
@@ -265,10 +309,85 @@ public class ComputeCallGraph {
     }
 
     public ComputeCallGraph go() {
-        primaryTypes.forEach(this::go);
-        moduleInfos.forEach(this::go);
+        if (typedEdges == null) {
+            primaryTypes.forEach(this::go);
+            moduleInfos.forEach(this::go);
+        } else {
+            List<Part> parts = new ArrayList<>();
+            for (TypeInfo primaryType : primaryTypes) parts.add(typedPart(primaryType, () -> go(primaryType)));
+            goModules(parts);
+            toSink(parts);
+        }
         graph = builder.build();
         return this;
+    }
+
+    /* the typed edges of one primary type or module, until all are known: a key may need a type of another one */
+    private record Part(Info owner, boolean reused, TypedEdges typedEdges, VertexKeys.InBodyTypes inBodyTypes) {
+    }
+
+    /* run the walk of one owner with typed edges of its own, and add them to the whole */
+    private Part typedPart(Info owner, Runnable walk) {
+        TypedEdges all = typedEdges;
+        typedEdges = new TypedEdges();
+        inBodyTypes = new VertexKeys.InBodyTypes();
+        try {
+            walk.run();
+            all.addAll(typedEdges);
+            return new Part(owner, false, typedEdges, inBodyTypes);
+        } finally {
+            typedEdges = all;
+            inBodyTypes = null;
+        }
+    }
+
+    private void goModules(List<Part> parts) {
+        for (ModuleInfo moduleInfo : moduleInfos) {
+            if (typedEdges == null) go(moduleInfo);
+            else parts.add(typedPart(moduleInfo, () -> go(moduleInfo)));
+        }
+    }
+
+    private void toSink(List<Part> parts) {
+        if (sink == null) return;
+        VertexKeys keys = new VertexKeys();
+        parts.forEach(part -> keys.add(part.inBodyTypes));
+        for (Part part : parts) {
+            Set<Info> declared = new LinkedHashSet<>();
+            declared.add(part.owner);
+            List<CallGraphRows.Edge> edges = new ArrayList<>();
+            part.typedEdges.forEachFrom((from, tos) -> {
+                declared.add(from); // an annotated parameter has edges, and nothing contains it
+                tos.forEach((to, kinds) -> {
+                    if (kinds.has(CONTAINS)) declared.add(to);
+                    edges.add(new CallGraphRows.Edge(keys.key(from), keys.key(to), kinds));
+                });
+            });
+            edges.sort(Comparator.comparing(CallGraphRows.Edge::from).thenComparing(CallGraphRows.Edge::to));
+            List<CallGraphRows.Vertex> vertices = declared.stream()
+                    .map(info -> new CallGraphRows.Vertex(keys.key(info), vertexKind(info), info.isSynthetic(),
+                            info instanceof MethodInfo mi && recursive.contains(mi)))
+                    .sorted(Comparator.comparing(CallGraphRows.Vertex::key)).toList();
+            sink.accept(new CallGraphRows(keys.key(part.owner), part.reused, vertices, List.copyOf(edges)));
+        }
+    }
+
+    private static CallGraphRows.VertexKind vertexKind(Info info) {
+        return switch (info) {
+            case TypeInfo _ -> CallGraphRows.VertexKind.TYPE;
+            case MethodInfo mi -> mi.isConstructor() ? CallGraphRows.VertexKind.CONSTRUCTOR
+                    : CallGraphRows.VertexKind.METHOD;
+            case FieldInfo _ -> CallGraphRows.VertexKind.FIELD;
+            case ParameterInfo _ -> CallGraphRows.VertexKind.PARAMETER;
+            case ModuleInfo _ -> CallGraphRows.VertexKind.MODULE;
+            default -> throw new UnsupportedOperationException("Not a vertex of the call graph: " + info);
+        };
+    }
+
+    /* every edge goes through here, except a method's access to a field of its own type: see fieldEdge */
+    private void edge(Info from, Info to, EdgeKind kind) {
+        builder.mergeEdge(from, to, kind.weight());
+        if (typedEdges != null) typedEdges.add(from, to, kind);
     }
 
     /**
@@ -277,42 +396,51 @@ public class ComputeCallGraph {
      * builds, vertex and edge order included: each type's walk adds only edges from its own members, so the union, in
      * the same order of the primary types, is the same map. With by-name sinks declared, a type's by-name rows
      * ({@link #byNameReferences()}, {@link #byNameDanglings()}, {@link #unresolvedSinkCalls()}) are part of its
-     * contribution too, and come out in the same order as well. Without contributions, this is {@link #go()}.
+     * contribution too, and come out in the same order as well; so are its typed edges, when asked for. Without
+     * contributions, this is {@link #go()}.
      */
     public ComputeCallGraph go(CallGraphContributions contributions) {
         if (contributions == null) return go();
         contributions.prepare(primaryTypes, externalsToAccept, byNameSinks, byNameParseResult);
         G.Builder<Info> union = builder;
         Set<MethodInfo> allRecursive = recursive;
+        List<Part> parts = new ArrayList<>();
         try {
             for (TypeInfo primaryType : primaryTypes) {
-                CallGraphContributions.Contribution c = contributions.get(primaryType);
+                CallGraphContributions.Contribution c = contributions.get(primaryType, typedEdges != null);
+                boolean isReused = c != null;
                 if (c == null) {
                     builder = new ImmutableGraph.Builder<>(ComputeCallGraph::mergeWeights);
                     recursive = new HashSet<>();
                     int references = byNameReferences.size();
                     int danglings = byNameDanglings.size();
                     int unresolved = unresolvedSinkCalls;
-                    go(primaryType);
+                    Part part = null;
+                    if (typedEdges == null) go(primaryType);
+                    else part = typedPart(primaryType, () -> go(primaryType));
                     // the walk appended this type's rows; they stay where they are, and are copied into the contribution
                     c = contributions.put(primaryType, builder, recursive,
                             byNameReferences.subList(references, byNameReferences.size()),
                             byNameDanglings.subList(danglings, byNameDanglings.size()),
-                            unresolvedSinkCalls - unresolved);
+                            unresolvedSinkCalls - unresolved,
+                            part == null ? null : part.typedEdges, part == null ? null : part.inBodyTypes);
                 } else {
                     byNameReferences.addAll(c.byNameReferences());
                     byNameDanglings.addAll(c.byNameDanglings());
                     unresolvedSinkCalls += c.unresolvedSinkCalls();
+                    if (typedEdges != null) typedEdges.addAll(c.typedEdges());
                 }
                 // the edges' from-vertices are disjoint between types, so addAll's plain sum never meets a collision
                 union.addAll(c.builder());
                 allRecursive.addAll(c.recursive());
+                if (typedEdges != null) parts.add(new Part(primaryType, isReused, c.typedEdges(), c.inBodyTypes()));
             }
         } finally {
             builder = union;
             recursive = allRecursive;
         }
-        moduleInfos.forEach(this::go);
+        goModules(parts);
+        toSink(parts);
         graph = builder.build();
         return this;
     }
@@ -361,7 +489,7 @@ public class ComputeCallGraph {
 
            field -> method          NOT   method -> field
 
-       (see handleFieldAccess). Every other reference in D points from the referring member to what it
+       (see fieldEdge). Every other reference in D points from the referring member to what it
        references; this one does not. It is historical, it is deliberate, and it is load-bearing: the
        analysis order must visit a field's value before the methods that consume it, so the arrow
        encodes "the field's value flows into the method", not "the method depends on the field".
@@ -375,6 +503,8 @@ public class ComputeCallGraph {
        Note the asymmetry is only for the OWNING type: a method reading another type's field produces the
        ordinary method -> field edge, so the same walk gets self-access and foreign access from opposite
        directions.
+
+       The typed edges (withTypedEdges, EdgeKind) have no such exception: there, the edge is method -> field.
 
        A related trap, different mechanism, same reader: a lambda or anonymous class is its own TypeInfo
        vertex (see A), so ITS outgoing edges are attributed to that synthetic type and not to the method
@@ -393,36 +523,36 @@ public class ComputeCallGraph {
 
         doJavadoc(typeInfo);
         typeInfo.subTypes().forEach(st -> {
-            builder.mergeEdge(typeInfo, st, CODE_STRUCTURE); // A
+            edge(typeInfo, st, CONTAINS); // A
             go(st);
         });
 
-        typeInfo.interfacesImplemented().forEach(pt -> addType(typeInfo, pt, TYPE_HIERARCHY)); // B
-        if (typeInfo.parentClass() != null) addType(typeInfo, typeInfo.parentClass(), TYPE_HIERARCHY); // B
+        typeInfo.interfacesImplemented().forEach(pt -> addType(typeInfo, pt, IMPLEMENTS)); // B
+        if (typeInfo.parentClass() != null) addType(typeInfo, typeInfo.parentClass(), EXTENDS); // B
         // a sealed type's 'permits' names its subclasses: a real parent->child reference (and a compile-time
         // dependency). addType() would drop it -- the child is assignable to the parent, so addType's
         // self/supertype guard fires -- so add the hierarchy edge directly, like mergeEdge does elsewhere.
         typeInfo.permittedWhenSealed().forEach(child -> {
-            if (child != typeInfo && accept(child)) builder.mergeEdge(typeInfo, child, TYPE_HIERARCHY); // B
+            if (child != typeInfo && accept(child)) edge(typeInfo, child, PERMITS); // B
         });
         typeInfo.typeParameters().forEach(tp -> tp.typeBounds()
-                .forEach(pt -> addType(typeInfo, pt, TYPES_IN_DECLARATION))); // C
-        doAnnotations(typeInfo, TYPES_IN_DECLARATION);
+                .forEach(pt -> addType(typeInfo, pt, SIGNATURE_TYPE))); // C
+        doAnnotations(typeInfo, ANNOTATED_WITH);
         typeInfo.constructorAndMethodStream().forEach(mi -> {
             doJavadoc(mi);
-            doAnnotations(mi, TYPES_IN_DECLARATION);
-            mi.exceptionTypes().forEach(pt -> addType(mi, pt, TYPES_IN_DECLARATION)); // C
+            doAnnotations(mi, ANNOTATED_WITH);
+            mi.exceptionTypes().forEach(pt -> addType(mi, pt, SIGNATURE_TYPE)); // C
             mi.parameters().forEach(pi -> {
-                doAnnotations(pi, TYPES_IN_DECLARATION);
-                addType(mi, pi.parameterizedType(), TYPES_IN_DECLARATION);
+                doAnnotations(pi, ANNOTATED_WITH);
+                addType(mi, pi.parameterizedType(), SIGNATURE_TYPE);
             }); // C
             if (mi.hasReturnValue()) { // C
-                addType(mi, mi.returnType(), TYPES_IN_DECLARATION); // needed because of immutable computation in independent
+                addType(mi, mi.returnType(), SIGNATURE_TYPE); // needed because of immutable computation in independent
             }
 
-            builder.mergeEdge(typeInfo, mi, CODE_STRUCTURE); // A
+            edge(typeInfo, mi, CONTAINS); // A
             for (MethodInfo override : mi.overrides()) {
-                if (accept(override.typeInfo())) builder.mergeEdge(mi, override, CODE_STRUCTURE);
+                if (accept(override.typeInfo())) edge(mi, override, OVERRIDES);
             }
             Visitor visitor = new Visitor(mi);
             // a half-built method (dual-identity family, task #33: forward-created member of an anonymous
@@ -432,9 +562,9 @@ public class ComputeCallGraph {
         });
         typeInfo.fields().forEach(fi -> {
             doJavadoc(fi);
-            doAnnotations(fi, TYPES_IN_DECLARATION);
-            addType(fi, fi.type(), TYPES_IN_DECLARATION); // C
-            builder.mergeEdge(typeInfo, fi, CODE_STRUCTURE); // A
+            doAnnotations(fi, ANNOTATED_WITH);
+            addType(fi, fi.type(), SIGNATURE_TYPE); // C
+            edge(typeInfo, fi, CONTAINS); // A
             if (fi.initializer() != null && !fi.initializer().isEmpty()) {
                 Visitor visitor = new Visitor(fi);
                 fi.initializer().visit(visitor); // D
@@ -465,14 +595,14 @@ public class ComputeCallGraph {
         for (Info to : targets) {
             switch (to) {
                 case MethodInfo mi -> {
-                    if (!hasReferenceEdge(from, mi)) handleMethodCall(from, mi);
+                    if (!hasReferenceEdge(from, mi)) handleMethodCall(from, mi, RECORDED);
                 }
                 case FieldInfo fi -> {
                     if (!accept(fi.owner())) continue;
                     boolean inverted = from instanceof MethodInfo m && m.typeInfo() == fi.owner();
                     Info edgeFrom = inverted ? fi : from;
                     Info edgeTo = inverted ? from : fi;
-                    if (!hasReferenceEdge(edgeFrom, edgeTo)) builder.mergeEdge(edgeFrom, edgeTo, REFERENCES);
+                    if (!hasReferenceEdge(edgeFrom, edgeTo)) fieldEdge(from, fi, RECORDED);
                 }
                 case TypeInfo ti -> {
                     // ⛔ "already has an edge" means a DECLARATION or HIERARCHY edge, NOT a doc edge. doJavadoc runs
@@ -483,7 +613,9 @@ public class ComputeCallGraph {
                     // TestDocLinkDoesNotSuppressARecordedReference (maddi-run-kotlin).
                     Map<Info, Long> edges = builder.edges(from);
                     Long weight = edges == null ? null : edges.get(ti);
-                    if (weight == null || weight < REFERENCES) addType(from, ti.asSimpleParameterizedType(), REFERENCES);
+                    if (weight == null || weight < REFERENCES) {
+                        addType(from, ti.asSimpleParameterizedType(), RECORDED);
+                    }
                 }
                 default -> {
                 }
@@ -553,7 +685,7 @@ public class ComputeCallGraph {
                 // the ROW is recorded whatever accept() says -- it is a fact about the source text -- but the EDGE
                 // obeys the same filter as every other producer, and the same self-link rule
                 if (accept(target) && target != from && !from.typeInfo().isEnclosedIn(target)) {
-                    builder.mergeEdge(from, target, BY_NAME_REFERENCES);
+                    edge(from, target, BY_NAME);
                 }
                 // ⭐ AND AN EDGE TO THE MEMBER, when the name resolved to exactly one. The type edge alone is not
                 // enough for a reader that works member by member: a dead-code pass keeping `MutationVerbHandler`
@@ -561,7 +693,7 @@ public class ComputeCallGraph {
                 // thoroughly. Consumers that only want types filter on the vertex, which is cheap; a consumer that
                 // needed the member and did not have it has no way to recover it from the graph.
                 if (targetMember != null && targetMember != from && accept(target)) {
-                    builder.mergeEdge(from, targetMember, BY_NAME_REFERENCES);
+                    edge(from, targetMember, BY_NAME);
                 }
             }
         }
@@ -643,17 +775,17 @@ public class ComputeCallGraph {
         for (ModuleInfo.Uses uses : moduleInfo.uses()) {
             TypeInfo api = uses.apiResolved();
             if (api != null) {
-                builder.mergeEdge(moduleInfo, api, REFERENCES);
+                edge(moduleInfo, api, USES_SERVICE);
             }
         }
         for (ModuleInfo.Provides provides : moduleInfo.provides()) {
             TypeInfo api = provides.apiResolved();
             if (api != null) {
-                builder.mergeEdge(moduleInfo, api, REFERENCES);
+                edge(moduleInfo, api, PROVIDES_SERVICE);
             }
             for (TypeInfo implementation : provides.implementationsResolved()) {
                 if (implementation != null) {
-                    builder.mergeEdge(moduleInfo, implementation, REFERENCES);
+                    edge(moduleInfo, implementation, PROVIDES_WITH);
                 }
             }
         }
@@ -682,13 +814,13 @@ public class ComputeCallGraph {
                     if (to == from || from.typeInfo() != null && from.typeInfo().isEnclosedIn(owner) && to == owner) {
                         continue; // a self-link
                     }
-                    builder.mergeEdge(from, to, DOC_REFERENCES);
+                    edge(from, to, DOC);
                 }
             }
         }
     }
 
-    private void doAnnotations(Info from, long weight) {
+    private void doAnnotations(Info from, EdgeKind kind) {
         // references to classes: use accept(), not externalsToAccept, so that an annotation whose type is a
         // source (internal) type -- e.g. a project-defined @Inject -- is recorded like any other declaration
         // reference. externalsToAccept only decides which EXTERNAL types to keep; internal types are covered by
@@ -697,7 +829,7 @@ public class ComputeCallGraph {
         from.annotations().stream()
                 .map(AnnotationExpression::typeInfo)
                 .filter(this::accept)
-                .forEach(to -> builder.mergeEdge(from, to, weight));
+                .forEach(to -> edge(from, to, kind));
         // references to fields
         from.annotations().stream()
                 .flatMap(ae -> ae.keyValuePairs().stream().map(AnnotationExpression.KV::value))
@@ -709,44 +841,52 @@ public class ComputeCallGraph {
 
     class Visitor implements Predicate<Element> {
         private final Info info;
+        // the targets of the plain assignments, whose names are visited after the assignment itself; by identity
+        private Set<Expression> writeTargets;
 
         Visitor(Info info) {
             this.info = info;
         }
 
         public boolean test(Element e) {
-            if (!e.annotations().isEmpty()) doAnnotations(info, REFERENCES);
+            if (!e.annotations().isEmpty()) doAnnotations(info, ANNOTATION_IN_BODY);
             if (e instanceof VariableExpression ve
                 && ve.variable() instanceof FieldReference fr
                 && accept(fr.fieldInfo().owner())) {
                 // inside a type, an accessor should come before its field
                 // outside a type, we want the field to have been processed first
                 // see e.g. TestStaticValuesRecord,2
-                handleFieldAccess(info, fr);
+                boolean isTarget = writeTargets != null && writeTargets.contains(ve);
+                fieldEdge(info, fr.fieldInfo(), isTarget ? FIELD_WRITE_TARGET : FIELD_READ);
+            }
+            if (typedEdges != null && e instanceof Assignment a && a.assignmentOperator() == null
+                && a.prefixPrimitiveOperator() == null) {
+                if (writeTargets == null) writeTargets = Collections.newSetFromMap(new IdentityHashMap<>());
+                writeTargets.add(a.target());
             }
             if (e instanceof Assignment a
                 && a.variableTarget() instanceof FieldReference fr
                 && accept(fr.fieldInfo().owner().primaryType())) {
-                handleFieldAccess(info, fr);
+                fieldEdge(info, fr.fieldInfo(), FIELD_WRITE);
             }
             if (e instanceof LocalVariableCreation lvc) {
-                addType(info, lvc.localVariable().parameterizedType(), REFERENCES);
+                addType(info, lvc.localVariable().parameterizedType(), TYPE_IN_BODY);
                 return true; // into assignment expression(s)
             }
             if (e instanceof MethodCall mc) {
-                handleMethodCall(info, mc.methodInfo());
-                mc.typeArguments().forEach(pt -> addType(info, pt, REFERENCES));
+                handleMethodCall(info, mc.methodInfo(), isSuper(mc.object()) ? SUPER_CALL : CALL);
+                mc.typeArguments().forEach(pt -> addType(info, pt, TYPE_IN_BODY));
                 doByNameSinks(info, mc.methodInfo(), mc.parameterExpressions());
                 return true;
             }
             if (e instanceof MethodReference mr) {
-                handleMethodCall(info, mr.methodInfo());
+                handleMethodCall(info, mr.methodInfo(), METHOD_REFERENCE);
                 return true;
             }
             if (e instanceof ExplicitConstructorInvocation eci &&
                 // cover Object, Enum, Record, Annotation, etc.
                 !eci.methodInfo().typeInfo().packageName().startsWith("java.lang")) {
-                builder.mergeEdge(info, eci.methodInfo(), CODE_STRUCTURE); // S
+                edge(info, eci.methodInfo(), CONSTRUCTOR_CHAIN); // S
                 // ⛔ AND ALSO D: `this(..)` / `super(..)` IS A CALL, and for a long time only the S bit said so.
                 // The class comment defines D as "from method body to any method referenced (as method call,
                 // constructor call, method reference)", and an explicit constructor invocation is exactly that
@@ -767,19 +907,19 @@ public class ComputeCallGraph {
                 // weights moved with them, because a callee's weight is diluted by its number of users. The
                 // hierarchy is already an edge (B) and the implementation graph already models it; a written
                 // this(..)/super(..) is a call site a lever can rewrite, and a synthesised one is not.
-                if (!eci.isSynthetic()) handleMethodCall(info, eci.methodInfo()); // D
+                if (!eci.isSynthetic()) handleMethodCall(info, eci.methodInfo(), CONSTRUCTOR_CALL); // D
             }
             if (e instanceof ConstructorCall cc) {
                 TypeInfo anonymousType = cc.anonymousClass();
-                cc.typeArguments().forEach(pt -> addType(info, pt, REFERENCES));
+                cc.typeArguments().forEach(pt -> addType(info, pt, TYPE_IN_BODY));
                 // new ArrayList<X>, we must refer to X
-                addType(info, cc.parameterizedType(), REFERENCES);
+                addType(info, cc.parameterizedType(), TYPE_IN_BODY);
 
                 // important: check anonymous type first, it can have constructor != null
                 if (anonymousType != null) {
-                    handleTypeDeclaredInBody(info, anonymousType); // A
+                    handleTypeDeclaredInBody(info, anonymousType, "anonymous", true); // A
                     for (MethodInfo mi : anonymousType.constructorsAndMethods()) {
-                        handleMethodCall(info, mi);
+                        handleMethodCall(info, mi, ANONYMOUS_MEMBER);
                     }
                     // maddi#214: 'new X(a) { }' CALLS X(a), exactly as 'new X(a)' does: a written call site with
                     // written arguments, which a lever deleting or changing X(int) must rewrite. Before, the
@@ -788,7 +928,7 @@ public class ComputeCallGraph {
                     // of an interface, or 'new Object() { }') is no call site worth an edge.
                     MethodInfo superConstructor = cc.constructor();
                     if (superConstructor != null && !superConstructor.typeInfo().isJavaLangObject()) {
-                        handleMethodCall(info, superConstructor);
+                        handleMethodCall(info, superConstructor, ANONYMOUS_NEW);
                         doByNameSinks(info, superConstructor, cc.parameterExpressions());
                     }
                     // the arguments to 'new X(...) { }' (and its scope) are NOT part of the anonymous body:
@@ -813,7 +953,7 @@ public class ComputeCallGraph {
                 // the dependency on X is the addType(cc.parameterizedType()) five lines up, which is what the
                 // array creation actually means.
                 if (cc.callsConstructorOfCreatedType() && !cc.constructor().isSyntheticArrayConstructor()) {
-                    handleMethodCall(info, cc.constructor());
+                    handleMethodCall(info, cc.constructor(), NEW);
                     // a corpus's own container is often a CONSTRUCTOR taking the name (Cassandra's
                     // ParameterizedClass), so a sink may name one; the declaring type and arity match as they do
                     // for a method, and a constructor's name is its simple name
@@ -823,7 +963,7 @@ public class ComputeCallGraph {
             }
             if (e instanceof Lambda lambda) {
                 TypeInfo anonymousType = lambda.methodInfo().typeInfo();
-                handleTypeDeclaredInBody(info, anonymousType);
+                handleTypeDeclaredInBody(info, anonymousType, "lambda", true);
                 //handleMethodCall(info, lambda.methodInfo()); is this needed?
                 return false;
             }
@@ -854,31 +994,31 @@ public class ComputeCallGraph {
             // reached it -- so this is the only walk it gets, and it gets it exactly once. TestCallGraphLocalClass
             // pins that: a second walk would double the weights, not merely duplicate a line.
             if (e instanceof LocalTypeDeclaration ltd) {
-                handleTypeDeclaredInBody(info, ltd.typeInfo()); // A
+                handleTypeDeclaredInBody(info, ltd.typeInfo(), ltd.typeInfo().simpleName(), false); // A
                 return false;
             }
             if (e instanceof TypeExpression te) {
                 if (!info.typeInfo().isEnclosedIn(te.parameterizedType().typeInfo())) {
-                    addType(info, te.parameterizedType(), REFERENCES);
+                    addType(info, te.parameterizedType(), TYPE_IN_BODY);
                 } // else: recursion in lambdas
             }
             if (e instanceof ClassExpression ce) {
-                addType(info, ce.type(), REFERENCES);
+                addType(info, ce.type(), TYPE_IN_BODY);
             }
             if (e instanceof InstanceOf io) {
-                addType(info, io.testType(), REFERENCES);
+                addType(info, io.testType(), TYPE_IN_BODY);
             }
             if (e instanceof Cast cast) {
-                addType(info, cast.parameterizedType(), REFERENCES);
+                addType(info, cast.parameterizedType(), TYPE_IN_BODY);
             }
             if (e instanceof TryStatement.CatchClause catchClause) {
-                catchClause.exceptionTypes().forEach(et -> addType(info, et, REFERENCES));
+                catchClause.exceptionTypes().forEach(et -> addType(info, et, TYPE_IN_BODY));
             }
             if (e instanceof RecordPattern rp) {
                 if (rp.localVariable() != null) {
-                    addType(info, rp.localVariable().parameterizedType(), REFERENCES);
+                    addType(info, rp.localVariable().parameterizedType(), TYPE_IN_BODY);
                 } else if (rp.recordType() != null) {
-                    addType(info, rp.recordType(), REFERENCES);
+                    addType(info, rp.recordType(), TYPE_IN_BODY);
                 }
             }
             return true;
@@ -898,14 +1038,19 @@ public class ComputeCallGraph {
      * makes to its own type's state</b>, silently, since nothing is absent from the graph — the relation
      * merely points the other way. Anything asking "what does this member touch" must also collect the
      * incoming edges from {@code FieldInfo} vertices owned by that member's type. See edge type E in the
-     * class comment.
+     * class comment. The {@link #typedEdges() typed edges} are not inverted.
      */
-    private void handleFieldAccess(Info info, FieldReference fr) {
-        if (info instanceof MethodInfo mi && mi.typeInfo() == fr.fieldInfo().owner()) {
-            builder.mergeEdge(fr.fieldInfo(), info, REFERENCES); // INVERTED on purpose; see javadoc
+    private void fieldEdge(Info info, FieldInfo field, EdgeKind kind) {
+        if (info instanceof MethodInfo mi && mi.typeInfo() == field.owner()) {
+            builder.mergeEdge(field, info, kind.weight()); // INVERTED on purpose; see javadoc
         } else {
-            builder.mergeEdge(info, fr.fieldInfo(), REFERENCES);
+            builder.mergeEdge(info, field, kind.weight());
         }
+        if (typedEdges != null) typedEdges.add(info, field, kind); // never inverted
+    }
+
+    private static boolean isSuper(Expression object) {
+        return object instanceof VariableExpression ve && ve.variable() instanceof This t && t.writeSuper();
     }
 
     /**
@@ -922,19 +1067,20 @@ public class ComputeCallGraph {
      * so {@code go(TypeInfo)}'s subtype loop does not reach them. A second call would not duplicate an edge — the
      * builder sums weights — it would double the reference counts.
      */
-    private void handleTypeDeclaredInBody(Info from, TypeInfo declaredType) {
-        builder.mergeEdge(from, declaredType, CODE_STRUCTURE);
+    private void handleTypeDeclaredInBody(Info from, TypeInfo declaredType, String label, boolean numbered) {
+        edge(from, declaredType, CONTAINS);
+        if (inBodyTypes != null) inBodyTypes.add(from, declaredType, label, numbered);
         go(declaredType);
     }
 
-    private void handleMethodCall(Info from, MethodInfo to) {
+    private void handleMethodCall(Info from, MethodInfo to, EdgeKind kind) {
         if (from == to) {
             recursive.add(to);
         } else if (from instanceof MethodInfo mi && isRecursion(mi, to)) {
             recursive.add(mi);
             recursive.add(to);
         } else if (accept(to.typeInfo())) {
-            builder.mergeEdge(from, to, REFERENCES);
+            edge(from, to, kind);
         }
     }
 
@@ -959,12 +1105,12 @@ public class ComputeCallGraph {
     clean and let the carve break :server. The sealed-permits edge (Shape->H->Circle) was already recorded, so
     the graph was inconsistent about the same direction.
      */
-    private void addType(Info from, ParameterizedType pt, long edgeValue) {
+    private void addType(Info from, ParameterizedType pt, EdgeKind kind) {
         // a TYPE_USE annotation (jspecify @NonNull, ...) lives on the type since 6d189c44e, no longer on the
         // declaration, so doAnnotations(pi/mi/fi) does not see it any more: record it here, like typesReferenced
         for (AnnotationExpression ae : pt.annotations()) {
             TypeInfo to = ae.typeInfo();
-            if (to != from && accept(to)) builder.mergeEdge(from, to, edgeValue);
+            if (to != from && accept(to)) edge(from, to, kind.ofTypeUseAnnotation());
             // ... and its ARGUMENTS, as doAnnotations does for a declaration annotation:
             // `List<@WithConverter(TrimmedStringConverter.class) String>` depends on the converter. Without this the
             // edge existed nowhere, and seam / split analyses called a carve acyclic while a moved config interface
@@ -976,10 +1122,10 @@ public class ComputeCallGraph {
         TypeInfo best = pt.bestTypeInfo();
         if (best != null) {
             if (best != from && !from.typeInfo().isEnclosedIn(best) && accept(best)) {
-                builder.mergeEdge(from, best, edgeValue);
+                edge(from, best, kind);
             }
             for (ParameterizedType parameter : pt.parameters()) {
-                addType(from, parameter, TYPES_IN_DECLARATION);
+                addType(from, parameter, kind.ofTypeArgument());
             }
         }
     }
