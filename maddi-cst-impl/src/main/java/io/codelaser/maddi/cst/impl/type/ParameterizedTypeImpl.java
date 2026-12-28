@@ -426,6 +426,11 @@ public class ParameterizedTypeImpl implements ParameterizedType {
                     typeParameter.typesReferenced(Element.TypeReferenceNature.IMPLICIT, null,
                             visited == null ? new HashSet<>() : visited));
         }
+        if (isIntersectionType()) {
+            // the cast (Function<X, Y> & Serializable): each part is written, and needs its import
+            return parameters.stream().flatMap(pt ->
+                    pt.typesReferenced(typeReferenceNature, detailedSources, visited));
+        }
         return Stream.of();
     }
 
