@@ -70,7 +70,8 @@ public record TextBlockParser(Runtime runtime) {
     private static final Pattern INDENT_PATTERN = Pattern.compile("\n([\t ]*)([^\n]*)", Pattern.MULTILINE);
 
     public Expression parseTextBlock(List<Comment> comments, Source source, String inputString) {
-        String string1 = stripQuotes(inputString);
+        // JLS 3.10.6: \r\n and \r in the source are \n in the text block (a file checked out on Windows)
+        String string1 = stripQuotes(inputString.replace("\r\n", "\n").replace('\r', '\n'));
         String string = replaceBlankLines(string1);
 
         TextBlockFormatting.Builder formatting = runtime.newTextBlockFormattingBuilder();
