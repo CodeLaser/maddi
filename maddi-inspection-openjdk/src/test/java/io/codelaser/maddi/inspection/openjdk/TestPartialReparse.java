@@ -50,7 +50,7 @@ public class TestPartialReparse {
             """;
 
     // a body and a private member: the declarations other types see are as before, so dependents may be rewired
-    // (a declaration edit is refused, JavaInspector.DeclarationsChangedException; see TestReparseWithDependents)
+    // (for a declaration edit see TestReparseDeclarationChange and TestReparseWithDependents)
     @Language("java")
     private static final String BASE_EDITED = """
             package a;

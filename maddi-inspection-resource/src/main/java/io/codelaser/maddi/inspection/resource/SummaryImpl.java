@@ -29,6 +29,8 @@ public class SummaryImpl implements Summary {
     private final Set<TypeInfo> types = new HashSet<>();
     // one list; errors vs warnings distinguished by ParseException.level() (single source of truth)
     private final List<ParseException> messages = new LinkedList<>();
+    private final Set<TypeInfo> dependentsParsedAgain = new HashSet<>();
+    private final Set<String> declarationsChanged = new HashSet<>();
     private final boolean failFast;
     private final Map<String, SourceSet> sourceSetsByName = new HashMap<>();
     private final Map<SourceSet, ModuleInfo> sourceSetToModuleInfo = new HashMap<>();
@@ -40,6 +42,22 @@ public class SummaryImpl implements Summary {
     @Override
     public synchronized void ensureSourceSet(SourceSet sourceSet) {
         sourceSetsByName.putIfAbsent(sourceSet.name(), sourceSet);
+    }
+
+    @Override
+    public synchronized void addDependentsParsedAgain(Set<String> declarationsChanged, Set<TypeInfo> dependents) {
+        this.declarationsChanged.addAll(declarationsChanged);
+        this.dependentsParsedAgain.addAll(dependents);
+    }
+
+    @Override
+    public synchronized Set<TypeInfo> dependentsParsedAgain() {
+        return Set.copyOf(dependentsParsedAgain);
+    }
+
+    @Override
+    public synchronized Set<String> declarationsChanged() {
+        return Set.copyOf(declarationsChanged);
     }
 
     @Override
