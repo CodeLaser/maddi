@@ -32,7 +32,8 @@ public record TypeNameImpl(String simpleName,
 
     public enum Required implements TypeNameRequired {
         DOLLARIZED_FQN, // com.foo.Bar$Bar2
-        FQN, // com.foo.Bar.Bar2
+        FQN, // com.foo.Bar.Bar2, but String for java.lang.String
+        FQN_ALSO_JAVA_LANG, // java.lang.Class, where Class alone is another type
         DESCRIPTOR, // source_set::com.foo.Bar.Bar2
         QUALIFIED_FROM_PRIMARY_TYPE, // Bar.Bar2
         QUALIFIED_FROM_PRIMARY_TYPE_FOLLOW_EXISTING, // when detailed sources matter
@@ -53,7 +54,8 @@ public record TypeNameImpl(String simpleName,
 
     public static TypeName typeName(TypeInfo typeInfo, TypeNameRequired requiresQualifier, boolean annotation) {
         String simpleName = typeInfo.simpleName();
-        String fqn = typeInfo.doesNotRequirePackage() ? simpleName : typeInfo.fullyQualifiedName();
+        String fqn = typeInfo.doesNotRequirePackage() && requiresQualifier != Required.FQN_ALSO_JAVA_LANG
+                ? simpleName : typeInfo.fullyQualifiedName();
         return new TypeNameImpl(simpleName, fqn, typeInfo.descriptor(),
                 typeInfo.isPrimaryType() ? simpleName : typeInfo.fromPrimaryTypeDownwards(),
                 requiresQualifier, annotation);
@@ -64,7 +66,7 @@ public record TypeNameImpl(String simpleName,
         String addAnnotation = annotation ? "@" : "";
         return addAnnotation + switch ((Required) required) {
             case SIMPLE -> simpleName;
-            case FQN -> fullyQualifiedName;
+            case FQN, FQN_ALSO_JAVA_LANG -> fullyQualifiedName;
             case DESCRIPTOR -> descriptor;
             case QUALIFIED_FROM_PRIMARY_TYPE, QUALIFIED_FROM_PRIMARY_TYPE_FOLLOW_EXISTING -> fromPrimaryTypeDownwards;
             case DOLLARIZED_FQN ->

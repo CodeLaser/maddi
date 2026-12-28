@@ -119,4 +119,65 @@ public class TestPrinterRoundTripIssues extends CommonTest {
         }
         assertTrue(out.contains("List<int[]> b;") || out.contains("List<int []> b;"), out);
     }
+
+    /** jsoup's NodeEvaluator: Evaluator declares a nested type Class, so Class alone is that one in every subclass. */
+    @DisplayName("a java.lang type hidden by an inherited nested type keeps its full name")
+    @Test
+    public void hiddenByInheritedNestedType() {
+        TypeInfo ti = scan(false, "a.b.Base", """
+                package a.b;
+                abstract class Base {
+                    static class Class extends Base { }
+                }
+                """, "a.b.Sub", """
+                package a.b;
+                class Sub extends Base {
+                    static class Instance extends Sub {
+                        final java.lang.Class<?> type;
+                        Instance(java.lang.Class<?> type) { this.type = type; }
+                        boolean test(Object o) { return type.isInstance(o); }
+                    }
+                }
+                """).get("a.b.Sub");
+        String out = print(ti);
+        assertTrue(out.contains("final java.lang.Class<?> type"), out);
+        assertTrue(out.contains("Instance(java.lang.Class<?> type)"), out);
+    }
+
+    @DisplayName("a java.lang type hidden by a nested type of the same file keeps its full name")
+    @Test
+    public void hiddenByOwnNestedType() {
+        TypeInfo ti = scan("a.b.Own", """
+                package a.b;
+                class Own {
+                    static class Class { }
+                    java.lang.Class<?> type;
+                    Class own;
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("java.lang.Class<?> type"), out);
+        assertFalse(out.contains("java.lang.Class own"), out);
+    }
+
+    @DisplayName("an imported type hidden by an inherited nested type keeps its full name")
+    @Test
+    public void importedTypeHiddenByInheritedNestedType() {
+        TypeInfo ti = scan(false, "a.b.Base", """
+                package a.b;
+                abstract class Base {
+                    static class List { }
+                }
+                """, "a.b.Sub", """
+                package a.b;
+                class Sub extends Base {
+                    java.util.List<String> strings;
+                    java.util.Set<String> set;
+                }
+                """).get("a.b.Sub");
+        String out = print(ti);
+        assertTrue(out.contains("java.util.List<String> strings"), out);
+        assertFalse(out.contains("import java.util.List"), out);
+        assertFalse(out.contains("java.lang.String"), "nothing hides String: " + out);
+    }
 }
