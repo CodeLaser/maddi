@@ -196,4 +196,22 @@ public class TestPrinterRoundTripIssues extends CommonTest {
         assertFalse(out.contains("import java.util.List"), out);
         assertFalse(out.contains("java.lang.String"), "nothing hides String: " + out);
     }
+
+    /** mybatis' Delete: the annotations of a type stand outside its body, where its nested types have no short name. */
+    @DisplayName("a nested type in an annotation of its own enclosing type is printed with the enclosing type")
+    @Test
+    public void nestedTypeInAnnotationOfEnclosingType() {
+        TypeInfo ti = scan("a.b.Delete", """
+                package a.b;
+                import java.lang.annotation.Repeatable;
+                @Repeatable(Delete.List.class)
+                public @interface Delete {
+                    String value();
+                    @interface List { Delete[] value(); }
+                }
+                """);
+        String out = print(ti);
+        assertTrue(out.contains("@Repeatable(Delete.List.class)"), out);
+        assertTrue(out.contains(" List {"), out);
+    }
 }
