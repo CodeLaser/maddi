@@ -69,4 +69,18 @@ public class TestTextBlockFormatting extends CommonTest {
         assertEquals(expect, s);
     }
 
+    @Test
+    public void windowsLineEndings() {
+        TypeInfo unix = scan("a.b.X", INPUT1);
+        TypeInfo windows = scan("a.b.Y", INPUT1.replace("class X", "class Y").replace("\n", "\r\n"));
+        assertEquals(textBlock(unix).constant(), textBlock(windows).constant(),
+                "the text block's value in a file with \\n line ends, and in the same file with \\r\\n");
+        assertEquals(print2(unix.compilationUnit()).replace("class X", "class Y"), print2(windows.compilationUnit()));
+    }
+
+    private static TextBlock textBlock(TypeInfo typeInfo) {
+        MethodInfo methodInfo = typeInfo.findUniqueMethod("method", 0);
+        LocalVariableCreation lvc = (LocalVariableCreation) methodInfo.methodBody().statements().getFirst();
+        return (TextBlock) lvc.localVariable().assignmentExpression();
+    }
 }
