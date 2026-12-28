@@ -1774,7 +1774,12 @@ public class JavaInspectorImpl implements JavaInspector {
             // The same holds for a partial re-scan, which hands javac only the changed files of the set.
             boolean restricting = sourceSet.restrictToPackages() != null && !sourceSet.restrictToPackages().isEmpty();
             if ((restricting || partial != null) && !sources.isEmpty()) {
-                fm.setLocation(StandardLocation.SOURCE_PATH, sources);
+                // and the sets this one depends on: without a source path javac looks for source files on the class
+                // path, and a set's "class output" may be its source directory (validateClassOutput accepts that).
+                // Setting a source path switches that off, and every reference into such a set was unresolved
+                List<File> sourcePath = new ArrayList<>(sources);
+                sourceSetClasses.stream().filter(File::isDirectory).forEach(sourcePath::add);
+                fm.setLocation(StandardLocation.SOURCE_PATH, sourcePath);
             }
             if (!ignoreModule && hasModuleInfo && moduleJars.isEmpty()) {
                 LOGGER.warn("The source set {} declares a module but no module path was provided.", sourceSet.name());
