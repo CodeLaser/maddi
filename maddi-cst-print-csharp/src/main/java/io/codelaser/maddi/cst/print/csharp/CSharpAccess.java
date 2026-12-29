@@ -69,7 +69,7 @@ final class CSharpAccess {
             boolean component = x.typeNature().isRecord() && !f.isStatic();
             signature(f.type(), x, reached, f.isSynthetic() ? Exposure.NONE : cap(component ? Exposure.PUBLIC
                     : f.modifiers().stream().anyMatch(FieldModifier::isPrivate) ? Exposure.NONE
-                    : f.modifiers().stream().anyMatch(fm -> fm.isPublic() || fm.isProtected()) ? Exposure.PUBLIC
+                    : x.isAnnotation() || f.modifiers().stream().anyMatch(fm -> fm.isPublic() || fm.isProtected()) ? Exposure.PUBLIC
                     : Exposure.INTERNAL, x));
             if (f.initializer() != null && !f.initializer().isEmpty()) {
                 body(f.initializer(), x, reached, CSharpNames.inCompanion(f));

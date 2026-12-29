@@ -1642,6 +1642,26 @@ public class TestJavaToCSharpStructure extends CommonJavaToCSharp {
     }
 
     /**
+     * An annotation type's constants are public, static and final without the modifiers (JLS 9.3), which the attribute
+     * class needs: nacos's NacosProperties.
+     */
+    @Test
+    public void annotationConstants() {
+        String cs = translate("Props", """
+                package a;
+                public @interface Props {
+                    String PREFIX = "nacos.";
+                    public static final String END = "end";
+                    String PLACEHOLDER = "${" + PREFIX + END + ":}";
+                    String end() default PLACEHOLDER;
+                }
+                """);
+        contains(cs, "public const string PREFIX = \"nacos.\";");
+        contains(cs, "public const string END = \"end\";");
+        contains(cs, "public const string PLACEHOLDER = ");
+    }
+
+    /**
      * An annotation type is an attribute class with properties and their defaults; a use is an attribute, its value
      * element positional; reading an element reads the property.
      */

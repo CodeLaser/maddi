@@ -45,10 +45,11 @@ final class CSharpModifiers {
 
     /**
      * A field's access as declared. Not {@link FieldInfo#access()}, which is combined with its type's: a protected
-     * field of a package-private class reads as package access there.
+     * field of a package-private class reads as package access there. An annotation type's constant is public without
+     * the modifier, as an interface's (JLS 9.3); its attribute class has it.
      */
     static String access(FieldInfo f) {
-        Declared declared = Declared.PACKAGE;
+        Declared declared = f.owner().isAnnotation() ? Declared.PUBLIC : Declared.PACKAGE;
         for (FieldModifier m : f.modifiers()) {
             if (m.isPublic()) declared = Declared.PUBLIC;
             else if (m.isProtected()) declared = Declared.PROTECTED;

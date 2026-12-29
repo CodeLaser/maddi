@@ -18,6 +18,7 @@
 # attributes, StringJoiner, Class.getConstructor and Character.toString; not bisected.
 # 2026-12-08, 0b8656c38: compilingFiles 252 -> 255, unmappedJdkUses 441 -> 437, errors 449 -> 444: likely URLEncoder, Serializable, Object.wait(timeout)
 # and the raw interface's abstract redeclarations; not bisected.
+# 2026-12-29, maddi 64dc1f8d7: readonlyFields 169 -> 140: NacosProperties' 29 constants, final without the modifier, are const.
 types	274
 printerCrashes	0
 syntaxErrors	0
@@ -25,4 +26,4 @@ syntaxCleanFiles	274
 compilingFiles	255
 unmappedJdkUses	437
 errors	444
-readonlyFields	169
+readonlyFields	140

@@ -85,7 +85,7 @@ final class CSharpExposedBases {
             for (FieldInfo f : t.fields()) {
                 if (f.isSynthetic()) continue;
                 boolean component = t.typeNature().isRecord() && !f.isStatic();
-                if (component || t.isInterface() || f.modifiers().stream().anyMatch(m -> m.isPublic() || m.isProtected())) {
+                if (component || t.isInterface() || t.isAnnotation() || f.modifiers().stream().anyMatch(m -> m.isPublic() || m.isProtected())) {
                     signatureTypes(f.type(), named);
                 }
             }
