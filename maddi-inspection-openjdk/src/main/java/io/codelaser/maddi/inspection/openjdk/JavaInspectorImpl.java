@@ -1212,7 +1212,7 @@ public class JavaInspectorImpl implements JavaInspector {
         // import; TestRescanAfterDroppedUnit). Forget every source type registered for this set.
         Set<TypeInfo> known = new HashSet<>(types);
         infoByFqn.primarySourceTypesOf(sourceSet).stream()
-                .filter(t -> !known.contains(t))
+                .filter(t -> !known.contains(t) && !keptBySecondFrontEnd(t))
                 .forEach(compiledTypesManager::invalidate);
         scanSourceSet(summary, sourcesByFqn, sourceSet, parseOptions);
     }
@@ -1228,7 +1228,16 @@ public class JavaInspectorImpl implements JavaInspector {
             }
         });
         return infoByFqn.primarySourceTypesOf(sourceSet).stream()
-                .filter(t -> !known.contains(t) && !kept.contains(t.compilationUnit().uri())).toList();
+                .filter(t -> !known.contains(t) && !kept.contains(t.compilationUnit().uri())
+                             && !keptBySecondFrontEnd(t)).toList();
+    }
+
+    /*
+     A Kotlin type of a mixed source set is registered beside the Java types, and is in no sourceFiles entry: no dropped
+     file left it behind. A re-parse without the Kotlin front end keeps it (TestMixedJavaReparse).
+     */
+    private boolean keptBySecondFrontEnd(TypeInfo typeInfo) {
+        return interleave == null && typeInfo.compilationUnit().language() == CompilationUnit.Language.KOTLIN;
     }
 
     /* javac + CST over these files of the set; 'types' are the ones they held */
