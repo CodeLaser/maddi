@@ -27,6 +27,7 @@ import java.util.SortedMap;
 
 import io.codelaser.maddi.annotation.Immutable;
 import io.codelaser.maddi.annotation.ImmutableContainer;
+import io.codelaser.maddi.annotation.Independent;
 import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.annotation.Nullable;
 import io.codelaser.maddi.annotation.NotNull;
@@ -84,6 +85,31 @@ public class JavaNioCharset {
         @NotModified Charset charset() { return null; }
         @NotModified float averageCharsPerByte() { return 0.0F; }
         @NotModified float maxCharsPerByte() { return 0.0F; }
+        @NotModified String replacement() { return null; }
+        @NotModified java.nio.charset.CodingErrorAction malformedInputAction() { return null; }
+        @NotModified java.nio.charset.CodingErrorAction unmappableCharacterAction() { return null; }
+        // these three are implemented by the decoder of a charset; queries by their contract
+        @NotModified boolean isAutoDetecting() { return false; }
+        @NotModified boolean isCharsetDetected() { return false; }
+        @NotModified Charset detectedCharset() { return null; }
+        CharsetDecoder onMalformedInput(@NotModified java.nio.charset.CodingErrorAction newAction) { return null; }
+        CharsetDecoder onUnmappableCharacter(@NotModified java.nio.charset.CodingErrorAction newAction) { return null; }
+    }
+
+    //public abstract class CharsetEncoder
+    // encode, flush, reset and the setters modify it, the default; so does canEncode, which "may modify this encoder's
+    // state"
+    class CharsetEncoder$ {
+        @NotModified Charset charset() { return null; }
+        @NotModified float averageBytesPerChar() { return 0.0F; }
+        @NotModified float maxBytesPerChar() { return 0.0F; }
+        // a copy
+        @Independent @NotModified byte[] replacement() { return null; }
+        @NotModified boolean isLegalReplacement(@NotModified byte[] repl) { return false; }
+        @NotModified java.nio.charset.CodingErrorAction malformedInputAction() { return null; }
+        @NotModified java.nio.charset.CodingErrorAction unmappableCharacterAction() { return null; }
+        CharsetEncoder onMalformedInput(@NotModified java.nio.charset.CodingErrorAction newAction) { return null; }
+        CharsetEncoder onUnmappableCharacter(@NotModified java.nio.charset.CodingErrorAction newAction) { return null; }
     }
 
     //public final class CoderResult

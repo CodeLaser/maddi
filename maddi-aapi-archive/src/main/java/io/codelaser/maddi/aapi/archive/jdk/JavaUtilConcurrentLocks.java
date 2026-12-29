@@ -17,6 +17,7 @@
 
 package io.codelaser.maddi.aapi.archive.jdk;
 
+import io.codelaser.maddi.annotation.Independent;
 import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.annotation.NotNull;
 
@@ -34,6 +35,15 @@ public class JavaUtilConcurrentLocks {
         @NotModified boolean hasQueuedThreads() { return false; }
         @NotModified boolean hasQueuedThread(@NotNull @NotModified Thread thread) { return false; }
         @NotModified int getQueueLength() { return 0; }
+        @NotModified boolean hasWaiters(@NotModified java.util.concurrent.locks.Condition condition) { return false; }
+        @NotModified int getWaitQueueLength(@NotModified java.util.concurrent.locks.Condition condition) { return 0; }
+    }
+
+    //public interface ReadWriteLock
+    // asking for one of its locks reads; the lock is part of it, so that readLock().lock() modifies it (#306)
+    class ReadWriteLock$ {
+        @Independent(absent = true) @NotModified java.util.concurrent.locks.Lock readLock() { return null; }
+        @Independent(absent = true) @NotModified java.util.concurrent.locks.Lock writeLock() { return null; }
     }
 
     //public class ReentrantReadWriteLock implements ReadWriteLock, Serializable
@@ -47,6 +57,10 @@ public class JavaUtilConcurrentLocks {
         @NotModified boolean hasQueuedThreads() { return false; }
         @NotModified boolean hasQueuedThread(@NotNull @NotModified Thread thread) { return false; }
         @NotModified int getQueueLength() { return 0; }
+        @NotModified boolean hasWaiters(@NotModified java.util.concurrent.locks.Condition condition) { return false; }
+        @NotModified int getWaitQueueLength(@NotModified java.util.concurrent.locks.Condition condition) { return 0; }
+        @Independent(absent = true) @NotModified java.util.concurrent.locks.ReentrantReadWriteLock.ReadLock readLock() { return null; }
+        @Independent(absent = true) @NotModified java.util.concurrent.locks.ReentrantReadWriteLock.WriteLock writeLock() { return null; }
     }
 
     //public abstract class AbstractQueuedSynchronizer extends AbstractOwnableSynchronizer implements Serializable
@@ -54,5 +68,17 @@ public class JavaUtilConcurrentLocks {
     class AbstractQueuedSynchronizer$ {
         @NotModified boolean hasQueuedThreads() { return false; }
         @NotModified int getQueueLength() { return 0; }
+        @NotModified boolean hasContended() { return false; }
+        @NotModified boolean hasQueuedPredecessors() { return false; }
+        @NotModified boolean isQueued(@NotModified Thread thread) { return false; }
+        @NotModified Thread getFirstQueuedThread() { return null; }
+        // new collections, of the threads themselves
+        @Independent(hc = true) @NotModified java.util.Collection<Thread> getQueuedThreads() { return null; }
+        @Independent(hc = true) @NotModified java.util.Collection<Thread> getExclusiveQueuedThreads() { return null; }
+        @Independent(hc = true) @NotModified java.util.Collection<Thread> getSharedQueuedThreads() { return null; }
+        @Independent(hc = true) @NotModified java.util.Collection<Thread> getWaitingThreads(@NotModified java.util.concurrent.locks.AbstractQueuedSynchronizer.ConditionObject condition) { return null; }
+        @NotModified boolean owns(@NotModified java.util.concurrent.locks.AbstractQueuedSynchronizer.ConditionObject condition) { return false; }
+        @NotModified boolean hasWaiters(@NotModified java.util.concurrent.locks.AbstractQueuedSynchronizer.ConditionObject condition) { return false; }
+        @NotModified int getWaitQueueLength(@NotModified java.util.concurrent.locks.AbstractQueuedSynchronizer.ConditionObject condition) { return 0; }
     }
 }
