@@ -848,6 +848,9 @@ public class JavaInspectorImpl implements JavaInspector {
         // what the reload found new: those files are scanned with their set's changed ones
         Map<SourceSet, Set<URI>> addedFiles = new HashMap<>();
         for (SourceFile sourceFile : addedSinceParse) {
+            // ⛔ NOT THE DESCRIPTOR when modules are ignored: it is not handed to javac, and a set with no other new or
+            // changed file would have nothing to scan, and lose it. A set that is kept reads it from disk (keptModuleInfo)
+            if (parseOptions.ignoreModule() && sourceFile.uri().getPath().endsWith("/module-info.java")) continue;
             if (sourceFiles.containsKey(sourceFile)) {
                 addedFiles.computeIfAbsent(sourceFile.sourceSet(), _ -> new HashSet<>()).add(sourceFile.uri());
             }
