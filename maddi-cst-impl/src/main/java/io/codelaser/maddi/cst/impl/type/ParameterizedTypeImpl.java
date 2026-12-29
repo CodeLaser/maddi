@@ -414,7 +414,7 @@ public class ParameterizedTypeImpl implements ParameterizedType {
         }
         if (typeInfo != null) {
             TypeInfo qualifier = detailedSources != null && typeReferenceNature.isExplicit()
-                    ? detailedSources.qualifier(typeInfo) : typeInfo;
+                    ? outermostWithArguments(detailedSources.qualifier(typeInfo)) : typeInfo;
             Element.TypeReference typeReference = new ElementImpl.TypeReference(typeInfo, typeReferenceNature, qualifier);
             return Stream.concat(Stream.of(typeReference),
                     Stream.concat(annotationsReferenced(), parameters.stream().flatMap(pt ->
@@ -432,6 +432,21 @@ public class ParameterizedTypeImpl implements ParameterizedType {
                     pt.typesReferenced(typeReferenceNature, detailedSources, visited));
         }
         return Stream.of();
+    }
+
+    /*
+     In A<String>.B<Integer>.C<Long>, written so, the name to import is A: with an import of B, the qualifier of C, there
+     is no place for A's arguments (CodeLaser/maddi#301). Any other qualifier stays as it is.
+     */
+    private TypeInfo outermostWithArguments(TypeInfo qualifier) {
+        int left = parameters.size() - typeInfo.typeParameters().size();
+        if (left <= 0 || qualifier == null || typeInfo.compilationUnitOrEnclosingType().isLeft()
+            || typeInfo.compilationUnitOrEnclosingType().getRight() != qualifier) return qualifier;
+        TypeInfo t = qualifier;
+        while ((left -= t.typeParameters().size()) > 0 && t.compilationUnitOrEnclosingType().isRight()) {
+            t = t.compilationUnitOrEnclosingType().getRight();
+        }
+        return t;
     }
 
     /**
