@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.cst.api.expression.Expression;
@@ -380,59 +381,105 @@ public final class CSharpProgram {
         });
     }
 
-    /**
-     * The analyses, each in the context of the program as far as the ones before have it: C#'s names of the program's
-     * types ({@link CSharpNames#type}) depend on its delegates, ambiguous and prefixed hoisted names.
-     */
     private static CSharpProgram analyzeTranslated(Collection<TypeInfo> primaryTypes, Collection<TypeInfo> leftOut,
                                                    Policy policy, Builder b) {
         CSharpContext.program(b.build());
         List<TypeInfo> all = new ArrayList<>();
         primaryTypes.forEach(t -> all.addAll(CstQueries.allTypes(t)));
-        // a method's result is nullable where an override's is (FamilyFacts)
-        b.facts = FamilyFacts.of(b.facts, all);
-        CSharpProgramIndex index = CSharpProgramIndex.of(all);
-        CSharpExtension extension = CSharpExtension.analyze(all, leftOut);
-        Set<TypeInfo> delegates = policy.functionalInterfaces() == FunctionalInterfaces.ADAPTER ? Set.of()
-                : extension.delegates();
-        b.namespaceSegments = CSharpProgramNames.namespaceSegments(primaryTypes, all, policy.libraries());
-        b.ambiguous = CSharpProgramNames.ambiguous(primaryTypes, policy.libraries(), policy.interfaceNames(),
+        Input input = new Input(primaryTypes, List.copyOf(all), CSharpProgramIndex.of(all),
+                CSharpExtension.analyze(all, leftOut), policy);
+        for (BiConsumer<Input, Builder> stage : STAGES) {
+            CSharpContext.program(b.build());
+            stage.accept(input, b);
+        }
+        return b.build();
+    }
+
+    /** What the stages start from: the program's types, primary and {@code all}, and what no other analysis changes. */
+    private record Input(Collection<TypeInfo> primaryTypes, List<TypeInfo> all, CSharpProgramIndex index,
+                         CSharpExtension extension, Policy policy) {
+        Set<TypeInfo> delegates() {
+            return policy.functionalInterfaces() == FunctionalInterfaces.ADAPTER ? Set.of() : extension.delegates();
+        }
+
+        boolean csharp() {
+            return policy.origin() == Origin.CSHARP;
+        }
+    }
+
+    /**
+     * The analyses in their order. Each stage runs in the context of the program as the stages before it have it
+     * ({@link CSharpContext#program()}), so an analysis may ask for the results of an earlier stage, and not for those of
+     * its own: what it needs of its own stage is passed to it.
+     */
+    private static final List<BiConsumer<Input, Builder>> STAGES = List.of(
+            CSharpProgram::names,
+            CSharpProgram::members,
+            CSharpProgram::wildcards,
+            CSharpProgram::structs);
+
+    /**
+     * What C#'s names of the program's types depend on ({@link CSharpNames#type}): the delegates, the ambiguous and the
+     * prefixed hoisted names.
+     */
+    private static void names(Input in, Builder b) {
+        // a method's result is nullable where an override's is
+        b.facts = FamilyFacts.of(b.facts, in.all);
+        b.namespaceSegments = CSharpProgramNames.namespaceSegments(in.primaryTypes, in.all, in.policy.libraries());
+        b.ambiguous = CSharpProgramNames.ambiguous(in.primaryTypes, in.policy.libraries(), in.policy.interfaceNames(),
                 b.namespaceSegments);
-        b.prefixedHoisted = CSharpProgramNames.prefixedHoisted(all);
-        b.companionNameTaken = CSharpProgramNames.companionNameTaken(all);
-        b.typeTokens = CSharpTypeTokens.analyze(index);
-        b.delegates = delegates;
-        b.variance = CSharpVariance.analyze(all, delegates);
-        // the analyses below name types as the printing will
-        CSharpContext.program(b.build());
-        b.extended = extension.extended();
-        b.bounds = extension.bounds();
-        b.overridden = extension.overridden();
-        b.properties = CSharpProperties.analyze(index, extension.overridden(), delegates, policy);
-        b.readOnly = CSharpReadOnly.analyze(index, policy.facts(), delegates);
-        b.referencedAs = index.referencedAs();
-        b.erasedGenerics = CSharpErasedGenerics.analyze(index);
-        b.exposedBases = CSharpExposedBases.analyze(all, policy.libraries());
+        b.prefixedHoisted = CSharpProgramNames.prefixedHoisted(in.all);
+        b.companionNameTaken = CSharpProgramNames.companionNameTaken(in.all);
+        b.typeTokens = CSharpTypeTokens.analyze(in.index);
+        b.delegates = in.delegates();
+        b.variance = CSharpVariance.analyze(in.all, b.delegates);
+    }
+
+    /** What the members are, and which types are open: the analyses name types as the printing will ({@link #names}). */
+    private static void members(Input in, Builder b) {
+        b.extended = in.extension.extended();
+        b.bounds = in.extension.bounds();
+        b.overridden = in.extension.overridden();
+        b.properties = CSharpProperties.analyze(in.index, b.overridden, b.delegates, in.policy);
+        b.readOnly = CSharpReadOnly.analyze(in.index, in.policy.facts(), b.delegates);
+        b.referencedAs = in.index.referencedAs();
+        b.erasedGenerics = CSharpErasedGenerics.analyze(in.index);
+        b.exposedBases = CSharpExposedBases.analyze(in.all, in.policy.libraries());
+        b.types = in.all;
+        b.packageInfos = packageInfos(in.primaryTypes);
+        // only C#'s nullable context checks a dictionary's key (CS8714)
+        if (in.policy.facts().nullabilityAnalysed()) b.notNullKeys = CSharpNotNullKeys.analyze(in.all);
+    }
+
+    /**
+     * Which wildcards are a wildcard interface: the capture of a method's parameter asks which classes are open
+     * ({@link #members}).
+     */
+    private static void wildcards(Input in, Builder b) {
+        Set<MethodInfo> erased = b.erasedGenerics;
+        Set<MethodInfo> overridden = b.overridden;
+        b.wildcardUses = CSharpWildcardInterfaces.wildcarded(in.all, erased::contains);
+        b.covariant = CSharpCovariantInterfaces.analyze(b.wildcardUses, m -> erased.contains(m) || overridden.contains(m));
+        b.linkedHashMaps = CSharpLinkedHashMaps.analyze(in.all);
+    }
+
+    /**
+     * Which classes are structs, and which fields readonly: what is open, a bound, a delegate ({@link #members}) or
+     * self-bounded ({@link #wildcards}) is known. Not in a C# program: its classes, records and fields are what it
+     * declares them (a record class made a struct would be copied, not shared).
+     */
+    private static void structs(Input in, Builder b) {
+        if (in.csharp()) return;
+        b.structs = CSharpStructs.analyze(in.primaryTypes, in.all);
+        b.readOnlyFields = CSharpReadOnlyFields.analyze(in.all, in.policy.inheritance());
+    }
+
+    /** The {@code package-info} of each package that has one. */
+    private static Map<String, TypeInfo> packageInfos(Collection<TypeInfo> primaryTypes) {
         Map<String, TypeInfo> packageInfos = new HashMap<>();
         primaryTypes.stream().filter(t -> t.typeNature().isPackageInfo())
                 .forEach(t -> packageInfos.putIfAbsent(t.packageName(), t));
-        b.packageInfos = Map.copyOf(packageInfos);
-        b.types = List.copyOf(all);
-        // only C#'s nullable context checks a dictionary's key (CS8714)
-        if (policy.facts().nullabilityAnalysed()) b.notNullKeys = CSharpNotNullKeys.analyze(all);
-        // which wildcards are a wildcard interface: the capture of a method's parameter asks which classes are open
-        CSharpContext.program(b.build());
-        Set<MethodInfo> erased = b.erasedGenerics;
-        b.wildcardUses = CSharpWildcardInterfaces.wildcarded(all, erased::contains);
-        b.covariant = CSharpCovariantInterfaces.analyze(b.wildcardUses, m -> erased.contains(m) || extension.overridden().contains(m));
-        b.linkedHashMaps = CSharpLinkedHashMaps.analyze(all);
-        // which classes are structs: what is open, a bound, a delegate or self-bounded is known now. Not in a C# program:
-        // its classes and records are what it declares them (a record class made a struct would be copied, not shared)
-        CSharpContext.program(b.build());
-        b.structs = b.origin == Origin.CSHARP ? Set.of() : CSharpStructs.analyze(primaryTypes, all);
-        // nor are a C# program's fields: it declares the ones it wants readonly
-        if (b.origin != Origin.CSHARP) b.readOnlyFields = CSharpReadOnlyFields.analyze(all, policy.inheritance());
-        return b.build();
+        return Map.copyOf(packageInfos);
     }
 
     /** A type printed public because a public type extends or implements it ({@link CSharpExposedBases}). */
