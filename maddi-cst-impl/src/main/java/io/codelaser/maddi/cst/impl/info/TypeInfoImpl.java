@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.annotation.NotModified;
+import io.codelaser.maddi.annotation.rare.IgnoreModifications;
 import io.codelaser.maddi.cst.api.element.*;
 import io.codelaser.maddi.cst.api.expression.AnnotationExpression;
 import io.codelaser.maddi.cst.api.expression.Expression;
@@ -58,6 +59,10 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
     private final String simpleName;
     private final Either<CompilationUnit, TypeInfo> compilationUnitOrEnclosingType;
     private final EventuallyFinalOnDemand<TypeInspection> inspection = new EventuallyFinalOnDemand<>();
+
+    // @IgnoreModifications (road §050): a memo; see arrayConstructor
+    @IgnoreModifications
+    private volatile Map<Integer, MethodInfo> arrayConstructors = Map.of();
 
     public TypeInfoImpl(CompilationUnit compilationUnit, String simpleName) {
         String packageName = compilationUnit.packageName();
@@ -109,6 +114,29 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
         // no legal qualified reference, and no access modifier)
         builder.setEnclosingMethod(enclosingMethod);
         inspection.setVariable(builder);
+    }
+
+    /**
+     * The one synthetic constructor of the arrays of this type with this many dimensions, so that all {@code X[]::new}
+     * and {@code new X[n]} refer to the same method, and its call graph key names one element (CodeLaser/maddi#297).
+     * <p>
+     * It is kept here and not in the runtime because types are equal by name: a type that is parsed again, or rewired,
+     * is a new object, which needs a constructor of its own.
+     *
+     * @param create makes the constructor; may be called more than once when threads meet, and then one result is used
+     */
+    public MethodInfo arrayConstructor(int arrays, Supplier<MethodInfo> create) {
+        MethodInfo existing = arrayConstructors.get(arrays);
+        if (existing != null) return existing;
+        MethodInfo created = create.get(); // outside the lock: it may load this type
+        synchronized (this) {
+            existing = arrayConstructors.get(arrays);
+            if (existing != null) return existing;
+            Map<Integer, MethodInfo> map = new HashMap<>(arrayConstructors);
+            map.put(arrays, created);
+            arrayConstructors = Map.copyOf(map);
+            return created;
+        }
     }
 
     @Override

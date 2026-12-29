@@ -246,7 +246,10 @@ public class InfoMapImpl implements InfoMap {
     public MethodInfo methodInfo(MethodInfo methodInfo) {
         assert methodInfo != null;
         if (methodInfo.isSyntheticArrayConstructor()) {
-            return createSyntheticArrayConstructor(methodInfo);
+            // it won't be in the map: its owner does not list it, but holds it
+            TypeInfoImpl owner = (TypeInfoImpl) typeInfo(methodInfo.typeInfo());
+            return owner.arrayConstructor(methodInfo.returnType().arrays(),
+                    () -> createSyntheticArrayConstructor(methodInfo, owner));
         }
         TypeInfo owner = methodInfo.typeInfo();
         Map<Info, Info> map = setOfPrimaryTypesToRewire.get(owner.primaryType());
@@ -259,10 +262,9 @@ public class InfoMapImpl implements InfoMap {
         return Objects.requireNonNull(result, "Cannot find " + methodInfo.fullyQualifiedName());
     }
 
-    private MethodInfo createSyntheticArrayConstructor(MethodInfo methodInfo) {
-        // the synthetic array constructor won't be in the map
+    private MethodInfo createSyntheticArrayConstructor(MethodInfo methodInfo, TypeInfo owner) {
         MethodInfo mi = new MethodInfoImpl(MethodInfoImpl.MethodTypeEnum.SYNTHETIC_ARRAY_CONSTRUCTOR,
-                MethodInfoImpl.CONSTRUCTOR_NAME, typeInfo(methodInfo.typeInfo()));
+                MethodInfoImpl.CONSTRUCTOR_NAME, owner);
         mi.builder()
                 .setSynthetic(true)
                 .addAnnotations(methodInfo.annotations().stream()
@@ -284,7 +286,6 @@ public class InfoMapImpl implements InfoMap {
                     .setSource(pii.rewireSource(this));
         }
         mi.builder().commitParameters().commit();
-        // and we don't store it either
         return mi;
     }
 

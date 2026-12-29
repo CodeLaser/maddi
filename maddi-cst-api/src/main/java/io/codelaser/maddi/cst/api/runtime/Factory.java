@@ -188,7 +188,15 @@ public interface Factory {
      */
     MethodInfo newArrayCloneMethod(ParameterizedType arrayType);
 
-    MethodInfo newArrayCreationConstructor(ParameterizedType returnType);
+    /**
+     * The synthetic constructor for {@code X[]::new} and {@code new X[n]}, with one int parameter per dimension. Every
+     * call for the same element type (the object) and the same number of dimensions returns the same constructor. It
+     * knows nothing of type arguments: its return type is {@code List[]} for {@code List<?>[]::new} too; the
+     * expression has the concrete type.
+     *
+     * @param arrayType the array type; its element type must be a class or a primitive, not a type parameter
+     */
+    MethodInfo newArrayCreationConstructor(ParameterizedType arrayType);
 
     ArrayInitializer.Builder newArrayInitializerBuilder();
 

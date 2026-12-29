@@ -19,6 +19,7 @@ package io.codelaser.maddi.callgraph;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -393,7 +394,7 @@ public class TestTypedEdges extends CommonTest {
                 ccg.typedEdges().kinds(keys.infoOf(e.from()), keys.infoOf(e.to())), e.toString()));
     }
 
-    @DisplayName("keys: an external target has one; an array constructor, an unknown key and a plain parameter lead nowhere")
+    @DisplayName("keys: an external target has one; an array constructor too; an unknown key and a plain parameter lead nowhere")
     @Test
     public void testKeysOfOtherElements() {
         TypeInfo X = javaInspector.parse(ABX, """
@@ -416,10 +417,53 @@ public class TestTypedEdges extends CommonTest {
                 .filter(i -> i instanceof MethodInfo mi && mi.isSyntheticArrayConstructor()).map(i -> (MethodInfo) i)
                 .findFirst().orElseThrow();
         assertEquals("a.b.X[]#<init>(int)", keys.keyOf(array).name());
-        assertNull(keys.infoOf(keys.keyOf(array)));
+        assertSame(array, keys.infoOf(keys.keyOf(array)));
 
         assertNull(keys.infoOf(new VertexKey(keys.keyOf(X).sourceSet(), "a.b.Gone")));
         assertNull(keys.infoOf(new VertexKey("elsewhere", "a.b.X")));
         assertNull(keys.keyOf(X.findConstructor(1).parameters().getFirst()));
+    }
+
+    @DisplayName("one array constructor per element type and dimensions, however many references (CodeLaser/maddi#297)")
+    @Test
+    public void testOneArrayConstructor() {
+        TypeInfo X = javaInspector.parse(ABX, """
+                package a.b;
+                import java.util.List;
+                import java.util.function.IntFunction;
+                class X {
+                    X(int i) { }
+                    IntFunction<X[]> one() { return X[]::new; }
+                    IntFunction<X[]> two() { return X[]::new; }
+                    IntFunction<X[][]> matrix() { return X[][]::new; }
+                    IntFunction<List[]> raw() { return List[]::new; }
+                    IntFunction<List<?>[]> wildcard() { return List<?>[]::new; }
+                    IntFunction<int[]> primitive() { return int[]::new; }
+                    IntFunction<int[]> primitive2() { return int[]::new; }
+                }
+                """);
+        ComputeCallGraph ccg = new ComputeCallGraph(runtime, Set.of(X), List.of(), t -> true).withTypedEdges().go();
+        CallGraphKeys keys = ccg.keys();
+
+        MethodInfo one = arrayConstructor(ccg, X, "one");
+        assertSame(one, arrayConstructor(ccg, X, "two"));
+        assertSame(one, keys.infoOf(keys.keyOf(one)));
+
+        MethodInfo matrix = arrayConstructor(ccg, X, "matrix");
+        assertNotSame(one, matrix);
+        assertSame(matrix, keys.infoOf(keys.keyOf(matrix)));
+
+        // the key is without type arguments, and so is the constructor
+        MethodInfo raw = arrayConstructor(ccg, X, "raw");
+        assertSame(raw, arrayConstructor(ccg, X, "wildcard"));
+        assertSame(raw, keys.infoOf(keys.keyOf(raw)));
+
+        assertSame(arrayConstructor(ccg, X, "primitive"), arrayConstructor(ccg, X, "primitive2"));
+    }
+
+    private static MethodInfo arrayConstructor(ComputeCallGraph ccg, TypeInfo type, String method) {
+        return ccg.typedEdges().from(type.findUniqueMethod(method, 0)).keySet().stream()
+                .filter(i -> i instanceof MethodInfo mi && mi.isSyntheticArrayConstructor()).map(i -> (MethodInfo) i)
+                .findFirst().orElseThrow();
     }
 }

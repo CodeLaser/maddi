@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 
 import io.codelaser.maddi.cst.api.info.Info;
-import io.codelaser.maddi.cst.api.info.MethodInfo;
 
 /**
  * Between the {@link VertexKey}s of a run's rows and the objects of the parse that run was on, both ways: see
@@ -53,8 +52,6 @@ public final class CallGraphKeys {
         if (keys.containsKey(info)) return;
         VertexKey key = vertexKeys.key(info);
         keys.put(info, key);
-        // C[]::new refers to a constructor that C does not have, made for that one reference
-        if (info instanceof MethodInfo mi && mi.isSyntheticArrayConstructor()) return;
         infos.putIfAbsent(key, info);
     }
 
@@ -70,8 +67,7 @@ public final class CallGraphKeys {
     /**
      * The element of this run's parse that the rows name with this key.
      *
-     * @return null when there is none: the key of a type that is gone, or of {@code C[]#<init>(int)}, which no source
-     * declares
+     * @return null when there is none: the key of a type that is gone
      */
     public Info infoOf(VertexKey key) {
         return infos.get(key);

@@ -21,10 +21,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.intellij.lang.annotations.Language;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +35,7 @@ import org.junit.jupiter.api.Test;
 
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
 import io.codelaser.maddi.cst.api.expression.MethodReference;
+import io.codelaser.maddi.cst.api.info.InfoMap;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.java.openjdk.CommonTest;
@@ -146,5 +150,46 @@ public class TestArrayMethodReference extends CommonTest {
         assertTrue(reference.isSynthetic());
         assertNotEquals(declared.fullyQualifiedName(), reference.fullyQualifiedName());
         assertTrue(arrayConstructors.getLast() == declared);
+    }
+
+    private static List<MethodInfo> arrayConstructors(TypeInfo type) {
+        List<MethodInfo> list = new ArrayList<>();
+        type.methodStream().forEach(m -> m.methodBody().visit(e -> {
+            if (e instanceof MethodReference mr) list.add(mr.methodInfo());
+            if (e instanceof ConstructorCall cc && cc.constructor().isSyntheticArrayConstructor()) list.add(cc.constructor());
+            return true;
+        }));
+        return list;
+    }
+
+    @DisplayName("a rewire: the copy has one array constructor too, of its own; an outside type keeps its one (CodeLaser/maddi#297)")
+    @Test
+    public void test5() {
+        TypeInfo r = scan("a.b.R", """
+                package a.b;
+                import java.util.function.IntFunction;
+                class R {
+                    IntFunction<R[]> m1() { return R[]::new; }
+                    R[] m2(int n) { return new R[n]; }
+                    IntFunction<String[]> m3() { return String[]::new; }
+                    IntFunction<String[]> m4() { return String[]::new; }
+                }
+                """);
+        List<MethodInfo> before = arrayConstructors(r);
+        assertEquals(4, before.size());
+        assertSame(before.get(0), before.get(1));
+        assertSame(before.get(2), before.get(3));
+
+        InfoMap infoMap = runtime.newInfoMap(Set.of(r));
+        TypeInfo copy = infoMap.rewireAll().iterator().next();
+        assertNotSame(r, copy);
+        List<MethodInfo> after = arrayConstructors(copy);
+        assertSame(after.get(0), after.get(1));
+        assertNotSame(before.get(0), after.get(0));
+        assertSame(copy, after.get(0).typeInfo());
+        assertSame(copy, after.get(0).returnType().typeInfo());
+        assertEquals(before.get(0).fullyQualifiedName(), after.get(0).fullyQualifiedName());
+        assertSame(before.get(2), after.get(2));
+        assertSame(before.get(2), after.get(3));
     }
 }
