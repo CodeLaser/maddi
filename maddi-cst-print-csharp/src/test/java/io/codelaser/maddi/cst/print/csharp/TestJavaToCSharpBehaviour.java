@@ -4109,6 +4109,40 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
         contains(cs, "kept = x0_ => only(x0_);");
     }
 
+    /**
+     * The type of the value that is assigned is C#'s: a superclass's field has this class's type arguments, and
+     * {@code requireNonNull} the type of its argument, not Java's capture of its wildcard: neither is cast.
+     */
+    @Test
+    public void assignedDelegatesAsCSharpHasThem() {
+        String cs = translate("Joiners", """
+                package org.example.joiners;
+                import java.util.Objects;
+                import java.util.function.BiConsumer;
+                import java.util.function.Function;
+                class Joiners {
+                    static abstract class Joiner<Right_> { protected Function<Right_, Object>[] rightMappings; }
+                    static final class BiJoiner<A, B> extends Joiner<B> {
+                        @SuppressWarnings("unchecked")
+                        Function<B, Object>[] reversed() {
+                            Function<B, Object>[] copy = new Function[rightMappings.length];
+                            for (int i = 0; i < copy.length; i++) copy[i] = rightMappings[copy.length - 1 - i];
+                            return copy;
+                        }
+                    }
+                    static final class Collector<A, Input_> {
+                        private final Function<? super A, ? extends Input_> mapper;
+                        private BiConsumer<? super String, ? super Throwable> handler;
+                        Collector(Function<? super A, ? extends Input_> mapper) { this.mapper = Objects.requireNonNull(mapper); }
+                        void handler(BiConsumer<? super String, ? super Throwable> handler) {
+                            this.handler = Objects.requireNonNull(handler, "handler");
+                        }
+                    }
+                }
+                """);
+        assertFalse(cs.contains("JavaDelegates"), cs);
+    }
+
     /** A conversion's test prints nothing: a lambda's parameter in a value that is asked about, then printed, keeps its name. */
     @Test
     public void conversionAskedOnce() {

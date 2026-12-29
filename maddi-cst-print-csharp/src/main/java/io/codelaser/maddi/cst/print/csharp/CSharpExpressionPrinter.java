@@ -2068,8 +2068,8 @@ public final class CSharpExpressionPrinter {
                 return implementation == null ? null : () -> new OutputBuilderImpl().add(receiver(c.value, c.q))
                         .add(SymbolEnum.DOT).add(text(CSharpNames.method(implementation)));
             },
-            c -> widenedDelegate(c.inner, c.target, c.q),
-            c -> delegateCast(c.value, c.inner, c.target, c.q),
+            c -> CSharpContext.asking(() -> widenedDelegate(c.inner, c.target, c.q)),
+            c -> CSharpContext.asking(() -> delegateCast(c.value, c.inner, c.target, c.q)),
             // a raw or wildcard use where the type is expected with arguments, ScoreDefinition getScoreDefinition() into a
             // ScoreDefinition<Score_>: Java's unchecked conversion, C#'s cast of the wildcard interface, which the value is
             c -> wildcardIntoGeneric(c.inner, c.target) ? () -> c.castToTarget(c.value) : null,
@@ -2249,7 +2249,7 @@ public final class CSharpExpressionPrinter {
         if (target == null || inner instanceof Lambda || inner instanceof MethodReference || inner instanceof NullConstant) {
             return null;
         }
-        ParameterizedType from = inner.parameterizedType();
+        ParameterizedType from = typeInCSharp(inner);
         if (from == null || from.arrays() != 0 || target.arrays() != 0 || from.typeInfo() == null
             || !from.typeInfo().equals(target.typeInfo()) || !CSharpTypeName.libraryDelegate(from.typeInfo())
             // not a generic callee's parameter, Func<T, R> of Max<T, R>, whose type parameters C# infers, nor a super
@@ -2275,13 +2275,34 @@ public final class CSharpExpressionPrinter {
                       || VALUE_TYPE_NAMES.contains(f) || VALUE_TYPE_NAMES.contains(t);
         }
         if (!needed) return null;
-        List<String> arguments = new ArrayList<>(fromArgs);
-        arguments.addAll(toArgs);
         return () -> {
             CSharpContext.using(CSharpCompat.NAMESPACE);
+            // printed again, now for the usings they need (CSharpContext.asking)
+            List<String> arguments = new ArrayList<>(delegateArguments(CSharpTypeName.of(from, q)));
+            arguments.addAll(delegateArguments(CSharpTypeName.of(target, q)));
             return new OutputBuilderImpl().add(text("JavaDelegates.Cast<" + String.join(", ", arguments) + ">"))
                     .add(SymbolEnum.LEFT_PARENTHESIS).add(print(value, q)).add(SymbolEnum.RIGHT_PARENTHESIS);
         };
+    }
+
+    /**
+     * The type C# infers for a value, where Java's is another: a superclass's field as this class sees it
+     * ({@link CSharpStatementPrinter#seenHere}), and the argument's own for a call that passes it on,
+     * {@code Objects.requireNonNull(mapper)} of a {@code Function<? super A, B>}, whose wildcard Java has captured.
+     */
+    private static ParameterizedType typeInCSharp(Expression value) {
+        Expression inner = unwrap(value);
+        if (inner instanceof MethodCall mc && mc.methodInfo().returnType().isTypeParameter()
+            && mc.methodInfo().returnType().typeParameter().isMethodTypeParameter()) {
+            List<ParameterInfo> parameters = mc.methodInfo().parameters();
+            for (int i = 0; i < parameters.size() && i < mc.parameterExpressions().size(); i++) {
+                if (!parameters.get(i).isVarArgs()
+                    && mc.methodInfo().returnType().equals(parameters.get(i).parameterizedType())) {
+                    return typeInCSharp(mc.parameterExpressions().get(i));
+                }
+            }
+        }
+        return CSharpStatementPrinter.seenHere(inner);
     }
 
     private static final Set<String> VALUE_TYPE_NAMES = Set.of("int", "long", "short", "sbyte", "byte", "char", "bool",

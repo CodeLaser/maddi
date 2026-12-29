@@ -377,7 +377,7 @@ public final class CSharpStatementPrinter {
      * {@code Function<Right_, Object>[]} field is a {@code Function<B, Object>} in a class that extends it with
      * {@code B}.
      */
-    private static ParameterizedType seenHere(Expression value) {
+    static ParameterizedType seenHere(Expression value) {
         ParameterizedType t = value.parameterizedType();
         if (t == null || !(value instanceof VariableExpression ve)) return t;
         var v = ve.variable();

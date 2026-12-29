@@ -456,6 +456,18 @@ final class CSharpContext {
         STATE.get().usings.add(namespace);
     }
 
+    /** {@code question}, which prints type names to compare them: what they need, a {@code using}, is not kept. */
+    static <T> T asking(Supplier<T> question) {
+        Set<String> usings = Set.copyOf(usings());
+        Set<TypeInfo> referenced = Set.copyOf(referenced());
+        try {
+            return question.get();
+        } finally {
+            usings().retainAll(usings);
+            referenced().retainAll(referenced);
+        }
+    }
+
     static Set<String> usings() {
         return STATE.get().usings;
     }
