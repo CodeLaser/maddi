@@ -44,7 +44,8 @@ public interface Summary {
      * A re-parse only: the types the caller asked to rewire ({@code InvalidationState.REWIRE}) that were parsed again
      * instead, because they rely on a declaration that changed, and the types that had to be parsed with them: those of
      * the same file, or of the whole source set where javac cannot be given single files. javac may resolve a name in
-     * them differently now, which a rewired copy would not show. They are new objects without analysis data, so an
+     * them differently now, which a rewired copy would not show. Also here: types the caller left {@code UNCHANGED}, in
+     * which a class name means another class now, a new one for example ({@code TakenOverNames}). They are new objects without analysis data, so an
      * analysis that starts from the changed types must start from these too, and must not copy their earlier results
      * onto them.
      *
@@ -53,8 +54,8 @@ public interface Summary {
     Set<TypeInfo> dependentsParsedAgain();
 
     /**
-     * The fully qualified names of the types whose changed declarations made {@link #dependentsParsedAgain()} necessary;
-     * empty when that is empty.
+     * The fully qualified names of the types whose changed declarations made {@link #dependentsParsedAgain()} necessary,
+     * new types that took over a name included; empty when that is empty.
      */
     Set<String> declarationsChanged();
 
