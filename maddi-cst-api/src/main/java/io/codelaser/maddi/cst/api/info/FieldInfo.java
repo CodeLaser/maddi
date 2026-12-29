@@ -137,7 +137,10 @@ public interface FieldInfo extends Info {
     /** Returns {@code true} if this field is declared {@code static}. */
     boolean isStatic();
 
-    /** Returns {@code true} if this field is declared {@code final}. */
+    /**
+     * Returns {@code true} if this field is {@code final}: declared so, or a constant of an interface or annotation
+     * type, which is final without the keyword ({@link #modifiers()} has only what is written).
+     */
     boolean isFinal();
 
     /** Returns {@code true} if this field is declared {@code transient}. */
@@ -155,7 +158,7 @@ public interface FieldInfo extends Info {
     /**
      * Returns {@code true} if the analyzer determined this field is effectively final
      * by assignment (even if not declared {@code final}).
-     * Distinct from {@link #isFinal()}, which reflects the source modifier.
+     * Distinct from {@link #isFinal()}, which reflects the declaration.
      */
     boolean isPropertyFinal();
 
@@ -218,6 +221,10 @@ public interface FieldInfo extends Info {
         /** Adds a modifier ({@code public}, {@code static}, {@code final}, …) to this field. */
         @Fluent
         Builder addFieldModifier(FieldModifier fieldModifier);
+
+        /** Removes all modifiers; see {@link MethodInfo.Builder#clearMethodModifiers()}. */
+        @Fluent
+        Builder clearFieldModifiers();
 
         /**
          * Replaces the field's type, before the field is committed. For a field built from its symbol before its

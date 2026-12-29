@@ -107,6 +107,41 @@ public class TestReparseDeclarationChange {
     }
 
     /*
+     In the first parse ATest is scanned before Shape, so Shape's members are built from javac's symbols first; the
+     re-parse scans Shape alone. The implicit modifiers ('public abstract' of area(), 'public static final' of SIDES)
+     were recorded in the first case only, and area() and SIDES seemed to have changed.
+     */
+    @DisplayName("a comment is added to an interface: its declarations are the same, its user is not parsed again")
+    @Test
+    public void commentInAnInterface() throws IOException {
+        String shape = "package a;\npublic interface Shape {\n    int SIDES = 4;\n    int area();\n"
+                       + "    default int twice() { return 2 * area(); }\n    static int none() { return 0; }\n"
+                       + "    @interface Named { String value(); }\n    enum Kind { FLAT; Kind() { } }\n}\n";
+        SourceSet set = sources(Map.of("a/Shape", shape, "a/ATest", """
+                package a;
+                public class ATest {
+                    public String run(Shape shape, Shape.Named named) {
+                        return named.value() + shape.area() + shape.twice() + Shape.none() + Shape.SIDES + Shape.Kind.FLAT;
+                    }
+                }
+                """));
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        write("a/Shape", shape.replace("    int area();", "    // the surface\n    int area();"));
+        Summary summary = reparse(inspector, Map.of("a.Shape", INVALID, "a.ATest", REWIRE), true);
+        assertEquals(Set.of(), summary.declarationsChanged());
+        assertEquals(Set.of(), summary.dependentsParsedAgain());
+        assertFalse(parsedAgain(before, summary.parseResult(), "a.ATest"));
+        assertAsCold(inspector, summary.parseResult(), set);
+
+        // the value of a constant is part of the declaration, also when 'final' is not written
+        write("a/Shape", shape.replace("SIDES = 4", "SIDES = 5"));
+        summary = reparse(inspector, Map.of("a.Shape", INVALID, "a.ATest", REWIRE), true);
+        assertEquals(Set.of("a.Shape"), summary.declarationsChanged());
+        assertAsCold(inspector, summary.parseResult(), set);
+    }
+
+    /*
      Printer is scanned while PrinterTest still has its old object, so the scanned Printer refers to the old PrinterTest.
      No type is left to rewire once PrinterTest is parsed again; Printer must follow it all the same.
      */
