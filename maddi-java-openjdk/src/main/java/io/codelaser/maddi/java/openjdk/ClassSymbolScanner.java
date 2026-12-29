@@ -2179,7 +2179,9 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
             ParameterizedType base = convertTree(apply.getType(), dsb);
             List<ParameterizedType> parameters = new ArrayList<>();
             // Outer<String>.Inner<Integer>: the outer type's arguments come first, as in outerArguments
-            if (apply.clazz instanceof JCTree.JCFieldAccess && apply.type instanceof Type.ClassType ct) {
+            // also when annotated, O<String>.@N In<Integer>: the annotation sits between the two (CodeLaser/maddi#301)
+            JCTree clazz = apply.clazz instanceof JCTree.JCAnnotatedType at ? at.underlyingType : apply.clazz;
+            if (clazz instanceof JCTree.JCFieldAccess && apply.type instanceof Type.ClassType ct) {
                 parameters.addAll(outerArguments(ct, new HashSet<>()));
             }
             apply.getTypeArguments().forEach(ta -> parameters.add(convertTree(ta, dsb)));
@@ -2324,6 +2326,17 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
     private void iterateUpToPackageLevel(DetailedSources.Builder dsb, JCTree.JCFieldAccess fieldAccess, TypeInfo ti) {
         JCTree.JCExpression expression = fieldAccess.getExpression();
         while (true) {
+            // Outer<String>.Inner, Outer.@N Middle.Inner: the qualifier is the name in it. Not recorded, the length of
+            // the whole read as a fully qualified name, which needs no import (CodeLaser/maddi#301)
+            while (expression instanceof JCTree.JCTypeApply || expression instanceof JCTree.JCAnnotatedType) {
+                if (expression instanceof JCTree.JCTypeApply apply) {
+                    // for the types written in them; the arguments themselves come from outerArguments
+                    apply.getTypeArguments().forEach(ta -> convertTree(ta, dsb));
+                    expression = apply.clazz;
+                } else {
+                    expression = ((JCTree.JCAnnotatedType) expression).underlyingType;
+                }
+            }
             Source expressionSource = sourceProvider.sourceForNode(expression);
             if (expression.type instanceof Type.PackageType) {
                 String packageName = ti.packageName();

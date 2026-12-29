@@ -128,19 +128,16 @@ public class ParameterizedTypePrinter {
          JLS 9.7.4: on a qualified type name a type-use annotation goes immediately before the simple name,
          'A.M.@NN P<T>'; '@NN A.M.P<T>' does not compile ("to annotate a qualified type, write A.M.@NN P<T>").
          When the name prints qualified, the qualifier is written first and the name itself simple
-         (CodeLaser/maddi#113). Not for a generic inner class, whose type arguments are distributed over its
-         outer types (distributeTypeParameters).
+         (CodeLaser/maddi#113). For a generic inner class, whose type arguments are distributed over its outer
+         types, distributeTypeParameters does so.
          */
         String qualifier = !typeAnnotations.isEmpty() && tp == null && singleName
                 ? qualifierBeforeSimpleName(qualification, typeInfo) : null;
         // no space between the qualifier and the annotation: the formatter separates two words by default, which
         // printed 'java.util. @Nullable List'
         if (qualifier != null) outputBuilder.add(new TextImpl(qualifier)).add(SpaceEnum.NONE);
-        if (!typeAnnotations.isEmpty()) {
-            OutputBuilder ab = typeAnnotations.stream().map(ae -> ae.print(qualification))
-                    .collect(OutputBuilderImpl.joining(SpaceEnum.ONE));
-            outputBuilder.add(ab).add(SpaceEnum.ONE);
-        }
+        boolean distribute = tp == null && typeInfo != null && !singleName;
+        if (!distribute) addAnnotations(outputBuilder, qualification, typeAnnotations);
         if (tp != null) {
             outputBuilder.add(tp.print(qualification, printTypeBounds));
         } else if (typeInfo != null) {
@@ -156,7 +153,7 @@ public class ParameterizedTypePrinter {
                     sub = singleType(qualification, typeInfo, diamond, qualifier != null,
                             parameterizedType.parameters(), printTypeBounds);
                 } else {
-                    sub = distributeTypeParameters(qualification, parameterizedType,
+                    sub = distributeTypeParameters(qualification, parameterizedType, typeAnnotations,
                             printTypeBounds, diamond);
                 }
                 outputBuilder.add(sub);
@@ -221,6 +218,7 @@ public class ParameterizedTypePrinter {
     // we should write them there
     private static OutputBuilder distributeTypeParameters(Qualification qualification,
                                                           ParameterizedType parameterizedType,
+                                                          List<AnnotationExpression> typeAnnotations,
                                                           boolean printTypeBounds,
                                                           Diamond diamond) {
         TypeInfo typeInfo = parameterizedType.typeInfo();
@@ -250,15 +248,56 @@ public class ParameterizedTypePrinter {
         // one name: no guide, whose split points put spaces around the dot (`Outer<C, H> . Inner<R>`, #49)
         OutputBuilder result = new OutputBuilderImpl();
         for (TypeAndParameters tap : taps) {
-            if (!result.isEmpty()) result.add(SymbolEnum.DOT);
+            boolean first = result.isEmpty();
+            if (!first) result.add(SymbolEnum.DOT);
             // the first name may need its own enclosing type, 'G.Outer<String>.Inner<Integer>'; not when it is an inner
             // class whose outer type has no arguments here: 'Outer.Inner<Integer>' does not compile when Outer has some
             // Nor in the type's name, as opposed to source: that stays 'Outer<String>.Inner<Integer>' (toString).
-            boolean simple = !result.isEmpty() || !tap.isPrimaryType
-                                                  && (qualification.isFullyQualifiedNames() || !tap.typeInfo.isStatic());
+            boolean simple = !first || !tap.isPrimaryType
+                                       && (qualification.isFullyQualifiedNames() || innerOfGenericType(tap.typeInfo));
+            // the annotation is of the type itself, the last name: 'a.b.Outer<String>.@N Inner<Integer>'
+            boolean annotated = tap.typeInfo == parameterizedType.typeInfo() && !typeAnnotations.isEmpty();
+            if (!simple) {
+                TypeNameRequired required = requiredOfFirstName(qualification, parameterizedType.typeInfo(), tap.typeInfo);
+                String name = TypeNameImpl.typeName(tap.typeInfo, required, false).minimal();
+                String simpleName = tap.typeInfo.simpleName();
+                if (required != qualification.qualifierRequired(tap.typeInfo) || annotated) {
+                    if (name.length() > simpleName.length() && name.endsWith("." + simpleName)) {
+                        result.add(new TextImpl(name.substring(0, name.length() - simpleName.length())))
+                                .add(SpaceEnum.NONE);
+                    }
+                    simple = true;
+                }
+            }
+            if (annotated) addAnnotations(result, qualification, typeAnnotations);
             result.add(singleType(qualification, tap.typeInfo, diamond, simple, tap.typeParameters, printTypeBounds));
         }
         return result;
+    }
+
+    private static void addAnnotations(OutputBuilder outputBuilder, Qualification qualification,
+                                       List<AnnotationExpression> typeAnnotations) {
+        if (typeAnnotations.isEmpty()) return;
+        outputBuilder.add(typeAnnotations.stream().map(ae -> ae.print(qualification))
+                .collect(OutputBuilderImpl.joining(SpaceEnum.ONE))).add(SpaceEnum.ONE);
+    }
+
+    // the import computer decides per type: when it left the inner type fully qualified, as it was written, the name it
+    // starts with has to be so
+    private static TypeNameRequired requiredOfFirstName(Qualification qualification, TypeInfo typeInfo, TypeInfo first) {
+        TypeNameRequired ofType = qualification.qualifierRequired(typeInfo);
+        return ofType == TypeNameImpl.Required.FQN || ofType == TypeNameImpl.Required.FQN_ALSO_JAVA_LANG ? ofType
+                : qualification.qualifierRequired(first);
+    }
+
+    // is there an outer type with type parameters, that an instance of this type belongs to?
+    private static boolean innerOfGenericType(TypeInfo typeInfo) {
+        TypeInfo t = typeInfo;
+        while (!t.isStatic() && t.compilationUnitOrEnclosingType().isRight()) {
+            t = t.compilationUnitOrEnclosingType().getRight();
+            if (!t.typeParameters().isEmpty()) return true;
+        }
+        return false;
     }
 
     record TypeAndParameters(TypeInfo typeInfo, boolean isPrimaryType, List<ParameterizedType> typeParameters) {
