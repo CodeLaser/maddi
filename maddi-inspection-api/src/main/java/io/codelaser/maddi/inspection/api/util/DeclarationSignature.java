@@ -140,8 +140,9 @@ public final class DeclarationSignature {
                 .collect(Collectors.joining(",", "<", ">"));
     }
 
+    /* a file that was dropped leaves a half-made type behind, with members without a type: it differs from any other */
     private static String text(ParameterizedType type) {
-        return type.detailedString();
+        return type == null ? "?" : type.detailedString();
     }
 
     private static String sorted(java.util.Collection<?> modifiers) {
