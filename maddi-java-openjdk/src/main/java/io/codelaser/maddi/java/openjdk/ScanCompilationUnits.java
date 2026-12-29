@@ -70,6 +70,7 @@ public class ScanCompilationUnits {
     private final boolean computeFingerPrints;
     private SourceSetInterleave interleave;
     private boolean attributeOwnUnitsOnly;
+    private Set<URI> enterOnly = Set.of();
 
     /**
      * @param typeless the units javac parsed that declare no type (a file of comments only): they produce no type
@@ -144,9 +145,13 @@ public class ScanCompilationUnits {
      * honours it in {@code JavaCompiler.compile}, not in {@code JavacTaskImpl.analyze}. Attributing the task's own
      * top-level classes, by name, does; javac's filter matches each to-do entry by its outermost class, so nested
      * and local classes come along.
+     *
+     * @param enterOnly units handed to the task that are to be treated as if they came from the source path: javac
+     *                  would not find their types there, because the file has another name
      */
-    public void setAttributeOwnUnitsOnly(boolean attributeOwnUnitsOnly) {
+    public void setAttributeOwnUnitsOnly(boolean attributeOwnUnitsOnly, Set<URI> enterOnly) {
         this.attributeOwnUnitsOnly = attributeOwnUnitsOnly;
+        this.enterOnly = Set.copyOf(enterOnly);
     }
 
     /**
@@ -262,7 +267,8 @@ public class ScanCompilationUnits {
     }
 
     public Result scan() throws IOException {
-        Iterable<? extends CompilationUnitTree> units = task.parse();
+        Iterable<? extends CompilationUnitTree> units = StreamSupport.stream(task.parse().spliterator(), false)
+                .filter(unit -> !enterOnly.contains(unit.getSourceFile().toUri())).toList();
         // before anything is attributed or loaded: which files are THIS task's, as opposed to those javac will parse
         // on demand from the source path under a package restriction (ClassSymbolScanner.isSourceSymbol)
         classSymbolScanner.setCompilationUnitUris(StreamSupport.stream(units.spliterator(), false)
@@ -286,7 +292,8 @@ public class ScanCompilationUnits {
                 // see setAttributeOwnUnitsOnly; enter() returns what the task's own units declare
                 List<javax.lang.model.element.Element> own = new ArrayList<>();
                 for (javax.lang.model.element.Element element : ((JavacTaskImpl) task).enter()) {
-                    if (element instanceof TypeElement) own.add(element);
+                    if (element instanceof Symbol.ClassSymbol cs
+                        && (cs.sourcefile == null || !enterOnly.contains(cs.sourcefile.toUri()))) own.add(element);
                 }
                 ((JavacTaskImpl) task).analyze(own);
             } else {

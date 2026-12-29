@@ -173,6 +173,8 @@ public class JavaInspectorImpl implements JavaInspector {
      one scan and clears it in a finally.
      */
     private Set<URI> partialScanUnits;
+    // with it: the files javac is handed only to enter their types, see filesWithTypesOfAnotherName
+    private Set<URI> partialScanEnterOnly = Set.of();
     // the sets whose class output this parse has checked: a re-parse can scan a set twice, and reports a problem once
     private final Set<SourceSet> classOutputValidated = new HashSet<>();
     // source set NAME -> the directory we generated its class files into, for the sets where generation produced
@@ -825,6 +827,10 @@ public class JavaInspectorImpl implements JavaInspector {
      * replaces it. The test is per set, not per reference, because a type's references do not name every type it
      * reaches (an owner reached through a call chain is implicit), and a copy too many costs only time.
      * <p>
+     * <b>The users of a type that is replaced unasked are rewired too</b> ({@link UsersOfReplaced}). A scan gives every
+     * type of the file, or of the whole set, a new object, and a set with one type to rewire is copied as a whole. The
+     * caller cannot know that, so the users of the UNCHANGED types among them come in as UNCHANGED themselves.
+     * <p>
      * <b>Every set's class output is checked, kept and rewired ones too</b> ({@link #validateClassOutput}): each
      * re-parse returns a new {@link Summary}, and a consumer replaces its diagnostics with that summary's. Checking
      * only the re-scanned sets made a kept set's class-output problem vanish after an unrelated write, reading as
@@ -908,9 +914,12 @@ public class JavaInspectorImpl implements JavaInspector {
         // invalidated, nothing rewired) exposes no map.
         if (toRewire.isEmpty() && rescanned.isEmpty() && partiallyRescanned.isEmpty()) return;
 
+        UsersOfReplaced usersOfReplaced = new UsersOfReplaced(typesBySourceSet, invalidated, toRewire, holdingRewire);
+        usersOfReplaced.rewire(Stream.concat(toRewire.stream(), replaced.values().stream().flatMap(List::stream))
+                .toList());
         if (!invalidated.rewireAcrossDeclarationChanges()) {
             parseAffectedDependentsAgain(summary, sourcesByFqn, parseOptions, linearization, replaced, toRewire,
-                    rescanned, partiallyRescanned);
+                    rescanned, partiallyRescanned, usersOfReplaced);
         }
         // the types the re-scans just produced: seeded, or rewired with the REWIRE types (see the javadoc above).
         // Without them the rewired copies would keep pointing at the objects they replaced (see InfoMap).
@@ -972,7 +981,8 @@ public class JavaInspectorImpl implements JavaInspector {
                                               Map<SourceSet, List<TypeInfo>> replaced,
                                               Set<TypeInfo> toRewire,
                                               Set<SourceSet> rescanned,
-                                              Map<SourceSet, Set<URI>> partiallyRescanned) {
+                                              Map<SourceSet, Set<URI>> partiallyRescanned,
+                                              UsersOfReplaced usersOfReplaced) {
         Map<SourceSet, List<TypeInfo>> replacedNow = replaced;
         Map<SourceSet, List<TypeInfo>> current = typesBySourceSet();
         // the files of the last round, which were scanned together, and those of the rounds before it
@@ -1054,10 +1064,80 @@ public class JavaInspectorImpl implements JavaInspector {
             });
             earlierRounds.values().removeIf(Set::isEmpty);
             toRewire.removeAll(parsedAgain);
+            maxRounds += 2 * usersOfReplaced.rewire(parsedAgain);
             LOGGER.info("Re-parse: the declarations of {} changed; parsed {} type(s) again, {} left to rewire",
                     changed, parsedAgain.size(), toRewire.size());
             parsedAgain.removeAll(firstRound);
             if (!parsedAgain.isEmpty()) summary.addDependentsParsedAgain(changed, parsedAgain);
+        }
+    }
+
+    /*
+     The kept types that must be rewired although the caller left them UNCHANGED, because a type they use, UNCHANGED
+     too, is replaced by a new object all the same (CodeLaser/maddi#296): it shares a file, or a source set, with one
+     that is parsed or rewired. The caller has seen to the users of the other types.
+     Who uses what is computed from the types themselves, once, and only when there is such a type.
+     */
+    private static class UsersOfReplaced {
+        private final Map<SourceSet, List<TypeInfo>> before;
+        private final Invalidated invalidated;
+        private final Set<TypeInfo> toRewire;
+        private final Set<SourceSet> holdingRewire;
+        // every type replaced or to be replaced: no longer one of the kept types
+        private final Set<TypeInfo> replaced = new HashSet<>();
+        private Map<String, List<TypeInfo>> usersByName;
+        private final List<TypeInfo> unknownDependencies = new ArrayList<>(); // they may use any type
+
+        UsersOfReplaced(Map<SourceSet, List<TypeInfo>> before, Invalidated invalidated, Set<TypeInfo> toRewire,
+                        Set<SourceSet> holdingRewire) {
+            this.before = before;
+            this.invalidated = invalidated;
+            this.toRewire = toRewire;
+            this.holdingRewire = holdingRewire;
+        }
+
+        /**
+         * Adds the users of the UNCHANGED types among these, and their users in turn, to the types to rewire.
+         *
+         * @param replacedNow all types replaced since the previous call, the objects of the generation before
+         * @return how many it added
+         */
+        int rewire(Collection<TypeInfo> replacedNow) {
+            Deque<TypeInfo> todo = new ArrayDeque<>();
+            for (TypeInfo typeInfo : replacedNow) {
+                if (replaced.add(typeInfo) && invalidated.apply(typeInfo) == UNCHANGED) todo.add(typeInfo);
+            }
+            Set<TypeInfo> users = new LinkedHashSet<>();
+            while (!todo.isEmpty()) {
+                for (TypeInfo user : usersOf(todo.remove())) {
+                    // one that the caller named is replaced as well, and its users are in the caller's hands
+                    if (invalidated.apply(user) == UNCHANGED && replaced.add(user)) {
+                        users.add(user);
+                        todo.add(user);
+                    }
+                }
+            }
+            if (!users.isEmpty()) {
+                LOGGER.debug("Re-parse: rewiring {} unchanged type(s) too, they use a type that was replaced",
+                        users.size());
+            }
+            toRewire.addAll(users);
+            users.forEach(user -> holdingRewire.add(user.compilationUnit().sourceSet()));
+            return users.size();
+        }
+
+        private List<TypeInfo> usersOf(TypeInfo typeInfo) {
+            if (usersByName == null) {
+                usersByName = new HashMap<>();
+                before.values().stream().flatMap(List::stream).filter(t -> !replaced.contains(t)).forEach(user -> {
+                    Set<String> dependencies = declarationDependencies(user);
+                    if (dependencies == null) unknownDependencies.add(user);
+                    else dependencies.forEach(name -> usersByName.computeIfAbsent(name, _ -> new ArrayList<>()).add(user));
+                });
+            }
+            List<TypeInfo> users = usersByName.getOrDefault(typeInfo.fullyQualifiedName(), List.of());
+            return unknownDependencies.isEmpty() ? users
+                    : Stream.concat(users.stream(), unknownDependencies.stream()).toList();
         }
     }
 
@@ -1088,11 +1168,30 @@ public class JavaInspectorImpl implements JavaInspector {
         // a file that now declares no type must not keep its old entry; the scan records the rest
         sourceFiles.keySet().removeIf(sf -> sf.sourceSet().equals(sourceSet) && files.contains(sf.uri()));
         partialScanUnits = files;
+        partialScanEnterOnly = filesWithTypesOfAnotherName(sourceSet, files);
         try {
             scanSourceSet(summary, sourcesByFqn, sourceSet, parseOptions);
         } finally {
             partialScanUnits = null;
+            partialScanEnterOnly = Set.of();
         }
+    }
+
+    /*
+     On its source path javac looks for a type 'a.Second' in a/Second.java. When PrinterTest.java declares it, a changed
+     file that uses it does not compile, unless javac has read PrinterTest.java already (CodeLaser/maddi#299). Any
+     changed file may use one, also for the first time, so all such files of the set go along.
+     */
+    private Set<URI> filesWithTypesOfAnotherName(SourceSet sourceSet, Set<URI> changedFiles) {
+        Set<URI> files = new HashSet<>();
+        sourceFiles.forEach((sourceFile, types) -> {
+            URI uri = sourceFile.uri();
+            if (sourceFile.sourceSet().equals(sourceSet) && !changedFiles.contains(uri)
+                && types.stream().anyMatch(t -> !uri.getPath().endsWith("/" + t.simpleName() + ".java"))) {
+                files.add(uri);
+            }
+        });
+        return files;
     }
 
     /*
@@ -1120,13 +1219,18 @@ public class JavaInspectorImpl implements JavaInspector {
     }
 
     private static boolean dependsOnAny(TypeInfo typeInfo, Set<String> moved) {
+        Set<String> dependencies = declarationDependencies(typeInfo);
+        // a walk that cannot finish cannot clear the type: re-parse it
+        return dependencies == null || moved.stream().anyMatch(dependencies::contains);
+    }
+
+    /* null when they cannot be computed */
+    private static Set<String> declarationDependencies(TypeInfo typeInfo) {
         try {
-            Set<String> dependencies = DeclarationDependencies.of(typeInfo);
-            return moved.stream().anyMatch(dependencies::contains);
+            return DeclarationDependencies.of(typeInfo);
         } catch (RuntimeException e) {
-            // a walk that cannot finish cannot clear the type: re-parse it
             LOGGER.warn("Re-parse: cannot compute the declaration dependencies of {}: {}", typeInfo, e.toString());
-            return true;
+            return null;
         }
     }
 
@@ -1437,7 +1541,7 @@ public class JavaInspectorImpl implements JavaInspector {
                 computeFingerPrints, syntheticListField));
         ScanCompilationUnits.Result scanned;
         scanCompilationUnits.setInterleave(interleave);
-        scanCompilationUnits.setAttributeOwnUnitsOnly(partialScanUnits != null);
+        scanCompilationUnits.setAttributeOwnUnitsOnly(partialScanUnits != null, partialScanEnterOnly);
         try {
             scanned = scanCompilationUnits.scan();
         } catch (RuntimeException re) {
@@ -1814,7 +1918,7 @@ public class JavaInspectorImpl implements JavaInspector {
             if (partial != null) {
                 // a partial re-scan: javac gets the changed files only; the others are on the source path, below
                 allCompilationUnits = StreamSupport.stream(allCompilationUnits.spliterator(), false)
-                        .filter(jfo -> partial.contains(jfo.toUri()))
+                        .filter(jfo -> partial.contains(jfo.toUri()) || partialScanEnterOnly.contains(jfo.toUri()))
                         .toList();
             }
             boolean hasModuleInfo = false;
@@ -1823,6 +1927,7 @@ public class JavaInspectorImpl implements JavaInspector {
             List<JavaFileObject> handedUnits = new ArrayList<>();
             for (JavaFileObject jfo : allCompilationUnits) {
                 if (jfo.toUri().getPath().endsWith("module-info.java")) hasModuleInfo = true;
+                if (partial != null && partialScanEnterOnly.contains(jfo.toUri())) continue;
                 haveSources = true;
                 handed.add(jfo.toUri());
                 handedUnits.add(jfo);
@@ -1867,14 +1972,14 @@ public class JavaInspectorImpl implements JavaInspector {
                     // A source-set dependency (e.g. test -> main): its types are parsed from source in this same
                     // run and are already in the CompiledTypesManager -- but javac knows nothing of the CST and
                     // resolves every reference into them from CLASS FILES, hence this entry. Which files those are
-                    // is classOutputOf's decision; null means we have none to offer (validateClassOutput reports it).
-                    File file = classOutputOf(dependency);
-                    if (file == null) continue;
+                    // is classPathEntriesOf's decision; empty means we have none to offer (validateClassOutput
+                    // reports it).
+                    List<File> files = classPathEntriesOf(dependency);
                     // Same as above: only a modular consumer resolves a source-set dependency via the module path.
                     if (ignoreModule || !hasModuleInfo || !dependency.isModule()) {
-                        sourceSetClasses.add(file);
+                        sourceSetClasses.addAll(files);
                     } else {
-                        sourceSetModules.add(file);
+                        sourceSetModules.addAll(files);
                     }
                 }
             }
@@ -2198,6 +2303,24 @@ public class JavaInspectorImpl implements JavaInspector {
         return Path.of(uri).toFile();
     }
 
+    /**
+     * What javac's class path gets for a source-set dependency: its class output, and nothing when there is none. When
+     * the class output is one of the set's source directories, javac compiles the sources it finds there, and the
+     * set's other source directories (generated sources) have to be there as well (CodeLaser/maddi#300).
+     */
+    private List<File> classPathEntriesOf(SourceSet dependency) {
+        File classOutput = classOutputOf(dependency);
+        if (classOutput == null) return List.of();
+        Path workingDirectory = inputConfiguration == null ? null : inputConfiguration.workingDirectory();
+        List<Path> sourceDirectories = dependency.sourceDirectories().stream()
+                .map(dir -> (workingDirectory == null ? dir : workingDirectory.resolve(dir)).toAbsolutePath().normalize())
+                .toList();
+        Path output = classOutput.toPath().toAbsolutePath().normalize();
+        if (!sourceDirectories.contains(output)) return List.of(classOutput);
+        return Stream.concat(Stream.of(classOutput), sourceDirectories.stream()
+                .filter(dir -> !dir.equals(output) && Files.isDirectory(dir)).map(Path::toFile)).toList();
+    }
+
     // how many type names a class-output warning names before it stops listing them
     private static final int REPORTED_EXAMPLES = 5;
     // a class file counted as stale must be older than its source by more than this; file-system timestamp
@@ -2209,7 +2332,7 @@ public class JavaInspectorImpl implements JavaInspector {
      * <p>
      * The question this answers is narrow and factual: <em>we parsed N types from source set D; can javac resolve
      * all N while it compiles S?</em> It can when it finds either a class file or (its class path doubling as its
-     * source path) a source file for the type in the single entry we give it. If not, references from S will not
+     * source path) a source file for the type in the entries we give it ({@link #classPathEntriesOf}). If not, references from S will not
      * resolve, the compilation units holding them are dropped (as tolerable warnings, see
      * {@code ScanCompilationUnits.CompilationUnitFailure}), and the analysis quietly covers less than it appears to.
      * That silence is the actual problem; a warning naming the source set, the directory and the first few types
@@ -2270,6 +2393,7 @@ public class JavaInspectorImpl implements JavaInspector {
                     fullyQualifiedNames(primary), List.of(), null, null);
             return;
         }
+        List<File> entries = classPathEntriesOf(dependency);
         List<String> missing = new ArrayList<>();
         List<String> stale = new ArrayList<>();
         long newestClassFile = 0L;
@@ -2281,10 +2405,12 @@ public class JavaInspectorImpl implements JavaInspector {
             long lastModified = classFile.lastModified(); // 0 when it is not there
             if (lastModified == 0L) {
                 // javac's class path doubles as its source path: a .java file found there is compiled implicitly,
-                // so the type resolves after all. That is not a corner case — it is how both build plugins'
-                // source sets work today, their uri() being the first SOURCE directory rather than a class output.
-                // Miss this and every plugin user gets a warning about a set-up that is in fact fine.
-                if (!new File(dir, path + ".java").isFile()) missing.add(typeInfo.fullyQualifiedName());
+                // so the type resolves after all. A front end that knows of no class output (the IDE daemon,
+                // without an output path) gives the first SOURCE directory as the uri(). Miss this and its users
+                // get a warning about a set-up that is in fact fine.
+                if (entries.stream().noneMatch(entry -> new File(entry, path + ".java").isFile())) {
+                    missing.add(typeInfo.fullyQualifiedName());
+                }
             } else {
                 newestClassFile = Math.max(newestClassFile, lastModified);
                 Long source = sourceModified.get(typeInfo);
