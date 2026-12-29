@@ -1972,14 +1972,14 @@ public class JavaInspectorImpl implements JavaInspector {
                     // A source-set dependency (e.g. test -> main): its types are parsed from source in this same
                     // run and are already in the CompiledTypesManager -- but javac knows nothing of the CST and
                     // resolves every reference into them from CLASS FILES, hence this entry. Which files those are
-                    // is classOutputOf's decision; null means we have none to offer (validateClassOutput reports it).
-                    File file = classOutputOf(dependency);
-                    if (file == null) continue;
+                    // is classPathEntriesOf's decision; empty means we have none to offer (validateClassOutput
+                    // reports it).
+                    List<File> files = classPathEntriesOf(dependency);
                     // Same as above: only a modular consumer resolves a source-set dependency via the module path.
                     if (ignoreModule || !hasModuleInfo || !dependency.isModule()) {
-                        sourceSetClasses.add(file);
+                        sourceSetClasses.addAll(files);
                     } else {
-                        sourceSetModules.add(file);
+                        sourceSetModules.addAll(files);
                     }
                 }
             }
@@ -2303,6 +2303,24 @@ public class JavaInspectorImpl implements JavaInspector {
         return Path.of(uri).toFile();
     }
 
+    /**
+     * What javac's class path gets for a source-set dependency: its class output, and nothing when there is none. When
+     * the class output is one of the set's source directories, javac compiles the sources it finds there, and the
+     * set's other source directories (generated sources) have to be there as well (CodeLaser/maddi#300).
+     */
+    private List<File> classPathEntriesOf(SourceSet dependency) {
+        File classOutput = classOutputOf(dependency);
+        if (classOutput == null) return List.of();
+        Path workingDirectory = inputConfiguration == null ? null : inputConfiguration.workingDirectory();
+        List<Path> sourceDirectories = dependency.sourceDirectories().stream()
+                .map(dir -> (workingDirectory == null ? dir : workingDirectory.resolve(dir)).toAbsolutePath().normalize())
+                .toList();
+        Path output = classOutput.toPath().toAbsolutePath().normalize();
+        if (!sourceDirectories.contains(output)) return List.of(classOutput);
+        return Stream.concat(Stream.of(classOutput), sourceDirectories.stream()
+                .filter(dir -> !dir.equals(output) && Files.isDirectory(dir)).map(Path::toFile)).toList();
+    }
+
     // how many type names a class-output warning names before it stops listing them
     private static final int REPORTED_EXAMPLES = 5;
     // a class file counted as stale must be older than its source by more than this; file-system timestamp
@@ -2314,7 +2332,7 @@ public class JavaInspectorImpl implements JavaInspector {
      * <p>
      * The question this answers is narrow and factual: <em>we parsed N types from source set D; can javac resolve
      * all N while it compiles S?</em> It can when it finds either a class file or (its class path doubling as its
-     * source path) a source file for the type in the single entry we give it. If not, references from S will not
+     * source path) a source file for the type in the entries we give it ({@link #classPathEntriesOf}). If not, references from S will not
      * resolve, the compilation units holding them are dropped (as tolerable warnings, see
      * {@code ScanCompilationUnits.CompilationUnitFailure}), and the analysis quietly covers less than it appears to.
      * That silence is the actual problem; a warning naming the source set, the directory and the first few types
@@ -2375,6 +2393,7 @@ public class JavaInspectorImpl implements JavaInspector {
                     fullyQualifiedNames(primary), List.of(), null, null);
             return;
         }
+        List<File> entries = classPathEntriesOf(dependency);
         List<String> missing = new ArrayList<>();
         List<String> stale = new ArrayList<>();
         long newestClassFile = 0L;
@@ -2386,10 +2405,12 @@ public class JavaInspectorImpl implements JavaInspector {
             long lastModified = classFile.lastModified(); // 0 when it is not there
             if (lastModified == 0L) {
                 // javac's class path doubles as its source path: a .java file found there is compiled implicitly,
-                // so the type resolves after all. That is not a corner case — it is how both build plugins'
-                // source sets work today, their uri() being the first SOURCE directory rather than a class output.
-                // Miss this and every plugin user gets a warning about a set-up that is in fact fine.
-                if (!new File(dir, path + ".java").isFile()) missing.add(typeInfo.fullyQualifiedName());
+                // so the type resolves after all. A front end that knows of no class output (the IDE daemon,
+                // without an output path) gives the first SOURCE directory as the uri(). Miss this and its users
+                // get a warning about a set-up that is in fact fine.
+                if (entries.stream().noneMatch(entry -> new File(entry, path + ".java").isFile())) {
+                    missing.add(typeInfo.fullyQualifiedName());
+                }
             } else {
                 newestClassFile = Math.max(newestClassFile, lastModified);
                 Long source = sourceModified.get(typeInfo);
