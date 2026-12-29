@@ -882,12 +882,8 @@ public class JavaInspectorImpl implements JavaInspector {
                     // ⛔ AND WHAT A DROPPED COMPILATION UNIT LEFT BEHIND, as in scanWholeSet: its half-made type is in no
                     // sourceFiles entry, so not in 'types', and the scan of its file must not find it. Replaced, so
                     // that a type that refers to it follows the one the scan makes now (TestReparseAfterDroppedUnit).
-                    Set<TypeInfo> known = new HashSet<>(types);
-                    for (TypeInfo typeInfo : infoByFqn.primarySourceTypesOf(sourceSet)) {
-                        if (!known.contains(typeInfo) && changedFiles.contains(typeInfo.compilationUnit().uri())) {
-                            replaced.computeIfAbsent(sourceSet, _ -> new ArrayList<>()).add(typeInfo);
-                        }
-                    }
+                    List<TypeInfo> leftBehind = leftBehind(sourceSet, changedFiles);
+                    if (!leftBehind.isEmpty()) replaced.put(sourceSet, new ArrayList<>(leftBehind));
                     for (TypeInfo typeInfo : types) {
                         if (changedFiles.contains(typeInfo.compilationUnit().uri())) {
                             replaced.computeIfAbsent(sourceSet, _ -> new ArrayList<>()).add(typeInfo);
@@ -1221,10 +1217,26 @@ public class JavaInspectorImpl implements JavaInspector {
         scanSourceSet(summary, sourcesByFqn, sourceSet, parseOptions);
     }
 
+    /* the half-made types of files that a scan dropped: of these files, and of files that are gone since */
+    private List<TypeInfo> leftBehind(SourceSet sourceSet, Set<URI> files) {
+        Set<TypeInfo> known = new HashSet<>();
+        Set<URI> kept = new HashSet<>();
+        sourceFiles.forEach((sourceFile, types) -> {
+            if (sourceFile.sourceSet().equals(sourceSet)) {
+                known.addAll(types);
+                if (!files.contains(sourceFile.uri())) kept.add(sourceFile.uri());
+            }
+        });
+        return infoByFqn.primarySourceTypesOf(sourceSet).stream()
+                .filter(t -> !known.contains(t) && !kept.contains(t.compilationUnit().uri())).toList();
+    }
+
     /* javac + CST over these files of the set; 'types' are the ones they held */
     private void scanFiles(Summary summary, Map<String, String> sourcesByFqn, SourceSet sourceSet,
                            ParseOptions parseOptions, Set<URI> files, List<TypeInfo> types) {
         types.forEach(compiledTypesManager::invalidate);
+        // in every round: a file that this re-parse dropped in an earlier one is scanned again as well
+        leftBehind(sourceSet, files).forEach(compiledTypesManager::invalidate);
         // a file that now declares no type must not keep its old entry; the scan records the rest
         sourceFiles.keySet().removeIf(sf -> sf.sourceSet().equals(sourceSet) && files.contains(sf.uri()));
         partialScanUnits = files;

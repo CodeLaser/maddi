@@ -130,6 +130,33 @@ public class TestReparseAfterDroppedUnit {
         assertUsesLiveBroken(reparse("a.Use"));
     }
 
+    /*
+     a.Tool is new, and takes over the name in Low, which is parsed again in the second round. Low has another superclass
+     then, so its declaration changed, and Broken, dropped in the first round, is scanned again in the third.
+     */
+    @DisplayName("the file is dropped, and scanned again in a later round of the same re-parse")
+    @Test
+    public void laterRound() throws IOException {
+        String tool = "package b;\npublic class Tool {\n    public static class Inner {\n"
+                      + "        public static int id() { return 1; }\n    }\n}\n";
+        Files.writeString(Files.createDirectories(root.resolve("b")).resolve("Tool.java"), tool);
+        write("Low", "package a;\nimport b.*;\npublic class Low extends Tool {\n}\n");
+        write("User", "package a;\npublic class User {\n    int u() { return Low.Inner.id(); }\n}\n");
+        start();
+        write("Tool", tool.replace("package b;", "package a;"));
+        assertNull(reparse("a.Use").findType("a.Broken"));
+    }
+
+    @DisplayName("the file is deleted, and another file declares its type")
+    @Test
+    public void movedToAnotherFile() throws IOException {
+        start();
+        Files.delete(root.resolve("a").resolve("Broken.java"));
+        write("Holder", "package a;\npublic class Holder {\n}\nclass Broken {\n    public int b() { return 4; }\n}\n");
+        write("UsesBroken", "package a;\npublic class UsesBroken {\n    int u(Broken b) { return b.b() + 1; }\n}\n");
+        assertUsesLiveBroken(reparse("a.Use"));
+    }
+
     private static void assertUsesLiveBroken(ParseResult parseResult) {
         TypeInfo broken = parseResult.findType("a.Broken");
         assertNotNull(broken);
