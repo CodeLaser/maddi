@@ -314,7 +314,7 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
                     : called;
             return b.add(CSharpNullability.NULL_FORGIVING);
         }
-        String property = CSharpExpressionPrinter.propertyOf(method);
+        String property = CSharpCalls.propertyOf(method);
         if (property == null) return null;
         return new OutputBuilderImpl().add(CSharpExpressionPrinter.receiver(mr.scope(), q)).add(SymbolEnum.DOT)
                 .add(new TextImpl(property));

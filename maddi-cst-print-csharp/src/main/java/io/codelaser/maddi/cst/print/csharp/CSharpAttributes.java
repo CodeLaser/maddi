@@ -197,7 +197,7 @@ final class CSharpAttributes {
         }
         if (type.arrays() > 0) {
             return new OutputBuilderImpl().add(new TextImpl("new " + CSharpTypeName.of(type, q))).add(SpaceEnum.ONE)
-                    .add(CSharpExpressionPrinter.initializer(value, type, q));
+                    .add(CSharpConversions.initializer(value, type, q));
         }
         return CSharpExpressionPrinter.print(value, q);
     }

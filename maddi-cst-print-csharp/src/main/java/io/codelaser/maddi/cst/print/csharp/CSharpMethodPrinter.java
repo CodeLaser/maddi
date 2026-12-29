@@ -94,7 +94,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             List<Statement> statements = CstQueries.own(methodInfo.methodBody().statements());
             Expression returned = CstQueries.returnedValue(statements);
             return returned == null ? b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements, q))
-                    : b.add(SymbolEnum.binaryOperator("=>")).add(CSharpExpressionPrinter.returned(returned, q))
+                    : b.add(SymbolEnum.binaryOperator("=>")).add(CSharpConversions.returned(returned, q))
                     .add(SymbolEnum.SEMICOLON);
         } finally {
             CSharpContext.exitScope();
@@ -166,7 +166,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
                     .add(new TextImpl(CSharpTypeName.of(owner, q) + "." + (CSharpNames.translated(overridden.typeInfo())
                             ? CSharpNames.method(overridden) : CSharpNames.method(methodInfo)) + typeParameters));
         } else {
-            OverloadedOperator op = CSharpExpressionPrinter.csharpOperator(methodInfo);
+            OverloadedOperator op = CSharpCalls.csharpOperator(methodInfo);
             String property = propertyName();
             if (op != null && op.isConversion()) {
                 // public static implicit operator Celsius(double d)
@@ -196,7 +196,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         List<Statement> statements = CstQueries.own(body.statements());
         Expression returnedValue = CstQueries.returnedValue(statements);
         if (returnedValue != null) {
-            return b.add(SymbolEnum.binaryOperator("=>")).add(CSharpExpressionPrinter.returned(returnedValue, q))
+            return b.add(SymbolEnum.binaryOperator("=>")).add(CSharpConversions.returned(returnedValue, q))
                     .add(SymbolEnum.SEMICOLON);
         }
         return b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements, q));
@@ -217,7 +217,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             b.add(SpaceEnum.ONE).add(SymbolEnum.LEFT_BRACE).add(synchronizedAttribute()).add(SpaceEnum.ONE)
                     .add(new TextImpl("get"));
             if (returnedValue != null) {
-                b.add(SymbolEnum.binaryOperator("=>")).add(CSharpExpressionPrinter.returned(returnedValue, q))
+                b.add(SymbolEnum.binaryOperator("=>")).add(CSharpConversions.returned(returnedValue, q))
                         .add(SymbolEnum.SEMICOLON);
             } else {
                 b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements, q));
@@ -225,7 +225,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             return b.add(SymbolEnum.RIGHT_BRACE);
         }
         if (returnedValue != null) {
-            return b.add(SymbolEnum.binaryOperator("=>")).add(CSharpExpressionPrinter.returned(returnedValue, q))
+            return b.add(SymbolEnum.binaryOperator("=>")).add(CSharpConversions.returned(returnedValue, q))
                     .add(SymbolEnum.SEMICOLON);
         }
         return b.add(SpaceEnum.ONE).add(SymbolEnum.LEFT_BRACE).add(new TextImpl("get")).add(SpaceEnum.ONE)
@@ -236,7 +236,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
     private String propertyName() {
         if (methodInfo.isConstructor() || methodInfo.explicitlyImplements() != null
             || CSharpHierarchy.interfaceMethodDefaulted(typeInfo, methodInfo) != null
-            || CSharpExpressionPrinter.csharpOperator(methodInfo) != null) {
+            || CSharpCalls.csharpOperator(methodInfo) != null) {
             return null;
         }
         return CSharpContext.program().computedProperty(methodInfo);
@@ -392,15 +392,15 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
             boolean passOuter = outer && (chained || outerParent);
             if (passOuter) {
                 b.add(SymbolEnum.COLON).add(eci.isSuper() ? CSharpKeyword.BASE : KeywordImpl.THIS)
-                        .add(CSharpExpressionPrinter.argumentsAfter(new OutputBuilderImpl().add(new TextImpl("outer")), eci.parameterExpressions(),
+                        .add(CSharpCalls.argumentsAfter(new OutputBuilderImpl().add(new TextImpl("outer")), eci.parameterExpressions(),
                                 eci.methodInfo(), q));
             } else if (!eci.isSuper() || !eci.parameterExpressions().isEmpty()) {
                 b.add(SymbolEnum.COLON).add(eci.isSuper() ? CSharpKeyword.BASE : KeywordImpl.THIS)
-                        .add(CSharpExpressionPrinter.arguments(eci.parameterExpressions(), eci.methodInfo(), q));
+                        .add(CSharpCalls.arguments(eci.parameterExpressions(), eci.methodInfo(), q));
             }
             statements = statements.subList(1, statements.size());
         } else if (outerParent) {
-            b.add(SymbolEnum.COLON).add(CSharpKeyword.BASE).add(CSharpExpressionPrinter.argumentsAfter(
+            b.add(SymbolEnum.COLON).add(CSharpKeyword.BASE).add(CSharpCalls.argumentsAfter(
                     new OutputBuilderImpl().add(new TextImpl("outer")), List.of(), null, q));
         }
         if (!chained && (outer || CSharpInner.initializedInConstructor(typeInfo)
@@ -454,7 +454,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         if (token >= 0 && methodInfo.parameters().size() == 1) {
             return new OutputBuilderImpl().add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
         }
-        int[] order = CSharpExpressionPrinter.order(methodInfo, methodInfo.parameters().size());
+        int[] order = CSharpCalls.order(methodInfo, methodInfo.parameters().size());
         if (order.length == 0) return new OutputBuilderImpl().add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
         return Arrays.stream(order).mapToObj(i -> methodInfo.parameters().get(i)).filter(p -> p.index() != token)
                 .map(p -> parameter(p, captured.names().get(p.index()), q))

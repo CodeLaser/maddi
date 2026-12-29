@@ -110,7 +110,7 @@ public final class CSharpStatementPrinter {
             case ReturnStatement rs -> rs.hasNoValue()
                     ? new OutputBuilderImpl().add(KeywordImpl.RETURN).add(SymbolEnum.SEMICOLON)
                     : new OutputBuilderImpl().add(KeywordImpl.RETURN).add(SpaceEnum.ONE)
-                            .add(CSharpExpressionPrinter.returned(rs.expression(), q)).add(SymbolEnum.SEMICOLON);
+                            .add(CSharpConversions.returned(rs.expression(), q)).add(SymbolEnum.SEMICOLON);
             // an iterator's (maddi#239)
             case YieldReturnStatement yr -> new OutputBuilderImpl().add(text("yield")).add(SpaceEnum.ONE)
                     .add(KeywordImpl.RETURN).add(SpaceEnum.ONE).add(CSharpExpressionPrinter.print(yr.expression(), q))
@@ -127,7 +127,7 @@ public final class CSharpStatementPrinter {
             case ExpressionAsStatement es -> new OutputBuilderImpl()
                     .add(CSharpExpressionPrinter.printStatement(es.expression(), q)).add(SymbolEnum.SEMICOLON);
             case LocalVariableCreation lvc when discard(lvc) -> new OutputBuilderImpl().add(text("_"))
-                    .add(SymbolEnum.assignment("=")).add(CSharpExpressionPrinter.initializer(
+                    .add(SymbolEnum.assignment("=")).add(CSharpConversions.initializer(
                             lvc.localVariable().assignmentExpression(), lvc.localVariable().parameterizedType(), q))
                     .add(SymbolEnum.SEMICOLON);
             case LocalVariableCreation lvc -> new OutputBuilderImpl().add(declaration(lvc, q)).add(SymbolEnum.SEMICOLON);
@@ -293,7 +293,7 @@ public final class CSharpStatementPrinter {
             }
             if (init != null && !init.isEmpty()) {
                 d.add(SymbolEnum.assignment("=")).add(CSharpNullability.initializer(lvc, v, init,
-                        CSharpExpressionPrinter.initializer(init, CSharpValueNulls.target(v == lv ? type
+                        CSharpConversions.initializer(init, CSharpValueNulls.target(v == lv ? type
                                 : v.parameterizedType(), nullValue), q)));
             }
             return d;
@@ -328,7 +328,7 @@ public final class CSharpStatementPrinter {
         }
         if (actual == null || actual.arrays() != declared.arrays() || !declared.typeInfo().equals(actual.typeInfo())
             || actual.parameters().size() != declared.typeInfo().typeParameters().size()
-            || !CSharpExpressionPrinter.writable(actual, List.of())) {
+            || !CSharpTypeArguments.writable(actual, List.of())) {
             return null;
         }
         return actual;
@@ -366,7 +366,7 @@ public final class CSharpStatementPrinter {
         if (other[0] || types.size() != 1) return null;
         ParameterizedType element = types.iterator().next();
         if (element.parameters().size() != declared.typeInfo().typeParameters().size()
-            || !CSharpExpressionPrinter.writable(element, List.of()) || !CSharpExpressionPrinter.ownTypeParameters(element)) {
+            || !CSharpTypeArguments.writable(element, List.of()) || !CSharpTypeArguments.ownTypeParameters(element)) {
             return null;
         }
         return declared.withParameters(element.parameters());
@@ -636,7 +636,7 @@ public final class CSharpStatementPrinter {
         OutputBuilder b = new OutputBuilderImpl().add(KeywordImpl.FOR).add(SpaceEnum.ONE)
                 .add(SymbolEnum.LEFT_PARENTHESIS).add(init).add(SymbolEnum.SEMICOLON);
         if (fs.expression() != null && !fs.expression().isEmpty()) {
-            b.add(CSharpExpressionPrinter.condition(fs.expression(), q));
+            b.add(CSharpOperators.condition(fs.expression(), q));
         }
         return b.add(SymbolEnum.SEMICOLON).add(updates).add(SymbolEnum.RIGHT_PARENTHESIS).add(SpaceEnum.ONE)
                 .add(loopBody(fs.block(), continueLabel, q));
@@ -802,7 +802,7 @@ public final class CSharpStatementPrinter {
             return text(CSharpTypeName.pattern(pattern.localVariable().parameterizedType(), q) + " "
                         + CSharpContext.declare(pattern.localVariable().simpleName()));
         }
-        String deconstructed = CSharpExpressionPrinter.recordPattern(pattern, null, q);
+        String deconstructed = CSharpOperators.recordPattern(pattern, null, q);
         if (deconstructed != null) return text(deconstructed);
         CSharpContext.message(CSharpPrintCode.SWITCH_FORM, null, "record pattern");
         return text(CSharpTypeName.of(pattern.parameterizedType(), q));
@@ -970,7 +970,7 @@ public final class CSharpStatementPrinter {
     }
 
     private static OutputBuilder armExpression(Expression value, ParameterizedType type, Qualification q) {
-        return CSharpExpressionPrinter.converted(value, type, q);
+        return CSharpConversions.converted(value, type, q);
     }
 
     // ---------------------------------------------------------------- try
@@ -1062,7 +1062,7 @@ public final class CSharpStatementPrinter {
     }
 
     private static OutputBuilder parenthesized(Expression e, Qualification q) {
-        return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(CSharpExpressionPrinter.condition(e, q))
+        return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(CSharpOperators.condition(e, q))
                 .add(SymbolEnum.RIGHT_PARENTHESIS);
     }
 

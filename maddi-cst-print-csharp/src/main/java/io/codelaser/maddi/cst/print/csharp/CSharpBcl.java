@@ -519,7 +519,7 @@ final class CSharpBcl implements LibraryMapping {
             ParameterizedType created = call == null ? null : call.concreteReturnType();
             boolean typed = created != null && (created.wildcard() == null || created.wildcard().isExtends())
                             && !created.isJavaLangObject()
-                            && created.typeInfo() != null && CSharpExpressionPrinter.writable(created.withWildcard(null), List.of());
+                            && created.typeInfo() != null && CSharpTypeArguments.writable(created.withWildcard(null), List.of());
             return typed ? new Rule("(({R}) " + invoke + ")", invoke, List.of()) : rule(invoke);
         });
         chooser("java.lang.reflect.Method.invoke/2", (method, call) -> rule(call != null && call.parameterExpressions().size() == 1

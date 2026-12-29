@@ -31,6 +31,13 @@ state of one file's printing (types and methods being printed, messages, `using`
 statement and call stacks, referenced types, messages) is maddi-cst-print-translate's `TranslationState`, shared with
 the Kotlin printer.
 
+Expressions are printed by `CSharpExpressionPrinter`, which has the entry points, variables, casts and literals, and
+hands the rest to a class each: `CSharpCalls` (method calls and their arguments), `CSharpCreations` (`new`, arrays),
+`CSharpLambdas` (lambdas and method references), `CSharpOperators` (assignments, operators, conditionals, type tests),
+`CSharpTypeArguments` (the type arguments C# does not infer) and `CSharpConversions` (a value where a type is expected).
+A conversion that C# does not make implicitly is one rule in `CSharpConversions.CONVERSIONS`: it applies in
+declarations, assignments, arguments, returns and conditionals alike.
+
 ## Naming (`CSharpNames`)
 
 Every name is a function of its declaration and of the whole program's facts (`CSharpProgram`), so a declaration and
@@ -194,7 +201,7 @@ implements the interface.
   result is not, likewise a lambda with `!` where its receiver is a type, `this` or its own parameter,
   `() => this.Replayed()!`), Jackson's `node.get(k)` is `node[k]`, a `JsonNode?`, and reflection's lookups
   (`GetConstructor`, `GetMethod`, `GetElementType`, `Invoke`) return null where Java throws. The printer knows these
-  from the mapping's C# template (`CSharpExpressionPrinter.nullableResult`), or from the rule itself: a mapping
+  from the mapping's C# template (`CSharpCalls.nullableResult`), or from the rule itself: a mapping
   file's `->?` (`member java.util.Deque.poll/0 ->? $0.PollFirst()`), for the compatibility library's members that
   return `T?` (`Put`, `PollFirst`, the navigable lookups, `GetProperty`) and the BCL's nullable properties
   (`DeclaringType`, `DocumentElement`, JAXB's `GetNode()`); `CSharpBcl`'s `nullable(...)` for a chooser's

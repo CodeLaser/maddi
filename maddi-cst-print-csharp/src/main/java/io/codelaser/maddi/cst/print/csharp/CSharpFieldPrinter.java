@@ -72,8 +72,8 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
         if (fieldInfo.initializer() != null && !fieldInfo.initializer().isEmpty() && !inConstructor) {
             ParameterizedType created = CSharpCollectionUses.created(fieldInfo);
             b.add(SymbolEnum.assignment("=")).add(created != null
-                    ? CSharpExpressionPrinter.creation(fieldInfo.initializer(), created, q)
-                    : CSharpExpressionPrinter.initializer(fieldInfo.initializer(), CSharpValueNulls.target(fieldInfo.type(), CSharpValueNulls.nullable(fieldInfo)), q));
+                    ? CSharpCreations.creation(fieldInfo.initializer(), created, q)
+                    : CSharpConversions.initializer(fieldInfo.initializer(), CSharpValueNulls.target(fieldInfo.type(), CSharpValueNulls.nullable(fieldInfo)), q));
         }
         return b.add(SymbolEnum.SEMICOLON);
     }
@@ -125,7 +125,7 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
                         CSharpContext.program().facts().nullable(f), q)))).add(SpaceEnum.ONE)
                 .add(new TextImpl(property.name() + " " + accessors));
         if (f.initializer() != null && !f.initializer().isEmpty() && (f.isStatic() || !CSharpInner.initializedInConstructor(f.owner()))) {
-            b.add(SymbolEnum.assignment("=")).add(CSharpExpressionPrinter.initializer(f.initializer(),
+            b.add(SymbolEnum.assignment("=")).add(CSharpConversions.initializer(f.initializer(),
                     CSharpValueNulls.target(f.type(), CSharpValueNulls.nullable(f)), q))
                     .add(SymbolEnum.SEMICOLON);
         }

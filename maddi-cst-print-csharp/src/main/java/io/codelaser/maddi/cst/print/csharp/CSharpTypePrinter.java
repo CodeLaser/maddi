@@ -681,7 +681,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                     CSharpContext.message(CSharpPrintCode.ANONYMOUS_CLASS, f, CSharpContext.describe(f));
                 }
                 b.add(KeywordImpl.NEW).add(SpaceEnum.ONE).add(new TextImpl(self))
-                        .add(CSharpExpressionPrinter.arguments(cc.parameterExpressions(), q));
+                        .add(CSharpCalls.arguments(cc.parameterExpressions(), q));
             } else {
                 b.add(KeywordImpl.NEW).add(SpaceEnum.ONE).add(new TextImpl(self)).add(SymbolEnum.OPEN_CLOSE_PARENTHESIS);
             }

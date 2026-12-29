@@ -110,7 +110,7 @@ final class CSharpNullability {
         // a decimal? into an IConvertible or an object boxes what C# thinks may be null, whatever the analysis says
         // of its declaration (as an unboxing cast's, unboxed): only a use-site fact makes it non-null
         Expression inner = CSharpExpressionPrinter.unwrap(value);
-        boolean boxing = !nullConstant && CSharpExpressionPrinter.unboxed(inner) && type.arrays() == 0
+        boolean boxing = !nullConstant && CSharpConversions.unboxed(inner) && type.arrays() == 0
                          && !CSharpTypeName.valueReference(type) && !type.isPrimitiveExcludingVoid()
                          && !type.isTypeParameter()
                          && !(inner instanceof VariableExpression ve && knownNonNull(ve.variable()));
@@ -231,20 +231,20 @@ final class CSharpNullability {
 
     /** The receiver of {@code .member}, {@code [i]} or a {@code foreach}: with {@code !} when it may be null. */
     static OutputBuilder dereferenced(Expression e, Qualification q) {
-        // the receiver a?.b tests (a front end's NULL_SAFE, CSharpExpressionPrinter.nullSafe)
+        // the receiver a?.b tests (a front end's NULL_SAFE, CSharpOperators.nullSafe)
         if (CSharpContext.takeNullConditional(e)) {
             return CSharpExpressionPrinter.receiver(e, q).add(NULL_CONDITIONAL_MARK);
         }
         // a member of TimeSpan, of an enum, of int is not one of its X?: of the value, cast as Java unboxes it
-        if (CSharpExpressionPrinter.unboxed(CSharpExpressionPrinter.unwrap(e))) {
+        if (CSharpConversions.unboxed(CSharpExpressionPrinter.unwrap(e))) {
             return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS)
-                    .add(CSharpExpressionPrinter.unboxCast(CSharpTypeName.argument(e.parameterizedType(), q), e, q))
+                    .add(CSharpConversions.unboxCast(CSharpTypeName.argument(e.parameterizedType(), q), e, q))
                     .add(SymbolEnum.RIGHT_PARENTHESIS);
         }
         // likewise an enum's or a struct's X? that a null reaches (CSharpValueNulls): ((Script) first).ToString()
         if (CSharpValueNulls.candidate(e.parameterizedType()) && CSharpValueNulls.read(e)) {
             return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS)
-                    .add(CSharpExpressionPrinter.unboxCast(CSharpTypeName.of(e.parameterizedType(), q), e, q))
+                    .add(CSharpConversions.unboxCast(CSharpTypeName.of(e.parameterizedType(), q), e, q))
                     .add(SymbolEnum.RIGHT_PARENTHESIS);
         }
         OutputBuilder receiver = CSharpExpressionPrinter.receiver(e, q);
@@ -261,10 +261,10 @@ final class CSharpNullability {
             // not facts().callResultNonNull(mc): C# types the call by the method's declared T?, whatever this call
             // passes, and warns without the ! (fernflower's lstEdgeClosures[i] = GetMaxBreakLift(...), CS8601)
             // JavaString.ValueOf(o), Java's o.toString(): a string
-            case MethodCall mc when CSharpExpressionPrinter.javaToString(mc) -> false;
+            case MethodCall mc when CSharpOperators.javaToString(mc) -> false;
             case MethodCall mc -> !mc.methodInfo().isVoid()
                                   && (facts().nullable(mc.methodInfo()) == NullableState.NULLABLE
-                                      || CSharpExpressionPrinter.nullableResult(mc) || nullableProperty(mc));
+                                      || CSharpCalls.nullableResult(mc) || nullableProperty(mc));
             case VariableExpression ve -> switch (ve.variable()) {
                 case FieldReference fr -> facts().nullable(fr.fieldInfo()) == NullableState.NULLABLE
                                           && !knownNonNull(fr);

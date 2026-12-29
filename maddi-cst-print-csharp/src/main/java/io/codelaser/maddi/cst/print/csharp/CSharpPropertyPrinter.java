@@ -195,7 +195,7 @@ final class CSharpPropertyPrinter {
 
     private static OutputBuilder initializer(OutputBuilder b, FieldInfo backing, Qualification q) {
         if (!initializer(backing)) return b;
-        return b.add(SymbolEnum.assignment("=")).add(CSharpExpressionPrinter.initializer(backing.initializer(),
+        return b.add(SymbolEnum.assignment("=")).add(CSharpConversions.initializer(backing.initializer(),
                 backing.type(), q));
     }
 
@@ -210,7 +210,7 @@ final class CSharpPropertyPrinter {
             Expression returnedValue = CstQueries.returnedValue(CstQueries.own(body.statements()));
             if (returnedValue == null) return null;
             return new OutputBuilderImpl().add(SymbolEnum.binaryOperator("=>"))
-                    .add(CSharpExpressionPrinter.returned(returnedValue, q)).add(SymbolEnum.SEMICOLON);
+                    .add(CSharpConversions.returned(returnedValue, q)).add(SymbolEnum.SEMICOLON);
         } finally {
             CSharpContext.exitScope();
             CSharpContext.popMethod();
@@ -230,7 +230,7 @@ final class CSharpPropertyPrinter {
             List<Statement> statements = CstQueries.own(body.statements());
             Expression returnedValue = CstQueries.returnedValue(statements);
             if (returnedValue != null) {
-                return b.add(SymbolEnum.binaryOperator("=>")).add(CSharpExpressionPrinter.returned(returnedValue, q))
+                return b.add(SymbolEnum.binaryOperator("=>")).add(CSharpConversions.returned(returnedValue, q))
                         .add(SymbolEnum.SEMICOLON);
             }
             return b.add(SpaceEnum.ONE).add(CSharpStatementPrinter.block(statements, q));

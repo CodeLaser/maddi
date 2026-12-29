@@ -81,8 +81,8 @@ final class CSharpAnonymous {
         List<Element> code = CstQueries.code(owner);
         for (Element element : code) {
             element.visit((Element e) -> {
-                if (e instanceof ConstructorCall cc && cc.anonymousClass() != null && !CSharpExpressionPrinter.asLambda(cc)
-                    && CSharpExpressionPrinter.typeLiteral(cc.anonymousClass()) == null && plain(cc) == null) {
+                if (e instanceof ConstructorCall cc && cc.anonymousClass() != null && !CSharpLambdas.asLambda(cc)
+                    && CSharpCreations.typeLiteral(cc.anonymousClass()) == null && plain(cc) == null) {
                     calls.add(cc);
                 }
                 return true;

@@ -138,7 +138,7 @@ final class CSharpNotNullKeys {
     private void rawTest(InstanceOf io) {
         ParameterizedType tested = io.patternVariable() != null && io.patternVariable().localVariable() != null
                 ? io.patternVariable().localVariable().parameterizedType() : io.testType();
-        Map<TypeParameter, ParameterizedType> inferred = CSharpExpressionPrinter.rawTestInferred(tested,
+        Map<TypeParameter, ParameterizedType> inferred = CSharpTypeArguments.rawTestInferred(tested,
                 io.expression().parameterizedType());
         if (inferred == null) return;
         inferred.forEach((tp, a) -> {

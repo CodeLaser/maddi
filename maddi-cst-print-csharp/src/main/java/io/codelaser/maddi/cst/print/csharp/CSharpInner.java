@@ -295,7 +295,7 @@ final class CSharpInner {
             assignments.add(new OutputBuilderImpl()
                     .add(new TextImpl("this." + CSharpNames.field(f)))
                     .add(SymbolEnum.assignment("="))
-                    .add(CSharpExpressionPrinter.initializer(f.initializer(), f.type(), q))
+                    .add(CSharpConversions.initializer(f.initializer(), f.type(), q))
                     .add(SymbolEnum.SEMICOLON));
         }
         blocks.forEach(m -> assignments.addAll(CSharpStatementPrinter.initializer(m.methodBody(), q)));

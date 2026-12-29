@@ -120,7 +120,7 @@ final class CSharpInitializers {
         }
         OutputBuilder b = new OutputBuilderImpl().add(KeywordImpl.NEW).add(SpaceEnum.ONE)
                 .add(new TextImpl(CSharpTypeName.of(type, q)));
-        b.add(CSharpExpressionPrinter.arguments(delegated, eci.methodInfo(), q));
+        b.add(CSharpCalls.arguments(delegated, eci.methodInfo(), q));
         return b.add(SpaceEnum.ONE).add(group(entries));
     }
 
@@ -190,7 +190,7 @@ final class CSharpInitializers {
             return null;
         }
         if (e instanceof MethodCall mc && mc.parameterExpressions().isEmpty() && mc.object() != null) {
-            String property = CSharpExpressionPrinter.propertyOf(mc.methodInfo());
+            String property = CSharpCalls.propertyOf(mc.methodInfo());
             List<String> prefix = path(mc.object());
             if (property == null || prefix == null) return null;
             prefix.add(property);

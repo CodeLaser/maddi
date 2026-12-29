@@ -85,7 +85,7 @@ final class CSharpContext {
         CSharpProgram program = CSharpProgram.NONE;
         final Map<ConstructorCall, ParameterizedType>
                 created = new IdentityHashMap<>();
-        /** The type a generic call's raw result goes into: its type arguments ({@link CSharpExpressionPrinter#converted}). */
+        /** The type a generic call's raw result goes into: its type arguments ({@link CSharpConversions#converted}). */
         final Map<MethodCall, ParameterizedType> callTargets = new IdentityHashMap<>();
         final Map<TypeInfo, CSharpAnonymous.Hoisted> hoisted = new HashMap<>();
         final Deque<Scope> scopes = new ArrayDeque<>();
@@ -343,7 +343,7 @@ final class CSharpContext {
         return STATE.get().created.get(cc);
     }
 
-    /** The type a generic call's raw result goes into ({@link CSharpExpressionPrinter#converted}). */
+    /** The type a generic call's raw result goes into ({@link CSharpConversions#converted}). */
     static void callTarget(MethodCall mc, ParameterizedType target) {
         STATE.get().callTargets.put(mc, target);
     }
