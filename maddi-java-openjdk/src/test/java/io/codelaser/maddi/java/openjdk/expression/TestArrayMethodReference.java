@@ -192,4 +192,68 @@ public class TestArrayMethodReference extends CommonTest {
         assertSame(before.get(2), after.get(2));
         assertSame(before.get(2), after.get(3));
     }
+
+    @Language("java")
+    private static final String INPUT6 = """
+            package a.b;
+            import java.util.List;
+            import java.util.function.Function;
+            class S {
+                Function<S[], S[]> m1() { return S[]::clone; }
+                Function<S[][], S[][]> m2() { return S[][]::clone; }
+                Function<int[], int[]> m3() { return int[]::clone; }
+                Function<List<?>[], List<?>[]> m4() { return List<?>[]::clone; }
+                Function<S[], Integer> m5() { return S[]::hashCode; }
+                Function<int[], Integer> m6() { return int[]::hashCode; }
+                Function<java.util.Date[], Object> m7() { return java.util.Date[]::clone; }
+                public S clone() { return this; }
+            }
+            """;
+
+    @DisplayName("X[]::clone is Object.clone(), as x.clone() on an array is; the scope is the array type; a rewire (CodeLaser/maddi#298)")
+    @Test
+    public void test6() {
+        TypeInfo s = scan("a.b.S", INPUT6);
+        checkArrayScopes(s);
+        TypeInfo copy = runtime.newInfoMap(Set.of(s)).rewireAll().iterator().next();
+        assertNotSame(s, copy);
+        checkArrayScopes(copy);
+        assertSame(copy, references(copy).getFirst().scope().parameterizedType().typeInfo());
+    }
+
+    private static List<MethodReference> references(TypeInfo type) {
+        List<MethodReference> references = new ArrayList<>();
+        type.methodStream().forEach(m -> m.methodBody().visit(e -> {
+            if (e instanceof MethodReference mr) references.add(mr);
+            return true;
+        }));
+        return references;
+    }
+
+    private void checkArrayScopes(TypeInfo type) {
+        List<MethodReference> references = references(type);
+        assertEquals("[S[]::clone, S[][]::clone, int[]::clone, List<?>[]::clone, S[]::hashCode, int[]::hashCode, Date[]::clone]",
+                references.stream().map(Object::toString).toList().toString());
+        for (MethodReference mr : references) {
+            assertSame(runtime.objectTypeInfo().findUniqueMethod(mr.methodInfo().name(), 0), mr.methodInfo());
+            assertEquals(mr.concreteParameterTypes().getFirst(), mr.scope().parameterizedType());
+            assertNotNull(mr.scope().source());
+        }
+    }
+
+    @DisplayName("array::clone keeps its variable (CodeLaser/maddi#298)")
+    @Test
+    public void test7() {
+        TypeInfo t = scan("a.b.T", """
+                package a.b;
+                import java.util.function.Supplier;
+                class T {
+                    Supplier<T[]> bound(T[] array) { return array::clone; }
+                }
+                """);
+        MethodReference mr = references(t).getFirst();
+        assertEquals("array::clone", mr.toString());
+        assertEquals(List.of(t.findUniqueMethod("bound", 1).parameters().getFirst()), mr.variableStreamDescend().toList());
+        assertSame(runtime.objectTypeInfo().findUniqueMethod("clone", 0), mr.methodInfo());
+    }
 }

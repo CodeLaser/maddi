@@ -3267,7 +3267,12 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
         // 'String::new'. A parameterized qualifier is converted as one type instead.
         Tree qualifier = mr.getQualifierExpression();
         Tree unannotated = qualifier instanceof JCTree.JCAnnotatedType at ? at.getUnderlyingType() : qualifier;
-        if (unannotated instanceof JCTree.JCTypeApply) {
+        // CodeLaser/maddi#298: the same for an array type, of which the element type is what remained, or nothing for a
+        // primitive one: 'X[]::hashCode' printed as 'X::hashCode'. An array constructor makes its own scope, below.
+        boolean arrayConstructor = mr.sym instanceof Symbol.MethodSymbol cs && cs.isConstructor()
+                                   && "Array".equals(cs.owner.getQualifiedName().toString());
+        if (unannotated instanceof JCTree.JCTypeApply
+            || unannotated instanceof JCTree.JCArrayTypeTree && !arrayConstructor) {
             DetailedSources.Builder qdsb = runtime.newDetailedSourcesBuilder();
             List<AnnotationExpression> annots = new ArrayList<>();
             ParameterizedType type = convertTypeWithAnnotations(qualifier, qdsb, annots::add);
@@ -3309,16 +3314,10 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
             } else if (arrayOwner) {
                 // 'long[]::clone' -- the only member javac attributes to the Array symbol; equals/hashCode/
                 // toString on an array resolve to java.lang.Object and take the ordinary path below.
-                // As for array construction, a primitive component yields no scope expression, so derive
-                // the array type from javac's own type (ClassSymbolScanner converts Type.ArrayType already).
-                ParameterizedType arrayType = evaluatedScope == null
-                        ? convertType.convert(((JCTree) mr.getQualifierExpression()).type)
-                        : evaluatedScope.parameterizedType();
-                scope = runtime.newTypeExpressionBuilder().setDiamond(runtime.diamondNo())
-                        .setSource(evaluatedScope == null ? sourceForNode(node, dsb) : evaluatedScope.source())
-                        .addComments(evaluatedScope == null ? List.of() : evaluatedScope.comments())
-                        .setParameterizedType(arrayType).build();
-                method = runtime.newArrayCloneMethod(arrayType);
+                // It is Object.clone(), as in the call 'array.clone()' (CodeLaser/maddi#298). The scope may also be
+                // an expression: 'array::clone'.
+                scope = evaluatedScope;
+                method = runtime.objectTypeInfo().findUniqueMethod("clone", 0);
                 concreteFunctionalType = convertType.convert(mr.type);
                 Type cloneDescriptor = types.findDescriptorType(mr.type);
                 Type.MethodType cloneSam = cloneDescriptor instanceof Type.ForAll forAll
