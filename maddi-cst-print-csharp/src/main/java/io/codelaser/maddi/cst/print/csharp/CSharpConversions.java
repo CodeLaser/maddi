@@ -515,6 +515,23 @@ final class CSharpConversions {
     }
 
     /**
+     * A {@code Function<String, Integer>} into a generic method's {@code Function<A, ?>}: C#'s {@code Func<string, int>}
+     * is no {@code Func<string, object>}, and from a lambda around it C# infers no {@code A} (CS0411). The cast names
+     * the types, {@code JavaDelegates.Cast<string, int, string, object>(f)}, with {@code generic}, the method's type
+     * parameters, as the value has them. Null where C# takes the value as it is, or it does not name them all.
+     */
+    static Supplier<OutputBuilder> widenedForInference(Expression value, ParameterizedType target,
+                                                       List<TypeParameter> generic, Qualification q) {
+        if (generic.isEmpty() || target.arrays() != 0 || !CstQueries.mentionsAny(target, generic)) return null;
+        Expression inner = unwrap(value);
+        Map<TypeParameter, ParameterizedType> inferred = new HashMap<>();
+        CSharpTypeArguments.match(target, typeInCSharp(inner), generic, inferred);
+        ParameterizedType asValue = CstSupertypes.substitute(target, inferred);
+        if (inferred.isEmpty() || CstQueries.mentionsAny(asValue, generic)) return null;
+        return CSharpContext.asking(() -> delegateCast(value, inner, asValue, q));
+    }
+
+    /**
      * The type C# infers for a value, where Java's is another: a superclass's field as this class sees it
      * ({@link CSharpStatementPrinter#seenHere}), and the argument's own for a call that passes it on,
      * {@code Objects.requireNonNull(mapper)} of a {@code Function<? super A, B>}, whose wildcard Java has captured.

@@ -4219,4 +4219,43 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
         contains(cs, "Take(new Func<K, object>[] { f });");
         contains(cs, ": base(new Func<string, object>[0])");
     }
+
+    /**
+     * A {@code Function<String, Integer>} into a generic method's {@code Function<A, ?>}: C#'s variance does not turn an
+     * int into an object, and C# infers no {@code A} from a lambda; the cast names the types (CS0411, CS1503).
+     */
+    @Test
+    public void widenedIntoGenericMethod() {
+        String cs = behaves("Widen", """
+                package org.example.widen;
+                import java.util.function.BiFunction;
+                import java.util.function.Consumer;
+                import java.util.function.Function;
+                import java.util.function.Supplier;
+                public class Widen {
+                    static <A> String show(Function<A, ?> f, A a) { return "" + f.apply(a); }
+                    static <A> int only(Function<A, ?> f) { return 1; }
+                    static <A, B> int two(BiFunction<? super A, ? super B, ?> f) { return 2; }
+                    static <A, R> R exact(Function<A, R> f, A a) { return f.apply(a); }
+                    static <A> int nothing(Supplier<?> s, A a) { return 3; }
+                    static Function<String, Integer> length() { return s -> s.length(); }
+                    static String value(Function<String, Integer> f) { return show(f, "abc") + only(f) + show(length(), "abcd"); }
+                    static String reference(Function<String, String> f) { return show(f, "abc") + only(f); }
+                    static <B> int generic(Function<B, String> f, Function<String, B> g, BiFunction<B, B, Long> h) { return only(f) + only(g) + two(h); }
+                    static int same(Function<String, Integer> f) { return exact(f, "abc"); }
+                    static int supplied(Supplier<Integer> s) { return nothing(s, "a"); }
+                    static int written(Function<String, Integer> f) { return Widen.<String>only(f); }
+                    public static void main(String[] args) {
+                        System.out.println(value(s -> s.length()) + reference(s -> s + s) + generic((Integer i) -> "" + i, s -> s.length(), (a, b) -> 1L));
+                        System.out.println(same(s -> s.length()) + supplied(() -> 5) + written(s -> 1));
+                    }
+                }
+                """);
+        contains(cs, "Only(JavaDelegates.Cast<string, int, string, object>(f))");
+        contains(cs, "JavaDelegates.Cast<string, int, string, object>(Length())");
+        contains(cs, "JavaDelegates.Cast<string, B, string, object>(g)");
+        // a reference type is C#'s variance's, and where the types are the same nothing is needed
+        contains(cs, "=> Show(f, \"abc\") + Only(f);");
+        contains(cs, "Exact(f, \"abc\")");
+    }
 }
