@@ -879,6 +879,15 @@ public class JavaInspectorImpl implements JavaInspector {
                     for (TypeInfo typeInfo : types) {
                         if (invalidated.apply(typeInfo) == INVALID) changedFiles.add(typeInfo.compilationUnit().uri());
                     }
+                    // ⛔ AND WHAT A DROPPED COMPILATION UNIT LEFT BEHIND, as in scanWholeSet: its half-made type is in no
+                    // sourceFiles entry, so not in 'types', and the scan of its file must not find it. Replaced, so
+                    // that a type that refers to it follows the one the scan makes now (TestReparseAfterDroppedUnit).
+                    Set<TypeInfo> known = new HashSet<>(types);
+                    for (TypeInfo typeInfo : infoByFqn.primarySourceTypesOf(sourceSet)) {
+                        if (!known.contains(typeInfo) && changedFiles.contains(typeInfo.compilationUnit().uri())) {
+                            replaced.computeIfAbsent(sourceSet, _ -> new ArrayList<>()).add(typeInfo);
+                        }
+                    }
                     for (TypeInfo typeInfo : types) {
                         if (changedFiles.contains(typeInfo.compilationUnit().uri())) {
                             replaced.computeIfAbsent(sourceSet, _ -> new ArrayList<>()).add(typeInfo);
