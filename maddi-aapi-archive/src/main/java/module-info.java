@@ -24,6 +24,7 @@ module io.codelaser.maddi.aapi.archive {
     // the same for hamcrest (libs/hamcrest) and JUnit's parameterized-test arguments (libs/junitparams)
     requires static org.hamcrest;
     requires static org.junit.jupiter.params;
+    requires static junit; // libs/junit4
     requires static org.mockito; // libs/mockito
     requires static org.apache.commons.io; // libs/commonsio
     requires static org.apache.commons.collections4; // libs/commonscollections4, side-loaded

@@ -42,6 +42,8 @@ dependencies {
     compileOnly("org.assertj:assertj-core:3.27.7") // libs/assertj (CodeLaser/maddi#116)
     compileOnly("org.hamcrest:hamcrest:2.2") // libs/hamcrest
     compileOnly("org.junit.jupiter:junit-jupiter-params:6.0.3") // libs/junitparams
+    // libs/junit4: org.junit.Assert and junit.framework (#304); hamcrest 2.2 above has the Matcher of assertThat
+    compileOnly("junit:junit:4.13.2") { exclude(group = "org.hamcrest") }
     compileOnly("org.mockito:mockito-core:5.23.0") // libs/mockito
     compileOnly("commons-io:commons-io:2.20.0") // libs/commonsio
     // the side-loaded commons-collections4 hints (libs/commonscollections4, CodeLaser/maddi-mod#56)
