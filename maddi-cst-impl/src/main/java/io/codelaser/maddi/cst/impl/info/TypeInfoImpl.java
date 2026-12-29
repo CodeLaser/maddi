@@ -993,6 +993,7 @@ public class TypeInfoImpl extends InfoImpl implements TypeInfo {
                 .setAccess(access());
         typeModifiers().forEach(builder::addTypeModifier);
         interfacesImplemented().forEach(pt -> builder.addInterfaceImplemented(pt.rewire(infoMap)));
+        permittedWhenSealed().forEach(permitted -> builder.addPermittedType(infoMap.typeInfo(permitted)));
 
         // do not commit!
         return typeInfo;
