@@ -235,22 +235,17 @@ final class CSharpInner {
     static List<OutputBuilder> prologue(TypeInfo t, MethodInfo constructor, boolean outer, Qualification q) {
         List<OutputBuilder> prologue = new ArrayList<>();
         if (outer) prologue.add(outerAssignment());
-        Set<String> before = SHADOWED.get();
-        SHADOWED.set(constructor == null ? Set.of() : constructor.parameters().stream()
-                .map(p -> CSharpNames.name(p.name())).collect(Collectors.toSet()));
-        try {
-            prologue.addAll(fieldInitializers(t, q));
-        } finally {
-            SHADOWED.set(before);
-        }
+        Set<String> shadowed = constructor == null ? Set.of() : constructor.parameters().stream()
+                .map(p -> CSharpNames.name(p.name())).collect(Collectors.toSet());
+        prologue.addAll(CSharpContext.with(SHADOWED, shadowed, () -> fieldInitializers(t, q)));
         return prologue;
     }
 
     /** The names a constructor's parameters take from the fields, in the initializers printed in it. */
-    private static final ThreadLocal<Set<String>> SHADOWED = ThreadLocal.withInitial(Set::of);
+    private static final CSharpContext.Slot<Set<String>> SHADOWED = new CSharpContext.Slot<>("shadowed", Set.of());
 
     static boolean shadowed(String name) {
-        return SHADOWED.get().contains(name);
+        return CSharpContext.get(SHADOWED).contains(name);
     }
 
     /** The type has an instance initializer, {@code { id = next(); }}. */

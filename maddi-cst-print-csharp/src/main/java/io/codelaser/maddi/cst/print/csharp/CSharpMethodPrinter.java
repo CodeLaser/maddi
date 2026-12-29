@@ -329,12 +329,6 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         return nullableTypeParameter(methodInfo.returnType(), methodInfo, nullable) ? type + "?" : type;
     }
 
-    /**
-     * A boxed type, an enum or a struct ({@link CSharpTypeName#valueReference}) where a method it overrides has a type
-     * parameter of its class: the overridden method's
-     * {@code T Describe()} in {@code Holder<int>} is {@code int Describe()}, so {@code Integer describe()} is
-     * {@code int Describe()}, not {@code int?} (CS0508), and a parameter likewise (CS0115).
-     */
     /** A library interface's method a superclass of the program declares abstract: S Next() of IJavaIterator<S>. */
     private static boolean redeclaredAbove(MethodInfo o, TypeInfo owner) {
         return CstQueries.superclasses(owner).stream().anyMatch(s -> CSharpHierarchy.leftAbstract(s).stream()
@@ -353,6 +347,12 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
                 o -> o.parameters().size() > i ? o.parameters().get(i).parameterizedType() : null);
     }
 
+    /**
+     * A boxed type, an enum or a struct ({@link CSharpTypeName#valueReference}) where a method it overrides has a type
+     * parameter of its class: the overridden method's
+     * {@code T Describe()} in {@code Holder<int>} is {@code int Describe()}, so {@code Integer describe()} is
+     * {@code int Describe()}, not {@code int?} (CS0508), and a parameter likewise (CS0115).
+     */
     private static boolean boxedTypeArgument(ParameterizedType pt, MethodInfo method,
                                              Function<MethodInfo, ParameterizedType> inOverridden) {
         if (!CSharpTypeName.valueReference(pt)) return false;
@@ -490,12 +490,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
 
     private static OutputBuilder parameter(ParameterInfo p, List<String> wildcardNames, Qualification q) {
         if (!CSharpTypeName.enumerableOverload(p.methodInfo(), p.index())) return parameter0(p, wildcardNames, q);
-        CSharpTypeName.COLLECTION_AS_ICOLLECTION.set(true);
-        try {
-            return parameter0(p, wildcardNames, q);
-        } finally {
-            CSharpTypeName.COLLECTION_AS_ICOLLECTION.set(false);
-        }
+        return CSharpContext.with(CSharpTypeName.COLLECTION_AS_ICOLLECTION, true, () -> parameter0(p, wildcardNames, q));
     }
 
     private static OutputBuilder parameter0(ParameterInfo p, List<String> wildcardNames, Qualification q) {

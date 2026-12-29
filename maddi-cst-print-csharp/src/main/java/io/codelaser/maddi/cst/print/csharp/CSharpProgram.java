@@ -1112,7 +1112,6 @@ public final class CSharpProgram {
         return namespaceSegments.getOrDefault(pascal, pascal);
     }
 
-    /** {@code typeInfo} is printed as a C# delegate. */
     /** The type parameters of a program type that the program declares with a wildcard ({@link CSharpWildcardInterfaces#wildcarded}). */
     Set<TypeParameter> wildcarded(TypeInfo typeInfo) {
         return wildcardUses.wildcarded().getOrDefault(typeInfo, Set.of());
@@ -1145,6 +1144,7 @@ public final class CSharpProgram {
         return wildcardUses.reached().values().stream().anyMatch(s -> s.contains(member));
     }
 
+    /** {@code typeInfo} is printed as a C# delegate. */
     public boolean delegate(TypeInfo typeInfo) {
         return delegates.contains(typeInfo);
     }
@@ -1172,7 +1172,6 @@ public final class CSharpProgram {
         return readOnlyFields.contains(field) && !JaxbXmlSerialization.INSTANCE.bound(field.owner());
     }
 
-    /** A class that may have subclasses: one of the program extends it, or the policy keeps it open. */
     /**
      * The class bounds a type parameter somewhere in the program ({@code R extends Defaults<R>}): C# allows no
      * {@code sealed} class as a constraint (CS0701), so it is not sealed, whatever Java says.
@@ -1186,6 +1185,7 @@ public final class CSharpProgram {
         return variance.get(typeParameter);
     }
 
+    /** A class that may have subclasses: one of the program extends it, or the policy keeps it open. */
     public boolean open(TypeInfo typeInfo) {
         return switch (inheritance) {
             case OPEN -> true;

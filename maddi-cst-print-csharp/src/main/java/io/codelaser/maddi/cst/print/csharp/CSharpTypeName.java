@@ -127,10 +127,6 @@ public final class CSharpTypeName {
             "java.util.Set", "IReadOnlyCollection",
             "java.lang.Iterable", "IEnumerable");
 
-    /**
-     * C#'s non-generic interface of a JDK collection, {@code IList} for a {@code List}, which every generic one is
-     * (with its using); null for another type.
-     */
     /** The non-generic interface of the JDK type {@code fqn}, without its using; null for another type. */
     static String nonGenericName(String fqn) {
         return NON_GENERIC.get(fqn);
@@ -142,7 +138,8 @@ public final class CSharpTypeName {
      ICollection, as before CodeLaser/maddi#191, or the two would be one signature (CS0111) and every call ambiguous
      (CS0121). Set around the parameter's type by CSharpMethodPrinter.
      */
-    static final ThreadLocal<Boolean> COLLECTION_AS_ICOLLECTION = ThreadLocal.withInitial(() -> false);
+    static final CSharpContext.Slot<Boolean> COLLECTION_AS_ICOLLECTION =
+            new CSharpContext.Slot<>("collection as ICollection", false);
 
     /**
      * Whether the parameter at {@code index} of {@code method} is a {@code Collection<?>} or {@code Set<?>} that an
@@ -174,26 +171,25 @@ public final class CSharpTypeName {
         return pt != null && unboundNonGeneric(pt) != null;
     }
 
+    /**
+     * C#'s non-generic interface of a JDK collection, {@code IList} for a {@code List}, which every generic one is
+     * (with its using); null for another type.
+     */
     static String nonGeneric(TypeInfo t) {
         String nonGeneric = t == null ? null : NON_GENERIC.get(t.fullyQualifiedName());
         if (nonGeneric != null) CSharpContext.using("IComparable".equals(nonGeneric) ? "System" : "System.Collections");
         return nonGeneric;
     }
 
-    private static final ThreadLocal<Boolean> EXPRESSION = ThreadLocal.withInitial(() -> false);
+    /** A type is printed as an expression ({@link #inExpression}). */
+    private static final CSharpContext.Slot<Boolean> EXPRESSION = new CSharpContext.Slot<>("expression", false);
 
     /** The record whose positional parameter list is printed ({@link #inHeader}); null otherwise. */
-    private static final ThreadLocal<TypeInfo> HEADER = new ThreadLocal<>();
+    private static final CSharpContext.Slot<TypeInfo> HEADER = new CSharpContext.Slot<>("header", null);
 
     /** {@code header}'s positional parameter list or base list, printed by {@code print}: its own nested types qualified. */
     static <T> T inHeader(TypeInfo header, Supplier<T> print) {
-        TypeInfo outer = HEADER.get();
-        HEADER.set(header);
-        try {
-            return print.get();
-        } finally {
-            HEADER.set(outer);
-        }
+        return CSharpContext.with(HEADER, header, print);
     }
 
     /**
@@ -252,7 +248,7 @@ public final class CSharpTypeName {
     }
 
     private static boolean nestedInHeader(TypeInfo typeInfo) {
-        TypeInfo header = HEADER.get();
+        TypeInfo header = CSharpContext.get(HEADER);
         if (header == null || !CSharpNames.translated(typeInfo)) return false;
         for (TypeInfo t = CstQueries.enclosing(typeInfo); t != null; t = CstQueries.enclosing(t)) {
             if (t.equals(header)) return true;
@@ -265,25 +261,15 @@ public final class CSharpTypeName {
      * member hides it, a property too ({@link #shadowedByMember}); in a declaration C# looks for a type only.
      */
     static String inExpression(ParameterizedType pt, Qualification q) {
-        boolean outer = EXPRESSION.get();
-        EXPRESSION.set(true);
-        try {
-            return of(pt, q, true);
-        } finally {
-            EXPRESSION.set(outer);
-        }
+        return CSharpContext.with(EXPRESSION, true, () -> of(pt, q, true));
     }
 
     /** {@link #inExpression} of a type's name. */
     static String nameInExpression(TypeInfo typeInfo, Qualification q) {
-        boolean outer = EXPRESSION.get();
-        EXPRESSION.set(true);
-        try {
+        return CSharpContext.with(EXPRESSION, true, () -> {
             String name = name(typeInfo, q);
             return hiddenByMember(typeInfo, name) ? "global::" + typeInfo.fullyQualifiedName() : name;
-        } finally {
-            EXPRESSION.set(outer);
-        }
+        });
     }
 
     /*
@@ -540,7 +526,7 @@ public final class CSharpTypeName {
 
         List<ParameterizedType> arguments = pt.parameters();
         String nonGeneric = NON_GENERIC.get(fqn);
-        if (COLLECTION_AS_ICOLLECTION.get() && ("java.util.Collection".equals(fqn) || "java.util.Set".equals(fqn))) {
+        if (CSharpContext.get(COLLECTION_AS_ICOLLECTION) && ("java.util.Collection".equals(fqn) || "java.util.Set".equals(fqn))) {
             nonGeneric = "ICollection";
         }
         if (nonGeneric != null && !arguments.isEmpty()
@@ -733,22 +719,16 @@ public final class CSharpTypeName {
                && CSharpContext.program().valueReferences() == CSharpProgram.ValueReferences.NULLABLE;
     }
 
+    /** {@link #qualified} where the type is an expression, a static call's owner: a member of its name hides it. */
+    static String qualifiedInExpression(LibraryMapping.TypeMapping bcl) {
+        return CSharpContext.with(EXPRESSION, true, () -> qualified(bcl));
+    }
+
     /**
      * A library type's template, qualified with its namespace where its name is ambiguous: {@code System.IO.IOException}
      * where the program has an {@code IOException} of its own, or another mapping writes one (where both usings are
      * in scope C# finds the name ambiguous, CS0104).
      */
-    /** {@link #qualified} where the type is an expression, a static call's owner: a member of its name hides it. */
-    static String qualifiedInExpression(LibraryMapping.TypeMapping bcl) {
-        boolean outer = EXPRESSION.get();
-        EXPRESSION.set(true);
-        try {
-            return qualified(bcl);
-        } finally {
-            EXPRESSION.set(outer);
-        }
-    }
-
     static String qualified(LibraryMapping.TypeMapping bcl) {
         String template = bcl.template();
         if (bcl.namespace() == null || template.isEmpty() || !Character.isUpperCase(template.charAt(0))) return template;
@@ -758,7 +738,7 @@ public final class CSharpTypeName {
         boolean ambiguous = CSharpContext.program().ambiguous(name) || CSharpContext.libraries().ambiguous(name)
                             // in an expression a member hides it (jsoup's Element.Attributes() and its left-out
                             // Attributes type); a type's position looks for types only (Type Type())
-                            || EXPRESSION.get() && CSharpContext.currentType() != null && memberNamed(List.of(name), true);
+                            || CSharpContext.get(EXPRESSION) && CSharpContext.currentType() != null && memberNamed(List.of(name), true);
         // global::, as a namespace's first segment may be a member's name too: TimeProvider.System, in a subclass
         if (!ambiguous && inNamespacePath(name)) return "global::" + bcl.namespace() + "." + template;
         return ambiguous ? bcl.namespace() + "." + template : template;
@@ -898,7 +878,7 @@ public final class CSharpTypeName {
         if (!CSharpNames.translated(typeInfo) || typeInfo.isAnonymous()) return false;
         // the name printed first: the top-level type's; in an expression, the type's own too, where it is in scope by
         // its simple name, and a property's
-        boolean expression = EXPRESSION.get();
+        boolean expression = CSharpContext.get(EXPRESSION);
         List<String> names = expression
                 ? List.of(CSharpNames.type(CSharpNames.topLevel(typeInfo)), CSharpNames.type(typeInfo))
                 : List.of(CSharpNames.type(CSharpNames.topLevel(typeInfo)));

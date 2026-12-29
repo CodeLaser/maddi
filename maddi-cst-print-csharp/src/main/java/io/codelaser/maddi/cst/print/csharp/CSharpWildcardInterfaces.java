@@ -103,17 +103,16 @@ final class CSharpWildcardInterfaces {
         List<TypeParameter> known = memo.get(t);
         if (known != null) return known;
         // a member's result of another type asks that type's: a cycle back to t has t's candidates
-        if (!IN_PROGRESS.get().add(t)) return candidates(t);
+        Set<TypeInfo> inProgress = CSharpContext.wildcardInProgress();
+        if (!inProgress.add(t)) return candidates(t);
         try {
             known = computeRemoved(t);
         } finally {
-            IN_PROGRESS.get().remove(t);
+            inProgress.remove(t);
         }
         memo.put(t, known);
         return known;
     }
-
-    private static final ThreadLocal<Set<TypeInfo>> IN_PROGRESS = ThreadLocal.withInitial(HashSet::new);
 
     /**
      * The self-bounded type parameters, and the wildcarded ones where the wildcard interface declares every member that
@@ -461,13 +460,6 @@ final class CSharpWildcardInterfaces {
         return tp.typeBounds().stream().anyMatch(b -> CstQueries.mentionsAny(b, t.typeParameters()));
     }
 
-    /**
-     * The type parameters of the program's generic types that the program declares with an unbound wildcard, where C#
-     * has no type argument for it: the type of a field, a constructor's parameter, a
-     * method's result, a local, a cast, a bound, a type argument; not a method's parameter that {@link CSharpWildcards}
-     * captures. Such a wildcard is the type's wildcard interface, which every {@code X<A>} is, as a self-bounded one
-     * is: {@code TupleLifecycle<?>} is {@code ITupleLifecycle} beside {@code ITupleLifecycle<Tuple_>}.
-     */
     /** A field the code writes through a wildcard, which the wildcard interface cannot have. */
     private record Written(FieldInfo field) {
         @Override
@@ -504,6 +496,13 @@ final class CSharpWildcardInterfaces {
         static final Uses NONE = new Uses(Map.of(), Map.of());
     }
 
+    /**
+     * The type parameters of the program's generic types that the program declares with an unbound wildcard, where C#
+     * has no type argument for it: the type of a field, a constructor's parameter, a
+     * method's result, a local, a cast, a bound, a type argument; not a method's parameter that {@link CSharpWildcards}
+     * captures. Such a wildcard is the type's wildcard interface, which every {@code X<A>} is, as a self-bounded one
+     * is: {@code TupleLifecycle<?>} is {@code ITupleLifecycle} beside {@code ITupleLifecycle<Tuple_>}.
+     */
     static Uses wildcarded(List<TypeInfo> all, Predicate<MethodInfo> erased) {
         Map<TypeInfo, Set<TypeParameter>> wildcarded = new HashMap<>();
         Consumer<ParameterizedType> declared = pt -> wildcarded(pt, wildcarded);

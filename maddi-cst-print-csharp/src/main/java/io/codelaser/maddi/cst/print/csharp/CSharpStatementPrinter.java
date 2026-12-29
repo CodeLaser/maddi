@@ -257,7 +257,6 @@ public final class CSharpStatementPrinter {
 
     // ---------------------------------------------------------------- locals and loops
 
-    /** {@code int a = 1, b}, {@code var list = new List<int>()}: a declaration without its semicolon. */
     /**
      * Java's {@code var _ = expr;}: C#'s discard, {@code _ = expr;}. Declared, {@code var _} would be a local named
      * {@code _} for the whole block, which every other {@code _} in it then clashes with (CS0136, maddi#237).
@@ -267,6 +266,7 @@ public final class CSharpStatementPrinter {
         return lvc.otherLocalVariables().isEmpty() && lvc.localVariable().isUnnamed() && init != null && !init.isEmpty();
     }
 
+    /** {@code int a = 1, b}, {@code var list = new List<int>()}: a declaration without its semicolon. */
     static OutputBuilder declaration(LocalVariableCreation lvc, Qualification q) {
         LocalVariable lv = lvc.localVariable();
         OutputBuilder b = new OutputBuilderImpl();

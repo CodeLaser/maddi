@@ -54,7 +54,17 @@ import io.codelaser.maddi.cst.print.translate.TranslationState;
  */
 final class CSharpContext {
 
+    /**
+     * A value that holds while a part of a print is printed ({@link #with}), and that the class declaring the slot asks
+     * for: kept in the print's own state, so that a print opened within another starts with {@code initial}.
+     */
+    record Slot<V>(String name, V initial) {
+    }
+
     private static final class State {
+        final Map<Slot<?>, Object> slots = new HashMap<>();
+        /** The types whose wildcard interface is being decided ({@link CSharpWildcardInterfaces#removed}). */
+        final Set<TypeInfo> wildcardInProgress = new HashSet<>();
         final TranslationState<CSharpPrintCode> base = new TranslationState<>();
         TypeInfo companion;
         final CSharpProgram.Memo memo = new CSharpProgram.Memo();
@@ -85,6 +95,24 @@ final class CSharpContext {
         FieldInfo fieldKeyword;
         /** A print is in progress in this state ({@link #scoped}). */
         boolean printing;
+    }
+
+    /** The slot's value in the print in progress: the innermost {@link #with}'s, else its initial one. */
+    @SuppressWarnings("unchecked") // with() puts a V
+    static <V> V get(Slot<V> slot) {
+        return (V) STATE.get().slots.getOrDefault(slot, slot.initial());
+    }
+
+    /** {@code print}, during which the slot has {@code value}. */
+    static <V, T> T with(Slot<V> slot, V value, Supplier<T> print) {
+        Map<Slot<?>, Object> slots = STATE.get().slots;
+        V outer = get(slot);
+        slots.put(slot, value);
+        try {
+            return print.get();
+        } finally {
+            slots.put(slot, outer);
+        }
     }
 
     /** Print {@code backing} as C#'s {@code field} (in its property's accessors); null: none. Returns the previous. */
@@ -147,12 +175,6 @@ final class CSharpContext {
      * scopes declared, which C# does not let it declare after them either ({@code for (int i2 …)}, then {@code int i2}
      * at the block's level: CS0136, MessagePack's BufferConstraintsGenerator).
      */
-    /**
-     * A scope: per Java name the C# name of its latest declaration, the names its block declares at its own level
-     * ({@link CSharpLocals}), the nullability per Java name, and every C# name declared in it: a later declaration of
-     * a Java name replaces the earlier one's entry, whose C# name stays taken (three {@code if (x is A a)} in a
-     * block are {@code a}, {@code a2}, {@code a3}).
-     */
     private record Scope(Map<String, String> names, Set<String> pending,
                          Map<String, NullableState> states, Set<String> declared, Set<String> inner) {
     }
@@ -212,7 +234,6 @@ final class CSharpContext {
         return state.program == CSharpProgram.NONE ? state.memo : state.program.memo();
     }
 
-    /** The library mappings' rule for {@code call}, of a library's method; null when they have none. */
     /**
      * The lambda of {@code method} is passed to a parameter whose type has no type parameter, {@code Function<Query,
      * Integer>}, C#'s {@code Func<Query, int>}: no inference makes its result {@code int?}, and a boxed result is
@@ -226,6 +247,7 @@ final class CSharpContext {
         return STATE.get().fixedDelegates.contains(lambda);
     }
 
+    /** The library mappings' rule for {@code call}, of a library's method; null when they have none. */
     static LibraryMapping.Rule rule(MethodCall call) {
         Map<MethodCall, LibraryMapping.Rule> rules = STATE.get().rules;
         if (rules.containsKey(call)) return rules.get(call);
@@ -240,6 +262,10 @@ final class CSharpContext {
 
     static Set<TypeInfo> innerProvisional() {
         return STATE.get().innerProvisional;
+    }
+
+    static Set<TypeInfo> wildcardInProgress() {
+        return STATE.get().wildcardInProgress;
     }
 
     static Set<TypeInfo> rawInProgress() {

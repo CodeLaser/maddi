@@ -716,10 +716,6 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
     }
 
     /**
-     * A class implementing Java's Iterable is C#'s IEnumerable: its GetEnumerator walks its {@code iterator()}, so that
-     * foreach and LINQ work on it.
-     */
-    /**
      * A class of the program that implements Java's Iterator where the mapping makes it .NET's IEnumerator
      * ({@code iterators=ienumerator}, iText's ReversedCharsIterator): the enumerator over its own hasNext() and next(),
      * as sharpen's hand-written one has it. MoveNext() takes the next element as Current.
@@ -752,6 +748,10 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         return out;
     }
 
+    /**
+     * A class implementing Java's Iterable is C#'s IEnumerable: its GetEnumerator walks its {@code iterator()}, so that
+     * foreach and LINQ work on it.
+     */
     private List<OutputBuilder> enumerable(Qualification q) {
         ParameterizedType iterable = typeInfo.interfacesImplemented().stream()
                 .filter(i -> i.typeInfo() != null && "java.lang.Iterable".equals(i.typeInfo().fullyQualifiedName()))
@@ -1051,16 +1051,16 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         return out;
     }
 
-    /**
-     * The static members of a generic type, in a non-generic static class of the same name beside it
-     * ({@link CSharpNames#hasCompanion}): {@code public static class Response { public static Response<T> From<T>(T
-     * content) => …; }}, which {@code Response.From(x)} calls, as Java does.
-     */
     /** A static property whose accessors C# declares in the type's companion class. */
     private static boolean inCompanion(PropertyInfo p) {
         return p.isStatic() && p.accessors().values().stream().anyMatch(CSharpNames::inCompanion);
     }
 
+    /**
+     * The static members of a generic type, in a non-generic static class of the same name beside it
+     * ({@link CSharpNames#hasCompanion}): {@code public static class Response { public static Response<T> From<T>(T
+     * content) => …; }}, which {@code Response.From(x)} calls, as Java does.
+     */
     private OutputBuilder companion(Qualification q, MethodPrinterFactory methodPrinterFactory,
                                     FieldPrinterFactory fieldPrinterFactory) {
         String access = typeAccess();

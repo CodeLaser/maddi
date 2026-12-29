@@ -59,17 +59,11 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
                       ParameterizedType receiverType, Qualification q) {
 
     /** The namespaces of the rule being rendered, where a type the template names is ({@link #qualified}). */
-    private static final ThreadLocal<List<String>> NAMESPACES = ThreadLocal.withInitial(List::of);
+    private static final CSharpContext.Slot<List<String>> NAMESPACES = new CSharpContext.Slot<>("namespaces", List.of());
 
     /** As {@link #render(String)}, of a rule whose types are in {@code namespaces}. */
     OutputBuilder render(String template, List<String> namespaces) {
-        List<String> before = NAMESPACES.get();
-        NAMESPACES.set(namespaces);
-        try {
-            return render(template);
-        } finally {
-            NAMESPACES.set(before);
-        }
+        return CSharpContext.with(NAMESPACES, namespaces, () -> render(template));
     }
 
     /**
@@ -80,7 +74,7 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
     private static String qualified(String word) {
         if (!Character.isUpperCase(word.charAt(0)) || !CSharpTypeName.memberHides(word)) return word;
         if (CSharpProgram.systemTypeName(word)) return "global::System." + word;
-        List<String> candidates = NAMESPACES.get().stream()
+        List<String> candidates = CSharpContext.get(NAMESPACES).stream()
                 .filter(n -> !"System".equals(n) && !CSharpCompat.NAMESPACE.equals(n)).toList();
         return candidates.size() == 1 ? "global::" + candidates.getFirst() + "." + word : word;
     }
@@ -511,10 +505,6 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
         return j < 0 ? startOfTemplate : "([,=".indexOf(text.charAt(j)) >= 0;
     }
 
-    /**
-     * True for a template whose result is an atom; false for one with an operator outside brackets, a cast or a prefix
-     * operator ({@code -@0}), whose result needs parentheses as a receiver or operand.
-     */
     /** A template's leading type: {@code StringUtil} of {@code StringUtil.Split($0, $1)}, of {@code new Regex($1)}. */
     private static final Pattern LEADING_TYPE = Pattern.compile("^(new\\s+)?([A-Z]\\w*)\\s*([.<(])");
 
@@ -533,6 +523,10 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
         return template.substring(0, m.start(2)) + namespaces.getFirst() + "." + template.substring(m.start(2));
     }
 
+    /**
+     * True for a template whose result is an atom; false for one with an operator outside brackets, a cast or a prefix
+     * operator ({@code -@0}), whose result needs parentheses as a receiver or operand.
+     */
     static boolean atomic(String template) {
         // an object creation, new FileInfo($1): C# takes new X(…).Member as the member of the creation
         if (template.startsWith("new ") && template.length() > 4 && Character.isLetter(template.charAt(4))

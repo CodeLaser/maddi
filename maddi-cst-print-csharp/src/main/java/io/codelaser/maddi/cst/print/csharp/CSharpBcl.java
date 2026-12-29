@@ -28,7 +28,6 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
-import io.codelaser.maddi.cst.api.variable.FieldReference;
 import io.codelaser.maddi.cst.api.expression.ClassExpression;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
 import io.codelaser.maddi.cst.api.statement.Statement;
@@ -117,10 +116,6 @@ final class CSharpBcl implements LibraryMapping {
     static final Set<String> LIST_BASES = Set.of("java.util.ArrayList", "java.util.AbstractList", "java.util.LinkedList");
 
     /**
-     * Java's marker interfaces, which C# has no counterpart of: cloning is MemberwiseClone, serialization opt-in, an
-     * event listener any type. Left out of a type's bases and a type parameter's constraints.
-     */
-    /**
      * A class that implements Java's {@code Set} itself, without a superclass: as one extending {@code AbstractSet}, it
      * extends the compatibility library's {@code JavaSet}, whose Java methods it overrides ({@link #JAVA_SET_METHODS}).
      */
@@ -149,6 +144,10 @@ final class CSharpBcl implements LibraryMapping {
     static final Set<String> JAVA_SET_METHODS = Set.of("iterator/0", "size/0", "isEmpty/0", "contains/1", "add/1",
             "remove/1", "clear/0", "containsAll/1", "addAll/1", "removeAll/1", "retainAll/1", "toArray/0");
 
+    /**
+     * Java's marker interfaces, which C# has no counterpart of: cloning is MemberwiseClone, serialization opt-in, an
+     * event listener any type. Left out of a type's bases and a type parameter's constraints.
+     */
     static final Set<String> MARKERS = Set.of("java.lang.Cloneable", "java.io.Serializable", "java.util.RandomAccess",
             "java.util.EventListener");
 
@@ -598,7 +597,6 @@ final class CSharpBcl implements LibraryMapping {
 
     // ---------------------------------------------------------------- what the choosers ask of a call
 
-    /** The call's type argument {@code index} (of its return type) is a value type in C#: a boxed primitive, an enum, a struct. */
     /**
      * The call's argument is an Object where the receiver's element or key type, its first type argument, is not:
      * {@code set.contains(o)} of a {@code Set<V>}.
@@ -614,7 +612,6 @@ final class CSharpBcl implements LibraryMapping {
         return !element.isJavaLangObject() && (element.wildcard() == null || !element.wildcard().isUnbound());
     }
 
-    /** Argument {@code index} creates an array, {@code new T[0]}, {@code new T[list.size()]}. */
     /** toArray(new X[0]) of a collection of a supertype of X: C#'s ToArray is of the collection's element. */
     private static boolean narrowedArray(MethodCall call) {
         if (call == null || call.object() == null || call.object().parameterizedType() == null
@@ -631,6 +628,7 @@ final class CSharpBcl implements LibraryMapping {
                && !from.isBoxedExcludingVoid() && !to.isBoxedExcludingVoid();
     }
 
+    /** Argument {@code index} creates an array, {@code new T[0]}, {@code new T[list.size()]}. */
     private static boolean arrayCreationArgument(MethodCall call, int index) {
         if (call.parameterExpressions().size() <= index) return false;
         Expression e = CSharpExpressionPrinter.unwrap(call.parameterExpressions().get(index));
@@ -688,6 +686,7 @@ final class CSharpBcl implements LibraryMapping {
         return argument.parameters().stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound());
     }
 
+    /** The call's type argument {@code index} (of its return type) is a value type in C#: a boxed primitive, an enum, a struct. */
     private static boolean valueType(MethodCall call, int index) {
         if (call == null || call.object() == null) return false;
         ParameterizedType receiver = call.object().parameterizedType();
