@@ -1369,8 +1369,6 @@ public class JavaInspectorImpl implements JavaInspector {
      When a partial re-scan of a set is not to be trusted, and the set is re-scanned in full instead:
      - in-memory sources (the test protocol): javac's source path is a directory, and there is none;
      - a second front end on the same set (the Kotlin interleave): it declares against the set's compilation units;
-     - Lombok: the processor runs over the handed files only, so a member it generates in an unchanged file (a
-       getter, a builder) does not exist when a changed file uses it;
      - generated class output: the set's output directory is wiped and refilled per scan, and a partial scan
        would leave only the changed files' classes in it;
      - a module descriptor: module-info.java is a compilation unit of its own, and javac in module mode needs it
@@ -1379,7 +1377,7 @@ public class JavaInspectorImpl implements JavaInspector {
     private boolean partialRescanPossible(SourceSet sourceSet, Map<String, String> sourcesByFqn,
                                           ParseOptions parseOptions) {
         if (!sourcesByFqn.isEmpty() || sourceSet.sourceDirectories().isEmpty()) return false;
-        if (interleave != null || parseOptions.lombok() || generatedClassesDirectory != null) return false;
+        if (interleave != null || generatedClassesDirectory != null) return false;
         if (parseOptions.ignoreModule()) return true;
         Path workingDirectory = inputConfiguration == null ? null : inputConfiguration.workingDirectory();
         for (Path dir : sourceSet.sourceDirectories()) {
@@ -1649,6 +1647,7 @@ public class JavaInspectorImpl implements JavaInspector {
             scanCompilationUnits = wireSharedJdk(new ScanCompilationUnits(runtime, inputConfiguration, javacTask,
                     sourceSet, infoByFqn, true, diagnostics, preload, pni, jdkInternals, computeFingerPrints,
                     syntheticListField));
+            scanCompilationUnits.setAttributeOwnUnitsOnly(partialScanUnits != null, partialScanEnterOnly);
             scanned = scanCompilationUnits.scan();
         }
         this.lastScanUnits = scanCompilationUnits; // keep the live task for on-demand getOrLoad
@@ -1997,6 +1996,15 @@ public class JavaInspectorImpl implements JavaInspector {
                     : inputConfiguration.workingDirectory(), ignoreModule, sources, sourcesByClassName, fm);
             Set<URI> partial = loaderOnly ? null : partialScanUnits;
             if (partial != null) {
+                if (lombok && hasLombok(sourceSet)) {
+                    // the processor runs over the handed files only: a member it generates in an unchanged file (a
+                    // getter, a builder) would not exist for a changed file that uses it (TestPartialReparseLombok)
+                    Set<URI> enterOnly = new HashSet<>(partialScanEnterOnly);
+                    for (JavaFileObject jfo : allCompilationUnits) {
+                        if (!partial.contains(jfo.toUri()) && mentionsLombok(List.of(jfo))) enterOnly.add(jfo.toUri());
+                    }
+                    partialScanEnterOnly = enterOnly;
+                }
                 // a partial re-scan: javac gets the changed files only; the others are on the source path, below
                 allCompilationUnits = StreamSupport.stream(allCompilationUnits.spliterator(), false)
                         .filter(jfo -> partial.contains(jfo.toUri()) || partialScanEnterOnly.contains(jfo.toUri()))
@@ -2005,13 +2013,13 @@ public class JavaInspectorImpl implements JavaInspector {
             boolean hasModuleInfo = false;
             boolean haveSources = false;
             List<URI> handed = new ArrayList<>();
-            List<JavaFileObject> handedUnits = new ArrayList<>();
+            List<JavaFileObject> unitsToProcess = new ArrayList<>(); // by an annotation processor: also those of 'enter only'
             for (JavaFileObject jfo : allCompilationUnits) {
                 if (jfo.toUri().getPath().endsWith("module-info.java")) hasModuleInfo = true;
+                unitsToProcess.add(jfo);
                 if (partial != null && partialScanEnterOnly.contains(jfo.toUri())) continue;
                 haveSources = true;
                 handed.add(jfo.toUri());
-                handedUnits.add(jfo);
             }
             if (!loaderOnly) unitsHandedToJavac.put(sourceSet, handed);
             // "no sources" is the normal state of a loader task, and the whole point of it
@@ -2113,15 +2121,14 @@ public class JavaInspectorImpl implements JavaInspector {
             // only run for a source set that actually has the lombok jar among its own dependencies: javac discovers
             // -processor classes on this task's class path, and requesting a processor that is not there is a hard
             // error that aborts ENTER (seen on timefold-solver, where lombok sits in a single module's test deps).
-            boolean lombokOnClassPath = lombok && !loaderOnly && sourceSet.dependencies().stream()
-                    .anyMatch(d -> d.externalLibrary() && d.name().startsWith("lombok-"));
+            boolean lombokOnClassPath = lombok && !loaderOnly && hasLombok(sourceSet);
             // ... and only for a source set whose sources use it. Every use of Lombok names it in the text (import
             // lombok.*, @lombok.Getter, lombok.val), so a source set without the word cannot need the processor --
             // while a jar merely on the class path (Spring Boot's dependency list brings lombok along) would still
             // run it, and a Lombok too old for this JDK then crashes javac and turns a project that never uses
             // Lombok into a LombokFallback parse error. A stray "lombok" in a comment only keeps today's behaviour.
             // The processor sees the handed units only, so those are what is read. TestLombokFallback.
-            if (lombokOnClassPath && !mentionsLombok(handedUnits)) {
+            if (lombokOnClassPath && !mentionsLombok(unitsToProcess)) {
                 LOGGER.debug("Source set {} has lombok on its class path, but its sources do not use it: no"
                              + " annotation processing", sourceSet.name());
                 lombokOnClassPath = false;
@@ -2701,6 +2708,11 @@ public class JavaInspectorImpl implements JavaInspector {
                      + " or run on an older JDK. Source sets: {}", fallbacks.size(), jars,
                 java.lang.Runtime.version().feature(), causes,
                 fallbacks.stream().map(LombokFallback::sourceSetName).toList());
+    }
+
+    // is there a Lombok jar on the class path of this source set?
+    private static boolean hasLombok(SourceSet sourceSet) {
+        return sourceSet.dependencies().stream().anyMatch(d -> d.externalLibrary() && d.name().startsWith("lombok-"));
     }
 
     // does any of these units contain the text "lombok"? Stops at the first that does.
