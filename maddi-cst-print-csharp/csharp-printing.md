@@ -16,6 +16,8 @@ analyses drive what makes the output idiomatic:
 - **The whole program** (`CSharpProgram`) decides what is open for extension, which functional interfaces are
   delegates, which getters and setters are properties (`CSharpProperties`), which type tokens are type arguments,
   and which classes and records are structs (`CSharpStructs`, below).
+  Its analyses are classes of their own, run in the order of `CSharpProgram.STAGES`; each stage sees the results of
+  the ones before it.
 
 All of these are wired in; without facts from an analysis, the output follows from the Java and the whole program
 alone. The printer does not make a class a `record`, or a property `init`-only, from its immutability: those are
@@ -42,8 +44,7 @@ declarations, assignments, arguments, returns and conditionals alike.
 
 Every name is a function of its declaration and of the whole program's facts (`CSharpProgram`), so a declaration and
 all its uses agree without a renaming pass.
-  Its analyses are classes of their own, run in the order of `CSharpProgram.STAGES`; each stage sees the results of
-  the ones before it.
+
 - C# has no member named as its type, a type parameter of its type, or a nested type of its type. A method named
   as its class is `Of` when static, `<Name>Value` otherwise: `Metadata.metadata(k, v)` is `Metadata.Of(k, v)`. A
   method named as a nested type, with a field of its Java name, is `<Name>Value` too (`ResultValue()` beside
