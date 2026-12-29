@@ -236,30 +236,25 @@ public final class CSharpProgram {
     }
 
     /** No knowledge of the other files: functional interfaces stay interfaces, classes and methods stay open. */
-    public static final CSharpProgram NONE = new Builder().build();
+    public static final CSharpProgram NONE = new Builder(new Policy(FunctionalInterfaces.ADAPTER,
+            Inheritance.OPEN, CSharpLibraries.DEFAULT, Accessors.DECLARED, CSharpFacts.NONE)).build();
 
+    private final Policy policy;
+    /** The policy's, with what the program's overrides add ({@link FamilyFacts}). */
+    private final CSharpFacts facts;
     private final Set<TypeInfo> delegates;
     private final Set<TypeInfo> extended;
     private final Set<TypeInfo> bounds;
     private final Map<TypeParameter, String> variance;
     private final Set<MethodInfo> overridden;
-    private final Inheritance inheritance;
     private final Map<String, String> namespaceSegments;
     private final Set<String> ambiguous;
     private final Set<TypeInfo> prefixedHoisted;
     private final Set<TypeInfo> companionNameTaken;
     private final Map<MethodInfo, Integer> typeTokens;
-    private final CSharpLibraries libraries;
     private final Map<FieldInfo, CSharpProperties.Property> properties;
     private final Map<MethodInfo, String> computedProperties;
     private final Map<MethodInfo, CSharpProperties.Property> accessors;
-    private final boolean declaredProperties;
-    private final CSharpFacts facts;
-    private final Bytes bytes;
-    private final InterfaceNames interfaceNames;
-    private final EnumConstants enumConstants;
-    private final ValueReferences valueReferences;
-    private final Origin origin;
     private final CSharpReadOnly.Analysis readOnly;
     private final Map<TypeInfo, List<MethodInfo>> referencedAs;
     private final Set<MethodInfo> erasedGenerics;
@@ -276,26 +271,19 @@ public final class CSharpProgram {
 
     /** The decisions as the analyses make them, one after the other; what none has made yet is the NONE program's. */
     private static final class Builder {
+        final Policy policy;
+        CSharpFacts facts;
         Set<TypeInfo> delegates = Set.of();
         Set<TypeInfo> extended = Set.of();
         Set<TypeInfo> bounds = Set.of();
         Map<TypeParameter, String> variance = Map.of();
         Set<MethodInfo> overridden = Set.of();
-        Inheritance inheritance = Inheritance.OPEN;
         Map<String, String> namespaceSegments = Map.of();
         Set<String> ambiguous = Set.of();
         Set<TypeInfo> prefixedHoisted = Set.of();
         Set<TypeInfo> companionNameTaken = Set.of();
         Map<MethodInfo, Integer> typeTokens = Map.of();
-        CSharpLibraries libraries = CSharpLibraries.DEFAULT;
         CSharpProperties.Analysis properties = CSharpProperties.Analysis.NONE;
-        boolean declaredProperties = true;
-        CSharpFacts facts = CSharpFacts.NONE;
-        Bytes bytes = Bytes.SIGNED;
-        InterfaceNames interfaceNames = InterfaceNames.PREFIXED;
-        EnumConstants enumConstants = EnumConstants.PASCAL;
-        ValueReferences valueReferences = ValueReferences.NULLABLE;
-        Origin origin = Origin.JAVA;
         CSharpReadOnly.Analysis readOnly = CSharpReadOnly.Analysis.NONE;
         Map<TypeInfo, List<MethodInfo>> referencedAs = Map.of();
         Set<MethodInfo> erasedGenerics = Set.of();
@@ -309,24 +297,28 @@ public final class CSharpProgram {
         CSharpCovariantInterfaces.Analysis covariant = CSharpCovariantInterfaces.Analysis.NONE;
         Map<List<ParameterizedType>, TypeInfo> linkedHashMaps = Map.of();
 
+        Builder(Policy policy) {
+            this.policy = policy;
+            facts = policy.facts();
+        }
+
         CSharpProgram build() {
             return new CSharpProgram(this);
         }
     }
 
     private CSharpProgram(Builder b) {
+        policy = b.policy;
         delegates = b.delegates;
         extended = b.extended;
         bounds = b.bounds;
         variance = b.variance;
         overridden = b.overridden;
-        inheritance = b.inheritance;
         namespaceSegments = b.namespaceSegments;
         ambiguous = b.ambiguous;
         prefixedHoisted = b.prefixedHoisted;
         companionNameTaken = b.companionNameTaken;
         typeTokens = b.typeTokens;
-        libraries = b.libraries;
         properties = b.properties.fields();
         computedProperties = b.properties.computed();
         Map<MethodInfo, CSharpProperties.Property> accessors = new HashMap<>();
@@ -335,13 +327,7 @@ public final class CSharpProgram {
             if (p.setter() != null) accessors.put(p.setter(), p);
         });
         this.accessors = Map.copyOf(accessors);
-        declaredProperties = b.declaredProperties;
         facts = b.facts;
-        bytes = b.bytes;
-        interfaceNames = b.interfaceNames;
-        enumConstants = b.enumConstants;
-        valueReferences = b.valueReferences;
-        origin = b.origin;
         readOnly = b.readOnly;
         referencedAs = b.referencedAs;
         erasedGenerics = b.erasedGenerics;
@@ -366,18 +352,9 @@ public final class CSharpProgram {
         // what the policy's mappings exclude is no program type, as the printing will have it (CSharpNames.translated).
         // A print of its own: the analyses ask the printers' names in the program as far as it is known (analyzeTranslated)
         return CSharpContext.scoped(NONE, () -> {
-            Builder builder = new Builder();
-            builder.inheritance = policy.inheritance();
-            builder.libraries = policy.libraries();
-            builder.facts = policy.facts();
-            builder.bytes = policy.bytes();
-            builder.interfaceNames = policy.interfaceNames();
-            builder.enumConstants = policy.enumConstants();
-            builder.valueReferences = policy.valueReferences();
-            builder.origin = policy.origin();
-            builder.declaredProperties = policy.accessors() != Accessors.METHODS;
             return analyzeTranslated(primaryTypes.stream().filter(t -> !policy.libraries().excludes(t)).toList(),
-                    primaryTypes.stream().filter(t -> policy.libraries().excludes(t)).toList(), policy, builder);
+                    primaryTypes.stream().filter(t -> policy.libraries().excludes(t)).toList(), policy,
+                    new Builder(policy));
         });
     }
 
@@ -499,27 +476,27 @@ public final class CSharpProgram {
 
     /** What a translated interface is called: {@link InterfaceNames}. */
     public InterfaceNames interfaceNames() {
-        return interfaceNames;
+        return policy.interfaceNames();
     }
 
     /** What a reference to a C# enum or a mapped struct is: {@link ValueReferences}. */
     public ValueReferences valueReferences() {
-        return valueReferences;
+        return policy.valueReferences();
     }
 
     /** What the program is, translated Java or C# source: {@link Origin}. */
     public Origin origin() {
-        return origin;
+        return policy.origin();
     }
 
     /** What a translated enum constant is called: {@link EnumConstants}. */
     public EnumConstants enumConstants() {
-        return enumConstants;
+        return policy.enumConstants();
     }
 
     /** What Java's {@code byte} is: {@link Bytes}. */
     public Bytes bytes() {
-        return bytes;
+        return policy.bytes();
     }
 
     /** The parameter is a read-only collection in C# ({@link CSharpReadOnly}). */
@@ -622,19 +599,19 @@ public final class CSharpProgram {
      * policy prints accessors as methods.
      */
     PropertyInfo declaredProperty(MethodInfo method) {
-        if (!declaredProperties) return null;
+        if (policy.accessors() == Accessors.METHODS) return null;
         TypeInfo owner = method.typeInfo();
         return owner.hasBeenInspected() ? owner.propertyOf(method) : null;
     }
 
     /** The properties {@code type} declares, which print as properties; none when the policy prints methods. */
     List<PropertyInfo> declaredProperties(TypeInfo type) {
-        return declaredProperties && type.hasBeenInspected() ? type.properties() : List.of();
+        return policy.accessors() != Accessors.METHODS && type.hasBeenInspected() ? type.properties() : List.of();
     }
 
     /** The declared property {@code field} is the backing field of: an auto-property, a field-like event; or null. */
     PropertyInfo declaredBacking(FieldInfo field) {
-        if (!declaredProperties) return null;
+        if (policy.accessors() == Accessors.METHODS) return null;
         TypeInfo owner = field.owner();
         if (!owner.hasBeenInspected()) return null;
         for (PropertyInfo p : owner.properties()) if (p.backingField() == field) return p;
@@ -643,7 +620,7 @@ public final class CSharpProgram {
 
     /** The library mappings of the translation. */
     public CSharpLibraries libraries() {
-        return libraries;
+        return policy.libraries();
     }
 
     /** The index of the method's type token parameter, which C# drops for the type argument; -1 when none. */
@@ -791,7 +768,7 @@ public final class CSharpProgram {
 
     /** A class that may have subclasses: one of the program extends it, or the policy keeps it open. */
     public boolean open(TypeInfo typeInfo) {
-        return switch (inheritance) {
+        return switch (policy.inheritance()) {
             case OPEN -> true;
             case OPEN_PUBLIC_API -> extended.contains(typeInfo) || typeInfo.isPubliclyAccessible();
             case CLOSED_WORLD -> extended.contains(typeInfo);
@@ -800,7 +777,7 @@ public final class CSharpProgram {
 
     /** A method that may be overridden: a method of the program overrides it, or the policy keeps it open. */
     public boolean overridable(MethodInfo method) {
-        return switch (inheritance) {
+        return switch (policy.inheritance()) {
             case OPEN -> true;
             case OPEN_PUBLIC_API -> overridden.contains(method) || method.typeInfo().isPubliclyAccessible()
                                     && method.access() != null && (method.access().isPublic() || method.access().isProtected());

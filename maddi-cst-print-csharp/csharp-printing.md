@@ -42,7 +42,8 @@ declarations, assignments, arguments, returns and conditionals alike.
 
 Every name is a function of its declaration and of the whole program's facts (`CSharpProgram`), so a declaration and
 all its uses agree without a renaming pass.
-
+  Its analyses are classes of their own, run in the order of `CSharpProgram.STAGES`; each stage sees the results of
+  the ones before it.
 - C# has no member named as its type, a type parameter of its type, or a nested type of its type. A method named
   as its class is `Of` when static, `<Name>Value` otherwise: `Metadata.metadata(k, v)` is `Metadata.Of(k, v)`. A
   method named as a nested type, with a field of its Java name, is `<Name>Value` too (`ResultValue()` beside
