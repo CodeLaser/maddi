@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.io.UncheckedIOException;
 import java.lang.module.ModuleDescriptor;
 import java.lang.module.ModuleFinder;
 import java.net.URI;
@@ -176,6 +177,10 @@ public class JavaInspectorImpl implements JavaInspector {
     private Set<URI> partialScanUnits;
     // with it: the files javac is handed only to enter their types, see filesWithTypesOfAnotherName
     private Set<URI> partialScanEnterOnly = Set.of();
+    // the lombok.config files, by directory, that the types of a source set were generated with (see lombokConfigs) ...
+    private final Map<SourceSet, Map<Path, String>> lombokConfigsAtScan = new HashMap<>();
+    // ... and those of the last reload: a partial scan adopts them, after the reload reported the files they concern
+    private final Map<SourceSet, Map<Path, String>> lombokConfigsAtReload = new HashMap<>();
     // the sets whose class output this parse has checked: a re-parse can scan a set twice, and reports a problem once
     private final Set<SourceSet> classOutputValidated = new HashSet<>();
     // source set NAME -> the directory we generated its class files into, for the sets where generation produced
@@ -186,6 +191,7 @@ public class JavaInspectorImpl implements JavaInspector {
 
     // the JDK modules for which a faithful parameter-name index is shipped in maddi-aapi-archive
     private static final List<String> PARAMETER_NAME_MODULES = List.of("java.base", "java.desktop", "java.net.http");
+    private static final String LOMBOK_CONFIG = "lombok.config";
     private static final String PARAMETER_NAME_RESOURCE_PREFIX =
             "/io/codelaser/maddi/aapi/archive/parameterNames/";
 
@@ -237,6 +243,8 @@ public class JavaInspectorImpl implements JavaInspector {
             }
         }
         openFileManagers.clear();
+        lombokConfigsAtScan.clear();
+        lombokConfigsAtReload.clear();
         try {
             sharedArchives.close();
         } catch (IOException e) {
@@ -1601,6 +1609,7 @@ public class JavaInspectorImpl implements JavaInspector {
         // this scan, and then we never set CLASS_OUTPUT and never call generate(), so javac cannot write class files
         // next to the sources it is reading.
         Path classOutput = sourcesByFqn.isEmpty() ? prepareGeneratedClassOutput(sourceSet) : null;
+        if (lombok && sourcesByFqn.isEmpty() && hasLombok(sourceSet)) recordLombokConfigs(sourceSet);
         MaddiDiagnosticCollector diagnostics = new MaddiDiagnosticCollector(ignoreErrors);
         JavacTask javacTask = createTask(sourceSet, ignoreModule, sourcesByFqn, diagnostics, lombok, classOutput,
                 false, false);
@@ -2718,6 +2727,57 @@ public class JavaInspectorImpl implements JavaInspector {
         return sourceSet.dependencies().stream().anyMatch(d -> d.externalLibrary() && d.name().startsWith("lombok-"));
     }
 
+    /*
+     The lombok.config files that can apply to a file of this source set, by directory: those below its source
+     directories, and those in the directories above them. A file that one of them imports is not followed.
+     */
+    private static Map<Path, String> lombokConfigs(InputConfiguration inputConfiguration, SourceSet sourceSet) {
+        Path workingDirectory = inputConfiguration == null ? null : inputConfiguration.workingDirectory();
+        Map<Path, String> configs = new HashMap<>();
+        for (Path dir : sourceSet.sourceDirectories()) {
+            Path root = (workingDirectory == null || dir.isAbsolute() ? dir : workingDirectory.resolve(dir))
+                    .toAbsolutePath().normalize();
+            if (!Files.isDirectory(root)) continue;
+            List<Path> files = new ArrayList<>();
+            for (Path above = root.getParent(); above != null; above = above.getParent()) {
+                files.add(above.resolve(LOMBOK_CONFIG));
+            }
+            try (Stream<Path> walk = Files.walk(root)) {
+                walk.filter(p -> p.endsWith(LOMBOK_CONFIG)).forEach(files::add);
+            } catch (IOException | UncheckedIOException e) {
+                LOGGER.warn("Cannot look for {} files in {}: {}", LOMBOK_CONFIG, root, e.toString());
+            }
+            for (Path file : files) {
+                if (!Files.isRegularFile(file)) continue;
+                try {
+                    configs.put(file.getParent(), new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1));
+                } catch (IOException e) {
+                    LOGGER.warn("Cannot read {}: {}", file, e.toString());
+                }
+            }
+        }
+        return configs;
+    }
+
+    private void recordLombokConfigs(SourceSet sourceSet) {
+        if (partialScanUnits == null) {
+            lombokConfigsAtScan.put(sourceSet, lombokConfigs(inputConfiguration, sourceSet));
+        } else {
+            Map<Path, String> atReload = lombokConfigsAtReload.get(sourceSet);
+            if (atReload != null) lombokConfigsAtScan.put(sourceSet, atReload);
+        }
+    }
+
+    /* the directories whose lombok.config was edited, added or removed since the set was scanned */
+    private Set<Path> lombokConfigsChanged(InputConfiguration inputConfiguration, SourceSet sourceSet) {
+        Map<Path, String> before = lombokConfigsAtScan.get(sourceSet);
+        if (before == null) return Set.of(); // Lombok did not run
+        Map<Path, String> now = lombokConfigs(inputConfiguration, sourceSet);
+        lombokConfigsAtReload.put(sourceSet, now);
+        return Stream.concat(before.keySet().stream(), now.keySet().stream())
+                .filter(dir -> !Objects.equals(before.get(dir), now.get(dir))).collect(Collectors.toSet());
+    }
+
     // does any of these units contain the text "lombok"? Stops at the first that does.
     private static boolean mentionsLombok(List<JavaFileObject> units) throws IOException {
         for (JavaFileObject unit : units) {
@@ -2994,6 +3054,7 @@ public class JavaInspectorImpl implements JavaInspector {
     - new files: add to sourceFiles with no types, and report them (ReloadResult.added); the next re-parse scans them.
     - removed files: drop from sourceFiles, and report their types (ReloadResult.removed); the next re-parse forgets
       them in the registries.
+    - files that use Lombok, below a lombok.config that changed: reported as changed files.
     - changed files: report their types, so the caller's Invalidated can return INVALID for them and compute the
       dependents that need rewiring (see RunRewireTests).
     Nothing is invalidated or re-parsed here: this only answers "what changed?".
@@ -3012,6 +3073,12 @@ public class JavaInspectorImpl implements JavaInspector {
         int changedSourceFiles = 0;
 
         List<SourceFile> current = listSourceFiles(inputConfiguration, sourcesByTestProtocolURIString, problems);
+        Map<SourceSet, Set<Path>> lombokConfigsChanged = new HashMap<>();
+        if (sourcesByTestProtocolURIString.isEmpty()) {
+            for (SourceSet sourceSet : inputConfiguration.sourceSets()) {
+                lombokConfigsChanged.put(sourceSet, lombokConfigsChanged(inputConfiguration, sourceSet));
+            }
+        }
         for (SourceFile sourceFile : current) {
             List<TypeInfo> types = this.sourceFiles.get(sourceFile);
             if (types == null) {
@@ -3029,7 +3096,11 @@ public class JavaInspectorImpl implements JavaInspector {
                     ? MD5FingerPrint.NO_FINGERPRINT : MD5FingerPrint.compute(sourceCode);
             // a missing 'current' fingerprint means the file was parsed without them; treat as changed rather than
             // silently keeping a type we cannot vouch for
-            if (currentFingerPrint == null || !currentFingerPrint.equals(newFingerPrint)) {
+            // the same file has other generated members when a lombok.config above it changed (TestReparseLombokConfig)
+            Set<Path> configsChanged = lombokConfigsChanged.getOrDefault(sourceFile.sourceSet(), Set.of());
+            if (currentFingerPrint == null || !currentFingerPrint.equals(newFingerPrint)
+                || !configsChanged.isEmpty() && sourceCode != null && sourceCode.contains("lombok")
+                   && configsChanged.stream().anyMatch(Path.of(sourceFile.uri()).toAbsolutePath().normalize()::startsWith)) {
                 changed.addAll(types); // CHANGE
                 ++changedSourceFiles;
             } // else: UNCHANGED

@@ -366,7 +366,8 @@ public interface JavaInspector {
     /**
      * What {@link #reloadSources} found.
      *
-     * @param sourceHasChanged the primary types whose file changed: for the caller to make INVALID
+     * @param sourceHasChanged the primary types whose file changed, or that use Lombok below a {@code lombok.config} that
+     *                         changed: for the caller to make INVALID
      * @param added            the source files that are new since the last parse. They hold no types yet; the next
      *                         re-parse scans them, whatever the {@link Invalidated} says about their source set, and
      *                         their types are in its result
