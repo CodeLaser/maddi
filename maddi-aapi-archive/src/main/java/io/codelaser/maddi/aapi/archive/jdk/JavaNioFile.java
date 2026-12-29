@@ -18,6 +18,7 @@
 package io.codelaser.maddi.aapi.archive.jdk;
 import io.codelaser.maddi.annotation.Modified;
 import io.codelaser.maddi.annotation.Immutable;
+import io.codelaser.maddi.annotation.Independent;
 import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.annotation.NotNull;
 import io.codelaser.maddi.annotation.Nullable;
@@ -473,6 +474,7 @@ public class JavaNioFile {
         @NotModified Set<String> supportedFileAttributeViews() { return null; }
         @NotModified PathMatcher getPathMatcher(@NotNull String syntaxAndPattern) { return null; }
         @NotModified UserPrincipalLookupService getUserPrincipalLookupService() { return null; }
+        @Independent(absent = true) @NotModified java.nio.file.spi.FileSystemProvider provider() { return null; }
         @NotModified String getSeparator() { return null; }
         @NotModified boolean isOpen() { return false; }
         @NotModified boolean isReadOnly() { return false; }

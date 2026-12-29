@@ -34,5 +34,18 @@ public class JavaNioChannels {
     class FileChannel$ {
         @NotModified long position() { return 0L; }
         @NotModified long size() { return 0L; }
+
+        // what they are given is read (#306), except the arena, with which the mapping is registered
+        static java.nio.channels.FileChannel open(java.nio.file.Path path, @NotModified java.nio.file.OpenOption... options) { return null; }
+        static java.nio.channels.FileChannel open(
+            java.nio.file.Path path,
+            @NotModified java.util.Set<? extends java.nio.file.OpenOption> options,
+            @NotModified java.nio.file.attribute.FileAttribute<?>... attrs) { return null; }
+        java.nio.MappedByteBuffer map(@NotModified java.nio.channels.FileChannel.MapMode mode, long position, long size) { return null; }
+        java.lang.foreign.MemorySegment map(
+            @NotModified java.nio.channels.FileChannel.MapMode mode,
+            long offset,
+            long size,
+            java.lang.foreign.Arena arena) { return null; }
     }
 }

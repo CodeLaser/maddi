@@ -62,6 +62,10 @@ public class JavaUtilJar {
         @NotModified java.util.jar.Attributes getMainAttributes() { return null; }
         @NotModified java.util.Map<String, java.util.jar.Attributes> getEntries() { return null; }
         @NotModified @Nullable java.util.jar.Attributes getAttributes(@NotNull String name) { return null; }
+        // No hint for Manifest(Manifest) and clone() (#306): they only read, but the Attributes of the entries are shared
+        // with the copy. With @NotModified and @Independent(absent = true), 'Manifest c = new Manifest(m);
+        // c.getAttributes("a").clear()' left m unmodified; the default, modifying, is on the safe side.
+        @NotModified void write(@Modified java.io.OutputStream out) { }
     }
 
     //public class JarInputStream extends ZipInputStream

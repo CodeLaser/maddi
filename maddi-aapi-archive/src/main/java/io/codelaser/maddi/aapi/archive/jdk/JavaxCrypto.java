@@ -17,6 +17,7 @@
 
 package io.codelaser.maddi.aapi.archive.jdk;
 
+import io.codelaser.maddi.annotation.Independent;
 import io.codelaser.maddi.annotation.NotModified;
 
 public class JavaxCrypto {
@@ -28,5 +29,15 @@ public class JavaxCrypto {
         @NotModified String getAlgorithm() { return null; }
         @NotModified int getMacLength() { return 0; }
         @NotModified public Object clone() { return null; }
+        @Independent(absent = true) @NotModified java.security.Provider getProvider() { return null; }
+
+        // they change the Mac, and read their argument (#306); update(ByteBuffer) moves the buffer's position, and
+        // doFinal(byte[], int) writes its result into the array
+        static javax.crypto.Mac getInstance(String algorithm, @NotModified java.security.Provider provider) { return null; }
+        void init(@NotModified java.security.Key key) { }
+        void init(@NotModified java.security.Key key, @NotModified java.security.spec.AlgorithmParameterSpec params) { }
+        void update(@NotModified byte[] input) { }
+        void update(@NotModified byte[] input, int offset, int len) { }
+        byte[] doFinal(@NotModified byte[] input) { return null; }
     }
 }
