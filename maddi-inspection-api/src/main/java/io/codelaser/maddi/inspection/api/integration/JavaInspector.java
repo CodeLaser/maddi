@@ -208,6 +208,10 @@ public interface JavaInspector {
     from high to low in the dependency tree of types: unchanged, invalid/removed, rewire
 
     REWIRE = the type isn't changed at all, but it accesses invalidated (and hence re-parsed, new) type info objects.
+
+    UNCHANGED does not promise the same object. A type that shares a file or a source set with one that is parsed or
+    rewired may be replaced with it, and then its users are rewired as well, whatever the caller said of them;
+    lastRewireInfoMap() leads from the old objects to the new.
      */
     enum InvalidationState {
         UNCHANGED, INVALID, REWIRE, REMOVED

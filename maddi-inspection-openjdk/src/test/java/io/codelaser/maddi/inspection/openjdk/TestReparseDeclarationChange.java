@@ -338,9 +338,46 @@ public class TestReparseDeclarationChange {
         assertAsCold(inspector, summary.parseResult(), set);
     }
 
+    /*
+     CodeLaser/maddi#296: the re-parse makes a new object of a type that the caller left UNCHANGED, because of what it
+     shares a file or a source set with. The caller cannot know, so its users come in as UNCHANGED too; they must follow.
+     */
     private static final String SECOND = "class Second {\n    int two() { return 2; }\n}\n";
     private static final String K = "package a;\npublic class K {\n    int k(Second s) { return s.two(); }\n}\n";
+    // uses K, and through it Second, which it does not name
+    private static final String USES_K = "package a;\npublic class UsesK {\n    int u(K k) { return k.k(null); }\n}\n";
     private static final String UNRELATED = "package a;\npublic class Unrelated {\n}\n";
+
+    @DisplayName("a dependent's file is parsed again, with a second type in it: the users of that type are rewired")
+    @Test
+    public void usersOfATypeInTheSameFile() throws IOException {
+        SourceSet set = sources(Map.of("a/Printer", PRINTER, "a/PrinterTest", PRINTER_TEST + SECOND, "a/K", K,
+                "a/UsesK", USES_K, "a/Unrelated", UNRELATED));
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        write("a/Printer", PRINTER_WITH_STRING);
+        Summary summary = reparse(inspector, Map.of("a.Printer", INVALID, "a.PrinterTest", REWIRE), true);
+        ParseResult after = summary.parseResult();
+        assertRewired(inspector, before, after, "a.K", "a.UsesK");
+        assertSame(before.findType("a.Unrelated"), after.findType("a.Unrelated"));
+        assertEquals(Set.of("a.PrinterTest", "a.Second"), names(summary.dependentsParsedAgain()));
+        assertAsCold(inspector, after, set);
+    }
+
+    @DisplayName("the edited file has a second type; its declaration changes too: its user is parsed again")
+    @Test
+    public void userOfAChangedTypeInTheSameFile() throws IOException {
+        SourceSet set = sources(Map.of("a/PrinterTest", "package a;\npublic class PrinterTest {\n}\n" + SECOND,
+                "a/K", K, "a/UsesK", USES_K));
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        write("a/PrinterTest", "package a;\npublic class PrinterTest {\n    int i;\n}\n" + SECOND.replace("int two()", "short two()"));
+        Summary summary = reparse(inspector, Map.of("a.PrinterTest", INVALID), true);
+        ParseResult after = summary.parseResult();
+        assertEquals(Set.of("a.K"), names(summary.dependentsParsedAgain()));
+        assertRewired(inspector, before, after, "a.UsesK");
+        assertAsCold(inspector, after, set);
+    }
 
     @DisplayName("a changed file uses a type from a file of another name, which javac does not find by itself")
     @Test
@@ -357,7 +394,65 @@ public class TestReparseDeclarationChange {
         assertAsCold(inspector, after, set);
     }
 
+    @DisplayName("the new object is scanned against its user's old one, in both directions")
+    @Test
+    public void mutualReferenceWithAnUnchangedType() throws IOException {
+        SourceSet set = sources(Map.of("a/PrinterTest", "package a;\npublic class PrinterTest {\n    K k;\n}\n" + SECOND,
+                "a/K", K));
+        JavaInspector inspector = inspector(set);
+        parse(inspector);
+        write("a/PrinterTest", "package a;\npublic class PrinterTest {\n    K k = new K();\n}\n" + SECOND);
+        ParseResult after = reparse(inspector, Map.of("a.PrinterTest", INVALID), true).parseResult();
+        assertAsCold(inspector, after, set);
+    }
+
+    @DisplayName("a set with a module descriptor is parsed as a whole: the users of its other types are rewired")
+    @Test
+    public void usersOfATypeInTheSameSourceSet() throws IOException {
+        SourceSet main = standIn("main", List.of(), Map.of("a/Printer", PRINTER,
+                "a/Free", "package a;\npublic class Free {\n    public int free() { return 1; }\n}\n",
+                "module-info", "module m {\n    exports a;\n}\n"));
+        SourceSet test = standIn("test", List.of(main), Map.of(
+                "b/U", "package b;\npublic class U {\n    int u(a.Free free) { return free.free(); }\n}\n",
+                "b/V", "package b;\npublic class V {\n    int v(U u) { return u.u(null); }\n}\n",
+                "b/W", "package b;\npublic class W {\n}\n"));
+        JavaInspector inspector = inspector(main, test);
+        ParseResult before = parse(inspector);
+        write("main", "a/Printer", PRINTER.replace("return 1;", "return 3;"));
+        ParseResult after = reparse(inspector, Map.of("a.Printer", INVALID), true).parseResult();
+        assertNotSame(before.findType("a.Free"), after.findType("a.Free"), "the whole set is parsed");
+        assertRewired(inspector, before, after, "b.U", "b.V");
+        assertSame(before.findType("b.W"), after.findType("b.W"));
+        assertAsCold(inspector, after, main, test);
+    }
+
+    @DisplayName("a set with one type to rewire is copied as a whole: the users of its other types are rewired")
+    @Test
+    public void usersOfATypeInARewiredSourceSet() throws IOException {
+        SourceSet main = standIn("main", List.of(), Map.of("a/Printer", PRINTER));
+        SourceSet middle = standIn("middle", List.of(main), Map.of(
+                "b/B", "package b;\npublic class B {\n    int b(a.Printer p) { return p.print(null); }\n}\n",
+                "b/Free", "package b;\npublic class Free {\n    public int free() { return 1; }\n}\n"));
+        SourceSet last = standIn("last", List.of(middle, main), Map.of(
+                "c/U", "package c;\npublic class U {\n    int u(b.Free free) { return free.free(); }\n}\n"));
+        JavaInspector inspector = inspector(main, middle, last);
+        ParseResult before = parse(inspector);
+        write("main", "a/Printer", PRINTER.replace("return 1;", "return 3;"));
+        ParseResult after = reparse(inspector, Map.of("a.Printer", INVALID, "b.B", REWIRE), true).parseResult();
+        assertRewired(inspector, before, after, "c.U");
+        assertAsCold(inspector, after, main, middle, last);
+    }
+
     // ---- helpers
+
+    // new objects, not parsed again, and the rewire's map leads to them
+    private static void assertRewired(JavaInspector inspector, ParseResult before, ParseResult after, String... fqns) {
+        for (String fqn : fqns) {
+            assertNotSame(before.findType(fqn), after.findType(fqn), fqn);
+            assertFalse(parsedAgain(before, after, fqn), fqn);
+            assertSame(after.findType(fqn), inspector.lastRewireInfoMap().typeInfo(before.findType(fqn)), fqn);
+        }
+    }
 
     private static Set<String> names(Set<TypeInfo> types) {
         Set<String> names = new TreeSet<>();

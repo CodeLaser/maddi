@@ -827,6 +827,10 @@ public class JavaInspectorImpl implements JavaInspector {
      * replaces it. The test is per set, not per reference, because a type's references do not name every type it
      * reaches (an owner reached through a call chain is implicit), and a copy too many costs only time.
      * <p>
+     * <b>The users of a type that is replaced unasked are rewired too</b> ({@link UsersOfReplaced}). A scan gives every
+     * type of the file, or of the whole set, a new object, and a set with one type to rewire is copied as a whole. The
+     * caller cannot know that, so the users of the UNCHANGED types among them come in as UNCHANGED themselves.
+     * <p>
      * <b>Every set's class output is checked, kept and rewired ones too</b> ({@link #validateClassOutput}): each
      * re-parse returns a new {@link Summary}, and a consumer replaces its diagnostics with that summary's. Checking
      * only the re-scanned sets made a kept set's class-output problem vanish after an unrelated write, reading as
@@ -910,9 +914,12 @@ public class JavaInspectorImpl implements JavaInspector {
         // invalidated, nothing rewired) exposes no map.
         if (toRewire.isEmpty() && rescanned.isEmpty() && partiallyRescanned.isEmpty()) return;
 
+        UsersOfReplaced usersOfReplaced = new UsersOfReplaced(typesBySourceSet, invalidated, toRewire, holdingRewire);
+        usersOfReplaced.rewire(Stream.concat(toRewire.stream(), replaced.values().stream().flatMap(List::stream))
+                .toList());
         if (!invalidated.rewireAcrossDeclarationChanges()) {
             parseAffectedDependentsAgain(summary, sourcesByFqn, parseOptions, linearization, replaced, toRewire,
-                    rescanned, partiallyRescanned);
+                    rescanned, partiallyRescanned, usersOfReplaced);
         }
         // the types the re-scans just produced: seeded, or rewired with the REWIRE types (see the javadoc above).
         // Without them the rewired copies would keep pointing at the objects they replaced (see InfoMap).
@@ -974,7 +981,8 @@ public class JavaInspectorImpl implements JavaInspector {
                                               Map<SourceSet, List<TypeInfo>> replaced,
                                               Set<TypeInfo> toRewire,
                                               Set<SourceSet> rescanned,
-                                              Map<SourceSet, Set<URI>> partiallyRescanned) {
+                                              Map<SourceSet, Set<URI>> partiallyRescanned,
+                                              UsersOfReplaced usersOfReplaced) {
         Map<SourceSet, List<TypeInfo>> replacedNow = replaced;
         Map<SourceSet, List<TypeInfo>> current = typesBySourceSet();
         // the files of the last round, which were scanned together, and those of the rounds before it
@@ -1056,10 +1064,80 @@ public class JavaInspectorImpl implements JavaInspector {
             });
             earlierRounds.values().removeIf(Set::isEmpty);
             toRewire.removeAll(parsedAgain);
+            maxRounds += 2 * usersOfReplaced.rewire(parsedAgain);
             LOGGER.info("Re-parse: the declarations of {} changed; parsed {} type(s) again, {} left to rewire",
                     changed, parsedAgain.size(), toRewire.size());
             parsedAgain.removeAll(firstRound);
             if (!parsedAgain.isEmpty()) summary.addDependentsParsedAgain(changed, parsedAgain);
+        }
+    }
+
+    /*
+     The kept types that must be rewired although the caller left them UNCHANGED, because a type they use, UNCHANGED
+     too, is replaced by a new object all the same (CodeLaser/maddi#296): it shares a file, or a source set, with one
+     that is parsed or rewired. The caller has seen to the users of the other types.
+     Who uses what is computed from the types themselves, once, and only when there is such a type.
+     */
+    private static class UsersOfReplaced {
+        private final Map<SourceSet, List<TypeInfo>> before;
+        private final Invalidated invalidated;
+        private final Set<TypeInfo> toRewire;
+        private final Set<SourceSet> holdingRewire;
+        // every type replaced or to be replaced: no longer one of the kept types
+        private final Set<TypeInfo> replaced = new HashSet<>();
+        private Map<String, List<TypeInfo>> usersByName;
+        private final List<TypeInfo> unknownDependencies = new ArrayList<>(); // they may use any type
+
+        UsersOfReplaced(Map<SourceSet, List<TypeInfo>> before, Invalidated invalidated, Set<TypeInfo> toRewire,
+                        Set<SourceSet> holdingRewire) {
+            this.before = before;
+            this.invalidated = invalidated;
+            this.toRewire = toRewire;
+            this.holdingRewire = holdingRewire;
+        }
+
+        /**
+         * Adds the users of the UNCHANGED types among these, and their users in turn, to the types to rewire.
+         *
+         * @param replacedNow all types replaced since the previous call, the objects of the generation before
+         * @return how many it added
+         */
+        int rewire(Collection<TypeInfo> replacedNow) {
+            Deque<TypeInfo> todo = new ArrayDeque<>();
+            for (TypeInfo typeInfo : replacedNow) {
+                if (replaced.add(typeInfo) && invalidated.apply(typeInfo) == UNCHANGED) todo.add(typeInfo);
+            }
+            Set<TypeInfo> users = new LinkedHashSet<>();
+            while (!todo.isEmpty()) {
+                for (TypeInfo user : usersOf(todo.remove())) {
+                    // one that the caller named is replaced as well, and its users are in the caller's hands
+                    if (invalidated.apply(user) == UNCHANGED && replaced.add(user)) {
+                        users.add(user);
+                        todo.add(user);
+                    }
+                }
+            }
+            if (!users.isEmpty()) {
+                LOGGER.debug("Re-parse: rewiring {} unchanged type(s) too, they use a type that was replaced",
+                        users.size());
+            }
+            toRewire.addAll(users);
+            users.forEach(user -> holdingRewire.add(user.compilationUnit().sourceSet()));
+            return users.size();
+        }
+
+        private List<TypeInfo> usersOf(TypeInfo typeInfo) {
+            if (usersByName == null) {
+                usersByName = new HashMap<>();
+                before.values().stream().flatMap(List::stream).filter(t -> !replaced.contains(t)).forEach(user -> {
+                    Set<String> dependencies = declarationDependencies(user);
+                    if (dependencies == null) unknownDependencies.add(user);
+                    else dependencies.forEach(name -> usersByName.computeIfAbsent(name, _ -> new ArrayList<>()).add(user));
+                });
+            }
+            List<TypeInfo> users = usersByName.getOrDefault(typeInfo.fullyQualifiedName(), List.of());
+            return unknownDependencies.isEmpty() ? users
+                    : Stream.concat(users.stream(), unknownDependencies.stream()).toList();
         }
     }
 
@@ -1141,13 +1219,18 @@ public class JavaInspectorImpl implements JavaInspector {
     }
 
     private static boolean dependsOnAny(TypeInfo typeInfo, Set<String> moved) {
+        Set<String> dependencies = declarationDependencies(typeInfo);
+        // a walk that cannot finish cannot clear the type: re-parse it
+        return dependencies == null || moved.stream().anyMatch(dependencies::contains);
+    }
+
+    /* null when they cannot be computed */
+    private static Set<String> declarationDependencies(TypeInfo typeInfo) {
         try {
-            Set<String> dependencies = DeclarationDependencies.of(typeInfo);
-            return moved.stream().anyMatch(dependencies::contains);
+            return DeclarationDependencies.of(typeInfo);
         } catch (RuntimeException e) {
-            // a walk that cannot finish cannot clear the type: re-parse it
             LOGGER.warn("Re-parse: cannot compute the declaration dependencies of {}: {}", typeInfo, e.toString());
-            return true;
+            return null;
         }
     }
 
