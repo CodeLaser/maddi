@@ -174,7 +174,7 @@ final class CSharpErasures {
         CSharpForwarding member = new CSharpForwarding(CSharpNames.method(m));
         for (ParameterInfo p : m.parameters()) {
             String pn = CSharpNames.name(p.name());
-            String type = CSharpTypeName.declared(p.parameterizedType(), false, program.facts().nullable(p), q).toString();
+            CSharpType type = CSharpTypeName.declared(p.parameterizedType(), false, program.facts().nullable(p), q);
             member.parameter(erase(type, erased), pn, exactly(p.parameterizedType(), erased)
                     ? "(" + CSharpNames.typeParameter(p.parameterizedType().typeParameter()) + ") " + pn + (facts ? "!" : "")
                     : pn);
@@ -183,17 +183,21 @@ final class CSharpErasures {
         String signature = member.signature();
         if (m.isVoid()) return "public void " + signature + " => " + call + ";";
         ParameterizedType result = m.returnType();
-        String type = erase(CSharpTypeName.declared(result, false, program.facts().nullable(m), q).toString(), erased);
+        CSharpType type = erase(CSharpTypeName.declared(result, false, program.facts().nullable(m), q), erased);
         if (exactly(result, erased)) {
-            return "public " + type + " " + signature + " => " + call + (facts && !type.endsWith("?") ? "!" : "") + ";";
+            return "public " + type + " " + signature + " => " + call + (facts && !type.nullable() ? "!" : "") + ";";
         }
         if (CstQueries.mentionsAny(result, erased)) {
-            return "public " + type + " " + signature + " " + CSharpWildcardInterfaces.delegateBridge(m, call, erased, q, type.endsWith("?"));
+            return "public " + type + " " + signature + " " + CSharpWildcardInterfaces.delegateBridge(m, call, erased, q, type.nullable());
         }
         return "public " + type + " " + signature + " => " + call + ";";
     }
 
     /** A printed type with each erased type parameter {@code object}. */
+    private static CSharpType erase(CSharpType type, List<TypeParameter> erased) {
+        return new CSharpType(erase(type.name(), erased), type.nullable());
+    }
+
     private static String erase(String printed, List<TypeParameter> erased) {
         for (TypeParameter tp : erased) {
             printed = printed.replaceAll("\\b" + Pattern.quote(CSharpNames.typeParameter(tp)) + "\\b",

@@ -55,6 +55,10 @@ final class CSharpForwarding {
         return this;
     }
 
+    CSharpForwarding parameter(CSharpType type, String name, String argument) {
+        return parameter(type.toString(), name, argument);
+    }
+
     /** {@code Best<T>(object x, int i)} */
     String signature() {
         return name + typeParameters + "(" + String.join(", ", parameters) + ")";
@@ -73,11 +77,6 @@ final class CSharpForwarding {
     /** The same for two members that C# takes for one: the name and the parameters' types. */
     String key() {
         return name + "/" + String.join(",", types);
-    }
-
-    /** {@code type?} when {@code nullable}, and {@code type} has no {@code ?} yet. */
-    static String nullable(String type, boolean nullable) {
-        return nullable && !type.endsWith("?") ? type + "?" : type;
     }
 
     /** One line of C#. */
