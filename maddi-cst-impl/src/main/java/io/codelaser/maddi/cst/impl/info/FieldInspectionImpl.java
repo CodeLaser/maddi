@@ -119,7 +119,7 @@ public class FieldInspectionImpl extends InspectionImpl implements FieldInspecti
          */
         @Override
         public Builder computeAccess() {
-            if (fieldInfo.owner().isInterface() && !isSynthetic()) {
+            if ((fieldInfo.owner().isInterface() || fieldInfo.owner().isAnnotation()) && !isSynthetic()) {
                 setAccess(AccessEnum.PUBLIC);
                 return this;
             }
@@ -143,6 +143,12 @@ public class FieldInspectionImpl extends InspectionImpl implements FieldInspecti
         @Override
         public Builder addFieldModifier(FieldModifier fieldModifier) {
             fieldModifiers.add(fieldModifier);
+            return this;
+        }
+
+        @Override
+        public Builder clearFieldModifiers() {
+            fieldModifiers.clear();
             return this;
         }
 

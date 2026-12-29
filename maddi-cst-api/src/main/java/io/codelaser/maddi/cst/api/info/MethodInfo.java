@@ -513,6 +513,13 @@ public interface MethodInfo extends Info {
         Builder addMethodModifier(MethodModifier methodModifier);
 
         /**
+         * Removes all modifiers: for a scanner that reaches the declaration of a method it built from a compiler
+         * symbol, whose flags include the implicit modifiers.
+         */
+        @Fluent
+        Builder clearMethodModifiers();
+
+        /**
          * Adds a parameter with the given name and type and immediately commits it,
          * without returning the parameter's builder.
          */
