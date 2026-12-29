@@ -4251,7 +4251,8 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
                     }
                 }
                 """);
-        contains(cs, "Only(JavaDelegates.Cast<string, int, string, object>(f))");
+        contains(cs, "Only<string>(\n        JavaDelegates.Cast<string, int, string, object>(f))");
+        contains(cs, "Show(x0_ => f(x0_), \"abc\")");
         contains(cs, "JavaDelegates.Cast<string, int, string, object>(Length())");
         contains(cs, "JavaDelegates.Cast<string, B, string, object>(g)");
         // a reference type is C#'s variance's, and where the types are the same nothing is needed

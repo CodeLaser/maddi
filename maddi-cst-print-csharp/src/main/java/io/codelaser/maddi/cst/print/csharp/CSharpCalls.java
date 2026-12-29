@@ -773,7 +773,7 @@ final class CSharpCalls {
                     list.add(SymbolEnum.DOT).add(text("AsReadOnlyList()")));
         }
         Supplier<OutputBuilder> widened = method == null || target == null ? null
-                : CSharpConversions.widenedForInference(value, target, method.typeParameters(), q);
+                : CSharpConversions.widenedForInference(value, target, method, i, q);
         if (widened != null) return CSharpNullability.intoParameter(value, method, i, widened.get());
         boolean captured = method != null && i < method.parameters().size() && CSharpWildcards.capturedParameter(method, i);
         if (method != null && i < method.parameters().size()) {

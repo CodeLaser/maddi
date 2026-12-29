@@ -517,18 +517,27 @@ final class CSharpConversions {
     /**
      * A {@code Function<String, Integer>} into a generic method's {@code Function<A, ?>}: C#'s {@code Func<string, int>}
      * is no {@code Func<string, object>}, and from a lambda around it C# infers no {@code A} (CS0411). The cast names
-     * the types, {@code JavaDelegates.Cast<string, int, string, object>(f)}, with {@code generic}, the method's type
-     * parameters, as the value has them. Null where C# takes the value as it is, or it does not name them all.
+     * the types, {@code JavaDelegates.Cast<string, int, string, object>(f)}, the method's type parameters as the value
+     * has them. The lambda where the other parameters of {@code method} mention them too, {@code Show(x0_ => f(x0_), a)}.
+     * Null where C# takes the value, the {@code index}-th argument, as it is, or it does not name them all.
      */
-    static Supplier<OutputBuilder> widenedForInference(Expression value, ParameterizedType target,
-                                                       List<TypeParameter> generic, Qualification q) {
+    static Supplier<OutputBuilder> widenedForInference(Expression value, ParameterizedType target, MethodInfo method,
+                                                       int index, Qualification q) {
+        List<TypeParameter> generic = method.typeParameters();
         if (generic.isEmpty() || target.arrays() != 0 || !CstQueries.mentionsAny(target, generic)) return null;
         Expression inner = unwrap(value);
         Map<TypeParameter, ParameterizedType> inferred = new HashMap<>();
         CSharpTypeArguments.match(target, typeInCSharp(inner), generic, inferred);
         ParameterizedType asValue = CstSupertypes.substitute(target, inferred);
         if (inferred.isEmpty() || CstQueries.mentionsAny(asValue, generic)) return null;
-        return CSharpContext.asking(() -> delegateCast(value, inner, asValue, q));
+        boolean inferable = generic.stream().filter(tp -> CstQueries.mentions(target, tp)).allMatch(tp ->
+                method.parameters().stream().anyMatch(p -> p.index() != index
+                                                           && CstQueries.mentions(p.parameterizedType(), tp)));
+        return CSharpContext.asking(() -> {
+            Supplier<OutputBuilder> cast = delegateCast(value, inner, asValue, q);
+            Supplier<OutputBuilder> lambda = cast != null && inferable ? widenedDelegate(inner, asValue, q) : null;
+            return lambda != null ? lambda : cast;
+        });
     }
 
     /**
