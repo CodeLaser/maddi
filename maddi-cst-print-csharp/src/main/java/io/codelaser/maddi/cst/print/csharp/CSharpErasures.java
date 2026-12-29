@@ -162,7 +162,7 @@ final class CSharpErasures {
         StringBuilder header = new StringBuilder(access == null ? "" : access + " ").append("sealed class ")
                 .append(className(t)).append(CSharpNames.typeParameters(t.typeParameters())).append(" : ").append(adapter)
                 .append(", IErasureAdapter");
-        for (String constraint : CSharpTypeName.constraints(t.typeParameters(), q)) header.append(' ').append(constraint);
+        header.append(CSharpTypeName.constraintClauses(t.typeParameters(), q));
         return new OutputBuilderImpl().add(text(header.toString())).add(SpaceEnum.ONE)
                 .add(CSharpStatementPrinter.braces(body.stream().map(CSharpErasures::text).toList()));
     }
@@ -171,19 +171,16 @@ final class CSharpErasures {
     private static String forwarding(MethodInfo m, List<TypeParameter> erased, Qualification q) {
         CSharpProgram program = CSharpContext.program();
         boolean facts = program.facts().nullabilityAnalysed();
-        List<String> parameters = new ArrayList<>();
-        List<String> arguments = new ArrayList<>();
+        CSharpForwarding member = new CSharpForwarding(CSharpNames.method(m));
         for (ParameterInfo p : m.parameters()) {
             String pn = CSharpNames.name(p.name());
             String type = CSharpTypeName.declared(p.parameterizedType(), false, program.facts().nullable(p), q);
-            parameters.add(erase(type, erased) + " " + pn);
-            arguments.add(exactly(p.parameterizedType(), erased)
+            member.parameter(erase(type, erased), pn, exactly(p.parameterizedType(), erased)
                     ? "(" + CSharpNames.typeParameter(p.parameterizedType().typeParameter()) + ") " + pn + (facts ? "!" : "")
                     : pn);
         }
-        String name = CSharpNames.method(m);
-        String call = FIELD + "." + name + "(" + String.join(", ", arguments) + ")";
-        String signature = name + "(" + String.join(", ", parameters) + ")";
+        String call = FIELD + "." + member.call();
+        String signature = member.signature();
         if (m.isVoid()) return "public void " + signature + " => " + call + ";";
         ParameterizedType result = m.returnType();
         String type = erase(CSharpTypeName.declared(result, false, program.facts().nullable(m), q), erased);

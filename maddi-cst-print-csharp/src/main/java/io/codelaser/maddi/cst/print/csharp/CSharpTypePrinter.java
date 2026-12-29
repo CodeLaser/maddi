@@ -888,7 +888,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         StringBuilder sb = new StringBuilder(access == null ? "" : access + " ").append("delegate ")
                 .append(CSharpTypeName.of(sam.returnType(), q)).append(' ').append(CSharpNames.type(typeInfo))
                 .append(typeParameters).append('(').append(parameters).append(')');
-        for (String constraint : CSharpTypeName.constraints(typeInfo.typeParameters(), q)) sb.append(' ').append(constraint);
+        sb.append(CSharpTypeName.constraintClauses(typeInfo.typeParameters(), q));
         return new OutputBuilderImpl().add(new TextImpl(sb.toString())).add(SymbolEnum.SEMICOLON);
     }
 
@@ -930,7 +930,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
         StringBuilder header = new StringBuilder(access == null ? "" : access + " ").append("sealed class ")
                 .append(CSharpNames.lambdaAdapterName(typeInfo)).append(CSharpNames.typeParameters(typeInfo.typeParameters()))
                 .append('(').append(delegate).append(' ').append(f).append(") : ").append(self);
-        for (String constraint : CSharpTypeName.constraints(typeInfo.typeParameters(), q)) header.append(' ').append(constraint);
+        header.append(CSharpTypeName.constraintClauses(typeInfo.typeParameters(), q));
         return new OutputBuilderImpl().add(new TextImpl(header + " { public " + result + " " + signature.member() + " => "
                 + f + "(" + String.join(", ", forwarded) + "); }"));
     }
@@ -1138,18 +1138,15 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             // bridge implements it with the same one (CS8603, CS8766); not a type parameter's, as the lambda adapter
             String returnType = m.returnType().isTypeParameter() ? plain
                     : CSharpTypeName.withNullable(declared, plain, CSharpContext.program().facts().nullable(m));
-            List<String> names = own.parameters().stream().map(p -> CSharpNames.name(p.name())).toList();
-            StringBuilder sb = new StringBuilder(returnType).append(' ').append(CSharpTypeName.of(implemented, q))
-                    .append('.').append(CSharpNames.method(m)).append('(');
-            for (int k = 0; k < names.size(); k++) {
-                if (k > 0) sb.append(", ");
-                sb.append(CSharpTypeName.of(CstSupertypes.substituteDroppingWildcards(m.parameters().get(k).parameterizedType(), map), q))
-                        .append(' ').append(names.get(k));
+            CSharpForwarding member = new CSharpForwarding(CSharpNames.method(m));
+            for (int k = 0; k < own.parameters().size(); k++) {
+                String name = CSharpNames.name(own.parameters().get(k).name());
+                member.parameter(CSharpTypeName.of(CstSupertypes.substituteDroppingWildcards(
+                        m.parameters().get(k).parameterizedType(), map), q), name, name);
             }
-            String group = delegateMember(CstSupertypes.substituteDroppingWildcards(m.returnType(), map), own.returnType());
-            sb.append(") => ").append(CSharpNames.method(own)).append('(').append(String.join(", ", names))
-                    .append(')').append(group == null ? "" : "." + group).append(';');
-            out.add(new OutputBuilderImpl().add(new TextImpl(sb.toString())));
+            String group = delegateMember(declared, own.returnType());
+            out.add(CSharpForwarding.line(returnType + " " + CSharpTypeName.of(implemented, q) + "." + member.signature()
+                    + " => " + member.call(CSharpNames.method(own)) + (group == null ? "" : "." + group) + ";"));
         }
         for (ParameterizedType sup : iface.interfacesImplemented()) {
             covariantImplementations(sup, map, seen, out, q);
@@ -1216,20 +1213,19 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
             if (CSharpNames.translated(m.typeInfo())) {
                 returnType = CSharpValueNulls.declared(CSharpValueNulls.nullable(m), returned, returnType);
             }
-            StringBuilder sb = new StringBuilder("public abstract ").append(returnType).append(' ')
-                    .append(name).append('(');
-            StringBuilder signature = new StringBuilder(name);
+            CSharpForwarding member = new CSharpForwarding(name);
             for (int k = 0; k < m.parameters().size(); k++) {
-                if (k > 0) sb.append(", ");
                 ParameterizedType parameterType = CstSupertypes.substituteDroppingWildcards(
                         m.parameters().get(k).parameterizedType(), left.typeArguments());
                 // an unbounded parameter of a raw interface: object, as the raw interface is printed
                 String type = rawUnbounded(parameterType, m) ? "object" + "[]".repeat(parameterType.arrays())
                         : CSharpTypeName.of(parameterType, q);
-                sb.append(type).append(' ').append(CSharpNames.name(m.parameters().get(k).name()));
-                signature.append(',').append(type);
+                String pn = CSharpNames.name(m.parameters().get(k).name());
+                member.parameter(type, pn, pn);
             }
-            if (declared.add(signature.toString())) out.add(new OutputBuilderImpl().add(new TextImpl(sb + ");")));
+            if (declared.add(member.key())) {
+                out.add(CSharpForwarding.line("public abstract " + returnType + " " + member.signature() + ";"));
+            }
         }
         return out;
     }

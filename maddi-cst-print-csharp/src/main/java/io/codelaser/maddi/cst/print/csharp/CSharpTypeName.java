@@ -25,6 +25,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
@@ -996,6 +997,11 @@ public final class CSharpTypeName {
         TypeParameter tp = pt.typeParameter();
         return tp.typeBounds().stream().allMatch(ParameterizedType::isJavaLangObject)
                && !CSharpContext.program().notNullKey(tp);
+    }
+
+    /** {@link #constraints} as they follow a header, each after a space: {@code " where A : IScore<A>"}; "" without. */
+    static String constraintClauses(List<TypeParameter> typeParameters, Qualification q) {
+        return constraints(typeParameters, q).stream().map(c -> " " + c).collect(Collectors.joining());
     }
 
     /** The constraints of type parameters: {@code where T : IComparable<T>}; empty when they have no bounds. */

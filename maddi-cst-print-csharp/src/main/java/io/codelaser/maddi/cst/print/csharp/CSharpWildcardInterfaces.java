@@ -1092,34 +1092,14 @@ final class CSharpWildcardInterfaces {
         if (t.typeNature().isRecord()) {
             // a record's components, its properties
             for (FieldInfo f : t.fields()) {
-                if (f.isStatic()) continue;
-                NullableState nullable = program.facts().nullable(f);
-                String type = CstQueries.mentionsAny(f.type(), removed) ? erased(f.type(), removed, q)
-                        : CSharpTypeName.declared(f.type(), false, nullable, q);
-                if (type == null) continue;
-                String property = CSharpNames.field(f);
-                signatures.add(property);
-                boolean assertNotNull = program.facts().nullabilityAnalysed() && CstQueries.mentionsAny(f.type(), removed)
-                                        && !type.endsWith("?");
-                members.add(new Member(type + " " + property + " { get; }",
-                        type + " " + self + "." + property + " => "
-                        + nonGenericBridge(f.type(), removed, type, property + (assertNotNull ? "!" : "")) + ";"));
+                Member member = f.isStatic() ? null : fieldMember(f, f.type(), "", removed, self, q);
+                if (member != null && signatures.add(CSharpNames.field(f))) members.add(member);
             }
         }
         for (FieldInfo f : readFields(t, removed)) {
-            NullableState nullable = program.facts().nullable(f);
-            ParameterizedType fieldType = inheritedType(t, f);
-            String type = CstQueries.mentionsAny(fieldType, removed) ? erased(fieldType, removed, q)
-                    : CSharpTypeName.declared(fieldType, false, nullable, q);
-            if (type == null) continue;
-            String property = CSharpNames.field(f);
-            if (!signatures.add(property)) continue;
             String modifier = "public".equals(CSharpModifiers.access(f)) ? "" : "internal ";
-            boolean assertNotNull = program.facts().nullabilityAnalysed() && CstQueries.mentionsAny(fieldType, removed)
-                                    && !type.endsWith("?");
-            members.add(new Member(modifier + type + " " + property + " { get; }",
-                    type + " " + self + "." + property + " => "
-                    + nonGenericBridge(fieldType, removed, type, property + (assertNotNull ? "!" : "")) + ";"));
+            Member member = fieldMember(f, inheritedType(t, f), modifier, removed, self, q);
+            if (member != null && signatures.add(CSharpNames.field(f))) members.add(member);
         }
         for (MethodInfo m : t.methods()) {
             if (!candidate(t, m, removed)) continue;
@@ -1138,55 +1118,40 @@ final class CSharpWildcardInterfaces {
                 members.add(new Member(modifier + returnType + " " + property + " { get; }", bridge));
                 continue;
             }
-            String name = CSharpNames.method(m);
             boolean erasedGeneric = program.erasedGeneric(m);
-            String typeParameters = erasedGeneric ? "" : CSharpNames.typeParameters(m.typeParameters());
-            List<String> parameters = new ArrayList<>();
-            List<String> arguments = new ArrayList<>();
-            for (var p : m.parameters()) {
+            CSharpForwarding member = new CSharpForwarding(CSharpNames.method(m),
+                    erasedGeneric ? "" : CSharpNames.typeParameters(m.typeParameters()));
+            for (ParameterInfo p : m.parameters()) {
                 String pn = CSharpNames.name(p.name());
                 NullableState nullable = program.facts().nullable(p);
+                boolean maybeNull = nullable == NullableState.NULLABLE;
                 if (erasedParameter(p, removed)) {
                     // the bound, cast back to the type parameter by the bridge: T? where null may come
                     String bound = CSharpTypeName.rawArgument(p.parameterizedType().typeParameter(), q);
-                    boolean maybeNull = nullable == NullableState.NULLABLE;
-                    parameters.add(bound + (maybeNull && !bound.endsWith("?") ? "?" : "") + " " + pn);
-                    arguments.add("(" + CSharpNames.typeParameter(p.parameterizedType().typeParameter())
-                                  + (maybeNull ? "?" : "") + ") " + pn);
-                    continue;
-                }
-                if (erasedWildcardParameter(p, removed)) {
+                    member.parameter(CSharpForwarding.nullable(bound, maybeNull), pn,
+                            "(" + CSharpNames.typeParameter(p.parameterizedType().typeParameter())
+                            + (maybeNull ? "?" : "") + ") " + pn);
+                } else if (erasedWildcardParameter(p, removed)) {
                     // its wildcard interface, cast back to the type's own by the bridge
-                    String wildcard = erased(p.parameterizedType(), removed, q);
-                    boolean maybeNull = nullable == NullableState.NULLABLE;
-                    parameters.add(wildcard + (maybeNull ? "?" : "") + " " + pn);
-                    arguments.add("(" + CSharpTypeName.of(p.parameterizedType(), q) + (maybeNull ? "?" : "") + ") " + pn);
-                    continue;
+                    member.parameter(erased(p.parameterizedType(), removed, q) + (maybeNull ? "?" : ""), pn,
+                            "(" + CSharpTypeName.of(p.parameterizedType(), q) + (maybeNull ? "?" : "") + ") " + pn);
+                } else {
+                    // with the nullability the type's own member has, which the bridge passes on (CS8604), read-only as
+                    // the member's own (CSharpReadOnly)
+                    // ref StringSlice slice, passed on as ref slice (maddi#239)
+                    String passing = CSharpMethodPrinter.passing(p);
+                    member.parameter(passing + CSharpTypeName.declared(p.parameterizedType(), program.readOnly(p), nullable, q),
+                            pn, passing + pn);
                 }
-                // with the nullability the type's own member has, which the bridge passes on (CS8604), read-only as
-                // the member's own (CSharpReadOnly)
-                // ref StringSlice slice, passed on as ref slice (maddi#239)
-                String passing = CSharpMethodPrinter.passing(p);
-                parameters.add(passing + CSharpTypeName.declared(p.parameterizedType(), program.readOnly(p), nullable, q) + " " + pn);
-                arguments.add(passing + pn);
             }
-            String signature = name + typeParameters + "(" + String.join(", ", parameters) + ")";
-            if (!signatures.add(name + "/" + parameters.stream().map(s -> s.substring(0, s.lastIndexOf(' ')))
-                    .collect(Collectors.joining(",")))) {
-                continue;
-            }
-            List<String> constraints = erasedGeneric ? List.of() : CSharpTypeName.constraints(m.typeParameters(), q);
-            String declaration = modifier + returnType + " " + signature
-                                 + (constraints.isEmpty() ? "" : " " + String.join(" ", constraints)) + ";";
-            String bridge;
-            if (CstQueries.mentionsAny(m.returnType(), removed) && erasedDelegate(m.returnType(), removed)) {
-                String own = name + typeParameters + "(" + String.join(", ", arguments) + ")";
-                bridge = returnType + " " + self + "." + signature + " " + delegateBridge(m, own, removed, q, returnType.endsWith("?"));
-            } else {
-                String call = name + typeParameters + "(" + String.join(", ", arguments) + ")" + asserted(m, removed, returnType);
-                bridge = returnType + " " + self + "." + signature + " => "
-                         + nonGenericBridge(m.returnType(), removed, returnType, call) + ";";
-            }
+            if (!signatures.add(member.key())) continue;
+            String declaration = modifier + returnType + " " + member.signature()
+                                 + (erasedGeneric ? "" : CSharpTypeName.constraintClauses(m.typeParameters(), q)) + ";";
+            String explicit = returnType + " " + self + "." + member.signature();
+            String bridge = CstQueries.mentionsAny(m.returnType(), removed) && erasedDelegate(m.returnType(), removed)
+                    ? explicit + " " + delegateBridge(m, member.call(), removed, q, returnType.endsWith("?"))
+                    : explicit + " => " + nonGenericBridge(m.returnType(), removed, returnType,
+                            member.call() + asserted(m, removed, returnType)) + ";";
             members.add(new Member(declaration, bridge));
         }
         for (MethodInfo m : inheritedReached(t, removed)) {
@@ -1195,6 +1160,24 @@ final class CSharpWildcardInterfaces {
         }
         if (CSharpOpeners.opened(t)) members.add(CSharpOpeners.member(t, self, q));
         return members;
+    }
+
+    /**
+     * A field, of the type {@code type} here, as a property of the wildcard interface: its own type, or that erased. Null
+     * when it has none there.
+     */
+    private static Member fieldMember(FieldInfo f, ParameterizedType fieldType, String modifier, List<TypeParameter> removed,
+                                      String self, Qualification q) {
+        CSharpFacts facts = CSharpContext.program().facts();
+        boolean mentions = CstQueries.mentionsAny(fieldType, removed);
+        String type = mentions ? erased(fieldType, removed, q)
+                : CSharpTypeName.declared(fieldType, false, facts.nullable(f), q);
+        if (type == null) return null;
+        String property = CSharpNames.field(f);
+        boolean assertNotNull = facts.nullabilityAnalysed() && mentions && !type.endsWith("?");
+        return new Member(modifier + type + " " + property + " { get; }",
+                type + " " + self + "." + property + " => "
+                + nonGenericBridge(fieldType, removed, type, property + (assertNotNull ? "!" : "")) + ";");
     }
 
     /**
@@ -1216,7 +1199,7 @@ final class CSharpWildcardInterfaces {
         } else {
             returnType = erased(result, removed, q);
             if (returnType == null) return null;
-            if (nullable == NullableState.NULLABLE && !returnType.endsWith("?")) returnType += "?";
+            returnType = CSharpForwarding.nullable(returnType, nullable == NullableState.NULLABLE);
         }
         String modifier = t.isInterface() || "public".equals(CSharpModifiers.access(m, m.typeInfo())) ? "" : "internal ";
         String receiver = "";
@@ -1230,24 +1213,16 @@ final class CSharpWildcardInterfaces {
             String bridge = returnType + " " + self + "." + property + " => " + receiver + property + ";";
             return new Member(modifier + returnType + " " + property + " { get; }", bridge);
         }
-        String name = CSharpNames.method(m);
-        List<String> parameters = new ArrayList<>();
-        List<String> arguments = new ArrayList<>();
+        CSharpForwarding member = new CSharpForwarding(CSharpNames.method(m));
         for (ParameterInfo p : m.parameters()) {
             String pn = CSharpNames.name(p.name());
             String passing = CSharpMethodPrinter.passing(p);
-            parameters.add(passing + CSharpTypeName.declared(CstSupertypes.substitute(p.parameterizedType(), seen),
-                    program.readOnly(p), program.facts().nullable(p), q) + " " + pn);
-            arguments.add(passing + pn);
+            member.parameter(passing + CSharpTypeName.declared(CstSupertypes.substitute(p.parameterizedType(), seen),
+                    program.readOnly(p), program.facts().nullable(p), q), pn, passing + pn);
         }
-        String signature = name + "(" + String.join(", ", parameters) + ")";
-        if (!signatures.add(name + "/" + parameters.stream().map(s -> s.substring(0, s.lastIndexOf(' ')))
-                .collect(Collectors.joining(",")))) {
-            return null;
-        }
-        String call = receiver + name + "(" + String.join(", ", arguments) + ")";
-        String bridge = returnType + " " + self + "." + signature + " => " + call + ";";
-        return new Member(modifier + returnType + " " + signature + ";", bridge);
+        if (!signatures.add(member.key())) return null;
+        String bridge = returnType + " " + self + "." + member.signature() + " => " + receiver + member.call() + ";";
+        return new Member(modifier + returnType + " " + member.signature() + ";", bridge);
     }
 
     /**
@@ -1261,17 +1236,14 @@ final class CSharpWildcardInterfaces {
             && m.typeParameters().contains(m.returnType().typeParameter())) {
             // as the method prints it, erased: its bound (CSharpMethodPrinter)
             String bound = CSharpTypeName.rawArgument(m.returnType().typeParameter(), q);
-            return nullable == NullableState.NULLABLE && !bound.endsWith("?") ? bound + "?" : bound;
+            return CSharpForwarding.nullable(bound, nullable == NullableState.NULLABLE);
         }
         if (!CstQueries.mentionsAny(m.returnType(), removed)) {
             return CSharpTypeName.declared(m.returnType(), CSharpContext.program().readOnly(m), nullable, q);
         }
         String erased = erasedDelegate(m.returnType(), removed) ? erasedDelegateType(m.returnType(), removed, q)
                 : erased(m.returnType(), removed, q);
-        if (erased == null) return null;
-        boolean nullableResult = nullable == NullableState.NULLABLE
-                                 && !erased.endsWith("?");
-        return nullableResult ? erased + "?" : erased;
+        return erased == null ? null : CSharpForwarding.nullable(erased, nullable == NullableState.NULLABLE);
     }
 
     /**
@@ -1294,10 +1266,8 @@ final class CSharpWildcardInterfaces {
         header.append("interface ").append(name(t)).append(typeParameters);
         List<String> supers = supertypes(t, q);
         if (!supers.isEmpty()) header.append(" : ").append(String.join(", ", supers));
-        for (String constraint : CSharpTypeName.constraints(remaining.stream()
-                .filter(tp -> tp.typeBounds().stream().noneMatch(b -> CstQueries.mentionsAny(b, removed))).toList(), q)) {
-            header.append(' ').append(constraint);
-        }
+        header.append(CSharpTypeName.constraintClauses(remaining.stream()
+                .filter(tp -> tp.typeBounds().stream().noneMatch(b -> CstQueries.mentionsAny(b, removed))).toList(), q));
         List<OutputBuilder> body = new ArrayList<>(members(t, q).stream()
                 .map(m -> (OutputBuilder) new OutputBuilderImpl().add(new TextImpl(m.declaration()))).toList());
         body.addAll(statics);
