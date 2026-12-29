@@ -185,4 +185,22 @@ import java.io.ByteArrayInputStream;
         contains(cs, "char d = (char) p;");
         contains(cs, "JavaString.GetChars(\"key\", 0, 3, lo, 0);");
     }
+
+    /** UNSIGNED: a negative constant is its bits in an assignment too, as in a declaration (CS0031). */
+    @Test
+    public void unsignedAssignments() {
+        policy = CSharpProgram.Policy.DEFAULT.withBytes(CSharpProgram.Bytes.UNSIGNED);
+        String cs = translate("Fill", """
+                package com.example;
+                class Fill {
+                    byte mark = -1;
+                    void reset(byte[] all) {
+                        mark = -2;
+                        all[0] = -3;
+                    }
+                }
+                """);
+        contains(cs, "mark = 254;");
+        contains(cs, "all[0] = 253;");
+    }
 }

@@ -4026,4 +4026,108 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
         contains(cs, "readonly record struct Spot(");
         contains(cs, ".MapValue(");
     }
+
+    /**
+     * A conversion that C# does not make implicitly is made wherever a value goes into a type: a declaration, an
+     * assignment, a branch of a conditional, an arm of a switch, a return (CS0266, CS0029).
+     */
+    @Test
+    public void conversionsEverywhere() {
+        String cs = translate("Conversions", """
+                package org.example.conversions;
+                import java.util.function.Function;
+                class Conversions {
+                    static abstract class Base { int id; }
+                    static class Node<T extends Node<T>> extends Base { T next; T next() { return next; } }
+                    byte b;
+                    short s;
+                    char c;
+                    Base base;
+                    Function<Object, Object> f;
+                    static byte declared() { byte b = 'P'; return b; }
+                    void assigned(Node<?> n) { b = 'P'; s = 'Q'; c = 65535; base = n; }
+                    char conditional(boolean t) { c = t ? 65535 : 'a'; return c; }
+                    byte arm(int i) { b = switch (i) { case 0 -> 'V'; default -> 'W'; }; return b; }
+                    Base branches(Node<?> n, Base o, boolean t) { Base r = t ? n : o; base = t ? o : n; return t ? n : r; }
+                    <A> void delegate(Function<A, Object> g) { Function<A, ? extends Object> h; h = g; f = null; }
+                    @SuppressWarnings("unchecked")
+                    <A> void narrowed(Function<A, String> g, Function<?, ?> raw) { Function<Object, Object> h; h = (Function<Object, Object>) raw; f = h; }
+                }
+                """);
+        contains(cs, "sbyte b = (sbyte) 'P';");
+        contains(cs, "b = (sbyte) 'P';\n        s = (short) 'Q';");
+        contains(cs, "c = t ? (char) 65535 : 'a';");
+        contains(cs, "0 => (sbyte) 'V'");
+        contains(cs, "base_ = (Base) n;".replace("base_", "@base"));
+        contains(cs, "Base r = t ? (Base) n : o;");
+        contains(cs, "@base = t ? o : (Base) n;");
+        contains(cs, "return t ? (Base) n : r;");
+    }
+
+    /**
+     * A function widened in a lambda is read at every call: only where it cannot change. An array's element, and a
+     * variable that is assigned, is read once, as Java's assignment does.
+     */
+    @Test
+    public void widenedFunctionsReadOnce() {
+        String cs = behaves("Widened", """
+                package org.example.widening;
+                import java.util.function.Function;
+                public class Widened {
+                    static <A, P> Object elements(Function<A, P>[] all, A a) {
+                        Function<A, ?> last = null;
+                        for (int i = 0; i < all.length; i++) {
+                            Function<A, ?> one = all[i];
+                            if (i == 0) last = one;
+                        }
+                        return last.apply(a);
+                    }
+                    static <A, P> Object reassigned(Function<A, P> first, Function<A, P> second, A a) {
+                        Function<A, P> current = first;
+                        Function<A, ?> kept = current;
+                        Function<A, ?> later;
+                        later = current;
+                        current = second;
+                        return kept.apply(a) + " " + later.apply(a) + " " + current.apply(a);
+                    }
+                    static <A, P> Object stable(Function<A, P> only, A a) {
+                        Function<A, ?> kept;
+                        kept = only;
+                        return kept.apply(a);
+                    }
+                    @SuppressWarnings("unchecked")
+                    public static void main(String[] args) {
+                        Function<String, Integer> length = s -> s.length();
+                        Function<String, Integer> twice = s -> 2 * s.length();
+                        Function<String, Integer>[] all = new Function[] {length, twice};
+                        System.out.println(elements(all, "abc"));
+                        System.out.println(reassigned(length, twice, "abc"));
+                        System.out.println(stable(length, "abc"));
+                    }
+                }
+                """);
+        contains(cs, "kept = x0_ => only(x0_);");
+    }
+
+    /** A conversion's test prints nothing: a lambda's parameter in a value that is asked about, then printed, keeps its name. */
+    @Test
+    public void conversionAskedOnce() {
+        String cs = translate("Asked", """
+                package org.example.asked;
+                import java.util.function.Function;
+                import java.util.function.Supplier;
+                class Asked {
+                    Function<Object, Object> f;
+                    static <A> Function<A, String> make(Function<A, String> g) { return g; }
+                    <B> void assigned(boolean t) {
+                        Function<B, Object> g;
+                        g = t ? x -> x : y -> y;
+                        Supplier<Object> s;
+                        s = () -> make(x -> "a").apply("b");
+                    }
+                }
+                """);
+        assertFalse(cs.contains("x2"), cs);
+        assertFalse(cs.contains("y2"), cs);
+    }
 }

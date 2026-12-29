@@ -270,8 +270,7 @@ public final class CSharpStatementPrinter {
     static OutputBuilder declaration(LocalVariableCreation lvc, Qualification q) {
         LocalVariable lv = lvc.localVariable();
         OutputBuilder b = new OutputBuilderImpl();
-        ParameterizedType stored = lvc.otherLocalVariables().isEmpty() ? storedArrayType(lv) : null;
-        if (stored == null && lvc.otherLocalVariables().isEmpty()) stored = rawFromInitializer(lv);
+        ParameterizedType stored = lvc.otherLocalVariables().isEmpty() ? declaredRaw(lv) : null;
         if (stored == null) stored = conditionalType(lvc);
         ParameterizedType type = stored != null ? stored : lv.parameterizedType();
         // ref T x = ref e, ref readonly T x = ref e: an alias of a location (maddi#239)
@@ -299,6 +298,12 @@ public final class CSharpStatementPrinter {
             }
             return d;
         }).collect(OutputBuilderImpl.joining(SymbolEnum.COMMA)));
+    }
+
+    /** The type, with type arguments, that C# declares a raw local with; null where it is declared as Java has it. */
+    static ParameterizedType declaredRaw(LocalVariable lv) {
+        ParameterizedType stored = storedArrayType(lv);
+        return stored != null ? stored : rawFromInitializer(lv);
     }
 
     /**
@@ -965,8 +970,7 @@ public final class CSharpStatementPrinter {
     }
 
     private static OutputBuilder armExpression(Expression value, ParameterizedType type, Qualification q) {
-        return type != null && CSharpExpressionPrinter.converts(value, type)
-                ? CSharpExpressionPrinter.converted(value, type, q) : CSharpExpressionPrinter.print(value, q);
+        return CSharpExpressionPrinter.converted(value, type, q);
     }
 
     // ---------------------------------------------------------------- try

@@ -35,6 +35,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.cst.api.element.DetailedSources;
+import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.element.RecordPattern;
 import io.codelaser.maddi.cst.api.element.Source;
 import io.codelaser.maddi.cst.api.expression.*;
@@ -234,8 +235,8 @@ public final class CSharpExpressionPrinter {
 
     private static OutputBuilder plainCast(Cast cast, Qualification q) {
         // (Function<A, Object>) mapping of a Function<Object, Object>: no cast C# has, the value wrapped
-        OutputBuilder delegateCast = delegateCast(cast.expression(), unwrap(cast.expression()), cast.parameterizedType(), q);
-        if (delegateCast != null) return delegateCast;
+        Supplier<OutputBuilder> delegateCast = delegateCast(cast.expression(), unwrap(cast.expression()), cast.parameterizedType(), q);
+        if (delegateCast != null) return delegateCast.get();
         // a value that may be null keeps its null through a reference cast, in C# as in Java: (T?) x (CS8600)
         // (AiMessage) null, which picks an overload, is (AiMessage?) null
         boolean nullConstant = unwrap(cast.expression()) instanceof NullConstant
@@ -1897,7 +1898,7 @@ public final class CSharpExpressionPrinter {
     }
 
     /** An int constant where a char is expected: {@code (char) 65535}; null otherwise. */
-    private static OutputBuilder charFromIntConstant(Expression value, ParameterizedType target) {
+    private static Supplier<OutputBuilder> charFromIntConstant(Expression value, ParameterizedType target) {
         if (target.arrays() != 0 || target.typeInfo() == null || !target.typeInfo().isChar()) return null;
         Expression inner = unwrap(value);
         if (inner instanceof CharConstant || inner instanceof Cast) return null;
@@ -1907,15 +1908,15 @@ public final class CSharpExpressionPrinter {
         if (!(n instanceof Integer || n instanceof Short || n instanceof Byte)) return null;
         int i = n.intValue();
         if (i < 0 || i > Character.MAX_VALUE) return null;
-        return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text("char"))
-                .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(text(Integer.toString(i)));
+        return () -> castTo("char", text(Integer.toString(i)));
     }
 
     /**
      * A char constant where a byte or a short is expected: cast, {@code (sbyte) 'P'}, and unchecked where its value
      * does not fit C#'s type (Java narrows only a constant that fits Java's). Null otherwise.
      */
-    private static OutputBuilder narrowedCharConstant(Expression inner, ParameterizedType target, Qualification q) {
+    private static Supplier<OutputBuilder> narrowedCharConstant(Expression inner, ParameterizedType target,
+                                                                Qualification q) {
         if (!(inner instanceof CharConstant cc) || target.arrays() != 0 || target.typeInfo() == null) return null;
         TypeInfo t = target.typeInfo();
         boolean isByte = t.isByte() || "java.lang.Byte".equals(t.fullyQualifiedName());
@@ -1923,10 +1924,8 @@ public final class CSharpExpressionPrinter {
         if (!isByte && !isShort) return null;
         int v = cc.constant();
         String type = isByte ? CSharpTypeName.byteName() : "short";
-        OutputBuilder cast = new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(type))
-                .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(print(inner, q));
         boolean fits = isByte ? CSharpTypeName.fitsByte(v) : v <= Short.MAX_VALUE;
-        return fits ? cast : unchecked(cast);
+        return () -> fits ? castTo(type, print(inner, q)) : unchecked(castTo(type, print(inner, q)));
     }
 
     /**
@@ -1982,109 +1981,156 @@ public final class CSharpExpressionPrinter {
 
     /** As above; {@code erase} false where the target's wildcard is a type parameter C# captures it into. */
     private static OutputBuilder converted(Expression value, ParameterizedType target, Qualification q, boolean erase) {
-        if (target == null) return print(value, q);
-        Expression inner = unwrap(value);
-        if (inner instanceof NullConstant && target.isTypeParameter() && target.arrays() == 0) return text("default");
-        // 1u << 31 folded to an int's bits, where an unsigned integer is expected (maddi#239): its unsigned value,
-        // 2147483648, which C# types uint
-        String unsigned = unsignedConstant(inner, target);
-        if (unsigned != null) return text(unsigned);
-        // Java narrows a constant int that fits its byte implicitly, byte b = -1; C#'s unsigned byte takes its bits,
-        // 255 (CSharpProgram.Bytes.UNSIGNED)
-        String bits = unsignedByteConstant(value, target);
-        if (bits != null) return text(bits);
-        // byte[] magic = {'P', 'N', 'G'}: Java narrows a char constant that fits implicitly, C# converts a char to
-        // no byte nor short without a cast
-        OutputBuilder narrowedChar = narrowedCharConstant(inner, target, q);
-        if (narrowedChar != null) return narrowedChar;
-        // char c = 0, sc[p] = 0xFFFF: Java narrows an int constant that fits a char implicitly, C# narrows none to char
-        OutputBuilder charFromInt = charFromIntConstant(value, target);
-        if (charFromInt != null) return charFromInt;
-        // an enum's or a struct's value that a null may reach, X?, where X is expected: cast, which throws on a null
-        // as Java's use would (CSharpValueNulls)
-        if (CSharpValueNulls.unboxes(inner, target)) return unboxCast(CSharpTypeName.of(target, q), value, q);
-        if (inner instanceof InlineConditional ic && nullSafe(ic) == null && !coalescing(ic)
-            && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target))) {
-            // the branches: C#'s conditional takes its type from them; a?.b and a ?? b as written
-            return new OutputBuilderImpl().add(booleanOperand(ic.precedence(), ic.condition(), q))
-                    .add(SymbolEnum.QUESTION_MARK).add(converted(ic.ifTrue(), target, q, erase))
-                    .add(SymbolEnum.COLON).add(converted(ic.ifFalse(), target, q, erase));
+        Supplier<OutputBuilder> conversion = conversion(value, target, q, erase);
+        return conversion == null ? print(value, q) : conversion.get();
+    }
+
+    /** Whether {@link #converted} changes the value: a rule of {@link #CONVERSIONS} applies to it. */
+    static boolean converts(Expression value, ParameterizedType target, Qualification q) {
+        return conversion(value, target, q, true) != null;
+    }
+
+    /** The conversion of {@code value}, not yet printed, by the first rule that applies; null when it goes in as it is. */
+    private static Supplier<OutputBuilder> conversion(Expression value, ParameterizedType target, Qualification q,
+                                                      boolean erase) {
+        if (target == null) return null;
+        Converting c = new Converting(value, unwrap(value), target, q, erase);
+        for (Conversion rule : CONVERSIONS) {
+            Supplier<OutputBuilder> conversion = rule.of(c);
+            if (conversion != null) return conversion;
         }
-        if (target.isPrimitiveExcludingVoid() && unboxed(inner)) return unboxCast(CSharpTypeName.of(target, q), value, q);
-        // Java creates an array of a generic type raw, new Set[n]; C# creates it with the declared type's arguments
-        if (rawArray(inner, target)) return constructorCall((ConstructorCall) inner, target, q);
-        ParameterizedType fromTarget = erasedDiamond(inner, target);
-        if (fromTarget != null) return constructorCall((ConstructorCall) inner, fromTarget, q);
-        ParameterizedType resultTarget = rawResultTarget(inner, target);
-        if (resultTarget != null) {
-            CSharpContext.callTarget((MethodCall) inner, resultTarget);
-            return print(value, q);
+        return null;
+    }
+
+    /** {@code value}, {@code inner} without its parentheses, where a {@code target} is expected; see {@link #converted}. */
+    private record Converting(Expression value, Expression inner, ParameterizedType target, Qualification q,
+                              boolean erase) {
+        /** {@code operand} cast to the target. */
+        OutputBuilder castToTarget(Expression operand) {
+            return castTo(targetType(), receiver(operand, q));
         }
-        if (emptyRawArray(inner, target)) {
-            CSharpContext.using("System");
-            return text("Array.Empty<" + CSharpTypeName.of(target.copyWithArrays(target.arrays() - 1), q) + ">()");
+
+        String targetType() {
+            return CSharpTypeName.of(target, q);
         }
-        // a raw constant lambda returned as the generic type, TRI_PICK_FIRST of a TriFunction<A, B, C, A>: the lambda
-        // itself, which C# caches per type arguments as Java's one instance is cached
-        Expression constant = constantLambda(inner, target);
-        if (constant instanceof Lambda lambda) return adapted(target, lambda(lambda, q), q);
-        if (constant != null) return print(constant, q);
-        // a type argument is the value type itself, List<int>: a K of a Dictionary<int, V> is an int
-        if (target.isTypeParameter() && target.arrays() == 0 && unboxed(inner)) {
-            return unboxCast(CSharpTypeName.argument(inner.parameterizedType(), q), value, q);
+    }
+
+    /**
+     * One conversion C# does not make implicitly: null when it does not apply, else what prints it. Only the printing
+     * may add a {@code using}, a message or a name: {@link #converts} asks without printing.
+     */
+    private interface Conversion {
+        Supplier<OutputBuilder> of(Converting c);
+    }
+
+    /** The conversions, in the order in which they are tried: the first that applies is the value's. */
+    private static final List<Conversion> CONVERSIONS = List.of(
+            c -> c.inner instanceof NullConstant && c.target.isTypeParameter() && c.target.arrays() == 0
+                    ? () -> text("default") : null,
+            // 1u << 31 folded to an int's bits, where an unsigned integer is expected (maddi#239): its unsigned value,
+            // 2147483648, which C# types uint
+            c -> literal(unsignedConstant(c.inner, c.target)),
+            // Java narrows a constant int that fits its byte implicitly, byte b = -1; C#'s unsigned byte takes its bits,
+            // 255 (CSharpProgram.Bytes.UNSIGNED)
+            c -> literal(unsignedByteConstant(c.value, c.target)),
+            // byte[] magic = {'P', 'N', 'G'}: Java narrows a char constant that fits implicitly, C# converts a char to
+            // no byte nor short without a cast
+            c -> narrowedCharConstant(c.inner, c.target, c.q),
+            // char c = 0, sc[p] = 0xFFFF: Java narrows an int constant that fits a char implicitly, C# narrows none to char
+            c -> charFromIntConstant(c.value, c.target),
+            // an enum's or a struct's value that a null may reach, X?, where X is expected: cast, which throws on a null
+            // as Java's use would (CSharpValueNulls)
+            c -> CSharpValueNulls.unboxes(c.inner, c.target) ? () -> unboxCast(c.targetType(), c.value, c.q) : null,
+            CSharpExpressionPrinter::convertedBranches,
+            c -> c.target.isPrimitiveExcludingVoid() && unboxed(c.inner)
+                    ? () -> unboxCast(c.targetType(), c.value, c.q) : null,
+            // Java creates an array of a generic type raw, new Set[n]; C# creates it with the declared type's arguments
+            c -> rawArray(c.inner, c.target) ? () -> constructorCall((ConstructorCall) c.inner, c.target, c.q) : null,
+            c -> {
+                ParameterizedType fromTarget = erasedDiamond(c.inner, c.target);
+                return fromTarget == null ? null : () -> constructorCall((ConstructorCall) c.inner, fromTarget, c.q);
+            },
+            c -> {
+                ParameterizedType resultTarget = rawResultTarget(c.inner, c.target);
+                return resultTarget == null ? null : () -> {
+                    CSharpContext.callTarget((MethodCall) c.inner, resultTarget);
+                    return print(c.value, c.q);
+                };
+            },
+            c -> emptyRawArray(c.inner, c.target) ? () -> {
+                CSharpContext.using("System");
+                return text("Array.Empty<" + CSharpTypeName.of(c.target.copyWithArrays(c.target.arrays() - 1), c.q) + ">()");
+            } : null,
+            // a raw constant lambda returned as the generic type, TRI_PICK_FIRST of a TriFunction<A, B, C, A>: the lambda
+            // itself, which C# caches per type arguments as Java's one instance is cached
+            c -> {
+                Expression constant = constantLambda(c.inner, c.target);
+                return constant == null ? null : () -> constant instanceof Lambda lambda
+                        ? adapted(c.target, lambda(lambda, c.q), c.q) : print(constant, c.q);
+            },
+            // a type argument is the value type itself, List<int>: a K of a Dictionary<int, V> is an int
+            c -> c.target.isTypeParameter() && c.target.arrays() == 0 && unboxed(c.inner)
+                    ? () -> unboxCast(CSharpTypeName.argument(c.inner.parameterizedType(), c.q), c.value, c.q) : null,
+            // a class's wildcard interface where its superclass is expected: IAbstractConcatNode is no AbstractNode to C#
+            c -> wildcardToSuperclass(c.inner, c.target) ? () -> c.castToTarget(c.value) : null,
+            c -> {
+                MethodInfo implementation = implementation(c.inner, c.target);
+                return implementation == null ? null : () -> new OutputBuilderImpl().add(receiver(c.value, c.q))
+                        .add(SymbolEnum.DOT).add(text(CSharpNames.method(implementation)));
+            },
+            c -> widenedDelegate(c.inner, c.target, c.q),
+            c -> delegateCast(c.value, c.inner, c.target, c.q),
+            // a raw or wildcard use where the type is expected with arguments, ScoreDefinition getScoreDefinition() into a
+            // ScoreDefinition<Score_>: Java's unchecked conversion, C#'s cast of the wildcard interface, which the value is
+            c -> wildcardIntoGeneric(c.inner, c.target) ? () -> c.castToTarget(c.value) : null,
+            // a raw value of a type printed with object arguments, a raw sentinel EMPTY_TUPLE into a UniTuple<B>: Java's
+            // unchecked conversion, C#'s cast; a class's constructed types cast through object only, (X<B>) (object) v
+            c -> rawIntoGeneric(c.inner, c.target) ? () -> c.target.typeInfo().isInterface()
+                    ? c.castToTarget(c.value)
+                    : castTo(c.targetType(), castTo("object", receiver(c.value, c.q))) : null,
+            // Map.keySet where a Set is expected: .Keys is an ICollection, the compatibility library's view a set; and
+            // Map.entrySet, which is the dictionary itself, the entries' view (a ConcurrentWeakMap's entrySet() => map)
+            c -> mapViewAsSet(c.inner, c.target, "keySet") ? () -> mapView(c, "KeySet()") : null,
+            c -> mapViewAsSet(c.inner, c.target, "entrySet") ? () -> mapView(c, "EntrySet()") : null,
+            // Java's raw cast into a parameterized target, (Map) weights for a Map<Constraint, SimpleScore>: unchecked in
+            // Java, C#'s cast to the target, (IDictionary<IConstraint, SimpleScore>) weights, not IDictionary<object, object>
+            c -> rawCastInto(c.inner, c.target)
+                    ? () -> c.castToTarget(((Cast) c.inner).expression()) : null,
+            // Java's array covariance of a type parameter, Node_[] as an Object[]: C#'s holds for a reference type only,
+            // which it does not know the type parameter to be; at run time it is one, (object[]) (object) values
+            c -> covariantArray(c.inner, c.target)
+                    ? () -> castTo(c.targetType(), castTo("object", receiver(c.value, c.q))) : null,
+            // a concrete collector where Java's wildcard of it is expected, IUniConstraintCollector<A, object, double>
+            c -> {
+                ParameterizedType adapted = c.erase ? CSharpErasures.adapted(c.inner, c.target) : null;
+                return adapted == null ? null : () -> CSharpErasures.adapter(adapted, print(c.value, c.q), c.q);
+            });
+
+    private static Supplier<OutputBuilder> literal(String literal) {
+        return literal == null ? null : () -> text(literal);
+    }
+
+    /** {@code (type) operand}: the operand is printed as an atom ({@link #receiver}), or is a cast itself. */
+    private static OutputBuilder castTo(String type, OutputBuilder operand) {
+        return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(type))
+                .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(operand);
+    }
+
+    /** The branches of a conditional, one of which converts: C#'s takes its type from them; a?.b and a ?? b as written. */
+    private static Supplier<OutputBuilder> convertedBranches(Converting c) {
+        if (!(c.inner instanceof InlineConditional ic) || nullSafe(ic) != null || coalescing(ic)
+            || conversion(ic.ifTrue(), c.target, c.q, c.erase) == null
+               && conversion(ic.ifFalse(), c.target, c.q, c.erase) == null) {
+            return null;
         }
-        // a class's wildcard interface where its superclass is expected: IAbstractConcatNode is no AbstractNode to C#
-        if (wildcardToSuperclass(inner, target)) {
-            return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(CSharpTypeName.of(target, q)))
-                    .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(receiver(value, q));
-        }
-        OutputBuilder group = implementationGroup(value, inner, target, q);
-        if (group != null) return group;
-        OutputBuilder widened = widenedDelegate(inner, target, q);
-        if (widened != null) return widened;
-        OutputBuilder delegateCast = delegateCast(value, inner, target, q);
-        if (delegateCast != null) return delegateCast;
-        // a raw or wildcard use where the type is expected with arguments, ScoreDefinition getScoreDefinition() into a
-        // ScoreDefinition<Score_>: Java's unchecked conversion, C#'s cast of the wildcard interface, which the value is
-        if (wildcardIntoGeneric(inner, target)) {
-            return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(CSharpTypeName.of(target, q)))
-                    .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(receiver(value, q));
-        }
-        // a raw value of a type printed with object arguments, a raw sentinel EMPTY_TUPLE into a UniTuple<B>: Java's
-        // unchecked conversion, C#'s cast; a class's constructed types cast through object only, (X<B>) (object) v
-        if (rawIntoGeneric(inner, target)) {
-            OutputBuilder cast = new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(CSharpTypeName.of(target, q)))
-                    .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST);
-            if (!target.typeInfo().isInterface()) {
-                cast.add(SymbolEnum.LEFT_PARENTHESIS).add(text("object")).add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST);
-            }
-            return cast.add(receiver(value, q));
-        }
-        // Map.keySet where a Set is expected: .Keys is an ICollection, the compatibility library's view a set; and
-        // Map.entrySet, which is the dictionary itself, the entries' view (a ConcurrentWeakMap's entrySet() => map)
-        if (mapViewAsSet(inner, target, "keySet") || mapViewAsSet(inner, target, "entrySet")) {
-            CSharpContext.using(CSharpCompat.NAMESPACE);
-            return new OutputBuilderImpl().add(receiver(((MethodCall) inner).object(), q)).add(SymbolEnum.DOT)
-                    .add(text("keySet".equals(((MethodCall) inner).methodInfo().name()) ? "KeySet()" : "EntrySet()"));
-        }
-        // Java's raw cast into a parameterized target, (Map) weights for a Map<Constraint, SimpleScore>: unchecked in
-        // Java, C#'s cast to the target, (IDictionary<IConstraint, SimpleScore>) weights, not IDictionary<object, object>
-        if (rawCastInto(inner, target)) {
-            Expression operand = ((Cast) inner).expression();
-            return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(CSharpTypeName.of(target, q)))
-                    .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(receiver(operand, q));
-        }
-        // Java's array covariance of a type parameter, Node_[] as an Object[]: C#'s holds for a reference type only,
-        // which it does not know the type parameter to be; at run time it is one, (object[]) (object) values
-        if (covariantArray(inner, target)) {
-            return new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS).add(text(CSharpTypeName.of(target, q)))
-                    .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(SymbolEnum.LEFT_PARENTHESIS).add(text("object"))
-                    .add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST).add(receiver(value, q));
-        }
-        // a concrete collector where Java's wildcard of it is expected, IUniConstraintCollector<A, object, double>
-        ParameterizedType adapted = erase ? CSharpErasures.adapted(inner, target) : null;
-        if (adapted != null) return CSharpErasures.adapter(adapted, print(value, q), q);
-        return print(value, q);
+        return () -> new OutputBuilderImpl().add(booleanOperand(ic.precedence(), ic.condition(), c.q))
+                .add(SymbolEnum.QUESTION_MARK).add(converted(ic.ifTrue(), c.target, c.q, c.erase))
+                .add(SymbolEnum.COLON).add(converted(ic.ifFalse(), c.target, c.q, c.erase));
+    }
+
+    private static OutputBuilder mapView(Converting c, String view) {
+        CSharpContext.using(CSharpCompat.NAMESPACE);
+        return new OutputBuilderImpl().add(receiver(((MethodCall) c.inner).object(), c.q)).add(SymbolEnum.DOT).add(text(view));
     }
 
     /**
@@ -2106,17 +2152,8 @@ public final class CSharpExpressionPrinter {
     /**
      * An instance of a class of the program where a library's functional interface that C# has as a delegate is
      * expected ({@code Comparator<T>} is {@code Comparison<T>}): the class cannot implement the delegate, a sealed
-     * type (CS0509), so its method is the method group, {@code new DepthFirst().Compare}.
+     * type (CS0509), so its method is the method group, {@code new DepthFirst().Compare}. That method; null otherwise.
      */
-    private static OutputBuilder implementationGroup(Expression value, Expression inner, ParameterizedType target,
-                                                     Qualification q) {
-        MethodInfo implementation = implementation(inner, target);
-        if (implementation == null) return null;
-        return new OutputBuilderImpl().add(receiver(value, q)).add(SymbolEnum.DOT)
-                .add(text(CSharpNames.method(implementation)));
-    }
-
-    /** The class's method {@link #implementationGroup} takes the group of; null where it takes none. */
     private static MethodInfo implementation(Expression inner, ParameterizedType target) {
         if (target.arrays() != 0 || target.typeInfo() == null) return null;
         ParameterizedType from = inner.parameterizedType();
@@ -2138,10 +2175,12 @@ public final class CSharpExpressionPrinter {
      * only for reference types, which a type parameter is not known to be (CS1503). A variable is wrapped in a lambda,
      * {@code x0_ => leftMapping(x0_)}, which C# converts with the boxing; a parameter that differs is cast,
      * {@code x0_ => mapping((A) x0_)}. Not another expression, which the lambda would evaluate at every call, and only
-     * where each type argument that differs is {@code object} in the target.
+     * where each type argument that differs is {@code object} in the target. The lambda reads the variable at every call:
+     * an array's element, or a variable that may be assigned later, is {@link #delegateCast}'s, which reads it once.
      */
-    private static OutputBuilder widenedDelegate(Expression inner, ParameterizedType target, Qualification q) {
-        if (!(inner instanceof VariableExpression) || target.arrays() != 0) return null;
+    private static Supplier<OutputBuilder> widenedDelegate(Expression inner, ParameterizedType target, Qualification q) {
+        if (!(inner instanceof VariableExpression ve) || target.arrays() != 0
+            || ve.variable() instanceof DependentVariable) return null;
         ParameterizedType from = inner.parameterizedType();
         if (from == null || from.arrays() != 0 || from.typeInfo() == null || !from.typeInfo().equals(target.typeInfo())) {
             return null;
@@ -2161,7 +2200,26 @@ public final class CSharpExpressionPrinter {
         LibraryMapping.TypeMapping mapping = CSharpContext.libraries().type(from.typeInfo());
         if (!CSharpContext.program().delegate(from.typeInfo()) && (mapping == null || !mapping.delegate())) return null;
         MethodInfo sam = CstSupertypes.singleAbstractMethod(from.typeInfo());
-        if (sam == null) return null;
+        if (sam == null || mayChange(ve.variable()) && delegateCast(inner, inner, target, q) != null) return null;
+        return () -> widened(inner, from, target, sam, q);
+    }
+
+    /** A field that is not final, or a local or a parameter that the current method assigns. */
+    private static boolean mayChange(Variable variable) {
+        if (variable instanceof FieldReference fr) return !fr.fieldInfo().isFinal();
+        MethodInfo method = CSharpContext.currentMethod();
+        if (method == null || method.methodBody() == null) return false;
+        boolean[] assigned = {false};
+        method.methodBody().visit((Element e) -> {
+            if (e instanceof Assignment a && variable.equals(a.variableTarget())) assigned[0] = true;
+            return !assigned[0];
+        });
+        return assigned[0];
+    }
+
+    /** {@code x0_ => leftMapping(x0_)}: see {@link #widenedDelegate}. */
+    private static OutputBuilder widened(Expression inner, ParameterizedType from, ParameterizedType target, MethodInfo sam,
+                                         Qualification q) {
         Map<NamedType, ParameterizedType> fromMap = from.initialTypeParameterMap();
         Map<NamedType, ParameterizedType> toMap = target.initialTypeParameterMap();
         List<String> names = new ArrayList<>();
@@ -2196,8 +2254,8 @@ public final class CSharpExpressionPrinter {
      * arguments and the result at each call as Java's unchecked conversion lets them through. Not a lambda or a method
      * reference, which take the target's type themselves.
      */
-    private static OutputBuilder delegateCast(Expression value, Expression inner, ParameterizedType target,
-                                              Qualification q) {
+    private static Supplier<OutputBuilder> delegateCast(Expression value, Expression inner, ParameterizedType target,
+                                                        Qualification q) {
         if (target == null || inner instanceof Lambda || inner instanceof MethodReference || inner instanceof NullConstant) {
             return null;
         }
@@ -2227,11 +2285,13 @@ public final class CSharpExpressionPrinter {
                       || VALUE_TYPE_NAMES.contains(f) || VALUE_TYPE_NAMES.contains(t);
         }
         if (!needed) return null;
-        CSharpContext.using(CSharpCompat.NAMESPACE);
         List<String> arguments = new ArrayList<>(fromArgs);
         arguments.addAll(toArgs);
-        return new OutputBuilderImpl().add(text("JavaDelegates.Cast<" + String.join(", ", arguments) + ">"))
-                .add(SymbolEnum.LEFT_PARENTHESIS).add(print(value, q)).add(SymbolEnum.RIGHT_PARENTHESIS);
+        return () -> {
+            CSharpContext.using(CSharpCompat.NAMESPACE);
+            return new OutputBuilderImpl().add(text("JavaDelegates.Cast<" + String.join(", ", arguments) + ">"))
+                    .add(SymbolEnum.LEFT_PARENTHESIS).add(print(value, q)).add(SymbolEnum.RIGHT_PARENTHESIS);
+        };
     }
 
     private static final Set<String> VALUE_TYPE_NAMES = Set.of("int", "long", "short", "sbyte", "byte", "char", "bool",
@@ -2726,23 +2786,6 @@ public final class CSharpExpressionPrinter {
         return substituted.isTypeParameter() || substituted.typeInfo() == null ? null : substituted;
     }
 
-    /** Whether {@link #converted} changes the value. */
-    static boolean converts(Expression value, ParameterizedType target) {
-        if (target == null) return false;
-        Expression inner = unwrap(value);
-        return target.isTypeParameter() && target.arrays() == 0 && (inner instanceof NullConstant || unboxed(inner))
-               || target.isPrimitiveExcludingVoid() && unboxed(inner) || rawArray(inner, target)
-               || erasedDiamond(inner, target) != null || rawResultTarget(inner, target) != null
-               || CSharpErasures.adapted(inner, target) != null
-               || emptyRawArray(inner, target) || constantLambda(inner, target) != null || implementation(inner, target) != null
-               || covariantArray(inner, target) || rawCastInto(inner, target)
-               || mapViewAsSet(inner, target, "keySet") || mapViewAsSet(inner, target, "entrySet")
-               || wildcardIntoGeneric(inner, target) || rawIntoGeneric(inner, target)
-               || charFromIntConstant(value, target) != null || CSharpValueNulls.unboxes(inner, target)
-               || inner instanceof InlineConditional ic
-                  && (converts(ic.ifTrue(), target) || converts(ic.ifFalse(), target));
-    }
-
     /**
      * A diamond of raw arguments, {@code new DefaultBiJoiner<>(newLeftMappings, …)} of a {@code new Function[n]}: Java
      * infers the raw type, which converts to the {@code DefaultBiJoiner<A, B>} returned unchecked; C# creates it with
@@ -2812,16 +2855,19 @@ public final class CSharpExpressionPrinter {
                && CSharpConstants.value(cc.parameterExpressions().getFirst()) instanceof Integer i && i == 0;
     }
 
-    /** An element of a raw array local that C# declares as its initializer is ({@link CSharpStatementPrinter#rawFromInitializer}). */
-    private static ParameterizedType elementOfRawLocal(Variable target) {
+    /**
+     * The type C# has for a raw local, or for an element of a raw array local, that it declares with type arguments:
+     * those of its stored elements or of its initializer ({@link CSharpStatementPrinter#declaredRaw}). Null for others.
+     */
+    private static ParameterizedType declaredRawLocal(Variable target) {
         int dimensions = 0;
         Variable v = target;
         while (v instanceof DependentVariable dv) {
             dimensions++;
             v = dv.arrayVariable();
         }
-        if (dimensions == 0 || !(v instanceof LocalVariable lv)) return null;
-        ParameterizedType declared = CSharpStatementPrinter.rawFromInitializer(lv);
+        if (!(v instanceof LocalVariable lv)) return null;
+        ParameterizedType declared = CSharpStatementPrinter.declaredRaw(lv);
         return declared == null || declared.arrays() < dimensions ? null
                 : declared.copyWithArrays(declared.arrays() - dimensions);
     }
@@ -3512,11 +3558,11 @@ public final class CSharpExpressionPrinter {
         }
         ParameterizedType targetType = CSharpValueNulls.target(a.variableTarget().parameterizedType(),
                 a.assignmentOperator() == null && CSharpValueNulls.nullable(a.variableTarget()));
-        ParameterizedType element = a.assignmentOperator() == null ? elementOfRawLocal(a.variableTarget()) : null;
-        if (element != null) targetType = element;
+        ParameterizedType raw = a.assignmentOperator() == null ? declaredRawLocal(a.variableTarget()) : null;
+        if (raw != null) targetType = raw;
         OutputBuilder value = "+=".equals(operator) && targetType != null && targetType.isJavaLangString()
                               && targetType.arrays() == 0 ? stringOperand(a.precedence(), a.value(), q)
-                : converts(a.value(), targetType) ? converted(a.value(), targetType, q) : operand(a.precedence(), a.value(), q);
+                : converts(a.value(), targetType, q) ? converted(a.value(), targetType, q) : operand(a.precedence(), a.value(), q);
         if (a.assignmentOperator() == null) value = CSharpNullability.intoVariable(a.value(), a.variableTarget(), value);
         return new OutputBuilderImpl().add(target).add(SymbolEnum.assignment(operator)).add(value);
     }
