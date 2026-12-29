@@ -165,9 +165,15 @@ public class FieldInfoImpl extends InfoImpl implements FieldInfo {
         return isStatic;
     }
 
+    /**
+     * JLS 9.3, 9.6.1: the constants of an interface or annotation type are final, also when the modifiers, which are
+     * those written, do not say so. {@link #isStatic()} tells them from the synthetic instance fields that maddi
+     * attaches to an interface.
+     */
     @Override
     public boolean isFinal() {
-        return inspection.get().fieldModifiers().contains(FieldModifierEnum.FINAL);
+        return inspection.get().fieldModifiers().contains(FieldModifierEnum.FINAL)
+               || isStatic && (owner.isInterface() || owner.isAnnotation());
     }
 
     @Override

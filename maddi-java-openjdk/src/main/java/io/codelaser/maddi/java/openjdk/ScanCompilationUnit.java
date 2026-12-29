@@ -918,6 +918,12 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
                 methodInfo.parameters().forEach(pi -> parameterMap.put(pi.name(), pi));
                 methodInfo.typeParameters().forEach(tp -> parameterMap.put(tp.simpleName(), tp));
 
+                // The modifiers as written replace those of the symbol, whose flags include the implicit ones:
+                // 'void run();' of an interface was 'public abstract' when a user of the interface was scanned
+                // first, and had no modifiers otherwise. See TestModifiersUnitOrder.
+                flagHelper.method(methodFlags, builder.clearMethodModifiers());
+                builder.computeAccess();
+
                 // The type parameters may have been created from this method's symbol before its declaration was
                 // reached -- a call site or method reference in a compilation unit scanned earlier -- in which
                 // case ClassSymbolScanner.addMethodToType deliberately left them with no bounds and uncommitted,
@@ -2441,7 +2447,8 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
 
             // flags; and the access right away, as for methods: the annotations below can throw on a partial
             // class path, with the field already registered on its type and in typeData
-            flagHelper.field(flags, fieldInfo.builder());
+            // the modifiers as written replace those of the symbol, as for methods (TestModifiersUnitOrder)
+            flagHelper.field(flags, fieldInfo.builder().clearFieldModifiers());
             fieldInfo.builder().computeAccess();
 
             // annotations

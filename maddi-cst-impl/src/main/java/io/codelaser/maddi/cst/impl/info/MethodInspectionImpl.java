@@ -413,8 +413,11 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
                 }
             } else if (methodModifiers.stream().anyMatch(MethodModifier::isPrivate)) {
                 setAccess(AccessEnum.PRIVATE);
+            } else if (methodInfo.isConstructor() && methodInfo.typeInfo().typeNature().isEnum()) {
+                setAccess(AccessEnum.PRIVATE); // JLS 8.9.2: also when 'private' is not written
             } else {
-                boolean isInterface = methodInfo.typeInfo().isInterface();
+                // JLS 9.6.1: an annotation type's elements are public as an interface's methods are
+                boolean isInterface = methodInfo.typeInfo().isInterface() || methodInfo.typeInfo().isAnnotation();
                 if (isInterface && (methodInfo.isAbstract() || methodInfo.isDefault() || methodInfo.isStatic())) {
                     setAccess(AccessEnum.PUBLIC);
                 } else {
@@ -454,6 +457,12 @@ public class MethodInspectionImpl extends InspectionImpl implements MethodInspec
         @Override
         public Builder addMethodModifier(MethodModifier methodModifier) {
             methodModifiers.add(methodModifier);
+            return this;
+        }
+
+        @Override
+        public Builder clearMethodModifiers() {
+            methodModifiers.clear();
             return this;
         }
 
