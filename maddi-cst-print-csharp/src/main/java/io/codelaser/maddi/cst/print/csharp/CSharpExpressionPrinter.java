@@ -2596,6 +2596,9 @@ public final class CSharpExpressionPrinter {
             return print(value, q);
         }
         ParameterizedType target = argumentTarget(value, method, i);
+        if (method != null && target != null && rawArray(unwrap(value), target)) {
+            target = rawArrayTarget((ConstructorCall) unwrap(value), method, i, target);
+        }
         // a constructor's T created as a struct, new Range<DateOnly>(from): the value type, as a type argument is
         ParameterizedType declared = parameterType(method, i);
         // an enum's X? into a type parameter that is X for this call (a TwoWayHashMap<CheckBoxType, string>'s
@@ -2690,6 +2693,67 @@ public final class CSharpExpressionPrinter {
         ParameterizedType type = value.parameterizedType();
         return p.isVarArgs() && type != null && type.arrays() == p.parameterizedType().arrays()
                 ? createdTypeArguments(p.parameterizedType(), method) : null;
+    }
+
+    /**
+     * The type of a raw array created as the {@code i}-th argument, {@code new Function[] { length, twice }} for a
+     * {@code <A, P> P first(Function<A, P>[] all, A a)}: the parameter's, {@code formal}, whose type parameters C# cannot
+     * name here (CS0246) as the call has them. Those of the method's type from the receiver, the method's own from the
+     * array's elements, then from the other arguments; {@code object} where these do not say, as Java's raw type.
+     */
+    private static ParameterizedType rawArrayTarget(ConstructorCall array, MethodInfo method, int i,
+                                                    ParameterizedType formal) {
+        Map<TypeParameter, ParameterizedType> map = new HashMap<>();
+        MethodCall mc = CSharpContext.get(CALL);
+        if (mc != null && mc.methodInfo() != method) mc = null;
+        TypeInfo owner = method.typeInfo();
+        if (!method.isStatic() && !owner.typeParameters().isEmpty()) {
+            boolean own = mc == null || mc.object() == null || mc.objectIsImplicit();
+            TypeInfo current = CSharpContext.currentType();
+            ParameterizedType receiver = !own ? mc.object().parameterizedType()
+                    : current == null ? null : current.asParameterizedType();
+            ParameterizedType seen = receiver == null ? null : CstSupertypes.asSeen(receiver, owner);
+            if (seen != null) map.putAll(CstSupertypes.typeArguments(seen));
+        }
+        List<TypeParameter> generic = method.typeParameters();
+        if (mc != null && !generic.isEmpty()) {
+            if (mc.typeArguments().size() == generic.size()) {
+                for (int k = 0; k < generic.size(); k++) map.put(generic.get(k), mc.typeArguments().get(k));
+            }
+            if (array.arrayInitializer() != null) {
+                commonArguments(formal.copyWithOneFewerArrays(), array.arrayInitializer().expressions(), generic)
+                        .forEach(map::putIfAbsent);
+            }
+            for (int k = 0; k < method.parameters().size() && k < mc.parameterExpressions().size(); k++) {
+                if (k != i && !method.parameters().get(k).isVarArgs()) {
+                    commonArguments(method.parameters().get(k).parameterizedType(),
+                            List.of(mc.parameterExpressions().get(k)), generic).forEach(map::putIfAbsent);
+                }
+            }
+        }
+        map.values().removeIf(a -> !writable(a, List.of()));
+        List<TypeParameter> unknown = Stream.concat(generic.stream(), owner.typeParameters().stream()
+                .filter(tp -> !CSharpContext.inScope(tp))).filter(tp -> !map.containsKey(tp)).toList();
+        ParameterizedType known = unknown.isEmpty() ? formal : CSharpTypeName.erasedToWildcards(formal, unknown);
+        return map.isEmpty() ? known : CstSupertypes.substitute(known, map);
+    }
+
+    /** What {@code values} of type {@code formal} make of {@code generic}'s type parameters, where they agree. */
+    private static Map<TypeParameter, ParameterizedType> commonArguments(ParameterizedType formal, List<Expression> values,
+                                                                         List<TypeParameter> generic) {
+        Map<TypeParameter, Set<ParameterizedType>> found = new HashMap<>();
+        for (Expression value : values) {
+            Expression inner = unwrap(value);
+            if (inner instanceof NullConstant || inner instanceof Lambda || inner instanceof MethodReference) continue;
+            Map<TypeParameter, ParameterizedType> inferred = new HashMap<>();
+            match(formal, typeInCSharp(inner), generic, inferred);
+            inferred.forEach((tp, a) -> found.computeIfAbsent(tp, x -> new HashSet<>()).add(a));
+        }
+        Map<TypeParameter, ParameterizedType> common = new HashMap<>();
+        found.forEach((tp, all) -> {
+            if (all.size() == 1 && !all.iterator().next().isPrimitiveExcludingVoid()) common.put(tp, all.iterator().next());
+        });
+        return common;
     }
 
     /**

@@ -4164,4 +4164,59 @@ public class TestJavaToCSharpBehaviour extends CommonJavaToCSharp {
         assertFalse(cs.contains("x2"), cs);
         assertFalse(cs.contains("y2"), cs);
     }
+
+    /**
+     * A raw array created as an argument has the type arguments of the call, not the called method's own type
+     * parameters, which C# cannot name there (CS0246): from the receiver, the array's elements, the other arguments.
+     */
+    @Test
+    public void rawArrayArguments() {
+        String cs = translate("Raws", """
+                package org.example.raws;
+                import java.util.function.Function;
+                import java.util.List;
+                class Raws<T> {
+                    static <A, P> P first(Function<A, P>[] all, A a) { return all[0].apply(a); }
+                    static <A> int count(Function<A, ?>[] all) { return all.length; }
+                    static <A> int counted(List<A>[] all, A a) { return all.length; }
+                    void own(Function<T, String>[] all) { }
+                    @SuppressWarnings("unchecked")
+                    static Object listed(Function<String, Integer> length, Function<String, Integer> twice) {
+                        return first(new Function[] {length, twice}, "abc");
+                    }
+                    @SuppressWarnings("unchecked")
+                    static int sized(int n) { return count(new Function[n]) + counted(new List[n], "x"); }
+                    @SuppressWarnings("unchecked")
+                    static <B> int generic(Function<B, String> f) { return count(new Function[] {f}); }
+                    @SuppressWarnings("unchecked")
+                    static void owned(Raws<Integer> r, Function<Integer, String> f) { r.own(new Function[] {f}); r.own(new Function[2]); }
+                    @SuppressWarnings("unchecked")
+                    static int lambdas() { return count(new Function[] {x -> x, x -> "b"}); }
+                    @SuppressWarnings("unchecked")
+                    static int mixed(Function<String, Integer> i, Function<String, String> t) { return seconds(new Function[] {i, t}); }
+                    static <A, P> int seconds(Function<A, P>[] all) { return all.length; }
+                    static class Sub extends Raws<String> {
+                        @SuppressWarnings("unchecked") void inherited(Function<String, String> f) { own(new Function[] {f}); }
+                    }
+                    static class Held<K> {
+                        final Function<K, Object>[] all;
+                        Held(Function<K, Object>[] all) { this.all = all; }
+                        @SuppressWarnings("unchecked") void again(Function<K, Object> f) { take(new Function[] {f}); }
+                        void take(Function<K, Object>[] all) { }
+                    }
+                    static class HeldText extends Held<String> { @SuppressWarnings("unchecked") HeldText() { super(new Function[0]); } }
+                    static <A> int spread(Function<A, ?>... all) { return all.length; }
+                    @SuppressWarnings("unchecked") static <B> int spreads(Function<B, String> f) { return spread(new Function[] {f}); }
+                }
+                """);
+        contains(cs, "new Func<string, int>[] { length, twice }");
+        contains(cs, "Count(new Func<object, object>[n]) + Counted(new List<string>[n], \"x\")");
+        contains(cs, "Count(new Func<B, object>[] { x0_ => f(x0_) })");
+        contains(cs, "r.Own(new Func<int, string>[] { f });");
+        contains(cs, "r.Own(new Func<int, string>[2]);");
+        contains(cs, "Seconds(new Func<string, object>[] {");
+        contains(cs, "{ Own(new Func<string, string>[] { f }); }");
+        contains(cs, "Take(new Func<K, object>[] { f });");
+        contains(cs, ": base(new Func<string, object>[0])");
+    }
 }
