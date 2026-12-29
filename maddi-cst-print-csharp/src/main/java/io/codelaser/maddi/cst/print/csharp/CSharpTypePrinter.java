@@ -1034,11 +1034,12 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 ? CSharpContext.program().facts().nullable(sam) : NullableState.UNSPECIFIED;
         // an enum's or a struct's result that may be null is the interface's X? (CSharpValueNulls), the delegate's too
         boolean valueNull = !isVoid && CSharpValueNulls.nullable(sam);
-        String result = CSharpValueNulls.declared(valueNull, signature.result(),
-                CSharpTypeName.withNullable(signature.result(), CSharpTypeName.of(signature.result(), q), resultState));
+        CSharpType result = CSharpValueNulls.declared(valueNull, signature.result(),
+                CSharpTypeName.withNullable(signature.result(), CSharpTypeName.type(signature.result(), q), resultState));
         List<String> delegateArguments = new ArrayList<>(parameterTypes);
         if (!isVoid) delegateArguments.add(CSharpValueNulls.declared(valueNull, signature.result(),
-                CSharpTypeName.withNullable(signature.result(), CSharpTypeName.argument(signature.result(), q), resultState)));
+                CSharpTypeName.withNullable(signature.result(), CSharpTypeName.typeArgument(signature.result(), q), resultState))
+                .toString());
         String delegate = (isVoid ? "Action" : "Func")
                           + (delegateArguments.isEmpty() ? "" : "<" + String.join(", ", delegateArguments) + ">");
         String self = CSharpNames.type(typeInfo) + CSharpNames.typeParameters(typeInfo.typeParameters());
@@ -1126,10 +1127,10 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 .map(p -> verdictInAdapter(sam, p.parameterizedType()) ? facts.nullable(p) : NullableState.UNSPECIFIED)
                 .toList();
         List<String> parameterTypes = IntStream.range(0, samParameters.size()).mapToObj(i -> CSharpTypeName.withNullable(
-                samParameters.get(i), CSharpTypeName.argument(samParameters.get(i), q), states.get(i))).toList();
+                samParameters.get(i), CSharpTypeName.typeArgument(samParameters.get(i), q), states.get(i)).toString()).toList();
         List<String> names = sam.parameters().stream().map(p -> CSharpNames.name(p.name())).toList();
         String parameters = IntStream.range(0, names.size())
-                .mapToObj(i -> CSharpTypeName.withNullable(samParameters.get(i), CSharpTypeName.of(samParameters.get(i), q),
+                .mapToObj(i -> CSharpTypeName.withNullable(samParameters.get(i), CSharpTypeName.type(samParameters.get(i), q),
                         states.get(i)) + " " + names.get(i))
                 .collect(Collectors.joining(", "));
         // a method that is a property is implemented as one; a library's, BiPredicate.test, is the interface's Test
@@ -1256,11 +1257,11 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                     .findFirst().orElse(null);
             if (own == null || own.typeInfo().typeNature().isRecord() && CstQueries.isRecordAccessor(own)) continue;
             ParameterizedType declared = CstSupertypes.substituteDroppingWildcards(m.returnType(), map);
-            String plain = CSharpTypeName.of(declared, q);
-            if (plain.equals(CSharpTypeName.of(own.returnType(), q))) continue;
+            CSharpType plain = CSharpTypeName.type(declared, q);
+            if (plain.equals(CSharpTypeName.type(own.returnType(), q))) continue;
             // the interface's member is declared with the analysis's verdict, ISwitchOnCandidate? Recognize(..): the
             // bridge implements it with the same one (CS8603, CS8766); not a type parameter's, as the lambda adapter
-            String returnType = m.returnType().isTypeParameter() ? plain
+            CSharpType returnType = m.returnType().isTypeParameter() ? plain
                     : CSharpTypeName.withNullable(declared, plain, CSharpContext.program().facts().nullable(m));
             CSharpForwarding member = new CSharpForwarding(CSharpNames.method(m));
             for (int k = 0; k < own.parameters().size(); k++) {
@@ -1317,8 +1318,8 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                 if (declared.add(property)) {
                     ParameterizedType returned = CstSupertypes.substituteDroppingWildcards(m.returnType(), left.typeArguments());
                     // an enum's or a struct's result that may be null is the family's X? (CSharpValueNulls)
-                    String type = CSharpValueNulls.declared(CSharpNames.translated(m.typeInfo())
-                                                            && CSharpValueNulls.nullable(m), returned, CSharpTypeName.of(returned, q));
+                    CSharpType type = CSharpValueNulls.declared(CSharpNames.translated(m.typeInfo())
+                                                            && CSharpValueNulls.nullable(m), returned, CSharpTypeName.type(returned, q));
                     out.add(new OutputBuilderImpl().add(new TextImpl("public abstract " + type + " " + property
                             + " { get; }")));
                 }
@@ -1331,7 +1332,7 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                     : overrideName != null ? overrideName : CSharpNames.pascal(m.name());
             // nullable where an override's result is (FamilyFacts): S? Next() of an iterator that may give null
             ParameterizedType returned = CstSupertypes.substituteDroppingWildcards(m.returnType(), left.typeArguments());
-            String returnType = CSharpTypeName.withNullable(returned, CSharpTypeName.of(returned, q),
+            CSharpType returnType = CSharpTypeName.withNullable(returned, CSharpTypeName.type(returned, q),
                     CSharpContext.program().facts().nullable(m));
             // an enum's or a struct's result that may be null is the family's X? (CSharpValueNulls)
             if (CSharpNames.translated(m.typeInfo())) {

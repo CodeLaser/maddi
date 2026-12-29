@@ -1171,7 +1171,7 @@ final class CSharpWildcardInterfaces {
         CSharpFacts facts = CSharpContext.program().facts();
         boolean mentions = CstQueries.mentionsAny(fieldType, removed);
         String type = mentions ? erased(fieldType, removed, q)
-                : CSharpTypeName.declared(fieldType, false, facts.nullable(f), q);
+                : CSharpTypeName.declared(fieldType, false, facts.nullable(f), q).toString();
         if (type == null) return null;
         String property = CSharpNames.field(f);
         boolean assertNotNull = facts.nullabilityAnalysed() && mentions && !type.endsWith("?");
@@ -1195,7 +1195,7 @@ final class CSharpWildcardInterfaces {
         if (m.isVoid()) {
             returnType = "void";
         } else if (!CstQueries.mentionsAny(result, removed)) {
-            returnType = CSharpTypeName.declared(result, false, nullable, q);
+            returnType = CSharpTypeName.declared(result, false, nullable, q).toString();
         } else {
             returnType = erased(result, removed, q);
             if (returnType == null) return null;
@@ -1239,7 +1239,7 @@ final class CSharpWildcardInterfaces {
             return CSharpForwarding.nullable(bound, nullable == NullableState.NULLABLE);
         }
         if (!CstQueries.mentionsAny(m.returnType(), removed)) {
-            return CSharpTypeName.declared(m.returnType(), CSharpContext.program().readOnly(m), nullable, q);
+            return CSharpTypeName.declared(m.returnType(), CSharpContext.program().readOnly(m), nullable, q).toString();
         }
         String erased = erasedDelegate(m.returnType(), removed) ? erasedDelegateType(m.returnType(), removed, q)
                 : erased(m.returnType(), removed, q);

@@ -174,7 +174,7 @@ final class CSharpErasures {
         CSharpForwarding member = new CSharpForwarding(CSharpNames.method(m));
         for (ParameterInfo p : m.parameters()) {
             String pn = CSharpNames.name(p.name());
-            String type = CSharpTypeName.declared(p.parameterizedType(), false, program.facts().nullable(p), q);
+            String type = CSharpTypeName.declared(p.parameterizedType(), false, program.facts().nullable(p), q).toString();
             member.parameter(erase(type, erased), pn, exactly(p.parameterizedType(), erased)
                     ? "(" + CSharpNames.typeParameter(p.parameterizedType().typeParameter()) + ") " + pn + (facts ? "!" : "")
                     : pn);
@@ -183,7 +183,7 @@ final class CSharpErasures {
         String signature = member.signature();
         if (m.isVoid()) return "public void " + signature + " => " + call + ";";
         ParameterizedType result = m.returnType();
-        String type = erase(CSharpTypeName.declared(result, false, program.facts().nullable(m), q), erased);
+        String type = erase(CSharpTypeName.declared(result, false, program.facts().nullable(m), q).toString(), erased);
         if (exactly(result, erased)) {
             return "public " + type + " " + signature + " => " + call + (facts && !type.endsWith("?") ? "!" : "") + ";";
         }

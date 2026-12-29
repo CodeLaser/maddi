@@ -236,11 +236,11 @@ public final class CSharpExpressionPrinter {
         }
         String own = CSharpWildcardInterfaces.ownUse(cast.parameterizedType(), q);
         ParameterizedType castType = Objects.requireNonNullElse(wildcardCastArguments(cast), cast.parameterizedType());
-        String type = own != null ? (nullable ? own + "?" : own)
+        CSharpType type = own != null ? CSharpType.of(own).orNull(nullable)
                 : nullable ? CSharpTypeName.declared(castType, false, NullableState.NULLABLE, q)
-                : CSharpTypeName.of(castType, q);
+                : CSharpTypeName.type(castType, q);
         OutputBuilder b = new OutputBuilderImpl().add(SymbolEnum.LEFT_PARENTHESIS)
-                .add(text(type)).add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST);
+                .add(text(type.toString())).add(SymbolEnum.RIGHT_PARENTHESIS_AFTER_CAST);
         ParameterizedType from = cast.expression().parameterizedType();
         ParameterizedType to = cast.parameterizedType();
         if (from != null && ((to.isTypeParameter() && to.arrays() == 0 && !from.isTypeParameter()

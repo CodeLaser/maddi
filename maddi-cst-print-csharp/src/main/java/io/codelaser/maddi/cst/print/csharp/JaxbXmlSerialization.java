@@ -482,7 +482,7 @@ final class JaxbXmlSerialization implements LibraryMapping {
         String get;
         String set;
         if (conversion.identity()) {
-            propertyType = CSharpTypeName.declared(type, false, nullable, q);
+            propertyType = CSharpTypeName.declared(type, false, nullable, q).toString();
             get = field;
             set = field + " = value";
         } else if (collection) {

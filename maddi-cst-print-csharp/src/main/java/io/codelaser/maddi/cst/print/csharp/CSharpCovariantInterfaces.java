@@ -191,7 +191,7 @@ final class CSharpCovariantInterfaces {
                                + CSharpNames.field(f) + ";")).toList();
     }
 
-    private static String fieldType(FieldInfo f, Qualification q) {
+    private static CSharpType fieldType(FieldInfo f, Qualification q) {
         return CSharpTypeName.declared(f.type(), false, CSharpContext.program().facts().nullable(f), q);
     }
 

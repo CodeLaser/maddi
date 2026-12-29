@@ -84,10 +84,10 @@ final class CSharpTypeArguments {
         List<TypeParameter> typeParameters = mc.methodInfo().typeParameters();
         List<String> printed = new ArrayList<>();
         for (int k = 0; k < mc.typeArguments().size(); k++) {
-            String argument = CSharpTypeName.argument(mc.typeArguments().get(k), q);
+            CSharpType argument = CSharpTypeName.typeArgument(mc.typeArguments().get(k), q);
             boolean ofResult = nullable && k < typeParameters.size() && typeParameters.get(k).equals(result);
             boolean ofLambda = k < typeParameters.size() && lambdaYieldsBox(mc, typeParameters.get(k));
-            printed.add((ofResult || ofLambda) && !argument.endsWith("?") ? argument + "?" : argument);
+            printed.add(argument.orNull(ofResult || ofLambda).toString());
         }
         return "<" + String.join(", ", printed) + ">";
     }

@@ -43,7 +43,7 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
         if (!CSharpContext.printing()) {
             return CSharpContext.scoped(CSharpProgram.NONE, () -> print(q, asParameterInRecordDeclaration));
         }
-        String type = CSharpValueNulls.declared(CSharpValueNulls.nullable(fieldInfo), fieldInfo.type(),
+        CSharpType type = CSharpValueNulls.declared(CSharpValueNulls.nullable(fieldInfo), fieldInfo.type(),
                 CSharpTypeName.declared(CSharpCollectionUses.type(fieldInfo), CSharpContext.program().readOnly(fieldInfo),
                         CSharpContext.program().facts().nullable(fieldInfo), q));
         String name = CSharpNames.field(fieldInfo);
@@ -62,7 +62,7 @@ public record CSharpFieldPrinter(FieldInfo fieldInfo, boolean formatter2) implem
             if (isFinal(fieldInfo) || CSharpContext.program().readOnlyField(fieldInfo)) modifiers.append("readonly ");
             else if (fieldInfo.isVolatile()) modifiers.append("volatile ");
         }
-        OutputBuilder b = new OutputBuilderImpl().add(attributes).add(new TextImpl(modifiers + type)).add(SpaceEnum.ONE)
+        OutputBuilder b = new OutputBuilderImpl().add(attributes).add(new TextImpl(modifiers.toString() + type)).add(SpaceEnum.ONE)
                 .add(new TextImpl(name));
         // a hoisted anonymous class initialises its instance fields in its constructor, after its captures
         // and an inner class's, whose initializers may use its enclosing instance (CSharpInner)

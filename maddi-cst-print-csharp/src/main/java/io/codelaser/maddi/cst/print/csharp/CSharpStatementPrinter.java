@@ -282,7 +282,7 @@ public final class CSharpStatementPrinter {
         // an enum's or a struct's local that a null reaches: X? (CSharpValueNulls), never var, which would be X
         boolean nullValue = lvc.localVariableStream().anyMatch(CSharpValueNulls::nullable);
         b.add(text(ref + ((implicitlyTyped(lvc) || CSharpTypeName.mentionsAnonymous(type)) && !nullValue ? "var"
-                : CSharpValueNulls.declared(nullValue, type, local(type, q))))).add(SpaceEnum.ONE);
+                : CSharpValueNulls.declared(nullValue, type, local(type, q)).toString()))).add(SpaceEnum.ONE);
         return b.add(lvc.localVariableStream().map(v -> {
             OutputBuilder d = new OutputBuilderImpl().add(text(CSharpContext.declare(v.simpleName())));
             CSharpNullability.declared(lvc, v);
@@ -395,10 +395,10 @@ public final class CSharpStatementPrinter {
      * reference type is {@code T?}, as {@code var}'s is: the compiler follows its null state through the flow, so that
      * the declaration does not have to know it.
      */
-    private static String local(ParameterizedType pt, Qualification q) {
+    private static CSharpType local(ParameterizedType pt, Qualification q) {
         boolean nullable = CSharpContext.program().facts().nullabilityAnalysed();
         String own = CSharpWildcardInterfaces.ownUse(pt, q);
-        if (own != null) return nullable ? own + "?" : own;
+        if (own != null) return CSharpType.of(own).orNull(nullable);
         return CSharpTypeName.declared(pt, false, nullable ? NullableState.NULLABLE : NullableState.UNSPECIFIED, q);
     }
 

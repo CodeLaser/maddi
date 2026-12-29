@@ -185,8 +185,8 @@ final class CSharpValueNulls {
     }
 
     /** {@code type}, the printed type of a declaration of {@code pt}, as {@code type?} when a null reaches it. */
-    static String declared(boolean nullable, ParameterizedType pt, String type) {
-        return nullable && !type.endsWith("?") && candidate(pt) ? type + "?" : type;
+    static CSharpType declared(boolean nullable, ParameterizedType pt, CSharpType type) {
+        return type.orNull(nullable && candidate(pt));
     }
 
     /** {@code target}, marked NULLABLE when the variable it is the type of is reached by a null. */

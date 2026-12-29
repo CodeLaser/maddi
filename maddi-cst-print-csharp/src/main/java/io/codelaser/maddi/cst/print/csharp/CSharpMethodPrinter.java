@@ -314,19 +314,19 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
         return byReference + valueReturnType(q);
     }
 
-    private String valueReturnType(Qualification q) {
+    private CSharpType valueReturnType(Qualification q) {
         if (CSharpContext.program().erasedGeneric(methodInfo) && methodInfo.returnType().isTypeParameter()) {
-            return CSharpTypeName.rawArgument(methodInfo.returnType().typeParameter(), q);
+            return CSharpType.text(CSharpTypeName.rawArgument(methodInfo.returnType().typeParameter(), q));
         }
         if (boxedTypeArgument(methodInfo.returnType(), methodInfo, MethodInfo::returnType)) {
-            return CSharpTypeName.argument(methodInfo.returnType(), q);
+            return CSharpTypeName.typeArgument(methodInfo.returnType(), q);
         }
         NullableState nullable = CSharpContext.program().facts().nullable(methodInfo);
-        String type = CSharpTypeName.declared(methodInfo.returnType(), CSharpContext.program().readOnly(methodInfo),
+        CSharpType type = CSharpTypeName.declared(methodInfo.returnType(), CSharpContext.program().readOnly(methodInfo),
                 nullable, q);
         // an enum's or a struct's result that may be null: X? (CSharpValueNulls)
         type = CSharpValueNulls.declared(CSharpValueNulls.nullable(methodInfo), methodInfo.returnType(), type);
-        return nullableTypeParameter(methodInfo.returnType(), methodInfo, nullable) ? type + "?" : type;
+        return type.orNull(nullableTypeParameter(methodInfo.returnType(), methodInfo, nullable));
     }
 
     /** A library interface's method a superclass of the program declares abstract: S Next() of IJavaIterator<S>. */
@@ -375,7 +375,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
     private static boolean plainArgument(TypeInfo type, TypeInfo lib, TypeParameter tp) {
         ParameterizedType seen = CstSupertypes.asSeen(type, lib);
         if (seen == null || tp.getIndex() >= seen.parameters().size()) return false;
-        return !CSharpTypeName.argument(seen.parameters().get(tp.getIndex()), null).endsWith("?");
+        return !CSharpTypeName.typeArgument(seen.parameters().get(tp.getIndex()), null).nullable();
     }
 
     /** {@code : base(…)} or {@code : this(…)} from the first statement, then the rest of the body. */
@@ -495,18 +495,18 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
 
     private static OutputBuilder parameter0(ParameterInfo p, List<String> wildcardNames, Qualification q) {
         CSharpProgram program = CSharpContext.program();
-        String type;
+        CSharpType type;
         if (CSharpCovariantInterfaces.isParameter(p)) {
             type = CSharpTypeName.withNullable(p.parameterizedType(),
-                    CSharpCovariantInterfaces.type(p.parameterizedType(), q), program.facts().nullable(p));
+                    CSharpType.of(CSharpCovariantInterfaces.type(p.parameterizedType(), q)), program.facts().nullable(p));
         } else if (wildcardNames != null) {
             type = CSharpTypeName.withNullable(p.parameterizedType(),
-                    CSharpWildcards.type(p.parameterizedType(), wildcardNames, q), program.facts().nullable(p));
+                    CSharpType.text(CSharpWildcards.type(p.parameterizedType(), wildcardNames, q)), program.facts().nullable(p));
         } else if (rawOverride(p) instanceof ParameterizedType generic) {
-            type = CSharpTypeName.of(generic, q);
+            type = CSharpTypeName.type(generic, q);
         } else if (boxedTypeArgument(p.parameterizedType(), p.methodInfo(), o -> o.parameters().size() > p.index()
                 ? o.parameters().get(p.index()).parameterizedType() : null)) {
-            type = CSharpTypeName.argument(p.parameterizedType(), q);
+            type = CSharpTypeName.typeArgument(p.parameterizedType(), q);
         } else {
             type = CSharpTypeName.declared(p.parameterizedType(), program.readOnly(p), program.facts().nullable(p), q);
             type = CSharpValueNulls.declared(CSharpValueNulls.nullable(p), p.parameterizedType(), type);
@@ -514,7 +514,7 @@ public record CSharpMethodPrinter(TypeInfo typeInfo, MethodInfo methodInfo, bool
                 CSharpContext.message(CSharpPrintCode.PRECONDITION_NON_NULL, p, p.methodInfo().name() + "(" + p.name()
                         + "): non-nullable, the method's precondition");
             }
-            if (nullableTypeParameter(p, program.facts().nullable(p))) type += "?";
+            type = type.orNull(nullableTypeParameter(p, program.facts().nullable(p)));
         }
         // static T M(this R r): an extension method's receiver (maddi#239)
         String passing = (p.index() == 0 && p.methodInfo().isExtension() ? "this " : "") + passing(p);

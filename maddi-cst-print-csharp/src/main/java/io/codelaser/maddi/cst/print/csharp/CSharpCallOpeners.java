@@ -378,12 +378,12 @@ final class CSharpCallOpeners {
                 ParameterizedType formal = CstSupertypes.substitute(p.parameterizedType(), withTypes);
                 String name = CSharpNames.name(p.name());
                 ParameterizedType type = captured(mc.parameterExpressions().get(i));
-                String declared = CSharpTypeName.declared(type, false, program.facts().nullable(p), q);
+                CSharpType declared = CSharpTypeName.declared(type, false, program.facts().nullable(p), q);
                 fields.add(declared + " " + name);
                 if (i == site.argument()) {
                     passed.add(p.parameterizedType().isTypeParameter() ? "(" + CSharpTypeName.of(formal, q) + ") x" : "x");
                     // the value opened, as Java passes it, which the call dereferences
-                    openedValue = name + (declared.endsWith("?") ? "!" : "");
+                    openedValue = name + (declared.nullable() ? "!" : "");
                     continue;
                 }
                 if (!CstQueries.mentionsAny(p.parameterizedType(), List.copyOf(site.with().keySet()))) {

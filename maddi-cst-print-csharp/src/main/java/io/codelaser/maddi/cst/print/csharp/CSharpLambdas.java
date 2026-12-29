@@ -217,7 +217,7 @@ final class CSharpLambdas {
         MethodInfo sam = CSharpProgram.invoked(functional);
         if (sam == null || i >= sam.parameters().size()) return type;
         NullableState state = CSharpTypePrinter.delegateParameter(functional, sam, sam.parameters().get(i));
-        return CSharpTypeName.withNullable(pt, type, state);
+        return CSharpTypeName.withNullable(pt, CSharpType.text(type), state).toString();
     }
 
     /** {@code resultType}: a constructor reference's result as C# is to infer it, the created value cast to it. */

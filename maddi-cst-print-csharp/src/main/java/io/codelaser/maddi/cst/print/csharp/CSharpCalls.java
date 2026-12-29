@@ -224,20 +224,20 @@ final class CSharpCalls {
         // list.toString(), b.toString() of a Boolean: Java's conversion, where C#'s ToString differs
         if (!statement && CSharpOperators.javaToString(mc)) return CSharpOperators.valueOf(mc.object(), q);
         OutputBuilder call = CSharpExpressionPrinter.inCall(mc, () -> methodCallInCall(mc, q, statement));
-        String cast = statement ? null : erasedResultCast(mc, q);
+        CSharpType cast = statement ? null : erasedResultCast(mc, q);
         if (cast == null) return call;
         // a result that may be null stays nullable through the casts (CS8600)
         boolean nullable = CSharpContext.program().facts().nullabilityAnalysed() && CSharpNullability.mayBeNull(mc)
-                           && !cast.endsWith("?");
+                           && !cast.nullable();
         // InnerScore<IScore> is no InnerScore<SimpleScore> to C#'s compiler: through object
         OutputBuilder value = mc.methodInfo().returnType().isTypeParameter() ? call
                 : castTo(nullable ? "object?" : "object", call);
-        return castTo(nullable ? cast + "?" : cast, value);
+        return castTo(cast.orNull(nullable).toString(), value);
     }
 
     /** The type Java inferred for a call of a method whose type parameters C# erased; null when none is needed. */
-    private static String erasedResultCast(MethodCall mc, Qualification q) {
-        return erasedResultCast(mc) ? CSharpTypeName.of(mc.concreteReturnType(), q) : null;
+    private static CSharpType erasedResultCast(MethodCall mc, Qualification q) {
+        return erasedResultCast(mc) ? CSharpTypeName.type(mc.concreteReturnType(), q) : null;
     }
 
     private static boolean erasedResultCast(MethodCall mc) {
@@ -704,9 +704,9 @@ final class CSharpCalls {
         // (CS0121); the parameter's type picks the one called
         if (method != null && unwrap(value) instanceof NullConstant && nullPicksOverload(method, i)) {
             ParameterizedType t = callSubstituted(method, method.parameters().get(i).parameterizedType());
-            String type = CSharpContext.program().facts().nullabilityAnalysed()
-                    ? CSharpTypeName.declared(t, false, NullableState.NULLABLE, q) : CSharpTypeName.of(t, q);
-            return castTo(type, text("null"));
+            CSharpType type = CSharpContext.program().facts().nullabilityAnalysed()
+                    ? CSharpTypeName.declared(t, false, NullableState.NULLABLE, q) : CSharpTypeName.type(t, q);
+            return castTo(type.toString(), text("null"));
         }
         // Marshal(TimeSpan v) of an adapter's XmlAdapter<string, TimeSpan>: the value type
         if (method != null && CSharpConversions.unboxedValue(value) && CSharpMethodPrinter.plainParameter(method, i)) {

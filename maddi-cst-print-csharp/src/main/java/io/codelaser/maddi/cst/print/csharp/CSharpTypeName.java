@@ -262,7 +262,7 @@ public final class CSharpTypeName {
      * member hides it, a property too ({@link #shadowedByMember}); in a declaration C# looks for a type only.
      */
     static String inExpression(ParameterizedType pt, Qualification q) {
-        return CSharpContext.with(EXPRESSION, true, () -> of(pt, q, true));
+        return CSharpContext.with(EXPRESSION, true, () -> type(pt, q, true).toString());
     }
 
     /** {@link #inExpression} of a type's name. */
@@ -293,7 +293,7 @@ public final class CSharpTypeName {
 
     /** An array's element type: an enum's or a struct's is the value type itself, an Integer's int? (Integer[]). */
     static String element(ParameterizedType element, Qualification q) {
-        return of(element, q, !element.isBoxedExcludingVoid());
+        return type(element, q, !element.isBoxedExcludingVoid()).toString();
     }
 
     /**
@@ -346,13 +346,18 @@ public final class CSharpTypeName {
             }
         }
         // a Java array's element as an array's (Integer[] is int?[]), a multidimensional one's as the type argument it is
-        return new ArrayParts(typeArgument ? of(element, q, true) : element(element, q), specifiers);
+        return new ArrayParts(typeArgument ? type(element, q, true).toString() : element(element, q), specifiers);
     }
 
     /** The C# type reference, no leading or trailing space. */
     public static String of(ParameterizedType pt, Qualification q) {
-        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> of(pt, q));
-        return of(pt, q, false);
+        return type(pt, q).toString();
+    }
+
+    /** The C# type, for one that asks whether it is nullable or makes it so. */
+    static CSharpType type(ParameterizedType pt, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> type(pt, q));
+        return type(pt, q, false);
     }
 
     /**
@@ -383,32 +388,32 @@ public final class CSharpTypeName {
      * The type of a declaration, with what the analysis knows: a collection parameter the method does not modify is
      * read-only ({@code IReadOnlyList<T>}), a reference type that may be null is {@code T?}.
      */
-    static String declared(ParameterizedType pt, boolean readOnly, NullableState nullable,
-                           Qualification q) {
+    static CSharpType declared(ParameterizedType pt, boolean readOnly, NullableState nullable,
+                               Qualification q) {
         // an empty Optional is null: Optional<T> is T? whatever the analysis says of the Optional itself
         if (optional(pt)) nullable = NullableState.NULLABLE;
-        String type;
+        CSharpType type;
         String readOnlyName = readOnly ? CSharpReadOnly.readOnlyName(pt) : null;
         if (readOnlyName != null) {
             CSharpContext.using("System.Collections.Generic");
-            type = readOnlyName + "<" + String.join(", ", pt.parameters().stream().map(a -> argument(a, q)).toList()) + ">";
+            type = CSharpType.of(readOnlyName + "<"
+                                 + String.join(", ", pt.parameters().stream().map(a -> argument(a, q)).toList()) + ">");
         } else {
-            type = of(pt, q);
+            type = type(pt, q);
         }
         return withNullable(pt, type, nullable);
     }
 
     /** {@code type}, printed for {@code pt}, as {@code type?} when it is a reference type that may be null. */
-    static String withNullable(ParameterizedType pt, String type, NullableState nullable) {
+    static CSharpType withNullable(ParameterizedType pt, CSharpType type, NullableState nullable) {
         // a front end's value type: S? where it was written so (Nullable<S>), whatever the analysis says (maddi#239)
-        if (frontEndValue(pt)) return pt.nullable() == NullableState.NULLABLE && !type.endsWith("?") ? type + "?" : type;
+        if (frontEndValue(pt)) return type.orNull(pt.nullable() == NullableState.NULLABLE);
         // a method's own type parameter only where its method's signature allows (CSharpMethodPrinter)
         // a pointer is never null-annotated: int* is a value
         if (pt.pointers() > 0 && pt.arrays() == 0) return type;
-        boolean reference = pt.arrays() > 0 || !pt.isPrimitiveExcludingVoid() && !type.endsWith("?") && !pt.isVoid()
+        boolean reference = pt.arrays() > 0 || !pt.isPrimitiveExcludingVoid() && !pt.isVoid()
                                                && !(pt.isTypeParameter() && pt.typeParameter().isMethodTypeParameter());
-        return nullable == NullableState.NULLABLE && reference && valueTypeFree(pt, type)
-               && !unmapped(pt) ? type + "?" : type;
+        return type.orNull(nullable == NullableState.NULLABLE && reference && valueTypeFree(pt, type.name()) && !unmapped(pt));
     }
 
     /** A type whose mapping is its type argument, {@code {0?}}: Optional's, whose empty value is null. */
@@ -461,7 +466,7 @@ public final class CSharpTypeName {
             if (pattern.namespace() != null) CSharpContext.using(pattern.namespace());
             return pattern.value();
         }
-        return of(ownTypeArguments(pt), q, true);
+        return type(ownTypeArguments(pt), q, true).toString();
     }
 
     /**
@@ -482,48 +487,50 @@ public final class CSharpTypeName {
         return current.asParameterizedType();
     }
 
-    private static String of(ParameterizedType pt, Qualification q, boolean typeArgument) {
+    private static CSharpType type(ParameterizedType pt, Qualification q, boolean typeArgument) {
         // an unmanaged pointer (maddi#239): its pointee's name and a star per level, int*, Point**
-        if (pt.isPointer()) return of(pt.withPointers(0), q, true) + "*".repeat(pt.pointers());
+        if (pt.isPointer()) return CSharpType.of(type(pt.withPointers(0), q, true) + "*".repeat(pt.pointers()));
         if (pt.arrays() > 0 || multiRank(pt) > 0) {
             ArrayParts parts = arrayParts(pt, q);
-            return parts.element() + String.join("", parts.specifiers());
+            return CSharpType.text(parts.element() + String.join("", parts.specifiers()));
         }
         if (pt.wildcard() != null) {
             if (pt.wildcard().isUnbound() || pt.typeInfo() == null && pt.typeParameter() == null) {
                 CSharpContext.message(CSharpPrintCode.WILDCARD_AS_BOUND, null, "?");
-                return "object";
+                return CSharpType.of("object");
             }
             CSharpContext.message(CSharpPrintCode.WILDCARD_AS_BOUND, null, pt.toString());
         }
         List<TypeParameter> erased = CSharpContext.erasedTypeParameters();
         if (pt.isTypeParameter()) {
             // in a method C# prints with its type parameters erased (CSharpProgram): the bound
-            if (erased.contains(pt.typeParameter())) return rawArgument(pt.typeParameter(), q);
+            if (erased.contains(pt.typeParameter())) return CSharpType.text(rawArgument(pt.typeParameter(), q));
             // a generic type's own, of a captured parameter's type: the capture's name (CSharpContext.capturedName)
             String captured = CSharpContext.capturedName(pt.typeParameter());
-            return captured != null ? captured : CSharpNames.typeParameter(pt.typeParameter());
+            return CSharpType.of(captured != null ? captured : CSharpNames.typeParameter(pt.typeParameter()));
         }
         if (!erased.isEmpty()) pt = erasedToWildcards(pt, erased);
         TypeInfo typeInfo = pt.typeInfo();
-        if (typeInfo == null) return "object";
+        if (typeInfo == null) return CSharpType.of("object");
         String fqn = typeInfo.fullyQualifiedName();
         // the unsigned integers (maddi#239): C#'s byte is the unsigned one, Java's byte its sbyte
-        if (typeInfo.isUnsigned()) return "ubyte".equals(typeInfo.simpleName()) ? "byte" : typeInfo.simpleName();
+        if (typeInfo.isUnsigned()) {
+            return CSharpType.of("ubyte".equals(typeInfo.simpleName()) ? "byte" : typeInfo.simpleName());
+        }
         // its box, as Integer is int?: uint? where it may be null, uint as a type argument
         if (typeInfo.isUnsignedBox()) {
             String value = "UByte".equals(typeInfo.simpleName()) ? "byte" : typeInfo.simpleName().toLowerCase();
-            return typeArgument ? value : value + "?";
+            return new CSharpType(value, !typeArgument);
         }
         // C#'s decimal (maddi#239), and its box: decimal? where it may be null, decimal as a type argument
-        if (typeInfo.isDecimal()) return "decimal";
-        if (typeInfo.isDecimalBox()) return typeArgument ? "decimal" : "decimal?";
+        if (typeInfo.isDecimal()) return CSharpType.of("decimal");
+        if (typeInfo.isDecimalBox()) return new CSharpType("decimal", !typeArgument);
         String primitive = "byte".equals(fqn) ? byteName() : PRIMITIVE.get(fqn);
-        if (primitive != null) return primitive;
+        if (primitive != null) return CSharpType.of(primitive);
         String boxed = "java.lang.Byte".equals(fqn) ? byteName() : BOXED.get(fqn);
-        if (boxed != null) return typeArgument ? boxed : boxed + "?";
+        if (boxed != null) return new CSharpType(boxed, !typeArgument);
         String mapped = MAPPED.get(fqn);
-        if (mapped != null) return mapped;
+        if (mapped != null) return CSharpType.of(mapped);
 
         List<ParameterizedType> arguments = pt.parameters();
         String nonGeneric = NON_GENERIC.get(fqn);
@@ -534,7 +541,7 @@ public final class CSharpTypeName {
             && arguments.stream().allMatch(a -> a.wildcard() != null && a.wildcard().isUnbound())) {
             // List<?> is any list: C#'s non-generic IList, which every List<T> is
             CSharpContext.using("IComparable".equals(nonGeneric) ? "System" : "System.Collections");
-            return nonGeneric;
+            return CSharpType.of(nonGeneric);
         }
         String covariant = COVARIANT.get(fqn);
         if (covariant != null && arguments.size() == 1 && arguments.getFirst().wildcard() != null
@@ -544,12 +551,12 @@ public final class CSharpTypeName {
             CSharpContext.using(CSharpBcl.GENERIC);
             CSharpContext.using("System.Linq"); // Contains, on any IEnumerable
             ParameterizedType bound = arguments.getFirst().withWildcard(null);
-            return covariant + "<" + of(bound, q, true) + ">";
+            return CSharpType.of(covariant + "<" + type(bound, q, true) + ">");
         }
         // Score<?> of Score<Score_ extends Score<Score_>>: no C# argument satisfies the self-bound, the wildcard interface does
-        if (CSharpWildcardInterfaces.isWildcardUse(pt)) return CSharpWildcardInterfaces.wildcardUse(pt, q);
+        if (CSharpWildcardInterfaces.isWildcardUse(pt)) return CSharpType.of(CSharpWildcardInterfaces.wildcardUse(pt, q));
         // Key<?> of a typed key: the covariant IKey<Attribute>, which every Key<A> is
-        if (CSharpCovariantInterfaces.isUse(pt)) return CSharpCovariantInterfaces.type(pt, q);
+        if (CSharpCovariantInterfaces.isUse(pt)) return CSharpType.of(CSharpCovariantInterfaces.type(pt, q));
         List<String> printed = new ArrayList<>();
         if (arguments.isEmpty() && !typeInfo.typeParameters().isEmpty()) {
             CSharpContext.message(CSharpPrintCode.RAW_TYPE, null, fqn);
@@ -581,10 +588,12 @@ public final class CSharpTypeName {
         String name = bcl != null ? bcl(bcl, printed, arguments, q) : name(typeInfo, q);
         if (bcl == null) {
             String inner = innerOfGeneric(typeInfo, name, printed);
-            if (inner != null) return inner;
+            if (inner != null) return CSharpType.of(inner);
         }
-        String type = bcl != null || printed.isEmpty() ? name : name + "<" + String.join(", ", printed) + ">";
-        return !typeArgument && valueReference(pt) ? type + "?" : type;
+        // an Optional's mapping is its argument, {0?}
+        CSharpType type = bcl != null ? CSharpType.text(name)
+                : CSharpType.of(printed.isEmpty() ? name : name + "<" + String.join(", ", printed) + ">");
+        return type.orNull(!typeArgument && valueReference(pt));
     }
 
     /** Wildcard argument {@code a} at {@code tp} is its bound exactly: {@code ? extends B} at an {@code out}, {@code ? super B} at an {@code in}. */
@@ -636,7 +645,7 @@ public final class CSharpTypeName {
             if (outerArguments.isEmpty()) {
                 boolean inside = current != null && current.isEnclosedIn(e);
                 ParameterizedType inherited = inside ? null : inheritedOuter(current, e);
-                arguments = inherited != null ? inherited.parameters().stream().map(a -> of(a, null, true)).toList()
+                arguments = inherited != null ? inherited.parameters().stream().map(a -> type(a, null, true).toString()).toList()
                         : e.typeParameters().stream()
                         .map(tp -> inside ? CSharpNames.typeParameter(tp) : rawArgument(tp, null)).toList();
             } else {
@@ -776,7 +785,7 @@ public final class CSharpTypeName {
                 String token = template.substring(i + 1, close);
                 int index = Integer.parseInt(token.replace("?", ""));
                 if (token.endsWith("?")) {
-                    sb.append(index < arguments.size() ? of(arguments.get(index), q, false) : "object");
+                    sb.append(index < arguments.size() ? type(arguments.get(index), q, false).toString() : "object");
                 } else {
                     sb.append(index < printed.size() ? printed.get(index) : "object");
                 }
@@ -950,25 +959,28 @@ public final class CSharpTypeName {
     static String rawArgument(TypeParameter tp, Qualification q) {
         ParameterizedType bound = tp.typeBounds().stream().filter(b -> !b.isJavaLangObject()).findFirst().orElse(null);
         if (bound == null || bound.typeInfo() == null || bound.isTypeParameter()) return "object";
-        return of(bound.erased(), q, true);
+        return type(bound.erased(), q, true).toString();
     }
 
     /** The {@code i}-th argument of {@code owner}: {@code int?} where the program puts null in it ({@link CSharpNullArguments}). */
     private static String ownArgument(TypeInfo owner, int i, ParameterizedType a, Qualification q) {
-        String printed = argument(a, q);
-        return !printed.endsWith("?") && CSharpNullArguments.nullable(owner, i, a) ? printed + "?" : printed;
+        CSharpType printed = typeArgument(a, q);
+        return (printed.nullable() ? printed : printed.orNull(CSharpNullArguments.nullable(owner, i, a))).toString();
     }
 
     /** A type argument: a boxed type is its value type, {@code List<int>}. */
     public static String argument(ParameterizedType pt, Qualification q) {
-        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> argument(pt, q));
-        String printed = of(pt, q, true);
+        return typeArgument(pt, q).toString();
+    }
+
+    /** {@link #argument}, for one that asks whether it is nullable or makes it so. */
+    static CSharpType typeArgument(ParameterizedType pt, Qualification q) {
+        if (!CSharpContext.printing()) return CSharpContext.scoped(CSharpProgram.NONE, () -> typeArgument(pt, q));
         // a front end's struct or enum whose use is Nullable<S> (maddi#239): S? as a type argument too, ValueTask<S?>
         // a box whose use is NULLABLE: a front end's int? (maddi#239), and a Java type argument the analysis or an
         // annotation says may be null; List<Integer> stays List<int>
         boolean nullableBox = pt.arrays() == 0 && pt.isBoxedExcludingVoid() && pt.nullable() == NullableState.NULLABLE;
-        return (frontEndValue(pt) || nullableBox) && pt.nullable() == NullableState.NULLABLE && !printed.endsWith("?")
-                ? printed + "?" : printed;
+        return type(pt, q, true).orNull(nullableBox || frontEndValue(pt) && pt.nullable() == NullableState.NULLABLE);
     }
 
     /** A value type a front end declares or reads (a zero instance): its use's nullness is the declared type's. */
