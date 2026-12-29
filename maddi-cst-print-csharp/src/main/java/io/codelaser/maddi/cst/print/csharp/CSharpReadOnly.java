@@ -138,7 +138,7 @@ final class CSharpReadOnly {
         for (List<MethodInfo> family : index.families()) family.forEach(m -> familyOf.put(m, family));
         for (TypeInfo t : index.types()) {
             if (!CSharpNames.translated(t) || t.typeNature().isRecord() || delegates.contains(t)
-                || t.isAnonymous() && CSharpProgram.lambdaLike(t)) {
+                || t.isAnonymous() && CSharpAnonymous.lambdaLike(t)) {
                 continue;
             }
             List<MethodInfo> methods = new ArrayList<>(t.methods());

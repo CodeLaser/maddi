@@ -17,34 +17,27 @@
 
 package io.codelaser.maddi.cst.print.csharp;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
-import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.expression.MethodCall;
 import io.codelaser.maddi.cst.api.expression.VariableExpression;
-import io.codelaser.maddi.cst.api.info.Access;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.info.PropertyInfo;
 import io.codelaser.maddi.cst.api.variable.FieldReference;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
-import io.codelaser.maddi.cst.api.info.TypeModifier;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
-import io.codelaser.maddi.cst.api.variable.This;
 import io.codelaser.maddi.cst.print.translate.CstQueries;
 import io.codelaser.maddi.cst.print.translate.CstSupertypes;
 
@@ -399,81 +392,27 @@ public final class CSharpProgram {
         // a method's result is nullable where an override's is (FamilyFacts)
         b.facts = FamilyFacts.of(b.facts, all);
         CSharpProgramIndex index = CSharpProgramIndex.of(all);
-        Set<TypeInfo> candidates = new HashSet<>();
-        Set<TypeInfo> implemented = new HashSet<>();
-        Set<TypeInfo> extended = new HashSet<>();
-        Set<TypeInfo> bounds = new HashSet<>();
-        Set<MethodInfo> overridden = new HashSet<>();
-        for (TypeInfo t : all) {
-            if (delegateShape(t)) candidates.add(t);
-            if (t.parentClass() != null && t.parentClass().typeInfo() != null) extended.add(t.parentClass().typeInfo());
-            Stream.concat(t.typeParameters().stream(), t.methods().stream().flatMap(m -> m.typeParameters().stream()))
-                    .flatMap(tp -> tp.typeBounds().stream()).filter(bd -> bd.typeInfo() != null && bd.arrays() == 0)
-                    .forEach(bd -> bounds.add(bd.typeInfo()));
-            Stream.concat(t.methods().stream(), t.constructors().stream())
-                    .forEach(m -> m.overrides().stream().filter(o -> o != m).forEach(overridden::add));
-            // an anonymous class that becomes a lambda is no implementation
-            if (t.isAnonymous() && lambdaLike(t)) continue;
-            for (ParameterizedType i : t.interfacesImplemented()) {
-                if (i.typeInfo() != null) implemented.add(i.typeInfo());
-            }
-        }
-        // a type the mappings leave out has a counterpart (iText's hand-written BouncyCastleDigest), which implements
-        // its interfaces: an interface it implements is no delegate (IExternalDigest)
-        leftOut.stream().flatMap(t -> CstQueries.allTypes(t).stream()).flatMap(t -> t.interfacesImplemented().stream())
-                .filter(i -> i.typeInfo() != null).forEach(i -> implemented.add(i.typeInfo()));
-        candidates.removeAll(implemented);
-        // C# constrains a type parameter by an interface, not by a delegate (CS0701)
-        candidates.removeAll(bounds);
+        CSharpExtension extension = CSharpExtension.analyze(all, leftOut);
         Set<TypeInfo> delegates = policy.functionalInterfaces() == FunctionalInterfaces.ADAPTER ? Set.of()
-                : Set.copyOf(candidates);
-        b.namespaceSegments = namespaceSegments(primaryTypes, all, policy.libraries());
-        b.ambiguous = ambiguous(primaryTypes, policy.libraries(), policy.interfaceNames(), b.namespaceSegments);
-        b.prefixedHoisted = prefixedHoisted(all);
-        b.companionNameTaken = companionNameTaken(all);
-        b.typeTokens = typeTokens(index);
+                : extension.delegates();
+        b.namespaceSegments = CSharpProgramNames.namespaceSegments(primaryTypes, all, policy.libraries());
+        b.ambiguous = CSharpProgramNames.ambiguous(primaryTypes, policy.libraries(), policy.interfaceNames(),
+                b.namespaceSegments);
+        b.prefixedHoisted = CSharpProgramNames.prefixedHoisted(all);
+        b.companionNameTaken = CSharpProgramNames.companionNameTaken(all);
+        b.typeTokens = CSharpTypeTokens.analyze(index);
         b.delegates = delegates;
         b.variance = CSharpVariance.analyze(all, delegates);
         // the analyses below name types as the printing will
         CSharpContext.program(b.build());
-        b.extended = Set.copyOf(extended);
-        b.bounds = Set.copyOf(bounds);
-        b.overridden = Set.copyOf(overridden);
-        if (policy.accessors() == Accessors.PROPERTIES) {
-            // a superclass's method that implements a subclass's interface is a method there too
-            Set<MethodInfo> implementing = new HashSet<>(overridden);
-            all.forEach(t -> implementing.addAll(CSharpHierarchy.inheritedImplementations(t)));
-            CSharpProperties.Analysis analysis = CSharpProperties.analyze(index, implementing, delegates);
-            // a declared property's accessors are its own (maddi#239): no getter or setter of another property
-            Map<FieldInfo, CSharpProperties.Property> fields = new HashMap<>();
-            analysis.fields().forEach((f, p) -> {
-                if (!declaredAccessor(p.getter()) && !declaredAccessor(p.setter())) fields.put(f, p);
-            });
-            Map<MethodInfo, String> computed = new HashMap<>();
-            analysis.computed().forEach((m, n) -> {
-                if (!declaredAccessor(m)) computed.put(m, n);
-            });
-            b.properties = new CSharpProperties.Analysis(Map.copyOf(fields), Map.copyOf(computed));
-        }
-        // whatever the accessors, a method that overrides a library's property is that property: getMessage() of a
-        // Throwable is Message (a method GetMessage() would override nothing)
-        Map<MethodInfo, String> libraryProperties = new HashMap<>();
-        for (TypeInfo t : all) {
-            for (MethodInfo m : t.methods()) {
-                if (m.isStatic() || !m.parameters().isEmpty() || m.isVoid()) continue;
-                String name = policy.libraries().overrideProperty(m);
-                if (name != null) libraryProperties.put(m, name);
-            }
-        }
-        if (!libraryProperties.isEmpty()) {
-            Map<MethodInfo, String> computed = new HashMap<>(b.properties.computed());
-            computed.putAll(libraryProperties);
-            b.properties = new CSharpProperties.Analysis(b.properties.fields(), Map.copyOf(computed));
-        }
+        b.extended = extension.extended();
+        b.bounds = extension.bounds();
+        b.overridden = extension.overridden();
+        b.properties = CSharpProperties.analyze(index, extension.overridden(), delegates, policy);
         b.readOnly = CSharpReadOnly.analyze(index, policy.facts(), delegates);
         b.referencedAs = index.referencedAs();
-        b.erasedGenerics = erasedGenerics(index);
-        b.exposedBases = exposedBases(all, policy.libraries());
+        b.erasedGenerics = CSharpErasedGenerics.analyze(index);
+        b.exposedBases = CSharpExposedBases.analyze(all, policy.libraries());
         Map<String, TypeInfo> packageInfos = new HashMap<>();
         primaryTypes.stream().filter(t -> t.typeNature().isPackageInfo())
                 .forEach(t -> packageInfos.putIfAbsent(t.packageName(), t));
@@ -485,7 +424,7 @@ public final class CSharpProgram {
         CSharpContext.program(b.build());
         Set<MethodInfo> erased = b.erasedGenerics;
         b.wildcardUses = CSharpWildcardInterfaces.wildcarded(all, erased::contains);
-        b.covariant = CSharpCovariantInterfaces.analyze(b.wildcardUses, m -> erased.contains(m) || overridden.contains(m));
+        b.covariant = CSharpCovariantInterfaces.analyze(b.wildcardUses, m -> erased.contains(m) || extension.overridden().contains(m));
         b.linkedHashMaps = CSharpLinkedHashMaps.analyze(all);
         // which classes are structs: what is open, a bound, a delegate or self-bounded is known now. Not in a C# program:
         // its classes and records are what it declares them (a record class made a struct would be copied, not shared)
@@ -496,178 +435,12 @@ public final class CSharpProgram {
         return b.build();
     }
 
-    private static boolean declaredAccessor(MethodInfo m) {
-        return m != null && m.typeInfo().hasBeenInspected() && m.typeInfo().propertyOf(m) != null;
-    }
-
-    /**
-     * Java's public class may extend a package-private one, {@code public final class Group0Mapping1CollectorBiNode
-     * extends AbstractGroupBiNode}; C#'s base class, and an interface's base interface, is at least as accessible as
-     * the type (CS0060, CS0061). Those of a public type that are not public, transitively, are printed public. So are
-     * the types that the signature of its public or protected member names: Java's {@code public XMPMetaImpl(XMPNode
-     * tree)} may take a package-private type, C#'s may not (CS0050–CS0053; iText kernel's XMPMetaImpl, Clipper's OutRec).
-     */
-    private static Set<TypeInfo> exposedBases(List<TypeInfo> all, CSharpLibraries libraries) {
-        Set<TypeInfo> exposed = new HashSet<>();
-        Deque<TypeInfo> todo = new ArrayDeque<>();
-        for (TypeInfo t : all) {
-            if (publicThroughout(t)) {
-                todo.push(t);
-            } else if (libraries.requiresPublic(t)) {
-                // a package-private test class, with the types it is nested in
-                for (TypeInfo x = t; x != null; x = CstQueries.enclosing(x)) exposed.add(x);
-                todo.push(t);
-            }
-        }
-        Set<TypeInfo> seen = new HashSet<>();
-        while (!todo.isEmpty()) {
-            TypeInfo t = todo.pop();
-            if (!seen.add(t)) continue;
-            // a class's base class (CS0060), an interface's base interfaces (CS0061); a class's interfaces may be less
-            // accessible than it (Spectre.Console's public SelectionPrompt<T> implements an internal interface)
-            List<ParameterizedType> supers = new ArrayList<>(t.isInterface() ? t.interfacesImplemented() : List.of());
-            if (t.parentClass() != null) supers.add(t.parentClass());
-            for (ParameterizedType s : supers) {
-                TypeInfo st = s.typeInfo();
-                if (st == null || !CSharpNames.translated(st)) continue;
-                // a nested base needs the types it is nested in as visible
-                for (TypeInfo x = st; x != null && !publicThroughout(x); x = CstQueries.enclosing(x)) {
-                    exposed.add(x);
-                    todo.push(x);
-                }
-                todo.push(st);
-            }
-            List<TypeInfo> named = new ArrayList<>();
-            for (MethodInfo m : Stream.concat(t.constructors().stream(), t.methods().stream()).toList()) {
-                if (m.isSynthetic() || !outside(m.access(), t)) continue;
-                signatureTypes(m.returnType(), named);
-                m.parameters().forEach(p -> signatureTypes(p.parameterizedType(), named));
-            }
-            for (FieldInfo f : t.fields()) {
-                if (f.isSynthetic()) continue;
-                boolean component = t.typeNature().isRecord() && !f.isStatic();
-                if (component || t.isInterface() || f.modifiers().stream().anyMatch(m -> m.isPublic() || m.isProtected())) {
-                    signatureTypes(f.type(), named);
-                }
-            }
-            for (TypeInfo n : named) {
-                // a type the signature names, as visible as the member, and the types it is nested in
-                for (TypeInfo x = n; x != null && !publicThroughout(x); x = CstQueries.enclosing(x)) {
-                    if (exposed.add(x)) todo.push(x);
-                }
-            }
-        }
-        return Set.copyOf(exposed);
-    }
-
-    /** A member C# sees outside the assembly: public or protected, or any but a private one of an interface. */
-    private static boolean outside(Access access, TypeInfo owner) {
-        if (access == null) return owner.isInterface();
-        return access.isPublic() || access.isProtected() || owner.isInterface() && !access.isPrivate();
-    }
-
-    /** The program's types {@code pt} names, its type arguments' too. */
-    private static void signatureTypes(ParameterizedType pt, List<TypeInfo> named) {
-        if (pt == null) return;
-        TypeInfo t = pt.typeInfo();
-        if (t != null && !pt.isTypeParameter() && CSharpNames.translated(t) && !t.isAnonymous()
-            && t.enclosingMethod() == null) {
-            named.add(t);
-        }
-        pt.parameters().forEach(p -> signatureTypes(p, named));
-    }
-
-    /** Public, as declared or as a member of an interface, and so is every type it is nested in. */
-    private static boolean publicThroughout(TypeInfo t) {
-        for (TypeInfo x = t; x != null; x = CstQueries.enclosing(x)) {
-            TypeInfo enclosing = CstQueries.enclosing(x);
-            if (x.typeModifiers().stream().noneMatch(TypeModifier::isPublic)
-                && (enclosing == null || !enclosing.isInterface())) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** A type printed public because a public type extends or implements it ({@link #exposedBases}). */
+    /** A type printed public because a public type extends or implements it ({@link CSharpExposedBases}). */
     boolean exposedBase(TypeInfo t) {
         return exposedBases.contains(t);
     }
 
-    /**
-     * Java overrides {@code <J> J mapping()} with a method that is not generic, {@code TriFunction<…> mapping()}, by
-     * erasure; C# does not. Such a method, whose type parameters only its result mentions, is printed with them erased
-     * to their bounds, {@code object Mapping()}, and so are its generic overrides; the others override it with a
-     * covariant result, and a call through it casts the result to the type Java inferred.
-     * <p>
-     * So is a method whose type parameters are self-bounded and only its result mentions,
-     * {@code <Score_ extends Score<Score_>> InnerScore<Score_> getScore()}, with all its overrides: where Java infers
-     * a raw or captured {@code Score_}, C# has no type argument that satisfies the constraint (CS0411). Erased, each
-     * such type parameter is a wildcard, {@code InnerScore<IScore> GetScore()} ({@link CSharpTypeName}).
-     */
-    private static Set<MethodInfo> erasedGenerics(CSharpProgramIndex index) {
-        List<MethodInfo> methods = index.types().stream().flatMap(t -> t.methods().stream()).toList();
-        Set<MethodInfo> erased = new HashSet<>();
-        for (MethodInfo m : methods) {
-            for (MethodInfo o : m.overrides()) {
-                if (o == m || !CSharpNames.translated(o.typeInfo())) continue;
-                if (m.typeParameters().isEmpty() && !o.typeParameters().isEmpty() && erasable(o)) erased.add(o);
-            }
-        }
-        for (MethodInfo m : methods) {
-            if (erased.contains(m) || !selfBoundErasable(m)) continue;
-            Set<MethodInfo> component = new HashSet<>(Set.of(m));
-            Deque<MethodInfo> pending = new ArrayDeque<>(component);
-            while (!pending.isEmpty()) {
-                for (MethodInfo f : translatedOverrides(index, pending.pop())) {
-                    if (component.add(f)) pending.push(f);
-                }
-            }
-            if (component.stream().allMatch(CSharpProgram::selfBoundErasable)) erased.addAll(component);
-        }
-        if (erased.isEmpty()) return Set.of();
-        Deque<MethodInfo> todo = new ArrayDeque<>(erased);
-        while (!todo.isEmpty()) {
-            for (MethodInfo f : translatedOverrides(index, todo.pop())) {
-                if (!f.typeParameters().isEmpty() && erasable(f) && erased.add(f)) todo.push(f);
-            }
-        }
-        return Set.copyOf(erased);
-    }
-
-    /** The methods of the program that {@code m} overrides or that override it, directly. */
-    private static List<MethodInfo> translatedOverrides(CSharpProgramIndex index, MethodInfo m) {
-        return index.overrides(m).stream().filter(f -> CSharpNames.translated(f.typeInfo())).toList();
-    }
-
-    /**
-     * A class's method whose result is one of its type parameters, {@code <J> J}, which no parameter mentions: erased,
-     * it is the bound, which an override's result is covariantly. Not an interface's, whose implementations C# matches
-     * by their exact result.
-     */
-    private static boolean erasable(MethodInfo m) {
-        ParameterizedType result = m.returnType();
-        return !m.typeInfo().isInterface() && result.isTypeParameter() && result.arrays() == 0
-               && m.typeParameters().contains(result.typeParameter())
-               && m.parameters().stream().noneMatch(p -> m.typeParameters().stream()
-                .anyMatch(tp -> CstQueries.mentions(p.parameterizedType(), tp)));
-    }
-
-    /**
-     * Every type parameter of {@code m} self-bounded by a program type, which has a wildcard interface
-     * ({@code Score_ extends Score<Score_>}, not {@code Comparable<? super R>}), none mentioned by a parameter: the
-     * result's, or the body's only ({@code <Score_ …> void doMove(MoveScope<Solution_> scope)}), from which C# infers
-     * nothing at a call.
-     */
-    private static boolean selfBoundErasable(MethodInfo m) {
-        List<TypeParameter> typeParameters = m.typeParameters();
-        return !typeParameters.isEmpty() && CSharpNames.translated(m.typeInfo())
-               && typeParameters.stream().allMatch(tp -> tp.typeBounds().stream().anyMatch(b -> CstQueries.mentions(b, tp)
-                    && b.typeInfo() != null && CSharpNames.translated(b.typeInfo()))
-                    && m.parameters().stream().noneMatch(p -> CstQueries.mentions(p.parameterizedType(), tp)));
-    }
-
-    /** A generic method printed with its type parameters erased ({@link #erasedGenerics}). */
+    /** A generic method printed with its type parameters erased ({@link CSharpErasedGenerics}). */
     boolean erasedGeneric(MethodInfo m) {
         return erasedGenerics.contains(m);
     }
@@ -826,95 +599,6 @@ public final class CSharpProgram {
         return libraries;
     }
 
-    /**
-     * The methods whose {@code Class<T>} parameter, a type token, becomes their type argument:
-     * {@code <T> T fromJson(String json, Class<T> type)} is {@code T FromJson<T>(string json)}, which reads
-     * {@code typeof(T)}, and {@code fromJson(s, Foo.class)} is {@code FromJson<Foo>(s)}. A method qualifies when
-     * {@code T} is its only type parameter, every call in the program passes a {@code Class<X>} of a known
-     * {@code X}, no method reference names it, and the methods it overrides or that override it qualify too.
-     */
-    private static Map<MethodInfo, Integer> typeTokens(CSharpProgramIndex index) {
-        Map<MethodInfo, Integer> tokens = new HashMap<>();
-        List<MethodInfo> methods = index.types().stream().flatMap(t -> t.methods().stream()).toList();
-        for (MethodInfo m : methods) {
-            int token = typeTokenIndex(m);
-            if (token >= 0) tokens.put(m, token);
-        }
-        if (tokens.isEmpty()) return Map.of();
-        Set<MethodInfo> rejected = new HashSet<>(index.referenced());
-        for (MethodInfo m : methods) {
-            for (MethodInfo o : m.overrides()) {
-                if (o == m) continue;
-                if (!Objects.equals(tokens.get(m), tokens.get(o)) || !CSharpNames.translated(o.typeInfo())) {
-                    rejected.add(m);
-                    rejected.add(o);
-                }
-            }
-        }
-        // genuineVariable(String name, Class<V> type) next to genuineVariable(String name): both would be
-        // GenuineVariable<V>(string name) (CS0111), so the token stays a parameter
-        tokens.forEach((m, token) -> {
-            if (m.typeInfo().methods().stream().anyMatch(o -> o != m && collidesWithoutToken(m, token, o))) rejected.add(m);
-        });
-        tokens.forEach((m, token) -> {
-            for (List<Expression> arguments : index.calls(m)) {
-                if (!concreteClass(arguments.get(token).parameterizedType())) rejected.add(m);
-            }
-        });
-        Deque<MethodInfo> todo = new ArrayDeque<>(rejected);
-        while (!todo.isEmpty()) {
-            for (MethodInfo f : index.overrides(todo.pop())) {
-                if (rejected.add(f)) todo.push(f);
-            }
-        }
-        tokens.keySet().removeAll(rejected);
-        return Map.copyOf(tokens);
-    }
-
-    /** The index of the method's {@code Class<T>} parameter, {@code T} its only type parameter; -1 when none. */
-    private static int typeTokenIndex(MethodInfo m) {
-        if (m.isConstructor() || m.typeParameters().size() != 1 || !CSharpNames.translated(m.typeInfo())) return -1;
-        int found = -1;
-        for (int i = 0; i < m.parameters().size(); i++) {
-            ParameterizedType pt = m.parameters().get(i).parameterizedType();
-            if (pt.arrays() == 0 && pt.typeInfo() != null && "java.lang.Class".equals(pt.typeInfo().fullyQualifiedName())
-                && pt.parameters().size() == 1 && pt.parameters().getFirst().wildcard() == null
-                && pt.parameters().getFirst().arrays() == 0 && pt.parameters().getFirst().isTypeParameter()
-                && pt.parameters().getFirst().typeParameter().equals(m.typeParameters().getFirst())) {
-                if (found >= 0 || m.parameters().get(i).isVarArgs()) return -1;
-                found = i;
-            }
-        }
-        return found;
-    }
-
-    /** {@code o} has {@code m}'s name, generic arity and parameters, but for m's type token. */
-    private static boolean collidesWithoutToken(MethodInfo m, int token, MethodInfo o) {
-        if (!o.name().equals(m.name()) || o.typeParameters().size() != m.typeParameters().size()
-            || o.parameters().size() != m.parameters().size() - 1) {
-            return false;
-        }
-        for (int i = 0, j = 0; i < m.parameters().size(); i++) {
-            if (i == token) continue;
-            if (!sameErasure(m.parameters().get(i).parameterizedType(), o.parameters().get(j++).parameterizedType())) return false;
-        }
-        return true;
-    }
-
-    private static boolean sameErasure(ParameterizedType a, ParameterizedType b) {
-        if (a.arrays() != b.arrays() || a.isTypeParameter() != b.isTypeParameter()) return false;
-        if (a.isTypeParameter()) return a.typeParameter().getIndex() == b.typeParameter().getIndex();
-        return Objects.equals(a.typeInfo(), b.typeInfo());
-    }
-
-    /** {@code Class<X>} of a known {@code X}: the type argument of a call. */
-    static boolean concreteClass(ParameterizedType pt) {
-        return pt != null && pt.arrays() == 0 && pt.typeInfo() != null
-               && "java.lang.Class".equals(pt.typeInfo().fullyQualifiedName()) && pt.parameters().size() == 1
-               && pt.parameters().getFirst().wildcard() == null
-               && (pt.parameters().getFirst().typeInfo() != null || pt.parameters().getFirst().isTypeParameter());
-    }
-
     /** The index of the method's type token parameter, which C# drops for the type argument; -1 when none. */
     public int typeToken(MethodInfo method) {
         return typeTokens.getOrDefault(method, -1);
@@ -965,49 +649,7 @@ public final class CSharpProgram {
         return memo;
     }
 
-    /**
-     * The hoisted types ({@link CSharpNames#hoisted}) whose simple name another type of their namespace has too:
-     * {@code RequestContext.Add} and {@code ResponseContext.Add} both land in the namespace.
-     */
-    private static Set<TypeInfo> prefixedHoisted(List<TypeInfo> all) {
-        Map<String, List<TypeInfo>> byName = new HashMap<>();
-        for (TypeInfo t : all) {
-            if (t.isAnonymous() || !CSharpNames.translated(t)) continue;
-            if (CstQueries.enclosing(t) != null && !CSharpNames.hoisted(t)) continue;
-            byName.computeIfAbsent(t.packageName() + "." + t.simpleName(), n -> new ArrayList<>()).add(t);
-        }
-        Set<TypeInfo> prefixed = new HashSet<>();
-        byName.values().stream().filter(ts -> ts.size() > 1)
-                .forEach(ts -> ts.stream().filter(CSharpNames::hoisted).forEach(prefixed::add));
-        return Set.copyOf(prefixed);
-    }
-
-    /*
-     Generic types beside a non-generic type of their C# name, which C# tells apart by arity: a C# front end's
-     ResiliencePipeline_1, renamed ResiliencePipeline, beside Polly's ResiliencePipeline. The companion class would be
-     a second declaration of that name (CS0101, CodeLaser/csharp#11).
-     */
-    private static Set<TypeInfo> companionNameTaken(List<TypeInfo> all) {
-        Set<String> nonGeneric = new HashSet<>();
-        for (TypeInfo t : all) {
-            if (!t.isAnonymous() && t.typeParameters().isEmpty()) nonGeneric.add(scopedName(t));
-        }
-        Set<TypeInfo> taken = new HashSet<>();
-        for (TypeInfo t : all) {
-            if (!t.isAnonymous() && !t.typeParameters().isEmpty() && nonGeneric.contains(scopedName(t))) taken.add(t);
-        }
-        return Set.copyOf(taken);
-    }
-
-    // a type's name where it is declared: in its enclosing type, or in its package when at namespace level (hoisted)
-    private static String scopedName(TypeInfo t) {
-        TypeInfo enclosing = CstQueries.enclosing(t);
-        String scope = enclosing != null && !CSharpNames.hoisted(t) ? enclosing.fullyQualifiedName() : t.packageName();
-        String renamed = CSharpNames.translated(t) ? CSharpContext.libraries().renamed(t) : null;
-        return scope + "|" + (renamed != null ? renamed : t.simpleName());
-    }
-
-    /** A generic type beside a non-generic type of its C# name: it has no companion class ({@link #companionNameTaken(List)}). */
+    /** A generic type beside a non-generic type of its C# name: it has no companion class ({@link CSharpProgramNames#companionNameTaken}). */
     public boolean companionNameTaken(TypeInfo typeInfo) {
         return companionNameTaken.contains(typeInfo);
     }
@@ -1017,94 +659,9 @@ public final class CSharpProgram {
         return prefixedHoisted.contains(typeInfo);
     }
 
-    /**
-     * Types of {@code System}, which nearly every file has a using of, that no mapping names but a program may declare
-     * too: iText's {@code HashCode}. The printer writes {@code HashCode.Combine} itself.
-     */
-    private static final Set<String> SYSTEM_TYPES = Set.of("Action", "Activator", "Array", "Attribute",
-            "BitConverter", "Buffer", "Console", "Convert", "DateTime", "Delegate", "Enum", "Environment", "Func",
-            "GC", "Guid", "HashCode", "Index", "Lazy", "Math", "MathF", "Memory", "Nullable", "Predicate", "Random",
-            "Range", "Span", "TimeSpan", "Tuple", "Type", "Uri", "ValueTuple", "Version");
-
-    /**
-     * The simple names of the program's top-level types that two namespaces declare, or the BCL does: where usings
-     * bring both into scope, C# finds the name ambiguous. Also those that are a segment of a program's namespace, as
-     * the mapping names it or as it follows the package: C# finds a namespace in an enclosing one before a using's
-     * type (langchain4j's internal Exceptions, beside dev.langchain4j.exception's namespace Dev.Langchain4j.Exceptions).
-     */
-    private static Set<String> ambiguous(Collection<TypeInfo> primaryTypes, CSharpLibraries libraries,
-                                         InterfaceNames interfaceNames, Map<String, String> namespaceSegments) {
-        Map<String, Set<String>> namespaces = new HashMap<>();
-        Set<String> segments = new HashSet<>();
-        for (TypeInfo t : primaryTypes) {
-            if (!CSharpNames.translated(t)) continue;
-            String simple = t.simpleName();
-            String renamed = libraries.renamed(t);
-            String name = renamed != null ? renamed
-                    : interfaceNames == InterfaceNames.PREFIXED && t.isInterface() && !t.typeNature().isAnnotation()
-                      && !(simple.length() > 1 && simple.charAt(0) == 'I' && Character.isUpperCase(simple.charAt(1)))
-                    ? "I" + simple : simple;
-            namespaces.computeIfAbsent(name, n -> new HashSet<>()).add(t.packageName());
-            // a namespace the mapping names keeps its segments (sharpen's iText.Layout.Hyphenation), which hide a
-            // type of that name outside it (CS0118)
-            String mapped = t.packageName() == null ? null : libraries.namespace(t.packageName());
-            if (mapped != null) {
-                segments.addAll(List.of(mapped.split("\\.")));
-            } else if (t.packageName() != null) {
-                // as CSharpNames.namespace has it: each segment in Pascal case, renamed where a type has its name
-                for (String segment : t.packageName().split("\\.")) {
-                    String pascal = CSharpNames.pascal(segment);
-                    segments.add(namespaceSegments.getOrDefault(pascal, pascal));
-                }
-            }
-        }
-        Set<String> bcl = libraries.typeNames();
-        Set<String> ambiguous = new HashSet<>();
-        namespaces.forEach((name, packages) -> {
-            if (packages.size() > 1 || bcl.contains(name) || SYSTEM_TYPES.contains(name) || segments.contains(name)) {
-                ambiguous.add(name);
-            }
-        });
-        return Set.copyOf(ambiguous);
-    }
-
-    /** One of System's types, which a file's {@code using System;} brings into scope beside the program's. */
-    static boolean systemTypeName(String simpleName) {
-        return SYSTEM_TYPES.contains(simpleName);
-    }
-
     /** A type of this simple name is qualified outside its namespace. */
     public boolean ambiguous(String simpleName) {
         return ambiguous.contains(simpleName);
-    }
-
-    /** {@code Exception} → {@code Exceptions}: the segments of the program's namespaces that are a type's name too. */
-    private static Map<String, String> namespaceSegments(Collection<TypeInfo> primaryTypes, List<TypeInfo> all,
-                                                         CSharpLibraries libraries) {
-        Set<String> typeNames = new HashSet<>(libraries.typeNames());
-        all.stream().filter(t -> !t.isAnonymous()).forEach(t -> typeNames.add(CSharpNames.pascal(t.simpleName())));
-        Map<String, String> renamed = new HashMap<>();
-        for (TypeInfo t : primaryTypes) {
-            if (!CSharpNames.translated(t) || t.packageName() == null) continue;
-            // C#'s own namespaces are C#'s already, and other assemblies name them so (Serilog.Sinks.File)
-            if (t.compilationUnit() != null
-                && t.compilationUnit().language() == io.codelaser.maddi.cst.api.element.CompilationUnit.Language.CSHARP) {
-                continue;
-            }
-            for (String segment : t.packageName().split("\\.")) {
-                String pascal = CSharpNames.pascal(segment);
-                if (typeNames.contains(pascal)) renamed.put(pascal, plural(pascal));
-            }
-        }
-        return Map.copyOf(renamed);
-    }
-
-    static String plural(String word) {
-        if (word.endsWith("y") && word.length() > 1 && "aeiou".indexOf(word.charAt(word.length() - 2)) < 0) {
-            return word.substring(0, word.length() - 1) + "ies";
-        }
-        if (word.endsWith("s") || word.endsWith("x") || word.endsWith("ch") || word.endsWith("sh")) return word + "es";
-        return word + "s";
     }
 
     /** A namespace segment, in PascalCase, as printed. */
@@ -1212,38 +769,4 @@ public final class CSharpProgram {
     static MethodInfo invoked(TypeInfo delegate) {
         return CstSupertypes.singleAbstractMethod(delegate);
     }
-
-    /** One abstract method, no type parameters of its own, and nothing else: no fields, other methods, nested types. */
-    private static boolean delegateShape(TypeInfo t) {
-        if (!t.isInterface() || t.typeNature().isAnnotation() || !CSharpNames.translated(t)) return false;
-        if (!t.interfacesImplemented().isEmpty()) return false;
-        MethodInfo sam = CstSupertypes.singleAbstractMethod(t);
-        return sam != null && sam.typeParameters().isEmpty()
-               && t.methods().stream().filter(m -> !m.isSynthetic()).count() == 1
-               && t.fields().stream().allMatch(FieldInfo::isSynthetic)
-               && t.subTypes().stream().allMatch(TypeInfo::isSynthetic);
-    }
-
-    /**
-     * An anonymous class of one interface that only implements its one method, without fields and without using
-     * itself: printed as a lambda.
-     */
-    static boolean lambdaLike(TypeInfo anonymous) {
-        if (anonymous.interfacesImplemented().size() != 1) return false;
-        List<MethodInfo> methods = anonymous.methods().stream().filter(m -> !m.isSynthetic()).toList();
-        if (methods.size() != 1 || anonymous.fields().stream().anyMatch(f -> !f.isSynthetic())
-            || anonymous.subTypes().stream().anyMatch(st -> !st.isSynthetic()) || methods.getFirst().methodBody() == null) {
-            return false;
-        }
-        boolean[] usesThis = {false};
-        methods.getFirst().methodBody().visit((Element e) -> {
-            if (e instanceof VariableExpression ve && ve.variable() instanceof This t && t.typeInfo().equals(anonymous)) {
-                usesThis[0] = true;
-            }
-            return !usesThis[0];
-        });
-        return !usesThis[0];
-    }
-
-    /** The type, its nested types, and the local and anonymous types its code declares, at any depth. */
 }

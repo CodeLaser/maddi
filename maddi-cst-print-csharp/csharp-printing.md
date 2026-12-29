@@ -236,7 +236,7 @@ implements the interface.
   of the members' own types, and so are the types it is nested in (`CSharpAccess`).
 - **Bases of public types.** Java's public class may extend a package-private one; C#'s base class or interface is
   at least as accessible as the type. Every supertype of a public type, transitively, and the types it is nested in,
-  is printed public (`CSharpProgram.exposedBases`).
+  is printed public (`CSharpExposedBases`).
 
 ### Classes and inheritance
 

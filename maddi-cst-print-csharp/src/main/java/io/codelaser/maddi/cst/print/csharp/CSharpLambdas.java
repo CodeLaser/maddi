@@ -97,7 +97,7 @@ final class CSharpLambdas {
     /** The anonymous class of {@code cc} is printed as a lambda, see {@link #anonymousAsLambda}. */
     static boolean asLambda(ConstructorCall cc) {
         TypeInfo anonymous = cc.anonymousClass();
-        if (!CSharpProgram.lambdaLike(anonymous)) return false;
+        if (!CSharpAnonymous.lambdaLike(anonymous)) return false;
         ParameterizedType functionalType = anonymous.interfacesImplemented().getFirst();
         // a library's that C# has as a delegate too: new Comparator<String>() { compare … } is a Comparison<string>
         return functionalType.typeInfo() != null && (CSharpNames.lambdaAdapter(functionalType.typeInfo())

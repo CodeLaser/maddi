@@ -74,7 +74,41 @@ final class CSharpProperties {
     private CSharpProperties() {
     }
 
-    static Analysis analyze(CSharpProgramIndex index, Set<MethodInfo> overridden, Set<TypeInfo> delegates) {
+    /** The properties of the program, those that {@code policy} has. */
+    static Analysis analyze(CSharpProgramIndex index, Set<MethodInfo> overridden, Set<TypeInfo> delegates,
+                            CSharpProgram.Policy policy) {
+        Map<FieldInfo, Property> fields = new HashMap<>();
+        Map<MethodInfo, String> computed = new HashMap<>();
+        if (policy.accessors() == CSharpProgram.Accessors.PROPERTIES) {
+            // a superclass's method that implements a subclass's interface is a method there too
+            Set<MethodInfo> implementing = new HashSet<>(overridden);
+            index.types().forEach(t -> implementing.addAll(CSharpHierarchy.inheritedImplementations(t)));
+            Analysis found = gettersAndSetters(index, implementing, delegates);
+            // a declared property's accessors are its own (maddi#239): no getter or setter of another property
+            found.fields().forEach((f, p) -> {
+                if (!declaredAccessor(p.getter()) && !declaredAccessor(p.setter())) fields.put(f, p);
+            });
+            found.computed().forEach((m, n) -> {
+                if (!declaredAccessor(m)) computed.put(m, n);
+            });
+        }
+        // whatever the accessors, a method that overrides a library's property is that property: getMessage() of a
+        // Throwable is Message (a method GetMessage() would override nothing)
+        for (TypeInfo t : index.types()) {
+            for (MethodInfo m : t.methods()) {
+                if (m.isStatic() || !m.parameters().isEmpty() || m.isVoid()) continue;
+                String name = policy.libraries().overrideProperty(m);
+                if (name != null) computed.put(m, name);
+            }
+        }
+        return new Analysis(Map.copyOf(fields), Map.copyOf(computed));
+    }
+
+    private static boolean declaredAccessor(MethodInfo m) {
+        return m != null && m.typeInfo().hasBeenInspected() && m.typeInfo().propertyOf(m) != null;
+    }
+
+    private static Analysis gettersAndSetters(CSharpProgramIndex index, Set<MethodInfo> overridden, Set<TypeInfo> delegates) {
         List<TypeInfo> all = index.types();
         Set<MethodInfo> referenced = index.referenced();
         // a delegate has no property; an interface's lambda adapter implements its property as one

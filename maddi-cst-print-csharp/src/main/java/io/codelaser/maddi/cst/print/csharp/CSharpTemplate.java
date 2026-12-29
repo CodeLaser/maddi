@@ -73,7 +73,7 @@ record CSharpTemplate(Supplier<OutputBuilder> receiver, List<Supplier<OutputBuil
      */
     private static String qualified(String word) {
         if (!Character.isUpperCase(word.charAt(0)) || !CSharpTypeName.memberHides(word)) return word;
-        if (CSharpProgram.systemTypeName(word)) return "global::System." + word;
+        if (CSharpProgramNames.systemTypeName(word)) return "global::System." + word;
         List<String> candidates = CSharpContext.get(NAMESPACES).stream()
                 .filter(n -> !"System".equals(n) && !CSharpCompat.NAMESPACE.equals(n)).toList();
         return candidates.size() == 1 ? "global::" + candidates.getFirst() + "." + word : word;

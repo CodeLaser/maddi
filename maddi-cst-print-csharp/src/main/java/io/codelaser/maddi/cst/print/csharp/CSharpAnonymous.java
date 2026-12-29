@@ -44,7 +44,7 @@ import io.codelaser.maddi.cst.print.translate.CstQueries;
 import io.codelaser.maddi.cst.print.translate.CstSupertypes;
 
 /**
- * C# has no anonymous classes. One that does not become a lambda (see {@link CSharpProgram#lambdaLike}) is hoisted:
+ * C# has no anonymous classes. One that does not become a lambda (see {@link #lambdaLike}) is hoisted:
  * printed as a private sealed nested class of the type whose code creates it, named after what it extends
  * ({@code GraphImpl}). What it captures becomes its constructor's arguments and its fields: the local variables and
  * parameters it uses, and the enclosing instance, {@code outer}, when it uses an instance member of it. Its
@@ -225,5 +225,26 @@ final class CSharpAnonymous {
             });
         }
         return outer[0];
+    }
+
+    /**
+     * An anonymous class of one interface that only implements its one method, without fields and without using
+     * itself: printed as a lambda.
+     */
+    static boolean lambdaLike(TypeInfo anonymous) {
+        if (anonymous.interfacesImplemented().size() != 1) return false;
+        List<MethodInfo> methods = anonymous.methods().stream().filter(m -> !m.isSynthetic()).toList();
+        if (methods.size() != 1 || anonymous.fields().stream().anyMatch(f -> !f.isSynthetic())
+            || anonymous.subTypes().stream().anyMatch(st -> !st.isSynthetic()) || methods.getFirst().methodBody() == null) {
+            return false;
+        }
+        boolean[] usesThis = {false};
+        methods.getFirst().methodBody().visit((Element e) -> {
+            if (e instanceof VariableExpression ve && ve.variable() instanceof This t && t.typeInfo().equals(anonymous)) {
+                usesThis[0] = true;
+            }
+            return !usesThis[0];
+        });
+        return !usesThis[0];
     }
 }
