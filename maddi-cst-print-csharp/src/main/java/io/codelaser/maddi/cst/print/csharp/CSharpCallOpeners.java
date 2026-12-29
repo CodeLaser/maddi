@@ -28,11 +28,9 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.expression.Expression;
 import io.codelaser.maddi.cst.api.expression.MethodCall;
 import io.codelaser.maddi.cst.api.expression.NullConstant;
-import io.codelaser.maddi.cst.api.expression.TypeExpression;
 import io.codelaser.maddi.cst.api.expression.VariableExpression;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.ParameterInfo;
@@ -184,23 +182,9 @@ final class CSharpCallOpeners {
         CSharpProgram.Memo memo = CSharpContext.memo();
         List<Site> known = memo.callOpeners.get(t);
         if (known != null) return known;
-        List<Site> sites = new ArrayList<>();
-        Set<String> names = new HashSet<>();
-        if (!t.isInterface() && !(t.typeNature().isEnum() && CSharpNames.simpleEnum(t))) {
-            for (Element code : CstQueries.code(t)) {
-                code.visit((Element e) -> {
-                    if (e instanceof MethodCall mc) {
-                        Site site = site(t, mc, names);
-                        if (site != null) {
-                            sites.add(site);
-                            memo.callOpenerSites.put(mc, site);
-                        }
-                    }
-                    return true;
-                });
-            }
-        }
-        memo.callOpeners.put(t, List.copyOf(sites));
+        List<Site> sites = t.isInterface() || t.typeNature().isEnum() && CSharpNames.simpleEnum(t) ? List.of()
+                : CSharpOpenerClass.sites(t, MethodCall.class, (mc, names) -> site(t, mc, names), memo.callOpenerSites);
+        memo.callOpeners.put(t, sites);
         return sites;
     }
 
@@ -226,7 +210,7 @@ final class CSharpCallOpeners {
         return object == null || mc.objectIsImplicit() || object instanceof VariableExpression ve && ve.variable() instanceof This;
     }
 
-    private static Site site(TypeInfo owner, MethodCall mc, Set<String> names) {
+    private static Site site(TypeInfo owner, MethodCall mc, CSharpOpenerClass.Names names) {
         Predicate<MethodInfo> erased = CSharpContext.program()::erasedGeneric;
         int k = openedArgument(mc, erased);
         if (k < 0) return null;
@@ -290,13 +274,13 @@ final class CSharpCallOpeners {
         // the calling method's type parameters, which the opener class takes
         Set<TypeParameter> mentioned = new LinkedHashSet<>();
         for (int i = 0; i < m.parameters().size(); i++) {
-            if (i != k) collect(captured(mc.parameterExpressions().get(i)), mentioned);
+            if (i != k) CSharpOpenerClass.typeParameters(captured(mc.parameterExpressions().get(i)), mentioned);
         }
         for (int j = 0; j < actual.parameters().size(); j++) {
-            if (!removed.contains(x.typeParameters().get(j))) collect(captured(actual.parameters().get(j)), mentioned);
+            if (!removed.contains(x.typeParameters().get(j))) CSharpOpenerClass.typeParameters(captured(actual.parameters().get(j)), mentioned);
         }
-        if (receiver != null && !self) collect(receiver, mentioned);
-        if (result != null) collect(result, mentioned);
+        if (receiver != null && !self) CSharpOpenerClass.typeParameters(receiver, mentioned);
+        if (result != null) CSharpOpenerClass.typeParameters(result, mentioned);
         mentioned.removeAll(removed);
         mentioned.removeIf(tp -> !tp.isMethodTypeParameter());
         if (mentioned.stream().map(CSharpNames::typeParameter).anyMatch(n -> withNames.contains(n) || outer.contains(n))) {
@@ -304,10 +288,7 @@ final class CSharpCallOpeners {
         }
         List<String> parameterNames = m.parameters().stream().map(p -> CSharpNames.name(p.name())).toList();
         if (parameterNames.contains(TARGET) || parameterNames.contains("x") || parameterNames.contains(CALL)) return null;
-        String base = CSharpNames.method(m) + "Opener";
-        String name = base + "_";
-        for (int n = 2; !names.add(name); n++) name = base + n + "_";
-        return new Site(name, owner, mc, k, x, Map.copyOf(with), result, List.copyOf(mentioned), Map.copyOf(callee));
+        return new Site(names.unique(CSharpNames.method(m) + "Opener"), owner, mc, k, x, Map.copyOf(with), result, List.copyOf(mentioned), Map.copyOf(callee));
     }
 
     /**
@@ -321,19 +302,13 @@ final class CSharpCallOpeners {
 
     private static ParameterizedType captured(ParameterizedType pt) {
         Set<TypeParameter> all = new LinkedHashSet<>();
-        collect(pt, all);
+        CSharpOpenerClass.typeParameters(pt, all);
         List<TypeParameter> leaked = all.stream().filter(tp -> openedType(tp.asParameterizedType(), CSharpContext.program()::erasedGeneric) != null).toList();
         if (leaked.isEmpty()) return pt;
         if (pt.isTypeParameter() && leaked.contains(pt.typeParameter())) {
             return openedType(pt, CSharpContext.program()::erasedGeneric).asParameterizedType().withParameters(List.of()); // raw: the wildcard interface
         }
         return CSharpTypeName.erasedToWildcards(pt, leaked);
-    }
-
-    private static void collect(ParameterizedType pt, Set<TypeParameter> into) {
-        if (pt == null || pt.wildcard() != null && pt.wildcard().isUnbound()) return;
-        if (pt.isTypeParameter()) into.add(pt.typeParameter());
-        pt.parameters().forEach(a -> collect(a, into));
     }
 
     /**
@@ -385,21 +360,10 @@ final class CSharpCallOpeners {
             TypeInfo x = site.openedType();
             ParameterizedType actual = mc.parameterExpressions().get(site.argument()).parameterizedType();
             List<TypeParameter> removed = CSharpWildcardInterfaces.removed(x);
-            List<String> openerArguments = new ArrayList<>();
-            Map<TypeParameter, ParameterizedType> xMap = new HashMap<>();
-            for (int j = 0; j < x.typeParameters().size(); j++) {
-                TypeParameter tp = x.typeParameters().get(j);
-                if (removed.contains(tp)) {
-                    xMap.put(tp, tp.asParameterizedType());
-                } else {
-                    openerArguments.add(CSharpTypeName.argument(actual.parameters().get(j), q));
-                    xMap.put(tp, actual.parameters().get(j));
-                }
-            }
-            ParameterizedType opened = CstSupertypes.substitute(x.asParameterizedType(), xMap);
+            CSharpOpenerClass.Opened openedType = CSharpOpenerClass.Opened.of(x, actual, q);
+            ParameterizedType opened = openedType.type();
             String result = result(site, opened, q);
-            openerArguments.add(result);
-            String opener = CSharpOpeners.interfaceName(x, q) + "<" + String.join(", ", openerArguments) + ">";
+            String opener = openedType.openerInterface(result, q);
             Map<TypeParameter, ParameterizedType> withTypes = new HashMap<>(site.callee());
             site.with().forEach((tp, w) -> withTypes.put(tp, w.asParameterizedType()));
             List<String> fields = new ArrayList<>();
@@ -432,19 +396,13 @@ final class CSharpCallOpeners {
             }
             String qualifier = m.isStatic() ? CSharpTypeName.nameInExpression(m.typeInfo(), q) : TARGET;
             String call = qualifier + "." + CSharpNames.method(m) + "(" + String.join(", ", passed) + ")";
-            StringBuilder header = new StringBuilder("private sealed class ").append(site.name())
-                    .append(CSharpNames.typeParameters(site.typeParameters()));
-            if (!fields.isEmpty()) header.append('(').append(String.join(", ", fields)).append(')');
-            header.append(" : ").append(opener);
-            for (String constraint : CSharpTypeName.constraints(site.typeParameters(), q)) header.append(' ').append(constraint);
             String signature = result + " " + opener + ".With" + CSharpNames.typeParameters(removed) + "("
                                + CSharpTypeName.of(opened, q) + " x)";
             String with = site.result() == null ? signature + " { " + call + "; return this; }"
                     : signature + " => " + call + ";";
             String open = "internal " + result + " " + CALL + "() => " + openedValue + ".Open_(this);";
-            out.add(new OutputBuilderImpl().add(new TextImpl(header.toString())).add(SpaceEnum.ONE)
-                    .add(CSharpStatementPrinter.braces(List.of(new OutputBuilderImpl().add(new TextImpl(open)),
-                            new OutputBuilderImpl().add(new TextImpl(with))))));
+            out.add(CSharpOpenerClass.declaration("private", site.name(), site.typeParameters(), fields, opener,
+                    List.of(open, with), q));
         }
         return out;
     }
