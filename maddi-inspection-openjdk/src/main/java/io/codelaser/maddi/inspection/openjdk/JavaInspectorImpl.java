@@ -58,6 +58,7 @@ import io.codelaser.maddi.graph.ImmutableGraph;
 import io.codelaser.maddi.graph.op.Linearize;
 import io.codelaser.maddi.inspection.api.util.DeclarationDependencies;
 import io.codelaser.maddi.inspection.api.util.DeclarationSignature;
+import io.codelaser.maddi.inspection.api.util.TakenOverNames;
 import io.codelaser.maddi.inspection.api.integration.JavaInspector;
 import io.codelaser.maddi.inspection.api.parser.ParseResult;
 import io.codelaser.maddi.inspection.api.parser.Summary;
@@ -878,6 +879,11 @@ public class JavaInspectorImpl implements JavaInspector {
                     for (TypeInfo typeInfo : types) {
                         if (invalidated.apply(typeInfo) == INVALID) changedFiles.add(typeInfo.compilationUnit().uri());
                     }
+                    // ⛔ AND WHAT A DROPPED COMPILATION UNIT LEFT BEHIND, as in scanWholeSet: its half-made type is in no
+                    // sourceFiles entry, so not in 'types', and the scan of its file must not find it. Replaced, so
+                    // that a type that refers to it follows the one the scan makes now (TestReparseAfterDroppedUnit).
+                    List<TypeInfo> leftBehind = leftBehind(sourceSet, changedFiles);
+                    if (!leftBehind.isEmpty()) replaced.put(sourceSet, new ArrayList<>(leftBehind));
                     for (TypeInfo typeInfo : types) {
                         if (changedFiles.contains(typeInfo.compilationUnit().uri())) {
                             replaced.computeIfAbsent(sourceSet, _ -> new ArrayList<>()).add(typeInfo);
@@ -919,7 +925,7 @@ public class JavaInspectorImpl implements JavaInspector {
                 .toList());
         if (!invalidated.rewireAcrossDeclarationChanges()) {
             parseAffectedDependentsAgain(summary, sourcesByFqn, parseOptions, linearization, replaced, toRewire,
-                    rescanned, partiallyRescanned, usersOfReplaced);
+                    rescanned, partiallyRescanned, usersOfReplaced, holdingRewire);
         }
         // the types the re-scans just produced: seeded, or rewired with the REWIRE types (see the javadoc above).
         // Without them the rewired copies would keep pointing at the objects they replaced (see InfoMap).
@@ -973,6 +979,8 @@ public class JavaInspectorImpl implements JavaInspector {
      A type that does not rely on a changed declaration stays in toRewire: a write to an unrelated type must not cost it
      its analysis data.
      The sources stand still, so the declarations settle, and with them the loop; the bound is there for a defect.
+     The files in which a class name means another class now go along (TakenOverNames). They use nothing that changed, so
+     they are among the types that the caller left UNCHANGED too.
      */
     private void parseAffectedDependentsAgain(Summary summary,
                                               Map<String, String> sourcesByFqn,
@@ -982,7 +990,8 @@ public class JavaInspectorImpl implements JavaInspector {
                                               Set<TypeInfo> toRewire,
                                               Set<SourceSet> rescanned,
                                               Map<SourceSet, Set<URI>> partiallyRescanned,
-                                              UsersOfReplaced usersOfReplaced) {
+                                              UsersOfReplaced usersOfReplaced,
+                                              Set<SourceSet> holdingRewire) {
         Map<SourceSet, List<TypeInfo>> replacedNow = replaced;
         Map<SourceSet, List<TypeInfo>> current = typesBySourceSet();
         // the files of the last round, which were scanned together, and those of the rounds before it
@@ -997,11 +1006,16 @@ public class JavaInspectorImpl implements JavaInspector {
                 .filter(t -> files.contains(t.compilationUnit().uri())).forEach(firstRound::add));
 
         int maxRounds = 2 * (toRewire.size() + firstRound.size() + 1);
-        for (int round = 1; !toRewire.isEmpty() || !earlierRounds.isEmpty(); ++round) {
+        for (int round = 1; round == 1 || !toRewire.isEmpty() || !earlierRounds.isEmpty(); ++round) {
             Map<SourceSet, List<TypeInfo>> now = typesBySourceSet();
             Set<String> changed = declarationsChanged(replacedNow, now);
-            if (changed.isEmpty()) return;
             Map<SourceSet, Set<URI>> affectedFiles = new HashMap<>();
+            // in every round: a type parsed again can have another superclass now, and with it other member classes
+            changed.addAll(filesWithTakenOverNames(replacedNow, now, changed, lastRound, parseOptions, affectedFiles));
+            // a file scanned before can refer to the old object of such a type, and must follow it
+            holdingRewire.addAll(affectedFiles.keySet());
+            maxRounds += 2 * affectedFiles.values().stream().mapToInt(Set::size).sum();
+            if (changed.isEmpty()) return;
             for (TypeInfo typeInfo : toRewire) {
                 if (dependsOnAny(typeInfo, changed)) {
                     affectedFiles.computeIfAbsent(typeInfo.compilationUnit().sourceSet(), _ -> new HashSet<>())
@@ -1065,11 +1079,53 @@ public class JavaInspectorImpl implements JavaInspector {
             earlierRounds.values().removeIf(Set::isEmpty);
             toRewire.removeAll(parsedAgain);
             maxRounds += 2 * usersOfReplaced.rewire(parsedAgain);
-            LOGGER.info("Re-parse: the declarations of {} changed; parsed {} type(s) again, {} left to rewire",
+            LOGGER.info("Re-parse: the declarations of {} changed or are new; parsed {} type(s) again, {} left to rewire",
                     changed, parsedAgain.size(), toRewire.size());
             parsedAgain.removeAll(firstRound);
             if (!parsedAgain.isEmpty()) summary.addDependentsParsedAgain(changed, parsedAgain);
         }
+    }
+
+    /*
+     Adds the files, other than those just scanned, in which a class name means another class now; returns the names of
+     the types that took a name over.
+     */
+    private static Set<String> filesWithTakenOverNames(Map<SourceSet, List<TypeInfo>> replaced,
+                                                       Map<SourceSet, List<TypeInfo>> now,
+                                                       Set<String> changed,
+                                                       Map<SourceSet, Set<URI>> scanned,
+                                                       ParseOptions parseOptions,
+                                                       Map<SourceSet, Set<URI>> affectedFiles) {
+        List<TypeInfo> all = now.values().stream().flatMap(List::stream).toList();
+        TakenOverNames takenOverNames = new TakenOverNames(parseOptions.detailedSources());
+        scanned.forEach((sourceSet, files) -> {
+            Map<String, TypeInfo> before = replaced.getOrDefault(sourceSet, List.of()).stream()
+                    .collect(Collectors.toMap(TypeInfo::fullyQualifiedName, t -> t, (t, _) -> t));
+            for (TypeInfo typeInfo : now.getOrDefault(sourceSet, List.of())) {
+                if (!files.contains(typeInfo.compilationUnit().uri())) continue;
+                TypeInfo old = before.get(typeInfo.fullyQualifiedName());
+                if (old == null) {
+                    takenOverNames.addNew(typeInfo);
+                } else if (changed.contains(typeInfo.fullyQualifiedName())) {
+                    takenOverNames.addChanged(old, typeInfo, all);
+                }
+            }
+        });
+        Set<String> by = new TreeSet<>();
+        if (takenOverNames.isEmpty()) return by;
+        now.forEach((sourceSet, types) -> {
+            Set<URI> done = scanned.getOrDefault(sourceSet, Set.of());
+            for (TypeInfo typeInfo : types) {
+                if (done.contains(typeInfo.compilationUnit().uri())) continue;
+                Set<String> takenOverBy = takenOverNames.in(typeInfo);
+                if (!takenOverBy.isEmpty()) {
+                    by.addAll(takenOverBy);
+                    affectedFiles.computeIfAbsent(sourceSet, _ -> new HashSet<>())
+                            .add(typeInfo.compilationUnit().uri());
+                }
+            }
+        });
+        return by;
     }
 
     /*
@@ -1161,10 +1217,26 @@ public class JavaInspectorImpl implements JavaInspector {
         scanSourceSet(summary, sourcesByFqn, sourceSet, parseOptions);
     }
 
+    /* the half-made types of files that a scan dropped: of these files, and of files that are gone since */
+    private List<TypeInfo> leftBehind(SourceSet sourceSet, Set<URI> files) {
+        Set<TypeInfo> known = new HashSet<>();
+        Set<URI> kept = new HashSet<>();
+        sourceFiles.forEach((sourceFile, types) -> {
+            if (sourceFile.sourceSet().equals(sourceSet)) {
+                known.addAll(types);
+                if (!files.contains(sourceFile.uri())) kept.add(sourceFile.uri());
+            }
+        });
+        return infoByFqn.primarySourceTypesOf(sourceSet).stream()
+                .filter(t -> !known.contains(t) && !kept.contains(t.compilationUnit().uri())).toList();
+    }
+
     /* javac + CST over these files of the set; 'types' are the ones they held */
     private void scanFiles(Summary summary, Map<String, String> sourcesByFqn, SourceSet sourceSet,
                            ParseOptions parseOptions, Set<URI> files, List<TypeInfo> types) {
         types.forEach(compiledTypesManager::invalidate);
+        // in every round: a file that this re-parse dropped in an earlier one is scanned again as well
+        leftBehind(sourceSet, files).forEach(compiledTypesManager::invalidate);
         // a file that now declares no type must not keep its old entry; the scan records the rest
         sourceFiles.keySet().removeIf(sf -> sf.sourceSet().equals(sourceSet) && files.contains(sf.uri()));
         partialScanUnits = files;
@@ -1196,8 +1268,8 @@ public class JavaInspectorImpl implements JavaInspector {
 
     /*
      The re-scanned primary types whose declarations are not those of the generation before: a dependent's names may
-     resolve differently now, so it cannot be rewired. A type that is gone counts; a
-     type that is new does not, nothing referred to it.
+     resolve differently now, so it cannot be rewired. A type that is gone counts; a type that is new does not, nothing
+     referred to it. It can take over a name, see filesWithTakenOverNames.
      */
     private static Set<String> declarationsChanged(Map<SourceSet, List<TypeInfo>> replaced,
                                                    Map<SourceSet, List<TypeInfo>> afterRescan) {

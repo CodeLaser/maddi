@@ -24,6 +24,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.annotation.Immutable;
+import io.codelaser.maddi.annotation.NotModified;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.function.ThrowingSupplier;
@@ -349,85 +350,85 @@ public class OrgJunitJupiterApi {
             /*@Immutable(hc=true)[T] @Independent(hc=true)[T] @NotModified[T]*/ Object expected,
             /*@Immutable(hc=true)[T] @Independent(hc=true)[T] @NotModified[T]*/ Object actual,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
-        static void assertArrayEquals(boolean [] expected, boolean [] actual) { }
-        static void assertArrayEquals(boolean [] expected, boolean [] actual, String message) { }
+        static void assertArrayEquals(@NotModified boolean [] expected, @NotModified boolean [] actual) { }
+        static void assertArrayEquals(@NotModified boolean [] expected, @NotModified boolean [] actual, String message) { }
         static void assertArrayEquals(
-            boolean [] expected,
-            boolean [] actual,
+            @NotModified boolean [] expected,
+            @NotModified boolean [] actual,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
-        static void assertArrayEquals(char [] expected, char [] actual) { }
-        static void assertArrayEquals(char [] expected, char [] actual, String message) { }
+        static void assertArrayEquals(@NotModified char [] expected, @NotModified char [] actual) { }
+        static void assertArrayEquals(@NotModified char [] expected, @NotModified char [] actual, String message) { }
         static void assertArrayEquals(
-            char [] expected,
-            char [] actual,
+            @NotModified char [] expected,
+            @NotModified char [] actual,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
-        static void assertArrayEquals(byte [] expected, byte [] actual) { }
-        static void assertArrayEquals(byte [] expected, byte [] actual, String message) { }
+        static void assertArrayEquals(@NotModified byte [] expected, @NotModified byte [] actual) { }
+        static void assertArrayEquals(@NotModified byte [] expected, @NotModified byte [] actual, String message) { }
         static void assertArrayEquals(
-            byte [] expected,
-            byte [] actual,
+            @NotModified byte [] expected,
+            @NotModified byte [] actual,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
-        static void assertArrayEquals(short [] expected, short [] actual) { }
-        static void assertArrayEquals(short [] expected, short [] actual, String message) { }
+        static void assertArrayEquals(@NotModified short [] expected, @NotModified short [] actual) { }
+        static void assertArrayEquals(@NotModified short [] expected, @NotModified short [] actual, String message) { }
         static void assertArrayEquals(
-            short [] expected,
-            short [] actual,
+            @NotModified short [] expected,
+            @NotModified short [] actual,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
-        static void assertArrayEquals(int [] expected, int [] actual) { }
-        static void assertArrayEquals(int [] expected, int [] actual, String message) { }
+        static void assertArrayEquals(@NotModified int [] expected, @NotModified int [] actual) { }
+        static void assertArrayEquals(@NotModified int [] expected, @NotModified int [] actual, String message) { }
         static void assertArrayEquals(
-            int [] expected,
-            int [] actual,
+            @NotModified int [] expected,
+            @NotModified int [] actual,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
-        static void assertArrayEquals(long [] expected, long [] actual) { }
-        static void assertArrayEquals(long [] expected, long [] actual, String message) { }
+        static void assertArrayEquals(@NotModified long [] expected, @NotModified long [] actual) { }
+        static void assertArrayEquals(@NotModified long [] expected, @NotModified long [] actual, String message) { }
         static void assertArrayEquals(
-            long [] expected,
-            long [] actual,
+            @NotModified long [] expected,
+            @NotModified long [] actual,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
-        static void assertArrayEquals(float [] expected, float [] actual) { }
-        static void assertArrayEquals(float [] expected, float [] actual, String message) { }
+        static void assertArrayEquals(@NotModified float [] expected, @NotModified float [] actual) { }
+        static void assertArrayEquals(@NotModified float [] expected, @NotModified float [] actual, String message) { }
         static void assertArrayEquals(
-            float [] expected,
-            float [] actual,
+            @NotModified float [] expected,
+            @NotModified float [] actual,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
-        static void assertArrayEquals(float [] expected, float [] actual, float delta) { }
-        static void assertArrayEquals(float [] expected, float [] actual, float delta, String message) { }
+        static void assertArrayEquals(@NotModified float [] expected, @NotModified float [] actual, float delta) { }
+        static void assertArrayEquals(@NotModified float [] expected, @NotModified float [] actual, float delta, String message) { }
         static void assertArrayEquals(
-            float [] expected,
-            float [] actual,
+            @NotModified float [] expected,
+            @NotModified float [] actual,
             float delta,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
-        static void assertArrayEquals(double [] expected, double [] actual) { }
-        static void assertArrayEquals(double [] expected, double [] actual, String message) { }
+        static void assertArrayEquals(@NotModified double [] expected, @NotModified double [] actual) { }
+        static void assertArrayEquals(@NotModified double [] expected, @NotModified double [] actual, String message) { }
         static void assertArrayEquals(
-            double [] expected,
-            double [] actual,
+            @NotModified double [] expected,
+            @NotModified double [] actual,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
-        static void assertArrayEquals(double [] expected, double [] actual, double delta) { }
-        static void assertArrayEquals(double [] expected, double [] actual, double delta, String string) { }
+        static void assertArrayEquals(@NotModified double [] expected, @NotModified double [] actual, double delta) { }
+        static void assertArrayEquals(@NotModified double [] expected, @NotModified double [] actual, double delta, String string) { }
         static void assertArrayEquals(
-            double [] expected,
-            double [] actual,
+            @NotModified double [] expected,
+            @NotModified double [] actual,
             double delta,
             /*@IgnoreModifications[T]*/ Supplier<String> supplier) { }
-        static void assertArrayEquals(Object [] expected, Object [] actual) { }
-        static void assertArrayEquals(Object [] expected, Object [] actual, String message) { }
+        static void assertArrayEquals(@NotModified Object [] expected, @NotModified Object [] actual) { }
+        static void assertArrayEquals(@NotModified Object [] expected, @NotModified Object [] actual, String message) { }
         static void assertArrayEquals(
-            Object [] expected,
-            Object [] actual,
+            @NotModified Object [] expected,
+            @NotModified Object [] actual,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
-        static void assertIterableEquals(Iterable<?> expected, Iterable<?> actual) { }
-        static void assertIterableEquals(Iterable<?> expected, Iterable<?> actual, String message) { }
+        static void assertIterableEquals(@NotModified Iterable<?> expected, @NotModified Iterable<?> actual) { }
+        static void assertIterableEquals(@NotModified Iterable<?> expected, @NotModified Iterable<?> actual, String message) { }
         static void assertIterableEquals(
-            Iterable<?> expected,
-            Iterable<?> actual,
+            @NotModified Iterable<?> expected,
+            @NotModified Iterable<?> actual,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
-        static void assertLinesMatch(List<String> expectedLines, List<String> actualLines) { }
-        static void assertLinesMatch(List<String> expectedLines, List<String> actualLines, String message) { }
+        static void assertLinesMatch(@NotModified List<String> expectedLines, @NotModified List<String> actualLines) { }
+        static void assertLinesMatch(@NotModified List<String> expectedLines, @NotModified List<String> actualLines, String message) { }
         static void assertLinesMatch(
-            List<String> expectedLines,
-            List<String> actualLines,
+            @NotModified List<String> expectedLines,
+            @NotModified List<String> actualLines,
             /*@IgnoreModifications[T]*/ Supplier<String> messageSupplier) { }
         static void assertLinesMatch(Stream<String> expectedLines, Stream<String> actualLines) { }
         static void assertLinesMatch(Stream<String> expectedLines, Stream<String> actualLines, String message) { }
