@@ -173,6 +173,8 @@ public class JavaInspectorImpl implements JavaInspector {
      one scan and clears it in a finally.
      */
     private Set<URI> partialScanUnits;
+    // with it: the files javac is handed only to enter their types, see filesWithTypesOfAnotherName
+    private Set<URI> partialScanEnterOnly = Set.of();
     // the sets whose class output this parse has checked: a re-parse can scan a set twice, and reports a problem once
     private final Set<SourceSet> classOutputValidated = new HashSet<>();
     // source set NAME -> the directory we generated its class files into, for the sets where generation produced
@@ -1088,11 +1090,30 @@ public class JavaInspectorImpl implements JavaInspector {
         // a file that now declares no type must not keep its old entry; the scan records the rest
         sourceFiles.keySet().removeIf(sf -> sf.sourceSet().equals(sourceSet) && files.contains(sf.uri()));
         partialScanUnits = files;
+        partialScanEnterOnly = filesWithTypesOfAnotherName(sourceSet, files);
         try {
             scanSourceSet(summary, sourcesByFqn, sourceSet, parseOptions);
         } finally {
             partialScanUnits = null;
+            partialScanEnterOnly = Set.of();
         }
+    }
+
+    /*
+     On its source path javac looks for a type 'a.Second' in a/Second.java. When PrinterTest.java declares it, a changed
+     file that uses it does not compile, unless javac has read PrinterTest.java already (CodeLaser/maddi#299). Any
+     changed file may use one, also for the first time, so all such files of the set go along.
+     */
+    private Set<URI> filesWithTypesOfAnotherName(SourceSet sourceSet, Set<URI> changedFiles) {
+        Set<URI> files = new HashSet<>();
+        sourceFiles.forEach((sourceFile, types) -> {
+            URI uri = sourceFile.uri();
+            if (sourceFile.sourceSet().equals(sourceSet) && !changedFiles.contains(uri)
+                && types.stream().anyMatch(t -> !uri.getPath().endsWith("/" + t.simpleName() + ".java"))) {
+                files.add(uri);
+            }
+        });
+        return files;
     }
 
     /*
@@ -1437,7 +1458,7 @@ public class JavaInspectorImpl implements JavaInspector {
                 computeFingerPrints, syntheticListField));
         ScanCompilationUnits.Result scanned;
         scanCompilationUnits.setInterleave(interleave);
-        scanCompilationUnits.setAttributeOwnUnitsOnly(partialScanUnits != null);
+        scanCompilationUnits.setAttributeOwnUnitsOnly(partialScanUnits != null, partialScanEnterOnly);
         try {
             scanned = scanCompilationUnits.scan();
         } catch (RuntimeException re) {
@@ -1814,7 +1835,7 @@ public class JavaInspectorImpl implements JavaInspector {
             if (partial != null) {
                 // a partial re-scan: javac gets the changed files only; the others are on the source path, below
                 allCompilationUnits = StreamSupport.stream(allCompilationUnits.spliterator(), false)
-                        .filter(jfo -> partial.contains(jfo.toUri()))
+                        .filter(jfo -> partial.contains(jfo.toUri()) || partialScanEnterOnly.contains(jfo.toUri()))
                         .toList();
             }
             boolean hasModuleInfo = false;
@@ -1823,6 +1844,7 @@ public class JavaInspectorImpl implements JavaInspector {
             List<JavaFileObject> handedUnits = new ArrayList<>();
             for (JavaFileObject jfo : allCompilationUnits) {
                 if (jfo.toUri().getPath().endsWith("module-info.java")) hasModuleInfo = true;
+                if (partial != null && partialScanEnterOnly.contains(jfo.toUri())) continue;
                 haveSources = true;
                 handed.add(jfo.toUri());
                 handedUnits.add(jfo);

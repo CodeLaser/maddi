@@ -338,6 +338,25 @@ public class TestReparseDeclarationChange {
         assertAsCold(inspector, summary.parseResult(), set);
     }
 
+    private static final String SECOND = "class Second {\n    int two() { return 2; }\n}\n";
+    private static final String K = "package a;\npublic class K {\n    int k(Second s) { return s.two(); }\n}\n";
+    private static final String UNRELATED = "package a;\npublic class Unrelated {\n}\n";
+
+    @DisplayName("a changed file uses a type from a file of another name, which javac does not find by itself")
+    @Test
+    public void changedFileUsesATypeFromAFileOfAnotherName() throws IOException {
+        SourceSet set = sources(Map.of("a/PrinterTest", PRINTER_TEST + SECOND, "a/Printer", PRINTER, "a/K", K,
+                "a/Unrelated", UNRELATED));
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        write("a/K", K.replace("return s.two();", "return s.two() + 1;"));
+        write("a/Unrelated", UNRELATED.replace("{\n", "{\n    Second first; // its first use here\n"));
+        ParseResult after = reparse(inspector, Map.of("a.K", INVALID, "a.Unrelated", INVALID), true).parseResult();
+        assertSame(before.findType("a.Second"), after.findType("a.Second"));
+        assertSame(before.findType("a.PrinterTest"), after.findType("a.PrinterTest"));
+        assertAsCold(inspector, after, set);
+    }
+
     // ---- helpers
 
     private static Set<String> names(Set<TypeInfo> types) {
