@@ -23,6 +23,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -137,205 +139,327 @@ public record CSharpTypePrinter(TypeInfo typeInfo, boolean formatter2) implement
                && source.detailedSources().detail(io.codelaser.maddi.cst.api.element.DetailedSources.RECORD) != null;
     }
 
+    /** What the printing of the type asks more than once: its kind as C# has it, and with what its members are printed. */
+    private record Body(TypeInfo type, CompilationUnitPrinter.ImportData importData, Qualification q,
+                        MethodPrinterFactory methodPrinter, FieldPrinterFactory fieldPrinter,
+                        EnclosedTypePrinterFactory enclosedTypePrinter,
+                        /* the anonymous classes hoisted out of its code */
+                        List<CSharpAnonymous.Hoisted> anonymous,
+                        /* the type itself as a hoisted anonymous class; null when it is none */
+                        CSharpAnonymous.Hoisted self,
+                        boolean staticClass, List<FieldInfo> components,
+                        /* a positional record has no constructor body: one with a canonical or compact constructor
+                           declares its properties and that constructor; null for a positional one */
+                        MethodInfo canonical,
+                        /* what a library gives the type beyond its annotations: JAXB's binding */
+                        LibraryMapping.Additions additions) {
+        boolean record() {
+            return type.typeNature().isRecord();
+        }
+
+        boolean enumClass() {
+            return type.typeNature().isEnum();
+        }
+
+        /** An inner class that has its enclosing instance ({@link CSharpInner}). */
+        boolean outer() {
+            return CSharpInner.withOuter(type);
+        }
+
+        /** Its fields are initialized in its constructors. */
+        boolean inConstructor() {
+            return self == null && CSharpInner.initializedInConstructor(type);
+        }
+    }
+
+    /** One kind of members of a type, printed for the types that have it. */
+    private record Part(Predicate<Body> when, BiFunction<CSharpTypePrinter, Body, List<OutputBuilder>> members) {
+        static Part of(BiFunction<CSharpTypePrinter, Body, List<OutputBuilder>> members) {
+            return new Part(b -> true, members);
+        }
+
+        static Part of(Predicate<Body> when, BiFunction<CSharpTypePrinter, Body, List<OutputBuilder>> members) {
+            return new Part(when, members);
+        }
+    }
+
+    private static final Predicate<Body> CLASS = b -> !b.type.isInterface();
+
+    /** The members of a type, in the order in which they are printed. */
+    private static final List<Part> MEMBERS = List.of(
+            Part.of(Body::enumClass, (p, b) -> p.enumInstances(b.q)),
+            Part.of(b -> b.self != null, (p, b) -> p.hoistedMembers(b.self, b.q)),
+            Part.of(Body::outer, CSharpTypePrinter::outerField),
+            Part.of(b -> b.canonical != null, CSharpTypePrinter::componentProperties),
+            Part.of(CSharpTypePrinter::fields),
+            Part.of(CSharpTypePrinter::declaredProperties),
+            Part.of(CSharpTypePrinter::addedMembers),
+            Part.of(CSharpTypePrinter::constructors),
+            Part.of(Body::inConstructor, CSharpTypePrinter::initializingConstructor),
+            Part.of(CSharpTypePrinter::methods),
+            Part.of(CSharpTypePrinter::nestedTypes),
+            Part.of(b -> CSharpNames.librarySingleAbstractMethod(b.type) != null,
+                    (p, b) -> List.of(p.librarySingleAbstractMethod(b.q))),
+            Part.of((p, b) -> p.enumerable(b.q)),
+            Part.of((p, b) -> p.enumerator(b.q)),
+            Part.of(Body::record, (p, b) -> p.accessorImplementations(b.components, b.q)),
+            Part.of(Body::record, (p, b) -> p.recordEquality(b.components)),
+            Part.of(Body::record, (p, b) -> p.recordHashCode(b.components)),
+            Part.of(Body::record, (p, b) -> p.recordToString(b.components)),
+            Part.of(CLASS, (p, b) -> p.covariantImplementations(b.q)),
+            Part.of(CLASS, (p, b) -> p.comparableBridge(b.q)),
+            Part.of(CLASS, (p, b) -> p.entryConversion(b.q)),
+            Part.of(CLASS.and(b -> b.type.isAbstract()), (p, b) -> p.abstractRedeclarations(b.q)),
+            Part.of(b -> CSharpWildcardInterfaces.has(b.type), (p, b) -> CSharpWildcardInterfaces.bridges(b.type, b.q)),
+            Part.of(b -> CSharpCovariantInterfaces.has(b.type), (p, b) -> CSharpCovariantInterfaces.bridges(b.type, b.q)),
+            Part.of(CSharpTypePrinter::superDefaults),
+            Part.of((p, b) -> CSharpErasures.members(b.type, b.q)),
+            Part.of((p, b) -> CSharpCallOpeners.classDeclarations(b.type, b.q)),
+            Part.of(CSharpTypePrinter::hoistedTypes));
+
     private OutputBuilder printType(CompilationUnitPrinter.ImportData importData, boolean doTypeDeclaration,
                                     MethodPrinterFactory methodPrinterFactory, FieldPrinterFactory fieldPrinterFactory,
                                     EnclosedTypePrinterFactory enclosedTypePrinterFactory) {
+        Body body = body(importData, methodPrinterFactory, fieldPrinterFactory, enclosedTypePrinterFactory);
+        OutputBuilder out = doTypeDeclaration ? header(body) : new OutputBuilderImpl();
+        List<OutputBuilder> members = new ArrayList<>();
+        for (Part part : MEMBERS) {
+            if (part.when.test(body)) part.members.apply(this, body).stream().filter(m -> !m.isEmpty()).forEach(members::add);
+        }
+        if (body.record() && members.isEmpty() && doTypeDeclaration) return out.add(SymbolEnum.SEMICOLON);
+        out.add(SpaceEnum.ONE).add(CSharpStatementPrinter.braces(members));
+        if (doTypeDeclaration) interfacesBeside(body).forEach(i -> out.add(SpaceEnum.NEWLINE).add(i));
+        return out;
+    }
+
+    private Body body(CompilationUnitPrinter.ImportData importData, MethodPrinterFactory methodPrinterFactory,
+                      FieldPrinterFactory fieldPrinterFactory, EnclosedTypePrinterFactory enclosedTypePrinterFactory) {
         Qualification q = importData.insideType();
         List<CSharpAnonymous.Hoisted> anonymous = CSharpAnonymous.in(typeInfo);
         anonymous.forEach(CSharpContext::hoisted);
         CSharpAnonymous.Hoisted self = typeInfo.isAnonymous() ? CSharpContext.hoisted(typeInfo) : null;
         boolean record = typeInfo.typeNature().isRecord();
         boolean enumClass = typeInfo.typeNature().isEnum();
-        boolean staticClass = staticClass();
         List<FieldInfo> components = record
                 ? typeInfo.fields().stream().filter(f -> !f.isStatic() && !f.isSynthetic()).toList() : List.of();
-        // a positional record has no constructor body: one with a canonical or compact constructor declares its
-        // properties and that constructor
-        MethodInfo canonical = record ? canonicalConstructor(components) : null;
         if (enumClass) CSharpContext.message(CSharpPrintCode.ENUM_AS_CLASS, typeInfo, typeInfo.simpleName());
         TypeInfo enclosing = CstQueries.enclosing(typeInfo);
         if (enclosing != null && !enclosing.typeParameters().isEmpty() && !CSharpNames.hoisted(typeInfo)) {
             CSharpContext.message(CSharpPrintCode.NESTED_IN_GENERIC, typeInfo, typeInfo.fullyQualifiedName());
         }
-
-        // what a library gives the type beyond its annotations: JAXB's binding (LibraryMapping#additions)
         LibraryMapping.Additions additions = self == null && !enumClass && !typeInfo.isInterface()
                 ? CSharpContext.libraries().additions(typeInfo, q) : null;
         if (additions == null) additions = LibraryMapping.Additions.NONE;
         additions.namespaces().forEach(CSharpContext::using);
-        OutputBuilder out = new OutputBuilderImpl();
-        if (doTypeDeclaration) {
-            out.add(CSharpAttributes.uses(typeInfo.annotations(), LibraryMapping.Target.TYPE, q, true));
-            for (String attribute : additions.attributes()) {
-                out.add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(attribute)).add(SymbolEnum.RIGHT_BRACKET)
-                        .add(SpaceEnum.NEWLINE);
-            }
-            // an inline array (maddi#239): its element count, unless an attribute of its own says it
-            if (typeInfo.inlineArrayLength() > 0 && typeInfo.annotations().stream()
-                    .noneMatch(a -> a.typeInfo() != null && a.typeInfo().simpleName().startsWith("InlineArray"))) {
-                out.add(SymbolEnum.LEFT_BRACKET).add(new TextImpl("System.Runtime.CompilerServices.InlineArray("
-                        + typeInfo.inlineArrayLength() + ")")).add(SymbolEnum.RIGHT_BRACKET).add(SpaceEnum.NEWLINE);
-            }
-            StringBuilder modifiers = new StringBuilder();
-            String access = typeAccess();
-            if (access != null) modifiers.append(access).append(' ');
-            // pointers in its members (maddi#239): the unsafe context C# requires
-            if (CSharpUnsafe.unsafe(typeInfo)) modifiers.append("unsafe ");
-            boolean struct = CSharpContext.program().struct(typeInfo);
-            if (struct) {
-                if (CSharpContext.program().readOnlyStruct(typeInfo)) modifiers.append("readonly ");
-                // a stack-only value type (maddi#239): readonly ref struct, in C#'s order
-                if (typeInfo.isStackOnly()) modifiers.append("ref ");
-            } else if (staticClass) modifiers.append("static ");
-            else if (typeInfo.isAbstract() && !typeInfo.isInterface()) modifiers.append("abstract ");
-            else if (record || enumClass || typeInfo.typeNature().isClass()
-                                            && (typeInfo.isFinal() || !CSharpContext.program().open(typeInfo))
-                                            && !CSharpContext.program().boundsTypeParameter(typeInfo)) {
-                modifiers.append("sealed ");
-            }
-            // a C# record as written (DetailedSources.RECORD, maddi#239): its value equality is the compiler's
-            boolean written = csharpRecord();
-            String keyword = typeInfo.isInterface() ? "interface" : struct ? (record || written ? "record struct" : "struct")
-                    : record || written ? "record" : "class";
-            List<TypeParameter> declaredTypeParameters = self != null ? self.typeParameters() : typeInfo.typeParameters();
-            String typeParameters = typeInfo.isInterface() && self == null
-                    ? CSharpNames.declaredTypeParameters(declaredTypeParameters)
-                    : CSharpNames.typeParameters(declaredTypeParameters);
-            out.add(new TextImpl(modifiers + keyword)).add(SpaceEnum.ONE)
-                    .add(new TextImpl(CSharpNames.type(typeInfo) + typeParameters));
-            if (record && canonical == null) {
-                FieldPrinterFactory componentPrinter = CSharpFieldPrinter::new;
-                // record Key(Object... parts): its constructor's params, new Key() as Java's
-                boolean varargs = typeInfo.constructors().stream().anyMatch(c -> c.isVarargs()
-                        && c.parameters().size() == components.size());
-                FieldInfo last = components.isEmpty() ? null : components.getLast();
-                out.add(CSharpTypeName.inHeader(typeInfo, () -> components.stream()
-                        .map(f -> {
-                            OutputBuilder component = componentPrinter.create(f, formatter2).print(q, true);
-                            return varargs && f == last
-                                    ? new OutputBuilderImpl().add(new TextImpl("params ")).add(component) : component;
-                        })
-                        .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
-                                SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.generatorForParameterDeclaration()))));
-            }
-            // C# resolves the base list outside the type: its own nested types qualified, IntegrationTest<Test.Initializer>
-            List<String> supers = new ArrayList<>(CSharpTypeName.inHeader(typeInfo, () -> superTypes(q)));
-            // the record's own IEquatable<T>, which the compiler declares with its Equals(T)
-            if (written) supers.removeIf(st -> st.replace(" ", "").startsWith("IEquatable<" + CSharpNames.type(typeInfo)));
-            // the wildcard interface of a self-bounded type (CSharpWildcardInterfaces)
-            if (CSharpWildcardInterfaces.has(typeInfo)) supers.add(CSharpWildcardInterfaces.selfReference(typeInfo));
-            supers.addAll(additions.interfaces());
-            if (CSharpCovariantInterfaces.has(typeInfo)) supers.add(CSharpCovariantInterfaces.selfReference(typeInfo));
-            // Java's enum is Comparable by its ordinal (enumInstances)
-            if (enumClass) supers.add("IComparable<" + CSharpNames.type(typeInfo) + ">");
-            if (!supers.isEmpty()) {
-                out.add(SymbolEnum.COLON).add(new TextImpl(String.join(", ", supers)));
-            }
-            for (String constraint : CSharpTypeName.constraints(declaredTypeParameters, q)) {
-                out.add(SpaceEnum.ONE).add(new TextImpl(constraint));
-            }
-        }
+        return new Body(typeInfo, importData, q, methodPrinterFactory, fieldPrinterFactory, enclosedTypePrinterFactory,
+                anonymous, self, staticClass(), components, record ? canonicalConstructor(components) : null, additions);
+    }
 
-        List<OutputBuilder> members = new ArrayList<>();
-        if (enumClass) enumInstances(q).forEach(members::add);
-        if (self != null) members.addAll(hoistedMembers(self, q));
-        // an inner class's enclosing instance (CSharpInner)
-        boolean outer = CSharpInner.withOuter(typeInfo);
-        boolean inConstructor = self == null && CSharpInner.initializedInConstructor(typeInfo);
-        if (outer) {
-            members.add(new OutputBuilderImpl().add(new TextImpl("private readonly " + CSharpInner.outerTypeName(typeInfo)
-                                                                 + " outer;")));
+    // ---------------------------------------------------------------- the header
+
+    /** The attributes, the modifiers, the name with its type parameters, a positional record's components, the bases. */
+    private OutputBuilder header(Body b) {
+        Qualification q = b.q;
+        OutputBuilder out = new OutputBuilderImpl();
+        out.add(CSharpAttributes.uses(typeInfo.annotations(), LibraryMapping.Target.TYPE, q, true));
+        b.additions.attributes().forEach(attribute -> attribute(out, attribute));
+        // an inline array (maddi#239): its element count, unless an attribute of its own says it
+        if (typeInfo.inlineArrayLength() > 0 && typeInfo.annotations().stream()
+                .noneMatch(a -> a.typeInfo() != null && a.typeInfo().simpleName().startsWith("InlineArray"))) {
+            attribute(out, "System.Runtime.CompilerServices.InlineArray(" + typeInfo.inlineArrayLength() + ")");
         }
-        if (canonical != null) {
-            components.forEach(f -> members.add(new OutputBuilderImpl().add(new TextImpl("public "
-                    + CSharpTypeName.of(f.type(), q) + " " + CSharpNames.field(f) + " { get; }"))));
+        // a C# record as written (DetailedSources.RECORD, maddi#239): its value equality is the compiler's
+        boolean written = csharpRecord();
+        boolean struct = CSharpContext.program().struct(typeInfo);
+        String keyword = typeInfo.isInterface() ? "interface" : struct ? (b.record() || written ? "record struct" : "struct")
+                : b.record() || written ? "record" : "class";
+        List<TypeParameter> declaredTypeParameters = b.self != null ? b.self.typeParameters() : typeInfo.typeParameters();
+        String typeParameters = typeInfo.isInterface() && b.self == null
+                ? CSharpNames.declaredTypeParameters(declaredTypeParameters)
+                : CSharpNames.typeParameters(declaredTypeParameters);
+        out.add(new TextImpl(modifiers(b, struct) + keyword)).add(SpaceEnum.ONE)
+                .add(new TextImpl(CSharpNames.type(typeInfo) + typeParameters));
+        if (b.record() && b.canonical == null) out.add(positionalComponents(b));
+        List<String> supers = bases(b, written);
+        if (!supers.isEmpty()) {
+            out.add(SymbolEnum.COLON).add(new TextImpl(String.join(", ", supers)));
         }
-        typeInfo.fields().stream()
-                .filter(f -> !f.isSynthetic() && !CSharpNames.isEnumConstant(f) && !components.contains(f)
-                             && !CSharpNames.inCompanion(f) && CSharpContext.program().declaredBacking(f) == null
+        for (String constraint : CSharpTypeName.constraints(declaredTypeParameters, q)) {
+            out.add(SpaceEnum.ONE).add(new TextImpl(constraint));
+        }
+        return out;
+    }
+
+    /** {@code [text]} on a line of its own. */
+    private static void attribute(OutputBuilder out, String text) {
+        out.add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(text)).add(SymbolEnum.RIGHT_BRACKET).add(SpaceEnum.NEWLINE);
+    }
+
+    /** {@code public sealed }: the access and the modifiers, each with its space. */
+    private String modifiers(Body b, boolean struct) {
+        CSharpProgram program = CSharpContext.program();
+        StringBuilder modifiers = new StringBuilder();
+        String access = typeAccess();
+        if (access != null) modifiers.append(access).append(' ');
+        // pointers in its members (maddi#239): the unsafe context C# requires
+        if (CSharpUnsafe.unsafe(typeInfo)) modifiers.append("unsafe ");
+        if (struct) {
+            if (program.readOnlyStruct(typeInfo)) modifiers.append("readonly ");
+            // a stack-only value type (maddi#239): readonly ref struct, in C#'s order
+            if (typeInfo.isStackOnly()) modifiers.append("ref ");
+        } else if (b.staticClass) {
+            modifiers.append("static ");
+        } else if (typeInfo.isAbstract() && !typeInfo.isInterface()) {
+            modifiers.append("abstract ");
+        } else if (b.record() || b.enumClass() || typeInfo.typeNature().isClass()
+                                                  && (typeInfo.isFinal() || !program.open(typeInfo))
+                                                  && !program.boundsTypeParameter(typeInfo)) {
+            modifiers.append("sealed ");
+        }
+        return modifiers.toString();
+    }
+
+    /** {@code (int X, params object[] Parts)}: the components of a positional record. */
+    private OutputBuilder positionalComponents(Body b) {
+        FieldPrinterFactory componentPrinter = CSharpFieldPrinter::new;
+        // record Key(Object... parts): its constructor's params, new Key() as Java's
+        boolean varargs = typeInfo.constructors().stream().anyMatch(c -> c.isVarargs()
+                && c.parameters().size() == b.components.size());
+        FieldInfo last = b.components.isEmpty() ? null : b.components.getLast();
+        return CSharpTypeName.inHeader(typeInfo, () -> b.components.stream()
+                .map(f -> {
+                    OutputBuilder component = componentPrinter.create(f, formatter2).print(b.q, true);
+                    return varargs && f == last
+                            ? new OutputBuilderImpl().add(new TextImpl("params ")).add(component) : component;
+                })
+                .collect(OutputBuilderImpl.joining(SymbolEnum.COMMA, SymbolEnum.LEFT_PARENTHESIS,
+                        SymbolEnum.RIGHT_PARENTHESIS, GuideImpl.generatorForParameterDeclaration())));
+    }
+
+    /** The superclass and the interfaces, Java's and those C# needs beside them. */
+    private List<String> bases(Body b, boolean written) {
+        // C# resolves the base list outside the type: its own nested types qualified, IntegrationTest<Test.Initializer>
+        List<String> supers = new ArrayList<>(CSharpTypeName.inHeader(typeInfo, () -> superTypes(b.q)));
+        // the record's own IEquatable<T>, which the compiler declares with its Equals(T)
+        if (written) supers.removeIf(st -> st.replace(" ", "").startsWith("IEquatable<" + CSharpNames.type(typeInfo)));
+        // the wildcard interface of a self-bounded type (CSharpWildcardInterfaces)
+        if (CSharpWildcardInterfaces.has(typeInfo)) supers.add(CSharpWildcardInterfaces.selfReference(typeInfo));
+        supers.addAll(b.additions.interfaces());
+        if (CSharpCovariantInterfaces.has(typeInfo)) supers.add(CSharpCovariantInterfaces.selfReference(typeInfo));
+        // Java's enum is Comparable by its ordinal (enumInstances)
+        if (b.enumClass()) supers.add("IComparable<" + CSharpNames.type(typeInfo) + ">");
+        return supers;
+    }
+
+    // ---------------------------------------------------------------- the members (MEMBERS)
+
+    private List<OutputBuilder> outerField(Body b) {
+        return List.of(CSharpForwarding.line("private readonly " + CSharpInner.outerTypeName(typeInfo) + " outer;"));
+    }
+
+    private List<OutputBuilder> componentProperties(Body b) {
+        return b.components.stream().map(f -> CSharpForwarding.line("public " + CSharpTypeName.of(f.type(), b.q) + " "
+                                                                    + CSharpNames.field(f) + " { get; }")).toList();
+    }
+
+    private List<OutputBuilder> fields(Body b) {
+        CSharpProgram program = CSharpContext.program();
+        return typeInfo.fields().stream()
+                .filter(f -> !f.isSynthetic() && !CSharpNames.isEnumConstant(f) && !b.components.contains(f)
+                             && !CSharpNames.inCompanion(f) && program.declaredBacking(f) == null
                              && !CSharpContext.libraries().removes(f))
-                .forEach(f -> {
-                    CSharpProperties.Property property = CSharpContext.program().property(f);
-                    members.add(property != null ? CSharpFieldPrinter.property(property, q)
-                            : fieldPrinterFactory.create(f, formatter2).print(q, false));
-                });
-        // the CST's declared properties, indexers and events, with their accessors (maddi#239)
-        CSharpContext.program().declaredProperties(typeInfo).stream().filter(p -> !inCompanion(p))
-                .forEach(p -> members.add(CSharpPropertyPrinter.print(p, q)));
-        for (LibraryMapping.AddedMember added : additions.members()) {
-            OutputBuilder b = new OutputBuilderImpl();
-            for (String attribute : added.attributes()) {
-                b.add(SymbolEnum.LEFT_BRACKET).add(new TextImpl(attribute)).add(SymbolEnum.RIGHT_BRACKET)
-                        .add(SpaceEnum.NEWLINE);
-            }
-            members.add(b.add(new TextImpl(added.declaration())));
-        }
-        typeInfo.constructors().stream()
+                .map(f -> {
+                    CSharpProperties.Property property = program.property(f);
+                    return property != null ? CSharpFieldPrinter.property(property, b.q)
+                            : b.fieldPrinter.create(f, formatter2).print(b.q, false);
+                }).toList();
+    }
+
+    /** The CST's declared properties, indexers and events, with their accessors (maddi#239). */
+    private List<OutputBuilder> declaredProperties(Body b) {
+        return CSharpContext.program().declaredProperties(typeInfo).stream().filter(p -> !inCompanion(p))
+                .map(p -> CSharpPropertyPrinter.print(p, b.q)).toList();
+    }
+
+    /** The members a library's mapping adds ({@link LibraryMapping#additions}). */
+    private List<OutputBuilder> addedMembers(Body b) {
+        return b.additions.members().stream().map(added -> {
+            OutputBuilder out = new OutputBuilderImpl();
+            added.attributes().forEach(attribute -> attribute(out, attribute));
+            return out.add(new TextImpl(added.declaration()));
+        }).toList();
+    }
+
+    private List<OutputBuilder> constructors(Body b) {
+        // an anonymous class's initializer is in the hoisted constructor (CSharpInner#fieldInitializers)
+        if (b.self != null) return List.of();
+        boolean inConstructor = b.inConstructor();
+        return typeInfo.constructors().stream()
                 // a struct's copy constructor: C# copies a struct itself (maddi#239)
                 .filter(c -> !(c.isCopyConstructor() && CSharpContext.program().struct(typeInfo)))
                 .filter(c -> !c.isSynthetic() && (inConstructor || !isImplicitDefaultConstructor(c))
-                             // an anonymous class's initializer is in the hoisted constructor (CSharpInner#fieldInitializers)
-                             && self == null && !(staticClass && c.parameters().isEmpty())
-                             && !CSharpNames.inCompanion(c))
+                             && !(b.staticClass && c.parameters().isEmpty()) && !CSharpNames.inCompanion(c))
                 .filter(c -> {
-                    if (record && c != canonical && c.parameters().size() == components.size()) {
+                    if (b.record() && c != b.canonical && c.parameters().size() == b.components.size()) {
                         CSharpContext.message(CSharpPrintCode.RECORD_CONSTRUCTOR, c, CSharpContext.describe(c));
                         return false;
                     }
                     return true;
                 })
-                .forEach(c -> members.add(methodPrinterFactory.create(typeInfo, c, formatter2).print(q)));
-        if (inConstructor && typeInfo.constructors().stream().allMatch(MethodInfo::isSynthetic)) {
-            // Java's default constructor, which takes the enclosing instance, and initializes the fields
-            ParameterizedType parent = typeInfo.parentClass();
-            String base = outer && parent != null && CSharpInner.withOuter(parent.typeInfo()) ? " : base(outer)" : "";
-            List<OutputBuilder> body = CSharpInner.prologue(typeInfo, null, outer, q);
-            String access = outer ? "internal " : typeInfo.isAbstract() ? "protected " : "public ";
-            members.add(new OutputBuilderImpl().add(new TextImpl(access + CSharpNames.type(typeInfo) + "("
-                    + (outer ? CSharpInner.outerTypeName(typeInfo) + " outer" : "") + ")" + base)).add(SpaceEnum.ONE)
-                    .add(CSharpStatementPrinter.braces(body)));
-        }
-        typeInfo.methods().stream()
-                .filter(m -> !m.isSynthetic() && !(record && CstQueries.isRecordAccessor(m)) && !CSharpNames.inCompanion(m)
-                             && CSharpContext.program().accessorOf(m) == null
-                             && CSharpContext.program().declaredProperty(m) == null)
-                .forEach(m -> members.add(methodPrinterFactory.create(typeInfo, m, formatter2).print(q)));
-        typeInfo.subTypes().stream().filter(st -> !st.isSynthetic() && !CSharpNames.hoisted(st))
-                .forEach(st -> members.add(enclosedTypePrinterFactory.create(st, formatter2).print(importData, true)));
-        CSharpLocalTypes.lifted(typeInfo)
-                .forEach(lt -> members.add(new CSharpTypePrinter(lt, formatter2).print(importData, true)));
-        if (CSharpNames.librarySingleAbstractMethod(typeInfo) != null) members.add(librarySingleAbstractMethod(q));
-        members.addAll(enumerable(q));
-        members.addAll(enumerator(q));
-        if (record) members.addAll(accessorImplementations(components, q));
-        if (record) members.addAll(recordEquality(components));
-        if (record) members.addAll(recordHashCode(components));
-        if (record) members.addAll(recordToString(components));
-        if (!typeInfo.isInterface()) members.addAll(covariantImplementations(q));
-        if (!typeInfo.isInterface()) members.addAll(comparableBridge(q));
-        if (!typeInfo.isInterface()) members.addAll(entryConversion(q));
-        if (!typeInfo.isInterface() && typeInfo.isAbstract()) members.addAll(abstractRedeclarations(q));
-        if (CSharpWildcardInterfaces.has(typeInfo)) members.addAll(CSharpWildcardInterfaces.bridges(typeInfo, q));
-        if (CSharpCovariantInterfaces.has(typeInfo)) members.addAll(CSharpCovariantInterfaces.bridges(typeInfo, q));
-        CSharpSuperDefaults.called(typeInfo)
-                .forEach(m -> members.add(new CSharpMethodPrinter(typeInfo, m, formatter2).printSuperDefault(q)));
-        members.addAll(CSharpErasures.members(typeInfo, q));
-        members.addAll(CSharpCallOpeners.classDeclarations(typeInfo, q));
-        anonymous.forEach(h -> members.add(new CSharpTypePrinter(h.type(), formatter2).print(importData, true)));
+                .map(c -> b.methodPrinter.create(typeInfo, c, formatter2).print(b.q)).toList();
+    }
 
-        List<OutputBuilder> nonEmpty = members.stream().filter(m -> !m.isEmpty()).toList();
-        if (record && nonEmpty.isEmpty() && doTypeDeclaration) return out.add(SymbolEnum.SEMICOLON);
-        out.add(SpaceEnum.ONE).add(CSharpStatementPrinter.braces(nonEmpty));
-        if (doTypeDeclaration && CSharpCovariantInterfaces.has(typeInfo)) {
-            out.add(SpaceEnum.NEWLINE).add(CSharpCovariantInterfaces.declaration(typeInfo, typeAccess(), q));
+    /** Java's default constructor, which takes the enclosing instance, and initializes the fields. */
+    private List<OutputBuilder> initializingConstructor(Body b) {
+        if (!typeInfo.constructors().stream().allMatch(MethodInfo::isSynthetic)) return List.of();
+        boolean outer = b.outer();
+        ParameterizedType parent = typeInfo.parentClass();
+        String base = outer && parent != null && CSharpInner.withOuter(parent.typeInfo()) ? " : base(outer)" : "";
+        List<OutputBuilder> body = CSharpInner.prologue(typeInfo, null, outer, b.q);
+        String access = outer ? "internal " : typeInfo.isAbstract() ? "protected " : "public ";
+        return List.of(new OutputBuilderImpl().add(new TextImpl(access + CSharpNames.type(typeInfo) + "("
+                + (outer ? CSharpInner.outerTypeName(typeInfo) + " outer" : "") + ")" + base)).add(SpaceEnum.ONE)
+                .add(CSharpStatementPrinter.braces(body)));
+    }
+
+    private List<OutputBuilder> methods(Body b) {
+        CSharpProgram program = CSharpContext.program();
+        return typeInfo.methods().stream()
+                .filter(m -> !m.isSynthetic() && !(b.record() && CstQueries.isRecordAccessor(m)) && !CSharpNames.inCompanion(m)
+                             && program.accessorOf(m) == null && program.declaredProperty(m) == null)
+                .map(m -> b.methodPrinter.create(typeInfo, m, formatter2).print(b.q)).toList();
+    }
+
+    /** The nested types, and the local types of its methods, which C# does not have in a method. */
+    private List<OutputBuilder> nestedTypes(Body b) {
+        List<OutputBuilder> out = new ArrayList<>();
+        typeInfo.subTypes().stream().filter(st -> !st.isSynthetic() && !CSharpNames.hoisted(st))
+                .forEach(st -> out.add(b.enclosedTypePrinter.create(st, formatter2).print(b.importData, true)));
+        CSharpLocalTypes.lifted(typeInfo)
+                .forEach(lt -> out.add(new CSharpTypePrinter(lt, formatter2).print(b.importData, true)));
+        return out;
+    }
+
+    private List<OutputBuilder> superDefaults(Body b) {
+        return CSharpSuperDefaults.called(typeInfo).stream()
+                .map(m -> new CSharpMethodPrinter(typeInfo, m, formatter2).printSuperDefault(b.q)).toList();
+    }
+
+    private List<OutputBuilder> hoistedTypes(Body b) {
+        return b.anonymous.stream().map(h -> new CSharpTypePrinter(h.type(), formatter2).print(b.importData, true)).toList();
+    }
+
+    /** The interfaces that C# has beside the type: its covariant one, its wildcard interface and that one's opener. */
+    private List<OutputBuilder> interfacesBeside(Body b) {
+        List<OutputBuilder> out = new ArrayList<>();
+        if (CSharpCovariantInterfaces.has(typeInfo)) {
+            out.add(CSharpCovariantInterfaces.declaration(typeInfo, typeAccess(), b.q));
         }
-        if (doTypeDeclaration && CSharpWildcardInterfaces.has(typeInfo)) {
+        if (CSharpWildcardInterfaces.has(typeInfo)) {
             List<OutputBuilder> statics = companionInWildcardInterface()
-                    ? companionMembers(q, methodPrinterFactory, fieldPrinterFactory) : List.of();
-            out.add(SpaceEnum.NEWLINE).add(CSharpWildcardInterfaces.declaration(typeInfo, typeAccess(), q, statics));
-            if (CSharpOpeners.opened(typeInfo)) {
-                out.add(SpaceEnum.NEWLINE).add(CSharpOpeners.interfaceDeclaration(typeInfo, typeAccess(), q));
-            }
+                    ? companionMembers(b.q, b.methodPrinter, b.fieldPrinter) : List.of();
+            out.add(CSharpWildcardInterfaces.declaration(typeInfo, typeAccess(), b.q, statics));
+            if (CSharpOpeners.opened(typeInfo)) out.add(CSharpOpeners.interfaceDeclaration(typeInfo, typeAccess(), b.q));
         }
         return out;
     }
