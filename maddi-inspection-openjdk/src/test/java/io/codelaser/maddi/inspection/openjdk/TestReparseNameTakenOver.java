@@ -212,6 +212,28 @@ public class TestReparseNameTakenOver {
         assertAsCold(inspector, summary.parseResult(), set);
     }
 
+    /*
+     Low extends Tool: b.Tool before, a.Tool now, so that Low is parsed again in the second round. That changes what
+     Low.Inner means in User, which names neither Tool, nor, by an import, Low.
+     */
+    @DisplayName("a type that is parsed again has another superclass now: 'Low.Inner' means another class")
+    @Test
+    public void memberOfATypeParsedAgain() throws IOException {
+        String tool = ROOT.replace("Root", "Tool");
+        SourceSet set = set("main", List.of(), Map.of("a/Printer", PRINTER, "b/Tool", tool.replace("package a;", "package b;"),
+                "a/Low", "package a;\nimport b.*;\npublic class Low extends Tool {\n}\n",
+                "a/User", uses("a", "User", "", "Low.Inner.id()"),
+                "c/User2", uses("c", "User2", "import a.Low;", "Low.Inner.id()"),
+                "c/ToolInner", uses("c", "ToolInner", "import b.*;", "Tool.Inner.id()")));
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        write("main", "a/Tool", tool);
+        inspector.reloadSources(configuration(set), Map.of());
+        Summary summary = reparse(inspector, Map.of(), true);
+        assertParsedAgain(summary, before, "a.Low", "a.User", "c.User2");
+        assertAsCold(inspector, summary.parseResult(), set);
+    }
+
     // ---- helpers
 
     private static String uses(String packageName, String name, String imports, String expression) {

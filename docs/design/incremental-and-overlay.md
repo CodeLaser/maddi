@@ -283,7 +283,7 @@ What the reparse has to do differently, whichever of the three is chosen:
    with them and must not copy their earlier results. `DeclarationsChangedException` was removed because a caller had to
    catch it and start over: jfocus did so by parsing every dependent again and lost the diagnostics of a new file, the
    IDE daemon by a cold run. `ReparseWithDependents` is now one call. Pinned by `TestReparseDeclarationChange`.
-   *Since 2026-12-29:* the same first round also parses the files in which a class name means another class now, although
+   *Since 2026-12-29:* every round also parses the files in which a class name means another class now, although
    they use nothing that changed and the caller left them `UNCHANGED`: a new `a.Tool` comes before the `b.Tool` that
    `import b.*` supplied to a file of package `a`; `Mid.Inner` is no longer `Root.Inner` once `Mid` declares an `Inner`.
    `TakenOverNames` (maddi-inspection-api) follows Java's scoping rules and how the name was written, so a file with
