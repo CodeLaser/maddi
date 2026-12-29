@@ -37,6 +37,8 @@ Expressions are printed by `CSharpExpressionPrinter`, which has the entry points
 hands the rest to a class each: `CSharpCalls` (method calls and their arguments), `CSharpCreations` (`new`, arrays),
 `CSharpLambdas` (lambdas and method references), `CSharpOperators` (assignments, operators, conditionals, type tests),
 `CSharpTypeArguments` (the type arguments C# does not infer) and `CSharpConversions` (a value where a type is expected).
+A type is printed by `CSharpTypeName`: as text by `of` and `argument`, as a `CSharpType`, its name and whether it is
+nullable, for code that asks for the `?` or adds it.
 A conversion that C# does not make implicitly is one rule in `CSharpConversions.CONVERSIONS`: it applies in
 declarations, assignments, arguments, returns and conditionals alike.
 

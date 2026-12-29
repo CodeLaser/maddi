@@ -398,7 +398,7 @@ final class JaxbXmlSerialization implements LibraryMapping {
         members.add(new AddedMember(attributes(f, annotations, alternatives, order, print), "public "
                 + code.type() + " " + name + " { get => " + code.get() + ";"
                 + (code.set() != null ? " set => " + code.set() + ";" : "") + " }"));
-        if (attribute == null && (CSharpTypeName.valueReference(type) || conversion.identity() && code.type().endsWith("?")
+        if (attribute == null && (CSharpTypeName.valueReference(type) || conversion.identity() && code.type().nullable()
                                                                  && type.typeInfo() != null
                                                                  && type.typeInfo().typeNature().isEnum())) {
             // XmlSerializer writes a null int? as xsi:nil; JAXB leaves the element out
@@ -439,8 +439,8 @@ final class JaxbXmlSerialization implements LibraryMapping {
                     x -> "new " + a + "().Unmarshal(" + x + ")");
         } else if (!alternatives.isEmpty() || objectTyped(valueType)) {
             // a single value may be null; a collection's elements are not
-            String cast = CSharpTypeName.of(valueType, q)
-                          + (!collection && CSharpContext.program().facts().nullabilityAnalysed() ? "?" : "");
+            CSharpType cast = CSharpTypeName.type(valueType, q)
+                    .orNull(!collection && CSharpContext.program().facts().nullabilityAnalysed());
             conversion = new Conversion("object", x -> x, x -> "(" + cast + ") " + x);
         } else if (valueType.arrays() == 0 && valueType.typeInfo() != null && valueType.typeInfo().typeNature().isEnum()
                    && CSharpNames.translated(valueType.typeInfo())
@@ -466,7 +466,7 @@ final class JaxbXmlSerialization implements LibraryMapping {
     }
 
     /** The property's type, its getter's and setter's bodies (null: no setter), over {@code field}. */
-    private record PropertyCode(String type, String get, String set, String field) {
+    private record PropertyCode(CSharpType type, String get, String set, String field) {
     }
 
     /** The property's code: the field's value as XmlSerializer writes it, and back. */
@@ -478,16 +478,16 @@ final class JaxbXmlSerialization implements LibraryMapping {
         boolean settable = property != null ? property.settable() : !CSharpFieldPrinter.isFinal(f);
         boolean nullableContext = CSharpContext.program().facts().nullabilityAnalysed();
         NullableState nullable = CSharpContext.program().facts().nullable(f);
-        String propertyType;
+        CSharpType propertyType;
         String get;
         String set;
         if (conversion.identity()) {
-            propertyType = CSharpTypeName.declared(type, false, nullable, q).toString();
+            propertyType = CSharpTypeName.declared(type, false, nullable, q);
             get = field;
             set = field + " = value";
         } else if (collection) {
             namespaces.add("System.Linq");
-            propertyType = conversion.type() + "[]" + (nullableContext ? "?" : "");
+            propertyType = CSharpType.of(conversion.type() + "[]").orNull(nullableContext);
             String getElement = conversion.get().apply("e_");
             String setElement = conversion.set().apply("e_");
             get = field + "?" + ("e_".equals(getElement) ? "" : ".Select(e_ => " + getElement + ")") + ".ToArray()";
@@ -495,7 +495,7 @@ final class JaxbXmlSerialization implements LibraryMapping {
             set = field + " = value == null ? null" + (nullableContext && nullable != NullableState.NULLABLE ? "!" : "")
                   + " : " + rebuilt(type, CSharpTypeName.of(type, q), elements);
         } else {
-            propertyType = conversion.type() + (nullableContext ? "?" : "");
+            propertyType = CSharpType.text(conversion.type()).orNull(nullableContext);
             get = conversion.get().apply(field);
             String value = conversion.set().apply("value");
             set = field + " = " + (nullableContext && nullable != NullableState.NULLABLE ? "(" + value + ")!" : value);
