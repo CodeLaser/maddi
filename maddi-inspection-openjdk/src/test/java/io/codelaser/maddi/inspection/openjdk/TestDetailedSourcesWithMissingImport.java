@@ -30,7 +30,6 @@ public class TestDetailedSourcesWithMissingImport {
                     <T> T make() { return null; }
                 }
                 static class Sub extends Base {
-                    @Nullable String s;
                     String sub() { return super.<String>make(); }
                 }
             }
