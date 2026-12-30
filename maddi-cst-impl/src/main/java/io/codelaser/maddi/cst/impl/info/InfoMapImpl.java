@@ -233,6 +233,16 @@ public class InfoMapImpl implements InfoMap {
         // the enclosing type should already have been done — except for a nested anonymous type, whose enclosing
         // is itself an anonymous type that may not have been reached yet; recurse to register it first.
         TypeInfo enclosingType = typeInfoRecurseAllPhases(typeInfo.compilationUnitOrEnclosingType().getRight());
+        // A lambda in a lambda has the class around both as its enclosing type; only its enclosing method names the outer
+        // lambda. The outer one first: phase 2 asks for that method, and copying the outer body needs the inner copy
+        // finished, not half made
+        MethodInfo enclosingMethod = typeInfo.enclosingMethod();
+        if (enclosingMethod != null && enclosingMethod.typeInfo().primaryType().equals(typeInfo.primaryType())) {
+            typeInfoRecurseAllPhases(enclosingMethod.typeInfo());
+        }
+        // copying the body of either makes the types declared in it
+        TypeInfo madeMeanwhile = (TypeInfo) map.get(typeInfo);
+        if (madeMeanwhile != null) return madeMeanwhile;
         TypeInfo rewired = typeInfo.rewirePhase0(this, enclosingType);
         typeInfo.rewirePhase1(this);
         assert rewired != null : "Rewiring of " + typeInfo + " returns null";
