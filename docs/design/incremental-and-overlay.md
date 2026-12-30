@@ -371,6 +371,10 @@ The list for a prep-only incremental step, in order:
    rows is also dropped when a binary name it read no longer resolves to the same type objects, and the type of a
    `static final` field a name came through counts as a target; another list of sinks drops all
    (`TestCallGraphContributions.testByNameSinks`).
+   *Since 2026-12-30* a universe that gains a type no longer drops all: a contribution also holds the primary types
+   its walk did not accept, and is dropped when one of them has joined the universe; it is dropped too when a source
+   type it points into has left it. `computedTypes()`, `staleTypes()` and `startedEmpty()` say what the last run did
+   (`TestCallGraphContributions.testAddedType`, `testRemovedType`).
    `PrepRequest.callGraphContributions` carries it; the rewire driver keeps one for its warm inspector. On
    fernflower the walk follows the re-parse: 1 type for an edit with an empty cone, 202 of 227 for the usual
    193-type cone, never a stale one; the oracle finds no differences. `PrimaryTypeUseGraph` still projects the

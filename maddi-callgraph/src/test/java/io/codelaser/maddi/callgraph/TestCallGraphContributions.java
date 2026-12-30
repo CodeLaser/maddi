@@ -24,6 +24,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -126,7 +127,12 @@ public class TestCallGraphContributions {
         ComputeCallGraph third = new ComputeCallGraph(inspector.runtime(), pr, noExternals).go(contributions);
         assertEquals(1, contributions.reused(), "C");
         assertEquals(2, contributions.computed(), "A, rewired, and B, re-parsed");
+        assertEquals(Set.of(pr.findType("p.A"), pr.findType("p.B")), contributions.computedTypes());
+        for (TypeInfo type : contributions.computedTypes()) {
+            assertSame(pr.findType(type.fullyQualifiedName()), type, "of this generation");
+        }
         assertEquals(0, contributions.stale());
+        assertFalse(contributions.startedEmpty());
         assertAsFullWalk(third, pr);
         assertEquals(3, contributions.size(), "the previous generation's contributions are dropped");
 
@@ -170,7 +176,8 @@ public class TestCallGraphContributions {
         new ComputeCallGraph(inspector.runtime(), pr, noExternals).go(contributions);
         assertEquals(2, contributions.computed(), "B, re-parsed, and A, which points into the old B");
         assertEquals(1, contributions.reused(), "C: its edges into ArrayList are not stale");
-        assertEquals(1, contributions.stale(), "A");
+        assertEquals(Set.of(pr.findType("p.A")), contributions.staleTypes());
+        assertEquals(Set.of(pr.findType("p.A"), pr.findType("p.B")), contributions.computedTypes());
     }
 
     @Language("java")
@@ -305,14 +312,17 @@ public class TestCallGraphContributions {
                 .collect(Collectors.toCollection(TreeSet::new));
     }
 
+    private static InputConfiguration configuration(SourceSet set) {
+        return new InputConfigurationImpl.Builder()
+                .addSourceSets(set)
+                .addClassPath(InputConfigurationImpl.DEFAULT_MODULES)
+                .build();
+    }
+
     private static JavaInspector inspector(SourceSet set) {
         try {
             JavaInspector inspector = new JavaInspectorImpl(true, false);
-            InputConfiguration inputConfiguration = new InputConfigurationImpl.Builder()
-                    .addSourceSets(set)
-                    .addClassPath(InputConfigurationImpl.DEFAULT_MODULES)
-                    .build();
-            inspector.initialize(inputConfiguration);
+            inspector.initialize(configuration(set));
             return inspector;
         } catch (IOException e) {
             throw new RuntimeException(e);
@@ -323,6 +333,123 @@ public class TestCallGraphContributions {
         Path file = sourceRoot.resolve(relative);
         Files.createDirectories(file.getParent());
         Files.writeString(file, content);
+    }
+
+    /* the call graph of some of the parse's primary types: a caller decides what its universe is */
+    private static ComputeCallGraph of(JavaInspector inspector, ParseResult pr, Predicate<TypeInfo> externals,
+                                       String... names) {
+        Set<TypeInfo> types = new LinkedHashSet<>();
+        for (String name : names) types.add(pr.findType(name));
+        return new ComputeCallGraph(inspector.runtime(), types, List.of(), externals);
+    }
+
+    /*
+     A type that leaves the universe while a type that refers to it is kept: a full walk no longer accepts the
+     reference, so the kept type's edge into it must go.
+     */
+    @DisplayName("a type leaves the universe: the kept types that refer to it are walked again")
+    @Test
+    public void testRemovedType() throws IOException {
+        Path src = root.resolve("src4");
+        write(src, "p/A.java", A);
+        write(src, "p/B.java", B);
+        write(src, "p/C.java", C);
+        SourceSet set = new SourceSetImpl.Builder().setName("main").setSourceDirectories(List.of(src))
+                .setUri(src.toUri()).build();
+        JavaInspector inspector = inspector(set);
+        ParseResult pr = inspector.parse(Map.of(), JavaInspectorImpl.DETAILED_SOURCES).parseResult();
+        CallGraphContributions contributions = new CallGraphContributions();
+        Predicate<TypeInfo> noExternals = _ -> false;
+        of(inspector, pr, noExternals, "p.A", "p.B", "p.C").go(contributions);
+
+        ComputeCallGraph less = of(inspector, pr, noExternals, "p.A", "p.C").go(contributions);
+        assertAsFullWalk(less, pr, of(inspector, pr, noExternals, "p.A", "p.C").go());
+        assertEquals(1, contributions.stale(), "A");
+        assertEquals(1, contributions.reused(), "C");
+    }
+
+    /*
+     A type that joins the universe: only the kept types that refer to it, and were not allowed to, are walked again.
+     */
+    @DisplayName("a type joins the universe: only it and the kept types that refer to it are walked")
+    @Test
+    public void testAddedType() throws IOException {
+        Path src = root.resolve("src5");
+        write(src, "p/A.java", A);
+        write(src, "p/B.java", B);
+        write(src, "p/C.java", C);
+        SourceSet set = new SourceSetImpl.Builder().setName("main").setSourceDirectories(List.of(src))
+                .setUri(src.toUri()).build();
+        JavaInspector inspector = inspector(set);
+        ParseResult pr = inspector.parse(Map.of(), JavaInspectorImpl.DETAILED_SOURCES).parseResult();
+        TypeInfo a = pr.findType("p.A");
+        TypeInfo b = pr.findType("p.B");
+        TypeInfo c = pr.findType("p.C");
+        CallGraphContributions contributions = new CallGraphContributions();
+        Predicate<TypeInfo> noExternals = _ -> false;
+
+        of(inspector, pr, noExternals, "p.B").go(contributions);
+        assertTrue(contributions.startedEmpty(), "the first run");
+        assertEquals(Set.of(b), contributions.computedTypes());
+
+        // nothing refers to C
+        ComputeCallGraph more = of(inspector, pr, noExternals, "p.B", "p.C").go(contributions);
+        assertAsFullWalk(more, pr, of(inspector, pr, noExternals, "p.B", "p.C").go());
+        assertFalse(contributions.startedEmpty());
+        assertEquals(Set.of(c), contributions.computedTypes());
+        assertEquals(Set.of(), contributions.staleTypes());
+
+        contributions.clear();
+        of(inspector, pr, noExternals, "p.A", "p.C").go(contributions);
+        assertTrue(contributions.startedEmpty(), "after clear()");
+        assertEquals(Set.of(a, c), contributions.computedTypes());
+
+        // A refers to B
+        ComputeCallGraph all = of(inspector, pr, noExternals, "p.A", "p.B", "p.C").go(contributions);
+        assertAsFullWalk(all, pr, of(inspector, pr, noExternals, "p.A", "p.B", "p.C").go());
+        assertFalse(contributions.startedEmpty());
+        assertEquals(List.of(a, b), List.copyOf(contributions.computedTypes()), "in the order of the walk");
+        assertEquals(Set.of(a), contributions.staleTypes());
+        assertEquals(1, contributions.reused(), "C");
+
+        of(inspector, pr, noExternals, "p.A", "p.B", "p.C").go(contributions);
+        assertEquals(3, contributions.reused(), "it holds from then on");
+        assertEquals(Set.of(), contributions.computedTypes());
+
+        of(inspector, pr, _ -> false, "p.A", "p.B", "p.C").go(contributions);
+        assertTrue(contributions.startedEmpty(), "another external predicate");
+        assertEquals(3, contributions.computed());
+    }
+
+    @DisplayName("a source file is added: the re-parse keeps the other types, and so does the call graph")
+    @Test
+    public void testAddedFile() throws IOException {
+        Path src = root.resolve("src6");
+        write(src, "p/A.java", A);
+        write(src, "p/B.java", B);
+        write(src, "p/C.java", C);
+        SourceSet set = new SourceSetImpl.Builder().setName("main").setSourceDirectories(List.of(src))
+                .setUri(src.toUri()).build();
+        JavaInspector inspector = inspector(set);
+        ParseResult pr = inspector.parse(Map.of(), JavaInspectorImpl.DETAILED_SOURCES).parseResult();
+        TypeInfo a = pr.findType("p.A");
+        CallGraphContributions contributions = new CallGraphContributions();
+        Predicate<TypeInfo> noExternals = _ -> false;
+        new ComputeCallGraph(inspector.runtime(), pr, noExternals).go(contributions);
+
+        // a helper extracted from C
+        write(src, "p/N.java", "package p;\npublic class N { static String s() { return \"c\"; } }\n");
+        write(src, "p/C.java", C.replace("return \"c\"", "return N.s()"));
+        assertEquals(1, inspector.reloadSources(configuration(set), Map.of()).added().size(), "N");
+        pr = inspector.parse(Map.of(), options(ti -> ti.fullyQualifiedName().equals("p.C") ? INVALID : UNCHANGED))
+                .parseResult();
+        assertSame(a, pr.findType("p.A"), "A is kept");
+        ComputeCallGraph ccg = new ComputeCallGraph(inspector.runtime(), pr, noExternals).go(contributions);
+        assertAsFullWalk(ccg, pr);
+        assertFalse(contributions.startedEmpty());
+        assertEquals(Set.of(pr.findType("p.C"), pr.findType("p.N")), contributions.computedTypes());
+        assertEquals(Set.of(), contributions.staleTypes());
+        assertEquals(2, contributions.reused(), "A and B");
     }
 
     @DisplayName("typed edges and rows: reused with the contribution, and the same as a full walk's")

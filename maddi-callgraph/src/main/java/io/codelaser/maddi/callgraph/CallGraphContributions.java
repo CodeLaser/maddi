@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,8 +48,12 @@ import io.codelaser.maddi.inspection.api.parser.ParseResult;
  * field edge starts at its own field), and the walk reads only the edges it added itself. So a contribution depends on
  * the type's own objects, on the objects its references resolve to, and on which types are accepted. Each of those is
  * checked before a contribution is reused (see {@link #prepare}): the key is the type object itself; every source type
- * a contribution points into must still be in the universe, the same object; a universe that gained a type, or another
- * external predicate, clears everything.
+ * a contribution points into must still be in the universe, the same object; no type it refers to that was not accepted
+ * may have joined the universe since. Another external predicate clears everything.
+ * <p>
+ * What the last run did is there per type: {@link #computedTypes()}, {@link #staleTypes()} and {@link #startedEmpty()}.
+ * A caller that keeps data of its own per primary type, derived from the call graph, recomputes that of the computed
+ * types, and drops that of the types that are no longer in its universe: those are not reported here.
  * <p>
  * With by-name sinks declared ({@link ComputeCallGraph#withByNameSinks}), a type's by-name rows are part of its
  * contribution: its references, danglings and unresolved sink calls. A row depends on two more things, and both are
@@ -66,7 +71,7 @@ public class CallGraphContributions {
 
     record Contribution(G.Builder<Info> builder, Set<MethodInfo> recursive, Set<TypeInfo> targets,
                         List<ByNameReference> byNameReferences, List<ByNameDangling> byNameDanglings,
-                        int unresolvedSinkCalls, Map<String, List<TypeInfo>> resolutions,
+                        int unresolvedSinkCalls, Map<String, List<TypeInfo>> resolutions, Set<TypeInfo> rejected,
                         TypedEdges typedEdges, VertexKeys.InBodyTypes inBodyTypes) {
     }
 
@@ -76,8 +81,10 @@ public class CallGraphContributions {
     private List<ByNameSink> lastByNameSinks;
     private ParseResult byNameParseResult;
     private int reused;
-    private int computed;
-    private int stale;
+    // of the last run; new sets for each run, so that a caller can hold on to what it was given
+    private Set<TypeInfo> computed = new LinkedHashSet<>();
+    private Set<TypeInfo> stale = new LinkedHashSet<>();
+    private boolean startedEmpty;
 
     /** Of the last run: how many primary types' contributions were reused. */
     public int reused() {
@@ -86,16 +93,43 @@ public class CallGraphContributions {
 
     /** Of the last run: how many primary types' contributions were computed. */
     public int computed() {
-        return computed;
+        return computed.size();
     }
 
     /**
-     * Of the last run: how many kept types' contributions were dropped because they pointed into a replaced type, and
-     * were walked again (counted in {@link #computed()} too). Not 0 means the invalidation kept a type that refers to
-     * one it replaced.
+     * Of the last run: the primary types whose contribution was computed, in the order of the walk: the types that are
+     * new objects, the {@link #staleTypes()}, and those whose contribution had no typed edges when the run asked for
+     * them. The objects are those of the run's universe; with typed edges, {@link ComputeCallGraph#keys()} has their
+     * keys.
+     */
+    public Set<TypeInfo> computedTypes() {
+        return Collections.unmodifiableSet(computed);
+    }
+
+    /**
+     * Of the last run: how many kept types' contributions no longer held, see {@link #staleTypes()}.
      */
     public int stale() {
-        return stale;
+        return stale.size();
+    }
+
+    /**
+     * Of the last run: the kept primary types whose contribution no longer held, and that were walked again (they are
+     * in {@link #computedTypes()} too). Either a type they refer to was replaced, left the universe or joined it, or a
+     * binary name they mention resolves differently. When the universe has the same types as before, by name, a stale
+     * type without by-name rows means that the invalidation kept a type that refers to one it replaced.
+     */
+    public Set<TypeInfo> staleTypes() {
+        return Collections.unmodifiableSet(stale);
+    }
+
+    /**
+     * Of the last run: whether there was nothing to reuse from the start: the first run, the first one after
+     * {@link #clear()}, or one with another external predicate or other by-name sinks. False when contributions were
+     * there, even if none of them held.
+     */
+    public boolean startedEmpty() {
+        return startedEmpty;
     }
 
     public int size() {
@@ -114,31 +148,36 @@ public class CallGraphContributions {
     void prepare(Set<TypeInfo> primaryTypes, Predicate<TypeInfo> externalsToAccept, List<ByNameSink> byNameSinks,
                  ParseResult byNameParseResult) {
         reused = 0;
-        computed = 0;
-        stale = 0;
+        computed = new LinkedHashSet<>();
+        stale = new LinkedHashSet<>();
         Set<String> fqns = new HashSet<>();
         for (TypeInfo pt : primaryTypes) fqns.add(pt.fullyQualifiedName());
         if (externalsToAccept != lastExternalsToAccept
-            || lastFullyQualifiedNames != null && !lastFullyQualifiedNames.containsAll(fqns)
             || lastByNameSinks != null && !lastByNameSinks.equals(byNameSinks)) {
             byType.clear();
         }
+        startedEmpty = byType.isEmpty();
+        Set<String> previousFqns = lastFullyQualifiedNames == null ? Set.of() : lastFullyQualifiedNames;
         lastFullyQualifiedNames = fqns;
         lastExternalsToAccept = externalsToAccept;
         lastByNameSinks = byNameSinks;
         this.byNameParseResult = byNameParseResult;
         Set<TypeInfo> universe = Collections.newSetFromMap(new IdentityHashMap<>());
         universe.addAll(primaryTypes);
-        // stale: a target named like a source type of this universe that is not that type's object. A target
-        // outside the universe (a library type: an explicit constructor invocation's edge, an accepted external)
-        // was outside when the walk ran too, and the predicate is the same one
+        // stale: a target named like a source type of this universe that is not that type's object, or like one of the
+        // previous universe that is gone. Any other target outside the universe (a library type: an explicit
+        // constructor invocation's edge, an accepted external) was outside when the walk ran too, and the predicate is
+        // the same one. And the reverse: a type that the walk did not accept, and that it would accept now
         byType.keySet().removeIf(type -> !universe.contains(type));
-        byType.values().removeIf(c -> {
+        byType.entrySet().removeIf(e -> {
+            Contribution c = e.getValue();
             boolean isStale = c.targets().stream().anyMatch(t -> !universe.contains(t)
-                                                                 && fqns.contains(t.fullyQualifiedName()))
+                                                                 && (fqns.contains(t.fullyQualifiedName())
+                                                                     || previousFqns.contains(t.fullyQualifiedName())))
+                              || c.rejected().stream().anyMatch(primaryTypes::contains)
                               || !c.resolutions().isEmpty() && (byNameParseResult == null
                                                                 || !sameResolutions(c.resolutions(), byNameParseResult));
-            if (isStale) ++stale;
+            if (isStale) stale.add(e.getKey());
             return isStale;
         });
     }
@@ -164,7 +203,7 @@ public class CallGraphContributions {
 
     Contribution put(TypeInfo primaryType, G.Builder<Info> builder, Set<MethodInfo> recursive,
                      List<ByNameReference> byNameReferences, List<ByNameDangling> byNameDanglings,
-                     int unresolvedSinkCalls, TypedEdges typedEdges, VertexKeys.InBodyTypes inBodyTypes) {
+                     int unresolvedSinkCalls, Set<TypeInfo> rejected, TypedEdges typedEdges, VertexKeys.InBodyTypes inBodyTypes) {
         Set<TypeInfo> targets = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Info vertex : builder.vertices()) {
             TypeInfo type = vertex instanceof TypeInfo ti ? ti : vertex.typeInfo();
@@ -187,10 +226,10 @@ public class CallGraphContributions {
             resolutions.computeIfAbsent(d.binaryName(), this::resolve);
         }
         Contribution c = new Contribution(builder, Set.copyOf(recursive), targets, List.copyOf(byNameReferences),
-                List.copyOf(byNameDanglings), unresolvedSinkCalls, Map.copyOf(resolutions),
+                List.copyOf(byNameDanglings), unresolvedSinkCalls, Map.copyOf(resolutions), rejected,
                 typedEdges, inBodyTypes);
         byType.put(primaryType, c);
-        ++computed;
+        computed.add(primaryType);
         return c;
     }
 

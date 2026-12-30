@@ -74,6 +74,8 @@ public class ComputeCallGraph {
     // of edge rather than a bigger count. See the lane layout above.
     private G.Builder<Info> builder = new ImmutableGraph.Builder<>(ComputeCallGraph::mergeWeights);
     private final Predicate<TypeInfo> externalsToAccept;
+    // with contributions only: the primary types that accept() turned down in the walk of the current primary type
+    private Set<TypeInfo> rejected;
     private final Collection<ModuleInfo> moduleInfos;
 
     /*
@@ -438,6 +440,7 @@ public class ComputeCallGraph {
                 if (c == null) {
                     builder = new ImmutableGraph.Builder<>(ComputeCallGraph::mergeWeights);
                     recursive = new HashSet<>();
+                    rejected = new HashSet<>();
                     int references = byNameReferences.size();
                     int danglings = byNameDanglings.size();
                     int unresolved = unresolvedSinkCalls;
@@ -448,7 +451,7 @@ public class ComputeCallGraph {
                     c = contributions.put(primaryType, builder, recursive,
                             byNameReferences.subList(references, byNameReferences.size()),
                             byNameDanglings.subList(danglings, byNameDanglings.size()),
-                            unresolvedSinkCalls - unresolved,
+                            unresolvedSinkCalls - unresolved, rejected,
                             part == null ? null : part.typedEdges, part == null ? null : part.inBodyTypes);
                 } else {
                     byNameReferences.addAll(c.byNameReferences());
@@ -464,6 +467,7 @@ public class ComputeCallGraph {
         } finally {
             builder = union;
             recursive = allRecursive;
+            rejected = null;
         }
         goModules(parts);
         toSink(parts);
@@ -1161,6 +1165,9 @@ public class ComputeCallGraph {
     }
 
     private boolean accept(TypeInfo typeInfo) {
-        return primaryTypes.contains(typeInfo.primaryType()) || externalsToAccept.test(typeInfo);
+        TypeInfo primaryType = typeInfo.primaryType();
+        if (primaryTypes.contains(primaryType) || externalsToAccept.test(typeInfo)) return true;
+        if (rejected != null) rejected.add(primaryType);
+        return false;
     }
 }
