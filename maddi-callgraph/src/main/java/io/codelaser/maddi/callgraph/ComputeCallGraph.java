@@ -430,6 +430,7 @@ public class ComputeCallGraph {
     public ComputeCallGraph go(CallGraphContributions contributions) {
         if (contributions == null) return go();
         contributions.prepare(primaryTypes, externalsToAccept, byNameSinks, byNameParseResult);
+        Map<TypeInfo, CallGraphContributions.Contribution> walked = walkInParallel(contributions);
         G.Builder<Info> union = builder;
         Set<MethodInfo> allRecursive = recursive;
         List<Part> parts = new ArrayList<>();
@@ -437,7 +438,9 @@ public class ComputeCallGraph {
             for (TypeInfo primaryType : primaryTypes) {
                 CallGraphContributions.Contribution c = contributions.get(primaryType, typedEdges != null);
                 boolean isReused = c != null;
-                if (c == null) {
+                if (c == null && walked.containsKey(primaryType)) {
+                    c = contributions.put(primaryType, walked.get(primaryType));
+                } else if (c == null) {
                     builder = new ImmutableGraph.Builder<>(ComputeCallGraph::mergeWeights);
                     recursive = new HashSet<>();
                     rejected = new HashSet<>();
@@ -473,6 +476,26 @@ public class ComputeCallGraph {
         toSink(parts);
         graph = builder.build();
         return this;
+    }
+
+    /*
+     The contributions to compute, each by a ComputeCallGraph of its own, on several threads: a walk reads the types and
+     writes only its own contribution. By identity of the primary type. Empty with by-name sinks or typed edges: their
+     rows are collected across the types.
+     */
+    private Map<TypeInfo, CallGraphContributions.Contribution> walkInParallel(CallGraphContributions contributions) {
+        if (!byNameSinks.isEmpty() || typedEdges != null) return Map.of();
+        List<TypeInfo> todo = primaryTypes.stream().filter(t -> !contributions.contains(t)).toList();
+        List<CallGraphContributions.Contribution> done = todo.parallelStream().map(primaryType -> {
+            ComputeCallGraph walk = new ComputeCallGraph(null, primaryTypes, List.of(), externalsToAccept);
+            walk.rejected = new HashSet<>();
+            walk.go(primaryType);
+            return contributions.make(primaryType, walk.builder, walk.recursive, List.of(), List.of(), 0, walk.rejected,
+                    null, null);
+        }).toList();
+        Map<TypeInfo, CallGraphContributions.Contribution> result = new IdentityHashMap<>();
+        for (int i = 0; i < todo.size(); i++) result.put(todo.get(i), done.get(i));
+        return result;
     }
 
     public G<Info> graph() {
