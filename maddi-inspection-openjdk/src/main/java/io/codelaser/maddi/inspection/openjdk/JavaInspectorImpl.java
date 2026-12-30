@@ -42,6 +42,8 @@ import io.codelaser.maddi.cst.api.element.CompilationUnit;
 import io.codelaser.maddi.cst.api.element.FingerPrint;
 import io.codelaser.maddi.cst.api.element.ModuleInfo;
 import io.codelaser.maddi.cst.api.element.SourceSet;
+import io.codelaser.maddi.cst.api.info.MethodInfo;
+import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.ImportComputer;
 import io.codelaser.maddi.cst.api.info.InfoMap;
 import io.codelaser.maddi.cst.api.info.InfoMapView;
@@ -1302,12 +1304,28 @@ public class JavaInspectorImpl implements JavaInspector {
             for (TypeInfo old : before) {
                 TypeInfo current = now.get(old.fullyQualifiedName());
                 if (current == null || current != old
-                                       && !DeclarationSignature.of(old).equals(DeclarationSignature.of(current))) {
+                                       && (!DeclarationSignature.of(old).equals(DeclarationSignature.of(current))
+                                           || getterFieldGone(old, current))) {
                     moved.add(old.fullyQualifiedName());
                 }
             }
         });
         return moved;
+    }
+
+    /*
+     Whether a getter or setter of the generation before is of a field that is gone. Private or not: prep records a call to
+     a getter as a read of its field, so the analysis data of a caller refers to it, and cannot be copied without it. A
+     getter that changed while its field is still there is prep's to see (PrepAnalyzer, GET_SET_ASSUMPTIONS).
+     */
+    private static boolean getterFieldGone(TypeInfo old, TypeInfo current) {
+        Set<FieldInfo> fields = current.recursiveSubTypeStream().flatMap(t -> t.fields().stream())
+                .collect(Collectors.toSet());
+        return old.recursiveSubTypeStream().flatMap(TypeInfo::constructorAndMethodStream)
+                .map(MethodInfo::getSetField)
+                .anyMatch(getSet -> getSet != null && getSet.field() != null
+                                    && old.equals(getSet.field().owner().primaryType())
+                                    && !fields.contains(getSet.field()));
     }
 
     private static boolean dependsOnAny(TypeInfo typeInfo, Set<String> moved) {
