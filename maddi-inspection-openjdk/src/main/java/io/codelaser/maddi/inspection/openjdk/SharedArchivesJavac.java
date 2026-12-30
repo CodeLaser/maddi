@@ -21,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.tools.DiagnosticListener;
 import javax.tools.JavaFileObject;
 import javax.tools.StandardJavaFileManager;
+import javax.tools.StandardLocation;
 
 import com.sun.tools.javac.file.CacheFSInfo;
 import com.sun.tools.javac.file.FSInfo;
@@ -35,9 +36,13 @@ final class SharedArchivesJavac {
     private SharedArchivesJavac() {
     }
 
-    /** As {@code JavacTool.getStandardFileManager}, with the shared archives' {@code FSInfo} in the context. */
+    /**
+     * As {@code JavacTool.getStandardFileManager}, with the shared archives' {@code FSInfo} in the context. With
+     * {@code ignoreModule}, javac does not find a module-info.java on the source path: without a descriptor among the
+     * files it is handed, it looks for one there, and compiles the files as part of that module.
+     */
     static StandardJavaFileManager newFileManager(Cache cache, DiagnosticListener<? super JavaFileObject> diagnostics,
-                                                  Locale locale, Charset charset) {
+                                                  Locale locale, Charset charset, boolean ignoreModule) {
         Context context = new Context();
         context.put(Locale.class, locale);
         if (diagnostics != null) context.put(DiagnosticListener.class, diagnostics);
@@ -50,7 +55,15 @@ final class SharedArchivesJavac {
             c.put(FSInfo.class, instance);
             return instance;
         });
-        return new JavacFileManager(context, true, charset);
+        if (!ignoreModule) return new JavacFileManager(context, true, charset);
+        return new JavacFileManager(context, true, charset) {
+            @Override
+            public JavaFileObject getJavaFileForInput(Location location, String className, JavaFileObject.Kind kind)
+                    throws IOException {
+                if (location == StandardLocation.SOURCE_PATH && "module-info".equals(className)) return null;
+                return super.getJavaFileForInput(location, className, kind);
+            }
+        };
     }
 
     private static final class SharedFSInfo extends CacheFSInfo {
