@@ -1132,14 +1132,14 @@ public class JavaInspectorImpl implements JavaInspector {
         if (takenOverNames.isEmpty()) return by;
         now.forEach((sourceSet, types) -> {
             Set<URI> done = scanned.getOrDefault(sourceSet, Set.of());
-            for (TypeInfo typeInfo : types) {
-                if (done.contains(typeInfo.compilationUnit().uri())) continue;
-                Set<String> takenOverBy = takenOverNames.in(typeInfo);
-                if (!takenOverBy.isEmpty()) {
-                    by.addAll(takenOverBy);
-                    affectedFiles.computeIfAbsent(sourceSet, _ -> new HashSet<>())
-                            .add(typeInfo.compilationUnit().uri());
-                }
+            List<TypeInfo> todo = types.stream().filter(t -> !done.contains(t.compilationUnit().uri())).toList();
+            // several threads: 'in' only reads, the type and what was added above
+            List<Set<String>> takenOverBy = todo.parallelStream().map(takenOverNames::in).toList();
+            for (int i = 0; i < todo.size(); i++) {
+                if (takenOverBy.get(i).isEmpty()) continue;
+                by.addAll(takenOverBy.get(i));
+                affectedFiles.computeIfAbsent(sourceSet, _ -> new HashSet<>())
+                        .add(todo.get(i).compilationUnit().uri());
             }
         });
         return by;
