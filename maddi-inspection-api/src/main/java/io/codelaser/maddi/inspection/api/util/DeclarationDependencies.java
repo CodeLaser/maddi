@@ -17,7 +17,12 @@
 
 package io.codelaser.maddi.inspection.api.util;
 
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.Deque;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Set;
 
 import io.codelaser.maddi.cst.api.element.Element;
@@ -69,6 +74,69 @@ public final class DeclarationDependencies {
         collector.importsOf(primaryType);
         collector.type(primaryType);
         return collector.closeOverSupertypes();
+    }
+
+    /**
+     * What {@link #of} finds in the code of one primary type itself, before the supertypes are added: the types, and the
+     * names of the imports. It reads only this primary type, so it can be computed for many at the same time.
+     */
+    public record Direct(Set<TypeInfo> types, Set<String> importedNames) {
+    }
+
+    public static Direct direct(TypeInfo primaryType) {
+        Collector collector = new Collector();
+        collector.importsOf(primaryType);
+        collector.type(primaryType);
+        return new Direct(collector.types, collector.names);
+    }
+
+    /**
+     * Whether {@link #of} a primary type has one of the given names. The supertypes of a type are followed once for all
+     * the primary types that are asked about, instead of once for each. Not thread-safe.
+     */
+    public static final class DependsOnAny {
+        private final Set<String> names;
+        // by identity: a type of an earlier parse equals the present one, and can have other supertypes
+        private final Map<TypeInfo, Boolean> reaches = new IdentityHashMap<>();
+
+        public DependsOnAny(Set<String> names) {
+            this.names = names;
+        }
+
+        public boolean test(Direct direct) {
+            return names.stream().anyMatch(direct.importedNames::contains)
+                   || direct.types.stream().anyMatch(this::reaches);
+        }
+
+        private boolean reaches(TypeInfo start) {
+            Boolean known = reaches.get(start);
+            if (known != null) return known;
+            Set<TypeInfo> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+            Deque<TypeInfo> todo = new ArrayDeque<>();
+            todo.add(start);
+            while (!todo.isEmpty()) {
+                TypeInfo typeInfo = todo.remove();
+                if (!seen.add(typeInfo)) continue;
+                Boolean knownHere = reaches.get(typeInfo);
+                if (Boolean.FALSE.equals(knownHere)) continue;
+                if (knownHere != null || names.contains(typeInfo.primaryType().fullyQualifiedName())) {
+                    reaches.put(start, true);
+                    return true;
+                }
+                addTo(todo, typeInfo.parentClass());
+                typeInfo.interfacesImplemented().forEach(pt -> addTo(todo, pt));
+                if (typeInfo.compilationUnitOrEnclosingType().isRight()) {
+                    todo.add(typeInfo.compilationUnitOrEnclosingType().getRight());
+                }
+            }
+            // everything that was followed has only supertypes that were followed too
+            seen.forEach(t -> reaches.put(t, false));
+            return false;
+        }
+
+        private static void addTo(Deque<TypeInfo> todo, ParameterizedType pt) {
+            if (pt != null && pt.typeInfo() != null) todo.add(pt.typeInfo());
+        }
     }
 
     private static final class Collector {

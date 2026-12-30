@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -1018,6 +1019,8 @@ public class JavaInspectorImpl implements JavaInspector {
         lastRound.forEach((set, files) -> current.getOrDefault(set, List.of()).stream()
                 .filter(t -> files.contains(t.compilationUnit().uri())).forEach(firstRound::add));
 
+        // the code of a type does not change between the rounds: one that is parsed again is a new object
+        Map<TypeInfo, Optional<DeclarationDependencies.Direct>> directDependencies = new IdentityHashMap<>();
         int maxRounds = 2 * (toRewire.size() + firstRound.size() + 1);
         for (int round = 1; round == 1 || !toRewire.isEmpty() || !earlierRounds.isEmpty(); ++round) {
             Map<SourceSet, List<TypeInfo>> now = typesBySourceSet();
@@ -1029,18 +1032,19 @@ public class JavaInspectorImpl implements JavaInspector {
             holdingRewire.addAll(affectedFiles.keySet());
             maxRounds += 2 * affectedFiles.values().stream().mapToInt(Set::size).sum();
             if (changed.isEmpty()) return;
-            for (TypeInfo typeInfo : toRewire) {
-                if (dependsOnAny(typeInfo, changed)) {
-                    affectedFiles.computeIfAbsent(typeInfo.compilationUnit().sourceSet(), _ -> new HashSet<>())
-                            .add(typeInfo.compilationUnit().uri());
-                }
+            for (TypeInfo typeInfo : dependentsOnAny(toRewire, changed, directDependencies)) {
+                affectedFiles.computeIfAbsent(typeInfo.compilationUnit().sourceSet(), _ -> new HashSet<>())
+                        .add(typeInfo.compilationUnit().uri());
             }
             earlierRounds.forEach((sourceSet, files) -> {
                 Map<URI, List<TypeInfo>> typesByFile = now.getOrDefault(sourceSet, List.of()).stream()
                         .collect(Collectors.groupingBy(t -> t.compilationUnit().uri()));
+                List<TypeInfo> scannedBefore = files.stream()
+                        .flatMap(f -> typesByFile.getOrDefault(f, List.of()).stream()).toList();
+                Set<TypeInfo> dependents = dependentsOnAny(scannedBefore, changed, directDependencies);
                 for (URI file : files) {
                     List<TypeInfo> types = typesByFile.get(file);
-                    if (types == null || types.stream().anyMatch(t -> dependsOnAny(t, changed))) {
+                    if (types == null || types.stream().anyMatch(dependents::contains)) {
                         affectedFiles.computeIfAbsent(sourceSet, _ -> new HashSet<>()).add(file);
                     }
                 }
@@ -1198,11 +1202,17 @@ public class JavaInspectorImpl implements JavaInspector {
         private List<TypeInfo> usersOf(TypeInfo typeInfo) {
             if (usersByName == null) {
                 usersByName = new HashMap<>();
-                before.values().stream().flatMap(List::stream).filter(t -> !replaced.contains(t)).forEach(user -> {
-                    Set<String> dependencies = declarationDependencies(user);
-                    if (dependencies == null) unknownDependencies.add(user);
-                    else dependencies.forEach(name -> usersByName.computeIfAbsent(name, _ -> new ArrayList<>()).add(user));
-                });
+                List<TypeInfo> kept = before.values().stream().flatMap(List::stream)
+                        .filter(t -> !replaced.contains(t)).toList();
+                // several threads, as in dependentsOnAny
+                List<Optional<Set<String>>> dependencies = kept.parallelStream()
+                        .map(t -> dependencies(t, DeclarationDependencies::of)).toList();
+                for (int i = 0; i < kept.size(); i++) {
+                    TypeInfo user = kept.get(i);
+                    dependencies.get(i).ifPresentOrElse(names -> names.forEach(name ->
+                                    usersByName.computeIfAbsent(name, _ -> new ArrayList<>()).add(user)),
+                            () -> unknownDependencies.add(user));
+                }
             }
             List<TypeInfo> users = usersByName.getOrDefault(typeInfo.fullyQualifiedName(), List.of());
             return unknownDependencies.isEmpty() ? users
@@ -1328,19 +1338,33 @@ public class JavaInspectorImpl implements JavaInspector {
                                     && !fields.contains(getSet.field()));
     }
 
-    private static boolean dependsOnAny(TypeInfo typeInfo, Set<String> moved) {
-        Set<String> dependencies = declarationDependencies(typeInfo);
-        // a walk that cannot finish cannot clear the type: re-parse it
-        return dependencies == null || moved.stream().anyMatch(dependencies::contains);
+    /*
+     Those of the types that rely on a declaration that moved, in the order given. The walks of the
+     types' code, nearly all of the work, run on several threads: a walk reads its own type and writes only its own result.
+     */
+    private static Set<TypeInfo> dependentsOnAny(Collection<TypeInfo> types,
+                                                 Set<String> moved,
+                                                 Map<TypeInfo, Optional<DeclarationDependencies.Direct>> direct) {
+        List<TypeInfo> todo = types.stream().filter(t -> !direct.containsKey(t)).toList();
+        List<Optional<DeclarationDependencies.Direct>> done = todo.parallelStream()
+                .map(t -> dependencies(t, DeclarationDependencies::direct)).toList();
+        for (int i = 0; i < todo.size(); i++) direct.put(todo.get(i), done.get(i));
+        DeclarationDependencies.DependsOnAny dependsOnAny = new DeclarationDependencies.DependsOnAny(moved);
+        Set<TypeInfo> result = new LinkedHashSet<>();
+        for (TypeInfo typeInfo : types) {
+            // a walk that could not finish cannot clear the type: re-parse it
+            if (direct.get(typeInfo).map(dependsOnAny::test).orElse(true)) result.add(typeInfo);
+        }
+        return result;
     }
 
-    /* null when they cannot be computed */
-    private static Set<String> declarationDependencies(TypeInfo typeInfo) {
+    /* empty when they cannot be computed */
+    private static <T> Optional<T> dependencies(TypeInfo typeInfo, Function<TypeInfo, T> compute) {
         try {
-            return DeclarationDependencies.of(typeInfo);
+            return Optional.of(compute.apply(typeInfo));
         } catch (RuntimeException e) {
             LOGGER.warn("Re-parse: cannot compute the declaration dependencies of {}: {}", typeInfo, e.toString());
-            return null;
+            return Optional.empty();
         }
     }
 
