@@ -431,7 +431,8 @@ public class ComputeCallGraph {
         if (contributions == null) return go();
         contributions.prepare(primaryTypes, externalsToAccept, byNameSinks, byNameParseResult);
         Map<TypeInfo, CallGraphContributions.Contribution> walked = walkInParallel(contributions);
-        G.Builder<Info> union = builder;
+        G.Builder<Info> modules = builder;
+        List<G.Builder<Info>> union = new ArrayList<>();
         Set<MethodInfo> allRecursive = recursive;
         List<Part> parts = new ArrayList<>();
         try {
@@ -461,19 +462,20 @@ public class ComputeCallGraph {
                     addByNameRows(c);
                     if (typedEdges != null) typedEdges.addAll(c.typedEdges());
                 }
-                // the edges' from-vertices are disjoint between types, so addAll's plain sum never meets a collision
-                union.addAll(c.builder());
+                // the edges' from-vertices are disjoint between types, so the union's plain sum never meets a collision
+                union.add(c.builder());
                 allRecursive.addAll(c.recursive());
                 if (typedEdges != null) parts.add(new Part(primaryType, isReused, c.typedEdges(), c.inBodyTypes()));
             }
         } finally {
-            builder = union;
+            builder = modules;
             recursive = allRecursive;
             rejected = null;
         }
         goModules(parts);
         toSink(parts);
-        graph = builder.build();
+        union.add(modules);
+        graph = ImmutableGraph.union(union);
         return this;
     }
 

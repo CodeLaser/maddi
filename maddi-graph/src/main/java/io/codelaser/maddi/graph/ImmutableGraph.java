@@ -17,7 +17,9 @@
 
 package io.codelaser.maddi.graph;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -57,6 +59,40 @@ public class ImmutableGraph<T> extends GraphImpl<T> implements G<T> {
                 assert to != null;
                 edges.computeIfAbsent(from, f -> new LinkedHashMap<>()).put(to, e2.getValue());
             }
+        }
+        return new ImmutableGraph<>(vertices, edges);
+    }
+
+    /**
+     * The graph that {@link Builder#addAll} of each part, in this order, and then {@link Builder#build} make, order
+     * included, without the map in between. The edges are put together on several threads.
+     */
+    public static <T> ImmutableGraph<T> union(List<? extends G.Builder<T>> parts) {
+        Map<T, V<T>> vertices = new LinkedHashMap<>();
+        for (G.Builder<T> part : parts) {
+            for (T t : part.vertices()) vertices.computeIfAbsent(t, V::new);
+        }
+        List<Map<V<T>, Map<V<T>, Long>>> edgesOfParts = parts.parallelStream().map(part -> {
+            Map<V<T>, Map<V<T>, Long>> map = new LinkedHashMap<>();
+            for (Map.Entry<T, Map<T, Long>> entry : part.edges()) {
+                if (entry.getValue().isEmpty()) continue;
+                Map<V<T>, Long> to = LinkedHashMap.newLinkedHashMap(entry.getValue().size());
+                entry.getValue().forEach((t, weight) -> to.put(vertices.get(t), weight));
+                map.put(vertices.get(entry.getKey()), to);
+            }
+            return map;
+        }).toList();
+        Map<V<T>, Map<V<T>, Long>> byVertex = new HashMap<>();
+        for (Map<V<T>, Map<V<T>, Long>> map : edgesOfParts) {
+            map.forEach((from, to) -> byVertex.merge(from, to, (a, b) -> {
+                b.forEach((v, weight) -> a.merge(v, weight, Long::sum));
+                return a;
+            }));
+        }
+        Map<V<T>, Map<V<T>, Long>> edges = LinkedHashMap.newLinkedHashMap(byVertex.size());
+        for (V<T> v : vertices.values()) {
+            Map<V<T>, Long> to = byVertex.get(v);
+            if (to != null) edges.put(v, to);
         }
         return new ImmutableGraph<>(vertices, edges);
     }
