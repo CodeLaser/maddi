@@ -52,9 +52,9 @@ final class SharedArchives implements Closeable {
 
     StandardJavaFileManager newFileManager(JavaCompiler javaCompiler,
                                            DiagnosticListener<? super JavaFileObject> diagnostics,
-                                           Locale locale, Charset charset) {
+                                           Locale locale, Charset charset, boolean ignoreModule) {
         if (cache == null) return javaCompiler.getStandardFileManager(diagnostics, locale, charset);
-        return SharedArchivesJavac.newFileManager(cache, diagnostics, locale, charset);
+        return SharedArchivesJavac.newFileManager(cache, diagnostics, locale, charset, ignoreModule);
     }
 
     /** The number of archive file systems open, for tests and diagnostics; -1 when not sharing. */

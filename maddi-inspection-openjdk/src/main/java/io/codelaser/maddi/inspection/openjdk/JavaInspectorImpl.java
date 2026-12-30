@@ -2018,7 +2018,8 @@ public class JavaInspectorImpl implements JavaInspector {
 
         // NOT try-with-resources: the returned JavacTask holds this manager and is driven long after this
         // method returns (parse/analyze in scan(), lazy getOrLoad far later). See openFileManagers.
-        StandardJavaFileManager fm = sharedArchives.newFileManager(javaCompiler, diagnostics, null, null);
+        StandardJavaFileManager fm = sharedArchives.newFileManager(javaCompiler, diagnostics, null, null,
+                ignoreModule);
         openFileManagers.add(fm);
         {
             Iterable<? extends JavaFileObject> allCompilationUnits = loaderOnly ? List.of()
