@@ -3623,20 +3623,15 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
         ArrayInitializer arrayInitializer;
         if (newArray.getInitializers() != null) {
             List<Expression> expressions = new ArrayList<>(newArray.getInitializers().size());
-            ParameterizedType commonType = null;
             for (JCTree.JCExpression e : newArray.getInitializers()) {
                 scan(e, unused);
                 expressions.add(currentExpression);
-                commonType = commonType == null ? currentExpression.parameterizedType()
-                        : runtime.commonType(commonType, currentExpression.parameterizedType());
             }
-            if (commonType == null) {
-                // empty initializer, e.g. 'int[] x = {};': derive the element type from the array's attributed type
-                // (the common-type fold produced nothing). ArrayInitializer.parameterizedType() adds one array
-                // dimension back, so store the element type here.
-                ParameterizedType arrayType = convertType.convert(newArray.type);
-                commonType = arrayType.copyWithArrays(Math.max(0, arrayType.arrays() - 1));
-            }
+            // the declared type, not what the elements have in common: 0 is an int, also in 'new byte[] { 0 }', and
+            // '{}' has no elements. ArrayInitializer.parameterizedType() adds one array dimension back, so the element
+            // type is stored here.
+            ParameterizedType arrayType = convertType.convert(newArray.type);
+            ParameterizedType commonType = arrayType.copyWithArrays(Math.max(0, arrayType.arrays() - 1));
             arrayInitializer = runtime.newArrayInitializerBuilder()
                     .setSource(sourceForNode(node))
                     .setCommonType(commonType)

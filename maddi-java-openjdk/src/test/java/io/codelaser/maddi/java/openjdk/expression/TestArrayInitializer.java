@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import io.codelaser.maddi.cst.api.element.DetailedSources;
 import io.codelaser.maddi.cst.api.expression.ArrayInitializer;
 import io.codelaser.maddi.cst.api.expression.ClassExpression;
+import io.codelaser.maddi.cst.api.expression.ConstructorCall;
 import io.codelaser.maddi.cst.api.expression.MethodCall;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
@@ -64,4 +65,38 @@ public class TestArrayInitializer extends CommonTest {
                 .detail(pt.typeInfo().packageName()).compact2());
     }
 
+    @Language("java")
+    private static final String INPUT2 = """
+            package a.b;
+            class X {
+                byte[] bytes = new byte[] { 0, 1, (byte) 0xFF };
+                byte[] shortForm = { 0, 1 };
+                Object[] objects = new Object[] { "a", "b" };
+                long[][] nested = { { 1, 2 }, { 3 } };
+                CharSequence[] none = { null };
+                int[] empty = { };
+            }
+            """;
+
+    /** The elements do not tell the type: 0 is an int, also in a byte[]. */
+    @Test
+    public void theTypeIsTheDeclaredOne() {
+        TypeInfo X = scan("a.b.X", INPUT2);
+        assertEquals("Type byte[]", initializer(X, "bytes").parameterizedType().toString());
+        assertEquals("Type byte[]", initializer(X, "shortForm").parameterizedType().toString());
+        assertEquals("Type Object[]", initializer(X, "objects").parameterizedType().toString());
+        ArrayInitializer nested = initializer(X, "nested");
+        assertEquals("Type long[][]", nested.parameterizedType().toString());
+        assertEquals("Type long[]", nested.expressions().getFirst().parameterizedType().toString());
+        assertEquals("Type CharSequence[]", initializer(X, "none").parameterizedType().toString());
+        assertEquals("Type int[]", initializer(X, "empty").parameterizedType().toString());
+    }
+
+    private static ArrayInitializer initializer(TypeInfo typeInfo, String field) {
+        return switch (typeInfo.getFieldByName(field, true).initializer()) {
+            case ArrayInitializer ai -> ai;
+            case ConstructorCall cc -> cc.arrayInitializer();
+            default -> throw new AssertionError(field + " has no array initializer");
+        };
+    }
 }
