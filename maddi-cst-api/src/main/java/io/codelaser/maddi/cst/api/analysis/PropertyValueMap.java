@@ -22,6 +22,7 @@ import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import io.codelaser.maddi.annotation.Independent;
+import io.codelaser.maddi.annotation.rare.IgnoreModifications;
 import io.codelaser.maddi.cst.api.info.InfoMap;
 import io.codelaser.maddi.cst.api.info.InfoMapView;
 
@@ -60,7 +61,7 @@ public interface PropertyValueMap {
      * cache treats the read as unchanged while that view is. {@code view} must be a constant, and only read the value.
      */
     default <V extends Value> V getOrNullAs(Property property, Class<? extends V> clazz,
-                                            java.util.function.Function<Object, Object> view) {
+                                            @IgnoreModifications java.util.function.Function<Object, Object> view) {
         return getOrNull(property, clazz);
     }
 

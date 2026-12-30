@@ -25,6 +25,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import io.codelaser.maddi.annotation.rare.IgnoreModifications;
 import io.codelaser.maddi.cst.api.analysis.Property;
 import io.codelaser.maddi.cst.api.analysis.PropertyValueMap;
 import io.codelaser.maddi.cst.api.analysis.Value;
@@ -184,7 +185,7 @@ public class PropertyValueMapImpl implements PropertyValueMap, AnalysisAccessRec
     @SuppressWarnings("unchecked")
     @Override
     public synchronized <V extends Value> V getOrNullAs(Property property, Class<? extends V> clazz,
-                                                        java.util.function.Function<Object, Object> view) {
+                                                        @IgnoreModifications java.util.function.Function<Object, Object> view) {
         Value v = get(property);
         if (AnalysisAccessRecorder.active()) AnalysisAccessRecorder.readAs(this, property, v, view);
         return (V) v;
