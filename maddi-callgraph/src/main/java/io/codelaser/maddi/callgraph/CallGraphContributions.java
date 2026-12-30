@@ -141,6 +141,11 @@ public class CallGraphContributions {
         return byType.size();
     }
 
+    /* the primary types that the walk of this one referred to, itself excluded */
+    Set<TypeInfo> targets(TypeInfo primaryType) {
+        return byType.get(primaryType).targets();
+    }
+
     public void clear() {
         byType.clear();
         lastFullyQualifiedNames = null;

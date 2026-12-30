@@ -69,6 +69,28 @@ public class PrimaryTypeUseGraph {
         this.graph = builder.build();
     }
 
+    private PrimaryTypeUseGraph(CallGraphContributions contributions, Set<TypeInfo> primaryTypes) {
+        G.Builder<TypeInfo> builder = new ImmutableGraph.Builder<>(Long::sum);
+        for (TypeInfo user : primaryTypes) {
+            for (TypeInfo used : contributions.targets(user)) builder.mergeEdge(used, user, 1L);
+        }
+        this.graph = builder.build();
+    }
+
+    /**
+     * As the constructor, without a pass over every edge of the call graph where that is possible: when the
+     * contributions are those of exactly these primary types, the same objects, they already hold per type which other
+     * ones it uses. The edges are the same ones, each with weight 1.
+     *
+     * @param contributions may be null
+     */
+    public static PrimaryTypeUseGraph of(CallGraphContributions contributions, Set<TypeInfo> primaryTypes,
+                                         G<Info> callGraph) {
+        boolean same = contributions != null && contributions.size() == primaryTypes.size()
+                       && contributions.primaryTypes().containsAll(primaryTypes); // by identity
+        return same ? new PrimaryTypeUseGraph(contributions, primaryTypes) : new PrimaryTypeUseGraph(callGraph);
+    }
+
     /**
      * Edge {@code X -> Y}: Y uses X.
      */
