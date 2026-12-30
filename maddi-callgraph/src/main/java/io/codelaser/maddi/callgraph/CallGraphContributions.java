@@ -132,6 +132,11 @@ public class CallGraphContributions {
         return startedEmpty;
     }
 
+    /** The primary types of the last run, as they were then: some may have been replaced or removed since. */
+    public Set<TypeInfo> primaryTypes() {
+        return Collections.unmodifiableSet(byType.keySet());
+    }
+
     public int size() {
         return byType.size();
     }

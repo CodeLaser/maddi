@@ -1556,6 +1556,11 @@ public abstract class ValueImpl implements Value {
             return !present;
         }
 
+        @Override
+        public boolean remove(MethodInfo methodInfo) {
+            return methodInfoSet.remove(methodInfo);
+        }
+
         // carryOnRewire (IMPLEMENTATIONS): re-point each implementation method through the infoMap. Needed to carry
         // a stable type's analysis across a rewire; see docs/design/analysis-rewiring.md.
         @Override

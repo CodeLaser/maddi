@@ -382,6 +382,9 @@ public interface Value extends Comparable<Value> {
         boolean isEmpty();
 
         boolean add(MethodInfo methodInfo);
+
+        /** @return true when the method, or one equal to it, was present */
+        boolean remove(MethodInfo methodInfo);
     }
 
     interface SetOfStrings extends Value {
