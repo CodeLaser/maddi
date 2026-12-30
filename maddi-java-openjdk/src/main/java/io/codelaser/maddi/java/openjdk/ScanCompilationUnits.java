@@ -532,10 +532,11 @@ public class ScanCompilationUnits {
                         URI failedUri = failedUnit.getSourceFile() == null ? null : failedUnit.getSourceFile().toUri();
                         // The pre-scan fails both on constructs javac accepts but congocc's grammar chokes on (a
                         // grammar gap -- keep the unit, detailed sources degrade) AND on genuinely unparseable source.
-                        // Tell them apart by javac: if javac ALSO reported an error for this file, the source is really
-                        // broken -- record it so the run exits non-zero (TestErrorReporting); otherwise it is a grammar
-                        // gap on valid code -- keep the unit with no scan result (TestDetailedSourcePreScanFailureDegrades).
-                        if (javacReportedErrorFor(failedUri)) {
+                        // Tell them apart by javac: if javac ALSO reported a syntax error for this file, the source is
+                        // really broken -- record it so the run exits non-zero (TestErrorReporting); otherwise it is a
+                        // grammar gap on valid code -- keep the unit with no scan result
+                        // (TestDetailedSourcePreScanFailureDegrades).
+                        if (javacReportedSyntaxErrorFor(failedUri)) {
                             recordFailure(failures, failedUnit, cause);
                         } else {
                             LOGGER.warn("Detailed-source pre-scan failed for {}; continuing without detailed sources: {}",
@@ -578,12 +579,12 @@ public class ScanCompilationUnits {
         return new BuiltUnits(scanners, unitList);
     }
 
-    /** True when javac itself reported an error for this file: the source is genuinely broken, not merely beyond
-     * congocc's grammar (in which case javac would have parsed it cleanly). */
-    private boolean javacReportedErrorFor(URI uri) {
+    /** True when javac itself could not parse this file: the source is genuinely broken, not merely beyond congocc's
+     * grammar. Its other errors say nothing about that: on a partial class path, every import that is not there is one. */
+    private boolean javacReportedSyntaxErrorFor(URI uri) {
         if (uri == null) return false;
         return diagnosticCollector.diagnostics().stream()
-                .anyMatch(d -> d.diagnosticKind() == MaddiDiagnosticCollector.DiagnosticKind.ERROR
+                .anyMatch(d -> d.syntaxError()
                                && d.path() != null && d.path().equals(uri.getPath()));
     }
 

@@ -18,10 +18,12 @@
 package io.codelaser.maddi.java.openjdk.other;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import io.codelaser.maddi.java.openjdk.CommonTest;
@@ -80,5 +82,18 @@ public class TestDetailedSourcePreScanFailureDegrades extends CommonTest {
         // the nested Sub (whose 'super(new Runnable(){...})' constructor is what congocc chokes on) survives
         assertTrue(result.primaryTypes().getFirst().subTypes().stream()
                 .anyMatch(t -> "Sub".equals(t.simpleName())), "nested Sub must be present");
+    }
+
+    @DisplayName("neither parser reads it: the source is broken, and reported")
+    @Test
+    public void syntaxError() {
+        ScanCompilationUnits.Result result = scan(true, Map.of("a.b.X", """
+                package a.b;
+                public class X {
+                    int m() { return 1 +; }
+                }
+                """));
+        assertEquals(1, result.failures().size());
+        assertFalse(result.failures().getFirst().tolerable());
     }
 }
