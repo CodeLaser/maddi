@@ -17,6 +17,7 @@
 
 package io.codelaser.maddi.inspection.api.resource;
 
+import java.util.Collection;
 import java.util.List;
 
 import io.codelaser.maddi.cst.api.element.SourceSet;
@@ -62,6 +63,11 @@ public interface CompiledTypesManager {
     void addTypeInfo(SourceFile sourceFile, TypeInfo typeInfo);
 
     default void setRewiredType(TypeInfo typeInfo) { throw new UnsupportedOperationException(); }
+
+    /** {@link #setRewiredType} for every type a rewire produced; an implementation may do them faster together. */
+    default void setRewiredTypes(Collection<TypeInfo> typeInfos) {
+        typeInfos.forEach(this::setRewiredType);
+    }
 
     /**
      * The type only if it has already been loaded, without loading anything. ⛔ A null means "not registered

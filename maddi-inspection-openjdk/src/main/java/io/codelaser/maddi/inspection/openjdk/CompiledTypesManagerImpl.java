@@ -135,8 +135,13 @@ public class CompiledTypesManagerImpl implements CompiledTypesManager {
      */
     @Override
     public void setRewiredType(TypeInfo typeInfo) {
-        typesLoaded.put(typeInfo.fullyQualifiedName(), typeInfo);
-        infoByFqn.replaceType(typeInfo);
+        setRewiredTypes(List.of(typeInfo));
+    }
+
+    @Override
+    public void setRewiredTypes(Collection<TypeInfo> typeInfos) {
+        typeInfos.forEach(typeInfo -> typesLoaded.put(typeInfo.fullyQualifiedName(), typeInfo));
+        infoByFqn.replaceTypes(typeInfos);
     }
 
     @Override

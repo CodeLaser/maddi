@@ -970,7 +970,7 @@ public class JavaInspectorImpl implements JavaInspector {
 
         // every type it built, not just the primary ones: subtypes, and the anonymous/local/lambda types phase 3
         // rewires on demand. Registering only the primary types leaves the rest answering with stale objects.
-        infoMap.rewiredTypes().forEach(compiledTypesManager::setRewiredType);
+        compiledTypesManager.setRewiredTypes(infoMap.rewiredTypes());
         // a rebuilt type that was rewired is in the summary already, as its scanned object: addType replaces it
         rewired.forEach(summary::addType);
         // sourceFiles must hold the live objects: the next reloadSources reads their compilation unit's fingerprint

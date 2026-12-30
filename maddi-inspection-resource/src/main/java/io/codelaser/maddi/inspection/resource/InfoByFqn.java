@@ -148,23 +148,19 @@ public class InfoByFqn {
     }
 
     /**
-     * Point this registry at the rewired copy of one type: same FQN, same source set, new object (see {@code
-     * InfoMap}'s "BASIC RULE OF REWIRING"). Registers it even when it was absent, so a type that did not resolve
-     * before still does.
+     * Point this registry at the rewired copies: same FQN, same source set, new object (see {@code InfoMap}'s "BASIC
+     * RULE OF REWIRING"). Registers a copy even when its type was absent, so a type that did not resolve before still
+     * does.
      * <p>
-     * One type, not a type and its subtypes: the caller passes every type the rewire produced
+     * Exactly these types, not their subtypes: the caller passes every type the rewire produced
      * ({@code InfoMap.rewiredTypes()}), which is the only complete list — anonymous classes, local classes and
      * lambdas are rewired too, and none of them is among a type's {@code subTypes()}.
+     * <p>
+     * All at once, because the setup claims are looked through as a whole: once per copy took 1.8 s of a 5.6 s
+     * re-parse of timefold-solver.
      */
-    public synchronized void replaceType(TypeInfo typeInfo) {
-        String fqn = typeInfo.fullyQualifiedName();
-        List<TypeInfo> multi = multiTypeByFqn.get(fqn);
-        if (multi == null) {
-            singleTypeByFqn.put(fqn, typeInfo);
-        } else {
-            SourceSet sourceSet = typeInfo.compilationUnit().sourceSet();
-            multiTypeByFqn.put(fqn, multi.stream().map(m -> sameSourceSet(m, sourceSet) ? typeInfo : m).toList());
-        }
+    public synchronized void replaceTypes(Collection<TypeInfo> copies) {
+        copies.forEach(this::replaceType);
         /*
          ⛔ AND THE SETUP CLAIM MOVES WITH IT. The claim is identity-keyed: the original kept it for the inspector's
          lifetime, the copy never had it. Every rewired generation stayed reachable from this set (fernflower, the
@@ -172,8 +168,26 @@ public class InfoByFqn {
          and a class-file load setting up its hierarchy a second time. Equality is fqn + source set (the BASIC RULE),
          so the original is the entry equal to the copy but not the copy.
          */
-        if (classScannerSetupDone.removeIf(t -> t != typeInfo && t.equals(typeInfo))) {
-            classScannerSetupDone.add(typeInfo);
+        Map<TypeInfo, TypeInfo> copyByOriginal = new HashMap<>();
+        copies.forEach(copy -> copyByOriginal.put(copy, copy));
+        List<TypeInfo> claimed = new ArrayList<>();
+        classScannerSetupDone.removeIf(t -> {
+            TypeInfo copy = copyByOriginal.get(t);
+            if (copy == null || copy == t) return false;
+            claimed.add(copy);
+            return true;
+        });
+        classScannerSetupDone.addAll(claimed);
+    }
+
+    private void replaceType(TypeInfo typeInfo) {
+        String fqn = typeInfo.fullyQualifiedName();
+        List<TypeInfo> multi = multiTypeByFqn.get(fqn);
+        if (multi == null) {
+            singleTypeByFqn.put(fqn, typeInfo);
+        } else {
+            SourceSet sourceSet = typeInfo.compilationUnit().sourceSet();
+            multiTypeByFqn.put(fqn, multi.stream().map(m -> sameSourceSet(m, sourceSet) ? typeInfo : m).toList());
         }
     }
 
