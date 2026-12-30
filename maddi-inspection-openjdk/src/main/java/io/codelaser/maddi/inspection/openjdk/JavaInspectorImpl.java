@@ -2146,7 +2146,10 @@ public class JavaInspectorImpl implements JavaInspector {
             // pulsar-broker's tests all 835 units. Units with errors are still dropped one by one; class generation
             // stays off (FLOW < GENERATE). TestStopPolicy.
             List<String> options = new ArrayList<>(List.of("-parameters", "-XDuseUnsharedTable=true",
-                    "-XDshould-stop.ifError=FLOW"));
+                    "-XDshould-stop.ifError=FLOW",
+                    // 0: no limit. By default javac reports the first 100 errors, and a consumer cannot tell that the
+                    // list of files that miss a class is incomplete
+                    "-Xmaxerrs", "0"));
             // The lombok flag is configuration-global (InputConfiguration.containsLombok()), but the processor can
             // only run for a source set that actually has the lombok jar among its own dependencies: javac discovers
             // -processor classes on this task's class path, and requesting a processor that is not there is a hard
