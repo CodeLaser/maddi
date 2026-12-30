@@ -3124,7 +3124,13 @@ public class JavaInspectorImpl implements JavaInspector {
                 lombokConfigsChanged.put(sourceSet, lombokConfigsChanged(inputConfiguration, sourceSet));
             }
         }
-        for (SourceFile sourceFile : current) {
+        // reading and fingerprinting every file is nearly all of the work: on several threads, in the order of 'current'
+        List<OnDisk> onDisk = current.parallelStream().map(sourceFile -> {
+            List<TypeInfo> types = this.sourceFiles.get(sourceFile);
+            return types == null || types.isEmpty() ? null : onDisk(sourceFile, sourcesByTestProtocolURIString);
+        }).collect(Collectors.toCollection(ArrayList::new)); // holds nulls
+        for (int i = 0; i < current.size(); i++) {
+            SourceFile sourceFile = current.get(i);
             List<TypeInfo> types = this.sourceFiles.get(sourceFile);
             if (types == null) {
                 this.sourceFiles.put(sourceFile, List.of()); // NEW
@@ -3136,15 +3142,16 @@ public class JavaInspectorImpl implements JavaInspector {
             removed.remove(sourceFile);
             if (types.isEmpty()) continue; // known, but nothing was parsed from it
             FingerPrint currentFingerPrint = types.getFirst().compilationUnit().fingerPrintOrNull();
-            String sourceCode = loadSource(sourceFile, sourcesByTestProtocolURIString, problems);
-            FingerPrint newFingerPrint = sourceCode == null
-                    ? MD5FingerPrint.NO_FINGERPRINT : MD5FingerPrint.compute(sourceCode);
+            OnDisk now = onDisk.get(i);
+            // a file listed twice was new, and without types, the first time
+            if (now == null) now = onDisk(sourceFile, sourcesByTestProtocolURIString);
+            problems.addAll(now.problems);
             // a missing 'current' fingerprint means the file was parsed without them; treat as changed rather than
             // silently keeping a type we cannot vouch for
             // the same file has other generated members when a lombok.config above it changed (TestReparseLombokConfig)
             Set<Path> configsChanged = lombokConfigsChanged.getOrDefault(sourceFile.sourceSet(), Set.of());
-            if (currentFingerPrint == null || !currentFingerPrint.equals(newFingerPrint)
-                || !configsChanged.isEmpty() && sourceCode != null && sourceCode.contains("lombok")
+            if (currentFingerPrint == null || !currentFingerPrint.equals(now.fingerPrint)
+                || !configsChanged.isEmpty() && now.namesLombok
                    && configsChanged.stream().anyMatch(Path.of(sourceFile.uri()).toAbsolutePath().normalize()::startsWith)) {
                 changed.addAll(types); // CHANGE
                 ++changedSourceFiles;
@@ -3212,6 +3219,17 @@ public class JavaInspectorImpl implements JavaInspector {
     /** The URI {@link InMemoryJavaFileObject} gives an in-memory source, so the keys match what a scan recorded. */
     private static URI inMemoryUri(SourceSet sourceSet, String fqn) {
         return InMemoryJavaFileObject.uri(sourceSet.name(), fqn);
+    }
+
+    /* what a file holds now, without its text; 'problems' are those of reading it */
+    private record OnDisk(FingerPrint fingerPrint, boolean namesLombok, List<InitializationProblem> problems) {
+    }
+
+    private OnDisk onDisk(SourceFile sourceFile, Map<String, String> sourcesByTestProtocolURIString) {
+        List<InitializationProblem> problems = new ArrayList<>();
+        String sourceCode = loadSource(sourceFile, sourcesByTestProtocolURIString, problems);
+        return sourceCode == null ? new OnDisk(MD5FingerPrint.NO_FINGERPRINT, false, problems)
+                : new OnDisk(MD5FingerPrint.compute(sourceCode), sourceCode.contains("lombok"), problems);
     }
 
     /** The current text of a source file: from the supplied map for in-memory sources, from disk otherwise. */
