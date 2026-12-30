@@ -1110,8 +1110,10 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
                     List<AnnotationExpression> declFromType = new ArrayList<>();
                     ParameterizedType returnType = convertTypeWithAnnotations(node.getReturnType(), dsb,
                             declFromType::add);
-                    builder.setReturnType(withElementAnnotations(returnType,
-                            typeOnlyModifierAnnotations(jcMethod.getModifiers())));
+                    ParameterizedType annotated = withElementAnnotations(returnType,
+                            typeOnlyModifierAnnotations(jcMethod.getModifiers()));
+                    keyAnnotatedCopy(dsb, annotated, returnType, node.getReturnType());
+                    builder.setReturnType(annotated);
                     /*
                      Added HERE rather than merged into the modifiers loop below: the two routes are
                      disjoint (javac puts a leading annotation in the modifiers and one written inside the
@@ -1128,10 +1130,11 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
                     // same as the return type above: the parameter's declaration annotations come from
                     // jcVariableDecl.getModifiers().getAnnotations() below, not from its type.
                     List<AnnotationExpression> paramDeclFromType = new ArrayList<>();
-                    ParameterizedType type = withElementAnnotations(
-                            convertTypeWithAnnotations(jcVariableDecl.getType(), dsbParam,
-                                    paramDeclFromType::add),
+                    ParameterizedType treeType = convertTypeWithAnnotations(jcVariableDecl.getType(), dsbParam,
+                            paramDeclFromType::add);
+                    ParameterizedType type = withElementAnnotations(treeType,
                             typeOnlyModifierAnnotations(jcVariableDecl.getModifiers()));
+                    keyAnnotatedCopy(dsbParam, type, treeType, jcVariableDecl.getType());
                     ParameterInfo parameterInfo = builder.addParameter(name, type);
 
                     // flags
@@ -1372,7 +1375,22 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
             typeAnnotations = List.of();
         }
         ParameterizedType pt = convertType.convertTree(rt, dsb);
-        return typeAnnotations.isEmpty() ? pt : pt.withAnnotations(List.copyOf(typeAnnotations));
+        if (typeAnnotations.isEmpty()) return pt;
+        ParameterizedType annotated = pt.withAnnotations(List.copyOf(typeAnnotations));
+        keyAnnotatedCopy(dsb, annotated, pt, node);
+        return annotated;
+    }
+
+    /**
+     * {@code convertTree} records the position of the type under the instance it returns, and DetailedSources looks up
+     * by identity: a copy made to add an annotation has no position. Only a method that something called before its
+     * declaration was scanned had one, so the positions depended on the order of the files (TestAnnotatedTypeSource).
+     */
+    private void keyAnnotatedCopy(DetailedSources.Builder dsb, ParameterizedType copy, ParameterizedType original,
+                                  Tree typeTree) {
+        if (copy == original || dsb == null) return;
+        Source source = sourceForNode(typeTree);
+        if (source != null && !source.isNoSource()) dsb.put(copy, source);
     }
 
     /**
