@@ -118,7 +118,12 @@ public class InfoByFqn {
      * type, exactly as {@code removeAllSources} does — the entries are identity-keyed on objects nobody will use again.
      */
     public synchronized void removeType(TypeInfo primaryType) {
-        Predicate<TypeInfo> belongsToIt = belongsTo(primaryType);
+        removeTypes(Set.of(primaryType));
+    }
+
+    /** {@link #removeType} for each of these, in one pass over the registry. */
+    public synchronized void removeTypes(Set<TypeInfo> primaryTypes) {
+        Predicate<TypeInfo> belongsToIt = belongsTo(primaryTypes);
         singleTypeByFqn.values().removeIf(belongsToIt);
         for (String fqn : List.copyOf(multiTypeByFqn.keySet())) {
             // rebuild: the lists in this map are immutable (List.of/Stream.toList), so removeIf would throw
@@ -135,7 +140,7 @@ public class InfoByFqn {
     }
 
     /**
-     * Does this type belong to the given primary type? Asked of the type itself via {@link TypeInfo#primaryType()},
+     * Does this type belong to one of the given primary types? Asked of the type itself via {@link TypeInfo#primaryType()},
      * which walks up through enclosing types <em>and enclosing methods</em> — so it also claims the anonymous types a
      * compilation unit registers ({@code a.b.C.$0}), which {@code recursiveSubTypeStream()} does not list and which,
      * left behind, make the re-scan of a source set throw "Duplicating type".
@@ -143,8 +148,8 @@ public class InfoByFqn {
      * No separate source-set test: {@code TypeInfo} equality is fqn + source set, so comparing primary types already
      * spares a same-named type in another source set.
      */
-    private static Predicate<TypeInfo> belongsTo(TypeInfo primaryType) {
-        return typeInfo -> primaryType.equals(typeInfo.primaryType());
+    private static Predicate<TypeInfo> belongsTo(Set<TypeInfo> primaryTypes) {
+        return typeInfo -> primaryTypes.contains(typeInfo.primaryType());
     }
 
     /**

@@ -118,13 +118,22 @@ public class CompiledTypesManagerImpl implements CompiledTypesManager {
      */
     @Override
     public void invalidate(TypeInfo typeInfo) {
-        assert !typeInfo.compilationUnit().externalLibrary() : "Cannot invalidate a library type: " + typeInfo;
-        assert typeInfo.isPrimaryType() : "Can only invalidate a primary type: " + typeInfo;
+        invalidateAll(List.of(typeInfo));
+    }
+
+    @Override
+    public void invalidateAll(Collection<TypeInfo> primaryTypes) {
+        if (primaryTypes.isEmpty()) return;
+        for (TypeInfo typeInfo : primaryTypes) {
+            assert !typeInfo.compilationUnit().externalLibrary() : "Cannot invalidate a library type: " + typeInfo;
+            assert typeInfo.isPrimaryType() : "Can only invalidate a primary type: " + typeInfo;
+        }
+        Set<TypeInfo> set = new HashSet<>(primaryTypes);
         // ask each type what it belongs to, rather than walk down: primaryType() climbs enclosing types AND enclosing
         // methods, so it also claims the anonymous types a compilation unit registers (a.b.C.$0), which
         // recursiveSubTypeStream() does not list. One left behind makes the re-scan throw "Duplicating type".
-        typesLoaded.values().removeIf(ti -> typeInfo.equals(ti.primaryType()));
-        infoByFqn.removeType(typeInfo);
+        typesLoaded.values().removeIf(ti -> set.contains(ti.primaryType()));
+        infoByFqn.removeTypes(set);
     }
 
     /**

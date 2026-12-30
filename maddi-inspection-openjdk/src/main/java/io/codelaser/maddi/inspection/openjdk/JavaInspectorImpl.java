@@ -585,7 +585,7 @@ public class JavaInspectorImpl implements JavaInspector {
         // scans everything), and then fails to resolve it, as in a cold parse; a type of the same name in another file
         // or source set is a new one.
         classOutputValidated.clear();
-        removedSinceParse.forEach(compiledTypesManager::invalidate);
+        compiledTypesManager.invalidateAll(removedSinceParse);
         removedSinceParse.clear();
         if (parseOptions.invalidated() == NOT_INVALIDATED) {
             addedSinceParse.clear(); // a full parse lists every file anyway
@@ -1227,16 +1227,15 @@ public class JavaInspectorImpl implements JavaInspector {
     /* javac + CST over the whole set; 'types' are the ones it held */
     private void scanWholeSet(Summary summary, Map<String, String> sourcesByFqn, SourceSet sourceSet,
                               ParseOptions parseOptions, List<TypeInfo> types) {
-        types.forEach(compiledTypesManager::invalidate);
+        compiledTypesManager.invalidateAll(types);
         // ⛔ AND WHAT A DROPPED COMPILATION UNIT LEFT BEHIND. 'types' comes from sourceFiles, where a unit
         // the previous scan dropped never arrives; its TypeInfo (registered, some members committed) is
         // still reachable by name, and the re-scan reused it: UnsupportedOperationException at
         // MethodInfoImpl.builder on its implicit <init> (JDK 26, javac drops a unit with an unresolved
         // import; TestRescanAfterDroppedUnit). Forget every source type registered for this set.
         Set<TypeInfo> known = new HashSet<>(types);
-        infoByFqn.primarySourceTypesOf(sourceSet).stream()
-                .filter(t -> !known.contains(t) && !keptBySecondFrontEnd(t))
-                .forEach(compiledTypesManager::invalidate);
+        compiledTypesManager.invalidateAll(infoByFqn.primarySourceTypesOf(sourceSet).stream()
+                .filter(t -> !known.contains(t) && !keptBySecondFrontEnd(t)).toList());
         scanSourceSet(summary, sourcesByFqn, sourceSet, parseOptions);
     }
 
@@ -1266,9 +1265,9 @@ public class JavaInspectorImpl implements JavaInspector {
     /* javac + CST over these files of the set; 'types' are the ones they held */
     private void scanFiles(Summary summary, Map<String, String> sourcesByFqn, SourceSet sourceSet,
                            ParseOptions parseOptions, Set<URI> files, List<TypeInfo> types) {
-        types.forEach(compiledTypesManager::invalidate);
+        compiledTypesManager.invalidateAll(types);
         // in every round: a file that this re-parse dropped in an earlier one is scanned again as well
-        leftBehind(sourceSet, files).forEach(compiledTypesManager::invalidate);
+        compiledTypesManager.invalidateAll(leftBehind(sourceSet, files));
         // a file that now declares no type must not keep its old entry; the scan records the rest
         sourceFiles.keySet().removeIf(sf -> sf.sourceSet().equals(sourceSet) && files.contains(sf.uri()));
         partialScanUnits = files;

@@ -166,6 +166,11 @@ public interface CompiledTypesManager {
         throw new UnsupportedOperationException();
     }
 
+    /** {@link #invalidate} for each of these primary types; an implementation may do them faster together. */
+    default void invalidateAll(Collection<TypeInfo> primaryTypes) {
+        primaryTypes.forEach(this::invalidate);
+    }
+
     default boolean packageContainsTypes(String packageName) {
         throw new UnsupportedOperationException();
     }
