@@ -80,7 +80,8 @@ public class PrimaryTypeUseGraph {
     /**
      * As the constructor, without a pass over every edge of the call graph where that is possible: when the
      * contributions are those of exactly these primary types, the same objects, they already hold per type which other
-     * ones it uses. The edges are the same ones, each with weight 1.
+     * ones it uses. Every edge of the constructor's is there, with weight 1; one more can be, to a type that a walk met
+     * without an edge to it (the owner of a constant that holds a class name), which makes that a dependent as well.
      *
      * @param contributions may be null
      */

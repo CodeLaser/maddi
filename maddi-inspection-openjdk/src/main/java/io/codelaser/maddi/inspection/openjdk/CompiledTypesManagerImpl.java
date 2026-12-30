@@ -132,7 +132,9 @@ public class CompiledTypesManagerImpl implements CompiledTypesManager {
         // ask each type what it belongs to, rather than walk down: primaryType() climbs enclosing types AND enclosing
         // methods, so it also claims the anonymous types a compilation unit registers (a.b.C.$0), which
         // recursiveSubTypeStream() does not list. One left behind makes the re-scan throw "Duplicating type".
-        typesLoaded.values().removeIf(ti -> set.contains(ti.primaryType()));
+        // the test, for every type loaded, on several threads
+        typesLoaded.entrySet().parallelStream().filter(e -> set.contains(e.getValue().primaryType()))
+                .map(Map.Entry::getKey).toList().forEach(typesLoaded::remove);
         infoByFqn.removeTypes(set);
     }
 

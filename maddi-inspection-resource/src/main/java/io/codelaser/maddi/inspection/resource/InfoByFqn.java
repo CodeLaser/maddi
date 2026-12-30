@@ -118,13 +118,15 @@ public class InfoByFqn {
      * type, exactly as {@code removeAllSources} does — the entries are identity-keyed on objects nobody will use again.
      */
     public synchronized void removeType(TypeInfo primaryType) {
-        removeTypes(Set.of(primaryType));
+        removeTypes(Collections.singleton(primaryType)); // may be asked for null, which Set.of refuses
     }
 
     /** {@link #removeType} for each of these, in one pass over the registry. */
     public synchronized void removeTypes(Set<TypeInfo> primaryTypes) {
         Predicate<TypeInfo> belongsToIt = belongsTo(primaryTypes);
-        singleTypeByFqn.values().removeIf(belongsToIt);
+        // the test, for every type registered, on several threads
+        singleTypeByFqn.entrySet().parallelStream().filter(e -> belongsToIt.test(e.getValue()))
+                .map(Map.Entry::getKey).toList().forEach(singleTypeByFqn::remove);
         for (String fqn : List.copyOf(multiTypeByFqn.keySet())) {
             // rebuild: the lists in this map are immutable (List.of/Stream.toList), so removeIf would throw
             List<TypeInfo> remaining = multiTypeByFqn.get(fqn).stream().filter(ti -> !belongsToIt.test(ti)).toList();
