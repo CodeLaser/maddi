@@ -169,10 +169,16 @@ public class MethodInfoImpl extends InfoImpl implements MethodInfo {
                || mine.erasedForFQN().fullyQualifiedName().equals(theirs.erasedForFQN().fullyQualifiedName());
     }
 
+    /*
+     #311: not the fully qualified name, as equals: it holds the erased parameter types, and is provisional until the
+     declaration has been scanned (X, with X extends After<X>, has no bound yet). A local or anonymous class that
+     overrides the method is committed before that, and its overrides() held the method under its old hash. The type's
+     and the method's name are there from the start; overloads share a hash. TestOverridesFindsItsElements.
+     */
     @Override
     public int hashCode() {
         Object id = identity.getOrDefaultNull();
-        return id != null ? id.hashCode() : Objects.hash(fullyQualifiedName());
+        return id != null ? id.hashCode() : 31 * typeInfo.fullyQualifiedName().hashCode() + name.hashCode();
     }
 
     // a client's identity (MethodInfo#identity), as FieldInfoImpl's: a SetOnce for the same reason
