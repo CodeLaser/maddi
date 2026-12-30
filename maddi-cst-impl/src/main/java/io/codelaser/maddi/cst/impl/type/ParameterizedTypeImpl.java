@@ -1224,8 +1224,8 @@ public class ParameterizedTypeImpl implements ParameterizedType {
             return new ParameterizedTypeImpl(null, rewiredTp, List.of(), arrays, wildcard, nullable,
                     rewiredAnnotations, rewiredComponent, pointers, rewiredAlternatives);
         }
-        if (!alternatives.isEmpty()) {
-            // a union whose common supertype is an intersection: rewire both
+        if (!alternatives.isEmpty() || !parameters.isEmpty()) {
+            // an intersection, whose parts are the parameters; or a union whose common supertype is one: rewire both
             List<ParameterizedType> rewiredParameters = parameters.stream()
                     .map(pt -> pt.rewire(infoMap, rewiredTypeParameters)).toList();
             return new ParameterizedTypeImpl(null, null, rewiredParameters, arrays, wildcard, nullable,
