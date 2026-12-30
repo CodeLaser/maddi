@@ -85,7 +85,7 @@ public class TestPerSourceSetAddExports {
 
     @DisplayName("CONTROL: without the export, the same unit does not resolve")
     @Test
-    public void withoutTheExportTheUnitIsDropped() throws IOException {
+    public void withoutTheExportTheTypeIsAStub() throws IOException {
         ParseResult parseResult;
         try {
             parseResult = parse(List.of());
@@ -93,14 +93,9 @@ public class TestPerSourceSetAddExports {
             return; // a refused parse is the other way of saying the same thing
         }
         TypeInfo usesTypes = parseResult.findType("p.UsesJavacTypes");
-        if (Runtime.version().feature() < 27) {
-            assertNull(usesTypes, "com.sun.tools.javac.code is not exported to the unnamed module; if this resolves,"
-                                  + " the test above proves nothing");
-            return;
-        }
-        // JDK 27's javac recovers from the unexported symbol: the unit survives, and maddi STUBS the type it cannot
-        // read -- a compilation unit with no source set (InfoByFqn, GAP #163). Resolved, it would have one.
-        assertNotNull(usesTypes, "JDK 27 keeps the unit");
+        // the unit survives, and maddi STUBS the type it cannot read -- a compilation unit with no source set
+        // (InfoByFqn, GAP #163). Resolved, it would have one. Up to JDK 26 the unit was dropped (maddi#320).
+        assertNotNull(usesTypes, "the unit is kept");
         TypeInfo types = usesTypes.getFieldByName("types", true).type().typeInfo();
         assertNull(types.compilationUnit().sourceSet(),
                 "without the export Types must be a stub; if it resolves, the test above proves nothing");

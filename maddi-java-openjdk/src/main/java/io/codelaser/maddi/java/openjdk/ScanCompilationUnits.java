@@ -344,6 +344,9 @@ public class ScanCompilationUnits {
                         IdentityHashMap::new));
         topLevelClassSymbols.putAll(symbols);
         classSymbolScanner.setTopLevelClassSymbolsOfSources(topLevelClassSymbols);
+        // only a task with errors has unresolved names
+        classSymbolScanner.setSymbolsOfUnresolvedImports(diagnosticCollector.diagnostics().isEmpty() ? Map.of()
+                : UnresolvedImports.symbolsOfUses(units));
         // ⚠ An instrument reads this line: corpus/scripts/catalogue.py (`baseline`, its _COLLECTED regex) counts
         // primary types per source set from it. 1a0c08017 dropped it, and every baseline check then saw 0 source
         // sets and failed. THIS set's symbols, not the accumulated map.

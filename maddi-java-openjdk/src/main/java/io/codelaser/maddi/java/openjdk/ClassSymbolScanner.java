@@ -130,6 +130,8 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
     // the files this task was GIVEN to compile, as opposed to those javac parsed on demand from the source path;
     // null until ScanCompilationUnits.scan() knows them. See isSourceSymbol.
     private Set<URI> compilationUnitUris;
+    // of this task's sources, see UnresolvedImports
+    private Map<Symbol.ClassSymbol, Symbol.ClassSymbol> symbolsOfUnresolvedImports = Map.of();
     // source-file URI -> its CompilationUnit, built up front by ScanCompilationUnits before any body is scanned;
     // lets a source type referenced before its own scan load onto its real (source-bearing) CU (see
     // lazilyLoadPrimaryTypeFromClassFile) instead of a source-less twin
@@ -1798,6 +1800,10 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
                 .map(cs -> cs.fullname.toString()).collect(Collectors.toUnmodifiableSet());
     }
 
+    void setSymbolsOfUnresolvedImports(Map<Symbol.ClassSymbol, Symbol.ClassSymbol> symbolsOfUnresolvedImports) {
+        this.symbolsOfUnresolvedImports = symbolsOfUnresolvedImports;
+    }
+
     /** The files this task compiles, known right after {@code task.parse()}; see {@link #isSourceSymbol}. */
     public void setCompilationUnitUris(Set<URI> compilationUnitUris) {
         this.compilationUnitUris = compilationUnitUris;
@@ -2528,7 +2534,8 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
     }
 
     private TypeInfo classTypeInfo(Type.ClassType ct) {
-        Symbol.ClassSymbol cs = nested((Symbol.ClassSymbol) ct.tsym);
+        Symbol.ClassSymbol used = (Symbol.ClassSymbol) ct.tsym;
+        Symbol.ClassSymbol cs = nested(symbolsOfUnresolvedImports.getOrDefault(used, used));
         String fullyQualifiedType = cs.toString();
         /*
          A named local class first: javac prints its symbol as the bare simple name, which is also the name of a

@@ -44,14 +44,14 @@ import io.codelaser.maddi.inspection.resource.SourceSetImpl;
  *     <li><b>The control (annotation PRESENT)</b> — {@code a.b.Cfg} parses to {@code [3-arg, 1-arg]}: the compact
  *     canonical constructor of a 3-component annotated record really does carry all three components. This is
  *     {@code TestCompactConstructorProbe}'s claim, re-established at INTEGRATION level rather than scan level.</li>
- *     <li><b>With the gap</b> — {@code a.b.Cfg} is <b>absent from the parse result entirely</b>, reported only as
- *     an {@code UnresolvedSymbolException} on the WARNING channel, with {@code haveErrors()==false} and
- *     {@code parseResult()} handed over as a success. A type vanishes and the parse calls itself fine.</li>
+ *     <li><b>With the gap</b> — the same: the annotation is a stub, and the missing import is reported on the WARNING
+ *     channel. Until maddi#320, that was so on JDK 27 only; up to JDK 26 {@code a.b.Cfg} was absent from the parse
+ *     result entirely, with {@code haveErrors()==false}: a type vanished and the parse called itself fine.</li>
  * </ul>
  * <p>
  * ⛔ <b>WHAT IT DOES NOT DO, STATED SO THE NEXT READER DOES NOT ASSUME IT: this fixture does NOT reach the #12
- * refusal, so it does not exercise the message.</b> Here the unresolvable annotation leaves a dangling symbol and
- * the whole type is DROPPED; in the corpus javac's recovery instead committed a TRUNCATED type, which then met
+ * refusal, so it does not exercise the message.</b> Here the unresolvable annotation is stubbed and the
+ * type is whole; in the corpus javac's recovery instead committed a TRUNCATED type, which then met
  * the class file and collided. Both come from one classpath gap, and which of the two you get depends on what
  * javac's error recovery leaves behind — a mix of resolvable and unresolvable annotations in the corpus, all
  * unresolvable here. Reproducing the truncating variant synthetically was not achieved;
@@ -142,24 +142,14 @@ public class TestGap12ClasspathGapReproduction {
      * ⛔ The measurement that matters, and it is asserted UNCONDITIONALLY — a branch that accepts every outcome
      * is an escape hatch, not a control ({@code TestGap12StaleJarReproduction} learned that the hard way).
      */
-    @DisplayName("#12b: with the classpath gap, the type is dropped (up to JDK 26) — on the warning channel, parse 'successful'")
+    @DisplayName("#12b: with the classpath gap, the type is whole: the annotation is a stub, and the gap is reported")
     @Test
-    public void withTheGapTheTypeIsDroppedAndTheParseStillSucceeds() throws Exception {
+    public void withTheGapTheTypeIsKeptWhole() throws Exception {
         Observation o = run(true);
-        if (Runtime.version().feature() >= 27) {
-            // JDK 27's javac recovers from the unresolvable annotation and maddi stubs it: the gap no longer costs
-            // the type, which parses exactly as in the control
-            assertEquals("[3-arg, 1-arg]", o.cfgConstructors(), "JDK 27 keeps the whole type");
-            assertTrue(o.parseExceptions().isEmpty(), o.parseExceptions().toString());
-            return;
-        }
-        assertEquals("(absent)", o.cfgConstructors(),
-                "the whole type is gone from the parse result, not merely truncated");
-        assertFalse(o.warnings().isEmpty(), "it is NOT silent: the drop is reported");
-        assertTrue(o.warnings().toString().contains("UnresolvedSymbolException"), o.warnings().toString());
-        // ⚠ and this is the uncomfortable half: nothing on the error channel, and parseResult() is handed over
-        assertFalse(o.haveErrors(), "haveErrors() is false even though a type vanished");
-        assertTrue(o.parseExceptions().isEmpty(), "no parse exception either: " + o.parseExceptions());
+        assertEquals("[3-arg, 1-arg]", o.cfgConstructors(), "as in the control");
+        assertTrue(o.warnings().toString().contains("com.example.ann"), "it is NOT silent: " + o.warnings());
+        assertFalse(o.haveErrors());
+        assertTrue(o.parseExceptions().isEmpty(), o.parseExceptions().toString());
     }
 
     private Observation run(boolean withGap) throws Exception {

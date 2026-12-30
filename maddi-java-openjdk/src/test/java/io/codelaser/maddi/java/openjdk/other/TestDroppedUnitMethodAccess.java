@@ -60,8 +60,8 @@ import io.codelaser.maddi.java.openjdk.CommonTest;
  * unresolvable annotation.
  * <p>
  * ⚠ The annotation carries an unresolvable ARGUMENT, {@code @Missing(Gone.X)}, named nowhere else in the file (an
- * imported name is stubbed too). A bare {@code @Missing} dropped the unit up to JDK 26; JDK 27's javac gives it
- * an error type that maddi stubs, the unit survives, and every fixture here stopped testing anything. The
+ * imported name is stubbed too). A bare {@code @Missing} is stubbed, and the unit survives (up to JDK 26 it
+ * was dropped, maddi#320). The
  * argument still throws at the same point: inside the annotation's conversion, after the member is registered.
  */
 public class TestDroppedUnitMethodAccess extends CommonTest {
@@ -104,7 +104,7 @@ public class TestDroppedUnitMethodAccess extends CommonTest {
     /**
      * The corpus's other shape ({@code MaddiDaemonProcess}): the scan throws in {@code go}, and completing the
      * type from its symbol then throws AGAIN, on a member the scan never reached whose parameter type does not
-     * resolve. {@code commitType} fails, the type stays uncommitted -- and stays reachable. Two methods used to
+     * resolve (no import says what {@code Gone} is, or it would be a stub). {@code commitType} fails, the type stays uncommitted -- and stays reachable. Two methods used to
      * come out of this with a null access: {@code go} (abandoned by the scan) and {@code later} (abandoned by
      * {@code addMethodToType}, which had the same register-first-compute-access-last order).
      */
@@ -112,7 +112,6 @@ public class TestDroppedUnitMethodAccess extends CommonTest {
     private static final String COMMIT_THROWS_TOO = """
             package a.b;
             import org.nowhere.Missing;
-            import org.nowhere.Gone;
             public interface Dropped {
                 String first();
                 void go(@Missing(Absent.X) String s);
@@ -170,9 +169,7 @@ public class TestDroppedUnitMethodAccess extends CommonTest {
     @DisplayName("the scan throws in one method, and completing the type throws in another")
     @Test
     public void commitThrowsToo() {
-        // ⚠ Up to JDK 26 completing the type threw on 'later(Gone g)'. JDK 27's javac stubs Gone, so the commit
-        // succeeds and every member must come out committed: the failed-commit branch has no fixture on 27.
-        check(COMMIT_THROWS_TOO, Runtime.version().feature() >= 27);
+        check(COMMIT_THROWS_TOO, false);
     }
 
     private void check(String source, boolean commitSucceeds) {

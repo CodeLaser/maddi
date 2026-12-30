@@ -19,7 +19,6 @@ package io.codelaser.maddi.java.openjdk.other;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.util.Map;
 
@@ -196,26 +195,20 @@ public class TestAnnotatedArrayReturnType extends CommonTest {
             """;
 
     /**
-     * ⛔ <b>AN UNRESOLVABLE ANNOTATION COSTS THE WHOLE COMPILATION UNIT</b>, quietly: the scan drops the type
-     * and the run proceeds over what parsed. That is the accumulate-mode contract, and it is the reason a
-     * classpath problem reads downstream as a modelling problem.
+     * An annotation whose import does not resolve is a stub, and the declaration is whole. Up to JDK 26 it cost the
+     * whole compilation unit, quietly (maddi#320).
      * <p>
      * ⚠ The corpus's variant of the same cause loses LESS and is therefore worse: where javac says
      * <i>"package … is not visible"</i> (a JPMS wall rather than a missing symbol) timefold's
      * {@code ConstraintProvider} is committed with a {@code defineConstraints} carrying <b>no return type and
      * no parameters</b> — a shell that every later reader believes.
      */
-    @DisplayName("an unresolvable annotation drops the compilation unit that uses it, up to JDK 26")
+    @DisplayName("an unresolvable annotation does not cost the declaration it is on")
     @Test
     public void unresolvedAnnotation() {
         Map<String, TypeInfo> types = scan(true, "a.b.Factory", FACTORY, "a.b.Unresolved", UNRESOLVED_ANNOTATION);
-        if (Runtime.version().feature() < 27) {
-            assertNull(types.get("a.b.Unresolved"), "the unit is dropped, not repaired: " + types.keySet());
-            return;
-        }
-        // JDK 27's javac gives the unresolved annotation an error type that maddi stubs: the unit survives whole
         TypeInfo unresolved = types.get("a.b.Unresolved");
-        assertNotNull(unresolved, "JDK 27 keeps the unit: " + types.keySet());
+        assertNotNull(unresolved, "the unit is kept: " + types.keySet());
         MethodInfo define = unresolved.methods().getFirst();
         assertEquals(1, define.parameters().size(), define.descriptor());
         assertEquals("a.b.Factory", define.parameters().getFirst().parameterizedType().fullyQualifiedName());

@@ -22,9 +22,9 @@ import io.codelaser.maddi.inspection.resource.SourceSetImpl;
 /**
  * REPRODUCER (jfocus refactor-base TestIncrementalParseDiagnostics, gate 2026-10-17 on laser1, JDK 26.0.2).
  * <p>
- * A unit whose import does not resolve: on JDK 26 the first parse drops it (no type in sourceFiles); on JDK 27 it
- * keeps a type. The unit is then fixed on disk, another type of the same set is edited, reloadSources reports that
- * one, and the set is RESCANNED. On JDK 26 the rescan throws UnsupportedOperationException at
+ * A unit with a type that nothing explains: the first parse drops it (no type in sourceFiles). It was found with an
+ * import that does not resolve, which JDK 26 dropped too, until maddi#320. The unit is then fixed on disk, another type of the same set is edited, reloadSources reports that
+ * one, and the set is RESCANNED. The rescan threw UnsupportedOperationException at
  * MethodInfoImpl.builder (ScanCompilationUnit.visitMethod, the fixed type's implicit {@code <init>}): the dropped
  * unit's TypeInfo, committed by the first scan, is still reachable through typeData although it was never in
  * sourceFiles, so the rescan's {@code compiledTypesManager::invalidate} over the set's known types never reached it.
@@ -40,7 +40,7 @@ public class TestRescanAfterDroppedUnit {
         Path pkg = Files.createDirectories(root.resolve("a"));
         Path a = Files.writeString(pkg.resolve("A.java"), "package a; public class A { public int x() { return 1; } }");
         Path broken = Files.writeString(pkg.resolve("Broken.java"),
-                "package a; import does.not.Exist; public class Broken { Exist e; }");
+                "package a; public class Broken { Exist e; }");
         SourceSet main = new SourceSetImpl.Builder().setName("main").setSourceDirectories(List.of(root))
                 .setUri(root.toUri()).build();
         InputConfiguration configuration = new InputConfigurationImpl.Builder().addSourceSets(main)
@@ -51,8 +51,7 @@ public class TestRescanAfterDroppedUnit {
         Summary first = inspector.parse(Map.of(), new JavaInspector.ParseOptions.Builder().setFailFast(false)
                 .setDetailedSources(true).build());
         TypeInfo brokenType = first.parseResult().findType("a.Broken");
-        System.out.println("java.version=" + System.getProperty("java.version") + "; after the first parse a.Broken "
-                           + (brokenType == null ? "has NO type (dropped)" : "has a type"));
+        assertNull(brokenType, "the premise: the first parse drops it");
 
         Files.writeString(broken, "package a; public class Broken { }");
         Files.writeString(a, "// edited\npackage a; public class A { public int x() { return 1; } }");
@@ -70,14 +69,14 @@ public class TestRescanAfterDroppedUnit {
 
     /**
      * The open question of the report: the set is re-scanned while the dropped unit is STILL broken. The re-scan must
-     * not crash; the unit is dropped again (JDK 26) or kept as before (JDK 27), and the edited type is rebuilt.
+     * not crash; the unit is dropped again, and the edited type is rebuilt.
      */
     @Test
     public void aDroppedUnitStillBrokenIsDroppedAgainByTheRescan() throws Exception {
         Path pkg = Files.createDirectories(root.resolve("a"));
         Path a = Files.writeString(pkg.resolve("A.java"), "package a; public class A { public int x() { return 1; } }");
         Files.writeString(pkg.resolve("Broken.java"),
-                "package a; import does.not.Exist; public class Broken { Exist e; }");
+                "package a; public class Broken { Exist e; }");
         SourceSet main = new SourceSetImpl.Builder().setName("main").setSourceDirectories(List.of(root))
                 .setUri(root.toUri()).build();
         InputConfiguration configuration = new InputConfigurationImpl.Builder().addSourceSets(main)
@@ -87,7 +86,7 @@ public class TestRescanAfterDroppedUnit {
 
         Summary first = inspector.parse(Map.of(), new JavaInspector.ParseOptions.Builder().setFailFast(false)
                 .setDetailedSources(true).build());
-        boolean droppedFirst = first.parseResultIgnoringErrors().findType("a.Broken") == null;
+        assertNull(first.parseResultIgnoringErrors().findType("a.Broken"), "the premise: the first parse drops it");
 
         Files.writeString(a, "// edited\npackage a; public class A { public int x() { return 2; } }");
         Set<TypeInfo> changed = inspector.reloadSources(configuration, Map.of()).sourceHasChanged();
@@ -102,9 +101,6 @@ public class TestRescanAfterDroppedUnit {
         TypeInfo aAfter = second.parseResultIgnoringErrors().findType("a.A");
         assertNotNull(aAfter, "the edited type is rebuilt");
         assertNotSame(aType, aAfter);
-        boolean droppedSecond = second.parseResultIgnoringErrors().findType("a.Broken") == null;
-        System.out.println("java.version=" + System.getProperty("java.version") + "; a.Broken dropped by the first "
-                           + "parse: " + droppedFirst + ", by the re-scan: " + droppedSecond);
-        assertEquals(droppedFirst, droppedSecond, "the still-broken unit fares as it did the first time");
+        assertNull(second.parseResultIgnoringErrors().findType("a.Broken"), "still broken, dropped again");
     }
 }

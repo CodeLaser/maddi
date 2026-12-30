@@ -1949,8 +1949,8 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
             // (a refactoring tool deciding whether a type can be rewritten in place) get the honest no.
             DetailedSources.Builder typeDsb = variableDecl.declaredUsingVar()
                     ? runtime.newDetailedSourcesBuilder() : dsb;
-            ParameterizedType type = convertTypeWithAnnotations(node.getVariable().getType(), typeDsb,
-                    annotations::add);
+            ParameterizedType type = inferredFromUnresolved(variableDecl) ? convertType.convert(variableDecl.sym.type)
+                    : convertTypeWithAnnotations(node.getVariable().getType(), typeDsb, annotations::add);
             currentExpression = runtime.newEmptyExpression();
             lvc = continueLocalVariableCreation(variableDecl, name, type, dsb, annotations);
         } else throw new UnsupportedOperationException(unexpected("for-each loop variable", node.getVariable()));
@@ -2289,6 +2289,12 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
         return null;
     }
 
+    /* 'var v = (N) o', with N not on the class path: up to Java 26, javac has no type tree for it, only the type */
+    private static boolean inferredFromUnresolved(JCTree.JCVariableDecl variableDecl) {
+        return variableDecl.declaredUsingVar() && variableDecl.vartype instanceof JCTree.JCErroneous
+               && variableDecl.sym.type instanceof Type.ErrorType;
+    }
+
     // note: also field declarations
 
     @Override
@@ -2321,7 +2327,8 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
                         // sources in that case.
                         DetailedSources.Builder typeDsb = variableDecl.declaredUsingVar()
                                 ? runtime.newDetailedSourcesBuilder() : dsb;
-                        type = convertTypeWithAnnotations(variableDecl.vartype, typeDsb, annots::add);
+                        type = inferredFromUnresolved(variableDecl) ? convertType.convert(varSymbol.type)
+                                : convertTypeWithAnnotations(variableDecl.vartype, typeDsb, annots::add);
                     }
                     if (currentExpression == null) {
                         currentExpression = runtime.newEmptyExpression();
@@ -3265,6 +3272,10 @@ class ScanCompilationUnit extends TreePathScanner<Void, Void> implements SourceP
     @Override
     public Void visitMemberReference(MemberReferenceTree node, Void unused) {
         JCTree.JCMemberReference mr = (JCTree.JCMemberReference) node;
+        if (mr.getQualifierExpression() instanceof JCTree q && q.type instanceof Type.ErrorType) {
+            // as a call on a type that is not on the class path (visitMethodInvocation): there is no method to refer to
+            throw new UnresolvedSymbolException("Unresolved method reference '" + node + "'");
+        }
         DetailedSources.Builder dsb = runtime.newDetailedSourcesBuilder();
         currentExpression = null;
         scan(mr.getQualifierExpression(), unused);
