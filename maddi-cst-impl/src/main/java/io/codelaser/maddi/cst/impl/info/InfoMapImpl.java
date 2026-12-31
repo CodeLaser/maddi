@@ -22,6 +22,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -43,6 +44,20 @@ public class InfoMapImpl implements InfoMap {
     // see InfoMapView#rewired: one copy per original object, so that identity-keyed DetailedSources find it
     private final IdentityHashMap<Object, Object> rewiredObjects = new IdentityHashMap<>();
     private final boolean carryIntrinsic;
+
+    /*
+     PHASE 3 RUNS ON SEVERAL THREADS, one primary type at a time, each with an InfoMapImpl of its own: 'parent' is the
+     map the caller holds, and 'perPrimaryType' has the others. They share the copies of types, methods, fields and
+     parameters (setOfPrimaryTypesToRewire); each has its own rewiredObjects. After phase 2 the parent's is only read.
+     An object that two primary types share gets a copy in each: what needs one copy of it (DetailedSources, a method's
+     variable data) is within one primary type.
+     A type declared in a body is made on demand, also by a primary type that is not its own. That happens under one
+     lock for all: a lock per primary type could deadlock, two types can need each other's.
+     */
+    private final InfoMapImpl parent;
+    // filled for phase 3, emptied at the first use of the parent's rewiredObjects after it
+    private final Map<TypeInfo, InfoMapImpl> perPrimaryType;
+    private final Object inBodyLock;
 
     public InfoMapImpl(Set<TypeInfo> setOfPrimaryTypesToRewire) {
         this(setOfPrimaryTypesToRewire, Set.of(), false);
@@ -67,9 +82,12 @@ public class InfoMapImpl implements InfoMap {
     public InfoMapImpl(Set<TypeInfo> setOfPrimaryTypesToRewire, Set<TypeInfo> rebuiltPrimaryTypes,
                        boolean carryIntrinsic) {
         this.carryIntrinsic = carryIntrinsic;
+        this.parent = null;
+        this.perPrimaryType = new ConcurrentHashMap<>();
+        this.inBodyLock = new Object();
         Map<TypeInfo, Map<Info, Info>> map = new HashMap<>();
         for (TypeInfo primaryType : setOfPrimaryTypesToRewire) {
-            map.put(primaryType, new HashMap<>()); // filled by the rewire phases
+            map.put(primaryType, new ConcurrentHashMap<>()); // filled by the rewire phases
         }
         for (TypeInfo rebuilt : rebuiltPrimaryTypes) {
             Map<Info, Info> seeded = new HashMap<>();
@@ -78,6 +96,16 @@ public class InfoMapImpl implements InfoMap {
         }
         this.setOfPrimaryTypesToRewire = Map.copyOf(map);
         this.toRewire = Set.copyOf(setOfPrimaryTypesToRewire);
+    }
+
+    // for phase 3 of one primary type
+    private InfoMapImpl(InfoMapImpl parent) {
+        this.carryIntrinsic = parent.carryIntrinsic;
+        this.parent = parent;
+        this.perPrimaryType = parent.perPrimaryType;
+        this.inBodyLock = parent.inBodyLock;
+        this.setOfPrimaryTypesToRewire = parent.setOfPrimaryTypesToRewire;
+        this.toRewire = parent.toRewire;
     }
 
     @Override
@@ -137,28 +165,60 @@ public class InfoMapImpl implements InfoMap {
     @SuppressWarnings("unchecked")
     @Override
     public <T> T rewired(T original, Supplier<T> rewire) {
-        Object done = rewiredObjects.get(original);
+        Object done = lookup(original);
         if (done != null) return (T) done;
         T result = rewire.get();
         // the computation may have registered this very object on the way (a type parameter does, before its bounds)
-        Object registered = rewiredObjects.putIfAbsent(original, result);
-        return registered == null ? result : (T) registered;
+        synchronized (rewiredObjects) {
+            Object registered = rewiredObjects.putIfAbsent(original, result);
+            return registered == null ? result : (T) registered;
+        }
+    }
+
+    private Object lookup(Object original) {
+        if (parent != null) {
+            Object done = parent.rewiredObjects.get(original); // of the phases before; not written in phase 3
+            if (done != null) return done;
+        } else {
+            takeOverPerPrimaryType();
+        }
+        synchronized (rewiredObjects) {
+            return rewiredObjects.get(original);
+        }
+    }
+
+    /* the first use after phase 3, if any: from now on this map answers for all primary types */
+    private void takeOverPerPrimaryType() {
+        synchronized (rewiredObjects) {
+            if (perPrimaryType.isEmpty()) return;
+            for (InfoMapImpl one : perPrimaryType.values()) {
+                one.rewiredObjects.forEach(rewiredObjects::putIfAbsent);
+                one.rewiredObjects.clear();
+            }
+            perPrimaryType.clear();
+        }
     }
 
     @SuppressWarnings("unchecked")
     @Override
     public <T> T rewiredIfPresent(T original) {
-        return (T) rewiredObjects.get(original);
+        return (T) lookup(original);
     }
 
     @Override
     public void releaseRewireMemo() {
-        rewiredObjects.clear();
+        synchronized (rewiredObjects) {
+            perPrimaryType.clear();
+            rewiredObjects.clear();
+        }
     }
 
     @Override
     public void registerRewired(Object original, Object rewired) {
-        rewiredObjects.put(original, rewired);
+        if (parent == null) takeOverPerPrimaryType();
+        synchronized (rewiredObjects) {
+            rewiredObjects.put(original, rewired);
+        }
     }
 
     @Override
@@ -166,7 +226,8 @@ public class InfoMapImpl implements InfoMap {
         Map<Info, Info> map = setOfPrimaryTypesToRewire.get(typeInfo.primaryType());
         if (map == null) return typeInfo;
         TypeInfo result = (TypeInfo) map.get(typeInfo);
-        if (result == null && registerMethodEnclosedOnDemand(typeInfo)) {
+        if (result == null) {
+            registerMethodEnclosedOnDemand(typeInfo); // or another thread did, meanwhile
             result = (TypeInfo) map.get(typeInfo);
         }
         if (result == null && isRebuilt(typeInfo.primaryType())) return typeInfo;
@@ -198,9 +259,8 @@ public class InfoMapImpl implements InfoMap {
         for (TypeInfo primaryType : toRewire) {
             primaryType.rewirePhase2(this);
         }
-        for (TypeInfo primaryType : toRewire) {
-            primaryType.rewirePhase3(this);
-        }
+        for (TypeInfo primaryType : toRewire) perPrimaryType.put(primaryType, new InfoMapImpl(this));
+        toRewire.parallelStream().forEach(primaryType -> primaryType.rewirePhase3(perPrimaryType.get(primaryType)));
         // the copies are made. The memo stays until releaseRewireMemo: the carry of a seeded analysis looks up the
         // copies of the old variable data's VariableInfos in it (rewiredIfPresent). Cleared here, every lookup missed
         // and no statement-level link was carried (fernflower: 358,487 of 358,487). The inspector replaces the map at
@@ -226,6 +286,14 @@ public class InfoMapImpl implements InfoMap {
 
     @Override
     public TypeInfo typeInfoRecurseAllPhases(TypeInfo typeInfo) {
+        synchronized (inBodyLock) {
+            // its objects are those of its own primary type
+            InfoMapImpl own = parent == null ? this : perPrimaryType.getOrDefault(typeInfo.primaryType(), this);
+            return own.makeTypeInBody(typeInfo);
+        }
+    }
+
+    private TypeInfo makeTypeInBody(TypeInfo typeInfo) {
         Map<Info, Info> map = setOfPrimaryTypesToRewire.get(typeInfo.primaryType());
         assert map != null;
         TypeInfo inMap = (TypeInfo) map.get(typeInfo);
@@ -265,7 +333,8 @@ public class InfoMapImpl implements InfoMap {
         Map<Info, Info> map = setOfPrimaryTypesToRewire.get(owner.primaryType());
         if (map == null) return methodInfo;
         MethodInfo result = (MethodInfo) map.get(methodInfo);
-        if (result == null && registerMethodEnclosedOnDemand(owner)) {
+        if (result == null) {
+            registerMethodEnclosedOnDemand(owner); // or another thread did, meanwhile
             result = (MethodInfo) map.get(methodInfo);
         }
         if (result == null && isRebuilt(owner.primaryType())) return methodInfo;
@@ -318,7 +387,8 @@ public class InfoMapImpl implements InfoMap {
             });
         }
         FieldInfo result = (FieldInfo) map.get(fieldInfo);
-        if (result == null && registerMethodEnclosedOnDemand(owner)) {
+        if (result == null) {
+            registerMethodEnclosedOnDemand(owner); // or another thread did, meanwhile
             result = (FieldInfo) map.get(fieldInfo);
         }
         if (result == null && isRebuilt(owner.primaryType())) return fieldInfo;
@@ -366,7 +436,8 @@ public class InfoMapImpl implements InfoMap {
         Map<Info, Info> map = setOfPrimaryTypesToRewire.get(owner.primaryType());
         if (map == null) return parameterInfo;
         ParameterInfo result = (ParameterInfo) map.get(parameterInfo);
-        if (result == null && registerMethodEnclosedOnDemand(owner)) {
+        if (result == null) {
+            registerMethodEnclosedOnDemand(owner); // or another thread did, meanwhile
             result = (ParameterInfo) map.get(parameterInfo);
         }
         if (result == null && isRebuilt(owner.primaryType())) return parameterInfo;
@@ -410,21 +481,25 @@ public class InfoMapImpl implements InfoMap {
      * of a type with type parameters T and R: VirtualFieldComputer), nested in the type they describe but none of its
      * {@code subTypes()}. A carried link names their virtual fields, so they are registered the same way; their
      * copy, too, stays out of the rewired enclosing type's {@code subTypes()} (maddi#238).
-     *
-     * @return true if it registered something, so the caller should retry its lookup.
+     * The caller retries its lookup.
      */
-    private boolean registerMethodEnclosedOnDemand(TypeInfo owner) {
+    private void registerMethodEnclosedOnDemand(TypeInfo owner) {
+        // rebuilt/seeded types are new objects, never rewired
+        if (!toRewire.contains(owner.primaryType())) return;
+        synchronized (inBodyLock) {
+            registerOutermostAbsent(owner);
+        }
+    }
+
+    private void registerOutermostAbsent(TypeInfo owner) {
         TypeInfo primary = owner.primaryType();
-        if (!toRewire.contains(primary)) return false; // rebuilt/seeded types are new objects, never rewired
         Map<Info, Info> map = setOfPrimaryTypesToRewire.get(primary);
         TypeInfo outermostAbsent = null;
         for (TypeInfo t = owner; t != null;
              t = t.compilationUnitOrEnclosingType().isRight() ? t.compilationUnitOrEnclosingType().getRight() : null) {
             if ((t.enclosingMethod() != null || analysisMade(t)) && map.get(t) == null) outermostAbsent = t;
         }
-        if (outermostAbsent == null) return false;
-        typeInfoRecurseAllPhases(outermostAbsent);
-        return true;
+        if (outermostAbsent != null) typeInfoRecurseAllPhases(outermostAbsent);
     }
 
     // a synthetic type the parser did not make: nested in a type, but none of its subtypes

@@ -430,14 +430,19 @@ public class ComputeCallGraph {
     public ComputeCallGraph go(CallGraphContributions contributions) {
         if (contributions == null) return go();
         contributions.prepare(primaryTypes, externalsToAccept, byNameSinks, byNameParseResult);
-        G.Builder<Info> union = builder;
+        Map<TypeInfo, CallGraphContributions.Contribution> walked = walkInParallel(contributions);
+        G.Builder<Info> modules = builder;
+        List<G.Builder<Info>> union = new ArrayList<>();
         Set<MethodInfo> allRecursive = recursive;
         List<Part> parts = new ArrayList<>();
         try {
             for (TypeInfo primaryType : primaryTypes) {
                 CallGraphContributions.Contribution c = contributions.get(primaryType, typedEdges != null);
                 boolean isReused = c != null;
-                if (c == null) {
+                if (c == null && walked.containsKey(primaryType)) {
+                    c = contributions.put(primaryType, walked.get(primaryType));
+                    addByNameRows(c);
+                } else if (c == null) {
                     builder = new ImmutableGraph.Builder<>(ComputeCallGraph::mergeWeights);
                     recursive = new HashSet<>();
                     rejected = new HashSet<>();
@@ -454,25 +459,51 @@ public class ComputeCallGraph {
                             unresolvedSinkCalls - unresolved, rejected,
                             part == null ? null : part.typedEdges, part == null ? null : part.inBodyTypes);
                 } else {
-                    byNameReferences.addAll(c.byNameReferences());
-                    byNameDanglings.addAll(c.byNameDanglings());
-                    unresolvedSinkCalls += c.unresolvedSinkCalls();
+                    addByNameRows(c);
                     if (typedEdges != null) typedEdges.addAll(c.typedEdges());
                 }
-                // the edges' from-vertices are disjoint between types, so addAll's plain sum never meets a collision
-                union.addAll(c.builder());
+                // the edges' from-vertices are disjoint between types, so the union's plain sum never meets a collision
+                union.add(c.builder());
                 allRecursive.addAll(c.recursive());
                 if (typedEdges != null) parts.add(new Part(primaryType, isReused, c.typedEdges(), c.inBodyTypes()));
             }
         } finally {
-            builder = union;
+            builder = modules;
             recursive = allRecursive;
             rejected = null;
         }
         goModules(parts);
         toSink(parts);
-        graph = builder.build();
+        union.add(modules);
+        graph = ImmutableGraph.union(union);
         return this;
+    }
+
+    private void addByNameRows(CallGraphContributions.Contribution c) {
+        byNameReferences.addAll(c.byNameReferences());
+        byNameDanglings.addAll(c.byNameDanglings());
+        unresolvedSinkCalls += c.unresolvedSinkCalls();
+    }
+
+    /*
+     The contributions to compute, each by a ComputeCallGraph of its own, on several threads: a walk reads the types and
+     writes only its own contribution, its by-name rows included. By identity of the primary type. Empty with typed
+     edges, which are collected across the types.
+     */
+    private Map<TypeInfo, CallGraphContributions.Contribution> walkInParallel(CallGraphContributions contributions) {
+        if (typedEdges != null) return Map.of();
+        List<TypeInfo> todo = primaryTypes.stream().filter(t -> !contributions.contains(t)).toList();
+        List<CallGraphContributions.Contribution> done = todo.parallelStream().map(primaryType -> {
+            ComputeCallGraph walk = new ComputeCallGraph(null, primaryTypes, List.of(), externalsToAccept)
+                    .withByNameSinks(byNameSinks, byNameParseResult);
+            walk.rejected = new HashSet<>();
+            walk.go(primaryType);
+            return contributions.make(primaryType, walk.builder, walk.recursive, walk.byNameReferences,
+                    walk.byNameDanglings, walk.unresolvedSinkCalls, walk.rejected, null, null);
+        }).toList();
+        Map<TypeInfo, CallGraphContributions.Contribution> result = new IdentityHashMap<>();
+        for (int i = 0; i < todo.size(); i++) result.put(todo.get(i), done.get(i));
+        return result;
     }
 
     public G<Info> graph() {

@@ -118,8 +118,15 @@ public class InfoByFqn {
      * type, exactly as {@code removeAllSources} does — the entries are identity-keyed on objects nobody will use again.
      */
     public synchronized void removeType(TypeInfo primaryType) {
-        Predicate<TypeInfo> belongsToIt = belongsTo(primaryType);
-        singleTypeByFqn.values().removeIf(belongsToIt);
+        removeTypes(Collections.singleton(primaryType)); // may be asked for null, which Set.of refuses
+    }
+
+    /** {@link #removeType} for each of these, in one pass over the registry. */
+    public synchronized void removeTypes(Set<TypeInfo> primaryTypes) {
+        Predicate<TypeInfo> belongsToIt = belongsTo(primaryTypes);
+        // the test, for every type registered, on several threads
+        singleTypeByFqn.entrySet().parallelStream().filter(e -> belongsToIt.test(e.getValue()))
+                .map(Map.Entry::getKey).toList().forEach(singleTypeByFqn::remove);
         for (String fqn : List.copyOf(multiTypeByFqn.keySet())) {
             // rebuild: the lists in this map are immutable (List.of/Stream.toList), so removeIf would throw
             List<TypeInfo> remaining = multiTypeByFqn.get(fqn).stream().filter(ti -> !belongsToIt.test(ti)).toList();
@@ -135,7 +142,7 @@ public class InfoByFqn {
     }
 
     /**
-     * Does this type belong to the given primary type? Asked of the type itself via {@link TypeInfo#primaryType()},
+     * Does this type belong to one of the given primary types? Asked of the type itself via {@link TypeInfo#primaryType()},
      * which walks up through enclosing types <em>and enclosing methods</em> — so it also claims the anonymous types a
      * compilation unit registers ({@code a.b.C.$0}), which {@code recursiveSubTypeStream()} does not list and which,
      * left behind, make the re-scan of a source set throw "Duplicating type".
@@ -143,28 +150,24 @@ public class InfoByFqn {
      * No separate source-set test: {@code TypeInfo} equality is fqn + source set, so comparing primary types already
      * spares a same-named type in another source set.
      */
-    private static Predicate<TypeInfo> belongsTo(TypeInfo primaryType) {
-        return typeInfo -> primaryType.equals(typeInfo.primaryType());
+    private static Predicate<TypeInfo> belongsTo(Set<TypeInfo> primaryTypes) {
+        return typeInfo -> primaryTypes.contains(typeInfo.primaryType());
     }
 
     /**
-     * Point this registry at the rewired copy of one type: same FQN, same source set, new object (see {@code
-     * InfoMap}'s "BASIC RULE OF REWIRING"). Registers it even when it was absent, so a type that did not resolve
-     * before still does.
+     * Point this registry at the rewired copies: same FQN, same source set, new object (see {@code InfoMap}'s "BASIC
+     * RULE OF REWIRING"). Registers a copy even when its type was absent, so a type that did not resolve before still
+     * does.
      * <p>
-     * One type, not a type and its subtypes: the caller passes every type the rewire produced
+     * Exactly these types, not their subtypes: the caller passes every type the rewire produced
      * ({@code InfoMap.rewiredTypes()}), which is the only complete list — anonymous classes, local classes and
      * lambdas are rewired too, and none of them is among a type's {@code subTypes()}.
+     * <p>
+     * All at once, because the setup claims are looked through as a whole: once per copy took 1.8 s of a 5.6 s
+     * re-parse of timefold-solver.
      */
-    public synchronized void replaceType(TypeInfo typeInfo) {
-        String fqn = typeInfo.fullyQualifiedName();
-        List<TypeInfo> multi = multiTypeByFqn.get(fqn);
-        if (multi == null) {
-            singleTypeByFqn.put(fqn, typeInfo);
-        } else {
-            SourceSet sourceSet = typeInfo.compilationUnit().sourceSet();
-            multiTypeByFqn.put(fqn, multi.stream().map(m -> sameSourceSet(m, sourceSet) ? typeInfo : m).toList());
-        }
+    public synchronized void replaceTypes(Collection<TypeInfo> copies) {
+        copies.forEach(this::replaceType);
         /*
          ⛔ AND THE SETUP CLAIM MOVES WITH IT. The claim is identity-keyed: the original kept it for the inspector's
          lifetime, the copy never had it. Every rewired generation stayed reachable from this set (fernflower, the
@@ -172,8 +175,26 @@ public class InfoByFqn {
          and a class-file load setting up its hierarchy a second time. Equality is fqn + source set (the BASIC RULE),
          so the original is the entry equal to the copy but not the copy.
          */
-        if (classScannerSetupDone.removeIf(t -> t != typeInfo && t.equals(typeInfo))) {
-            classScannerSetupDone.add(typeInfo);
+        Map<TypeInfo, TypeInfo> copyByOriginal = new HashMap<>();
+        copies.forEach(copy -> copyByOriginal.put(copy, copy));
+        List<TypeInfo> claimed = new ArrayList<>();
+        classScannerSetupDone.removeIf(t -> {
+            TypeInfo copy = copyByOriginal.get(t);
+            if (copy == null || copy == t) return false;
+            claimed.add(copy);
+            return true;
+        });
+        classScannerSetupDone.addAll(claimed);
+    }
+
+    private void replaceType(TypeInfo typeInfo) {
+        String fqn = typeInfo.fullyQualifiedName();
+        List<TypeInfo> multi = multiTypeByFqn.get(fqn);
+        if (multi == null) {
+            singleTypeByFqn.put(fqn, typeInfo);
+        } else {
+            SourceSet sourceSet = typeInfo.compilationUnit().sourceSet();
+            multiTypeByFqn.put(fqn, multi.stream().map(m -> sameSourceSet(m, sourceSet) ? typeInfo : m).toList());
         }
     }
 

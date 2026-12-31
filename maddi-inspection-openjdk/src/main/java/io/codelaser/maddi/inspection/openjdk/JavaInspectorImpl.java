@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -584,7 +585,7 @@ public class JavaInspectorImpl implements JavaInspector {
         // scans everything), and then fails to resolve it, as in a cold parse; a type of the same name in another file
         // or source set is a new one.
         classOutputValidated.clear();
-        removedSinceParse.forEach(compiledTypesManager::invalidate);
+        compiledTypesManager.invalidateAll(removedSinceParse);
         removedSinceParse.clear();
         if (parseOptions.invalidated() == NOT_INVALIDATED) {
             addedSinceParse.clear(); // a full parse lists every file anyway
@@ -970,7 +971,7 @@ public class JavaInspectorImpl implements JavaInspector {
 
         // every type it built, not just the primary ones: subtypes, and the anonymous/local/lambda types phase 3
         // rewires on demand. Registering only the primary types leaves the rest answering with stale objects.
-        infoMap.rewiredTypes().forEach(compiledTypesManager::setRewiredType);
+        compiledTypesManager.setRewiredTypes(infoMap.rewiredTypes());
         // a rebuilt type that was rewired is in the summary already, as its scanned object: addType replaces it
         rewired.forEach(summary::addType);
         // sourceFiles must hold the live objects: the next reloadSources reads their compilation unit's fingerprint
@@ -1018,6 +1019,8 @@ public class JavaInspectorImpl implements JavaInspector {
         lastRound.forEach((set, files) -> current.getOrDefault(set, List.of()).stream()
                 .filter(t -> files.contains(t.compilationUnit().uri())).forEach(firstRound::add));
 
+        // the code of a type does not change between the rounds: one that is parsed again is a new object
+        Map<TypeInfo, Optional<DeclarationDependencies.Direct>> directDependencies = new IdentityHashMap<>();
         int maxRounds = 2 * (toRewire.size() + firstRound.size() + 1);
         for (int round = 1; round == 1 || !toRewire.isEmpty() || !earlierRounds.isEmpty(); ++round) {
             Map<SourceSet, List<TypeInfo>> now = typesBySourceSet();
@@ -1029,18 +1032,19 @@ public class JavaInspectorImpl implements JavaInspector {
             holdingRewire.addAll(affectedFiles.keySet());
             maxRounds += 2 * affectedFiles.values().stream().mapToInt(Set::size).sum();
             if (changed.isEmpty()) return;
-            for (TypeInfo typeInfo : toRewire) {
-                if (dependsOnAny(typeInfo, changed)) {
-                    affectedFiles.computeIfAbsent(typeInfo.compilationUnit().sourceSet(), _ -> new HashSet<>())
-                            .add(typeInfo.compilationUnit().uri());
-                }
+            for (TypeInfo typeInfo : dependentsOnAny(toRewire, changed, directDependencies)) {
+                affectedFiles.computeIfAbsent(typeInfo.compilationUnit().sourceSet(), _ -> new HashSet<>())
+                        .add(typeInfo.compilationUnit().uri());
             }
             earlierRounds.forEach((sourceSet, files) -> {
                 Map<URI, List<TypeInfo>> typesByFile = now.getOrDefault(sourceSet, List.of()).stream()
                         .collect(Collectors.groupingBy(t -> t.compilationUnit().uri()));
+                List<TypeInfo> scannedBefore = files.stream()
+                        .flatMap(f -> typesByFile.getOrDefault(f, List.of()).stream()).toList();
+                Set<TypeInfo> dependents = dependentsOnAny(scannedBefore, changed, directDependencies);
                 for (URI file : files) {
                     List<TypeInfo> types = typesByFile.get(file);
-                    if (types == null || types.stream().anyMatch(t -> dependsOnAny(t, changed))) {
+                    if (types == null || types.stream().anyMatch(dependents::contains)) {
                         affectedFiles.computeIfAbsent(sourceSet, _ -> new HashSet<>()).add(file);
                     }
                 }
@@ -1128,14 +1132,14 @@ public class JavaInspectorImpl implements JavaInspector {
         if (takenOverNames.isEmpty()) return by;
         now.forEach((sourceSet, types) -> {
             Set<URI> done = scanned.getOrDefault(sourceSet, Set.of());
-            for (TypeInfo typeInfo : types) {
-                if (done.contains(typeInfo.compilationUnit().uri())) continue;
-                Set<String> takenOverBy = takenOverNames.in(typeInfo);
-                if (!takenOverBy.isEmpty()) {
-                    by.addAll(takenOverBy);
-                    affectedFiles.computeIfAbsent(sourceSet, _ -> new HashSet<>())
-                            .add(typeInfo.compilationUnit().uri());
-                }
+            List<TypeInfo> todo = types.stream().filter(t -> !done.contains(t.compilationUnit().uri())).toList();
+            // several threads: 'in' only reads, the type and what was added above
+            List<Set<String>> takenOverBy = todo.parallelStream().map(takenOverNames::in).toList();
+            for (int i = 0; i < todo.size(); i++) {
+                if (takenOverBy.get(i).isEmpty()) continue;
+                by.addAll(takenOverBy.get(i));
+                affectedFiles.computeIfAbsent(sourceSet, _ -> new HashSet<>())
+                        .add(todo.get(i).compilationUnit().uri());
             }
         });
         return by;
@@ -1198,11 +1202,17 @@ public class JavaInspectorImpl implements JavaInspector {
         private List<TypeInfo> usersOf(TypeInfo typeInfo) {
             if (usersByName == null) {
                 usersByName = new HashMap<>();
-                before.values().stream().flatMap(List::stream).filter(t -> !replaced.contains(t)).forEach(user -> {
-                    Set<String> dependencies = declarationDependencies(user);
-                    if (dependencies == null) unknownDependencies.add(user);
-                    else dependencies.forEach(name -> usersByName.computeIfAbsent(name, _ -> new ArrayList<>()).add(user));
-                });
+                List<TypeInfo> kept = before.values().stream().flatMap(List::stream)
+                        .filter(t -> !replaced.contains(t)).toList();
+                // several threads, as in dependentsOnAny
+                List<Optional<Set<String>>> dependencies = kept.parallelStream()
+                        .map(t -> dependencies(t, DeclarationDependencies::of)).toList();
+                for (int i = 0; i < kept.size(); i++) {
+                    TypeInfo user = kept.get(i);
+                    dependencies.get(i).ifPresentOrElse(names -> names.forEach(name ->
+                                    usersByName.computeIfAbsent(name, _ -> new ArrayList<>()).add(user)),
+                            () -> unknownDependencies.add(user));
+                }
             }
             List<TypeInfo> users = usersByName.getOrDefault(typeInfo.fullyQualifiedName(), List.of());
             return unknownDependencies.isEmpty() ? users
@@ -1217,16 +1227,15 @@ public class JavaInspectorImpl implements JavaInspector {
     /* javac + CST over the whole set; 'types' are the ones it held */
     private void scanWholeSet(Summary summary, Map<String, String> sourcesByFqn, SourceSet sourceSet,
                               ParseOptions parseOptions, List<TypeInfo> types) {
-        types.forEach(compiledTypesManager::invalidate);
+        compiledTypesManager.invalidateAll(types);
         // ⛔ AND WHAT A DROPPED COMPILATION UNIT LEFT BEHIND. 'types' comes from sourceFiles, where a unit
         // the previous scan dropped never arrives; its TypeInfo (registered, some members committed) is
         // still reachable by name, and the re-scan reused it: UnsupportedOperationException at
         // MethodInfoImpl.builder on its implicit <init> (JDK 26, javac drops a unit with an unresolved
         // import; TestRescanAfterDroppedUnit). Forget every source type registered for this set.
         Set<TypeInfo> known = new HashSet<>(types);
-        infoByFqn.primarySourceTypesOf(sourceSet).stream()
-                .filter(t -> !known.contains(t) && !keptBySecondFrontEnd(t))
-                .forEach(compiledTypesManager::invalidate);
+        compiledTypesManager.invalidateAll(infoByFqn.primarySourceTypesOf(sourceSet).stream()
+                .filter(t -> !known.contains(t) && !keptBySecondFrontEnd(t)).toList());
         scanSourceSet(summary, sourcesByFqn, sourceSet, parseOptions);
     }
 
@@ -1256,9 +1265,9 @@ public class JavaInspectorImpl implements JavaInspector {
     /* javac + CST over these files of the set; 'types' are the ones they held */
     private void scanFiles(Summary summary, Map<String, String> sourcesByFqn, SourceSet sourceSet,
                            ParseOptions parseOptions, Set<URI> files, List<TypeInfo> types) {
-        types.forEach(compiledTypesManager::invalidate);
+        compiledTypesManager.invalidateAll(types);
         // in every round: a file that this re-parse dropped in an earlier one is scanned again as well
-        leftBehind(sourceSet, files).forEach(compiledTypesManager::invalidate);
+        compiledTypesManager.invalidateAll(leftBehind(sourceSet, files));
         // a file that now declares no type must not keep its old entry; the scan records the rest
         sourceFiles.keySet().removeIf(sf -> sf.sourceSet().equals(sourceSet) && files.contains(sf.uri()));
         partialScanUnits = files;
@@ -1328,19 +1337,33 @@ public class JavaInspectorImpl implements JavaInspector {
                                     && !fields.contains(getSet.field()));
     }
 
-    private static boolean dependsOnAny(TypeInfo typeInfo, Set<String> moved) {
-        Set<String> dependencies = declarationDependencies(typeInfo);
-        // a walk that cannot finish cannot clear the type: re-parse it
-        return dependencies == null || moved.stream().anyMatch(dependencies::contains);
+    /*
+     Those of the types that rely on a declaration that moved, in the order given. The walks of the
+     types' code, nearly all of the work, run on several threads: a walk reads its own type and writes only its own result.
+     */
+    private static Set<TypeInfo> dependentsOnAny(Collection<TypeInfo> types,
+                                                 Set<String> moved,
+                                                 Map<TypeInfo, Optional<DeclarationDependencies.Direct>> direct) {
+        List<TypeInfo> todo = types.stream().filter(t -> !direct.containsKey(t)).toList();
+        List<Optional<DeclarationDependencies.Direct>> done = todo.parallelStream()
+                .map(t -> dependencies(t, DeclarationDependencies::direct)).toList();
+        for (int i = 0; i < todo.size(); i++) direct.put(todo.get(i), done.get(i));
+        DeclarationDependencies.DependsOnAny dependsOnAny = new DeclarationDependencies.DependsOnAny(moved);
+        Set<TypeInfo> result = new LinkedHashSet<>();
+        for (TypeInfo typeInfo : types) {
+            // a walk that could not finish cannot clear the type: re-parse it
+            if (direct.get(typeInfo).map(dependsOnAny::test).orElse(true)) result.add(typeInfo);
+        }
+        return result;
     }
 
-    /* null when they cannot be computed */
-    private static Set<String> declarationDependencies(TypeInfo typeInfo) {
+    /* empty when they cannot be computed */
+    private static <T> Optional<T> dependencies(TypeInfo typeInfo, Function<TypeInfo, T> compute) {
         try {
-            return DeclarationDependencies.of(typeInfo);
+            return Optional.of(compute.apply(typeInfo));
         } catch (RuntimeException e) {
             LOGGER.warn("Re-parse: cannot compute the declaration dependencies of {}: {}", typeInfo, e.toString());
-            return null;
+            return Optional.empty();
         }
     }
 
@@ -3101,7 +3124,13 @@ public class JavaInspectorImpl implements JavaInspector {
                 lombokConfigsChanged.put(sourceSet, lombokConfigsChanged(inputConfiguration, sourceSet));
             }
         }
-        for (SourceFile sourceFile : current) {
+        // reading and fingerprinting every file is nearly all of the work: on several threads, in the order of 'current'
+        List<OnDisk> onDisk = current.parallelStream().map(sourceFile -> {
+            List<TypeInfo> types = this.sourceFiles.get(sourceFile);
+            return types == null || types.isEmpty() ? null : onDisk(sourceFile, sourcesByTestProtocolURIString);
+        }).collect(Collectors.toCollection(ArrayList::new)); // holds nulls
+        for (int i = 0; i < current.size(); i++) {
+            SourceFile sourceFile = current.get(i);
             List<TypeInfo> types = this.sourceFiles.get(sourceFile);
             if (types == null) {
                 this.sourceFiles.put(sourceFile, List.of()); // NEW
@@ -3113,15 +3142,16 @@ public class JavaInspectorImpl implements JavaInspector {
             removed.remove(sourceFile);
             if (types.isEmpty()) continue; // known, but nothing was parsed from it
             FingerPrint currentFingerPrint = types.getFirst().compilationUnit().fingerPrintOrNull();
-            String sourceCode = loadSource(sourceFile, sourcesByTestProtocolURIString, problems);
-            FingerPrint newFingerPrint = sourceCode == null
-                    ? MD5FingerPrint.NO_FINGERPRINT : MD5FingerPrint.compute(sourceCode);
+            OnDisk now = onDisk.get(i);
+            // a file listed twice was new, and without types, the first time
+            if (now == null) now = onDisk(sourceFile, sourcesByTestProtocolURIString);
+            problems.addAll(now.problems);
             // a missing 'current' fingerprint means the file was parsed without them; treat as changed rather than
             // silently keeping a type we cannot vouch for
             // the same file has other generated members when a lombok.config above it changed (TestReparseLombokConfig)
             Set<Path> configsChanged = lombokConfigsChanged.getOrDefault(sourceFile.sourceSet(), Set.of());
-            if (currentFingerPrint == null || !currentFingerPrint.equals(newFingerPrint)
-                || !configsChanged.isEmpty() && sourceCode != null && sourceCode.contains("lombok")
+            if (currentFingerPrint == null || !currentFingerPrint.equals(now.fingerPrint)
+                || !configsChanged.isEmpty() && now.namesLombok
                    && configsChanged.stream().anyMatch(Path.of(sourceFile.uri()).toAbsolutePath().normalize()::startsWith)) {
                 changed.addAll(types); // CHANGE
                 ++changedSourceFiles;
@@ -3189,6 +3219,17 @@ public class JavaInspectorImpl implements JavaInspector {
     /** The URI {@link InMemoryJavaFileObject} gives an in-memory source, so the keys match what a scan recorded. */
     private static URI inMemoryUri(SourceSet sourceSet, String fqn) {
         return InMemoryJavaFileObject.uri(sourceSet.name(), fqn);
+    }
+
+    /* what a file holds now, without its text; 'problems' are those of reading it */
+    private record OnDisk(FingerPrint fingerPrint, boolean namesLombok, List<InitializationProblem> problems) {
+    }
+
+    private OnDisk onDisk(SourceFile sourceFile, Map<String, String> sourcesByTestProtocolURIString) {
+        List<InitializationProblem> problems = new ArrayList<>();
+        String sourceCode = loadSource(sourceFile, sourcesByTestProtocolURIString, problems);
+        return sourceCode == null ? new OnDisk(MD5FingerPrint.NO_FINGERPRINT, false, problems)
+                : new OnDisk(MD5FingerPrint.compute(sourceCode), sourceCode.contains("lombok"), problems);
     }
 
     /** The current text of a source file: from the supplied map for in-memory sources, from disk otherwise. */

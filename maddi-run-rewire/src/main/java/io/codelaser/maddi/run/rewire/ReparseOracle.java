@@ -247,17 +247,20 @@ public final class ReparseOracle {
         Set<String> ours = parseResult.primaryTypes().stream().map(TypeInfo::fullyQualifiedName)
                 .collect(Collectors.toUnmodifiableSet());
         for (TypeInfo primaryType : parseResult.primaryTypes()) {
+            Predicate<TypeInfo> isStale = reached -> {
+                TypeInfo primary = reached == null ? null : reached.primaryType();
+                return primary != null && ours.contains(primary.fullyQualifiedName())
+                       && parseResult.findType(primary.fullyQualifiedName()) != primary;
+            };
             BiConsumer<TypeInfo, String> check = (reached, where) -> {
-                if (reached == null) return;
-                TypeInfo primary = reached.primaryType();
-                if (primary != null && ours.contains(primary.fullyQualifiedName())
-                    && parseResult.findType(primary.fullyQualifiedName()) != primary) {
+                if (isStale.test(reached)) {
                     stale.add(primaryType.fullyQualifiedName() + " -> " + reached.fullyQualifiedName() + " (" + where
                               + ")");
                 }
             };
-            primaryType.typesReferenced(_ -> true).forEach(tr -> check.accept(tr.typeInfo(),
-                    "a type reference" + whereReferenced(primaryType, tr.typeInfo())));
+            // whereReferenced walks the whole type: only for a stale one
+            primaryType.typesReferenced(_ -> true).map(Element.TypeReference::typeInfo).filter(isStale)
+                    .forEach(reached -> check.accept(reached, "a type reference" + whereReferenced(primaryType, reached)));
             primaryType.recursiveSubTypeStream().forEach(type -> {
                 String t = type.fullyQualifiedName();
                 javaDocTargets(type.javaDoc(), type.comments(), r -> check.accept(r, "javadoc of " + t));

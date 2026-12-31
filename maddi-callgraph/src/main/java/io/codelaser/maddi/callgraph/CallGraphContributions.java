@@ -141,6 +141,11 @@ public class CallGraphContributions {
         return byType.size();
     }
 
+    /* the primary types that the walk of this one referred to, itself excluded */
+    Set<TypeInfo> targets(TypeInfo primaryType) {
+        return byType.get(primaryType).targets();
+    }
+
     public void clear() {
         byType.clear();
         lastFullyQualifiedNames = null;
@@ -206,9 +211,28 @@ public class CallGraphContributions {
         return c;
     }
 
+    /* whether there is one to reuse, without counting it as reused; typed edges aside */
+    boolean contains(TypeInfo primaryType) {
+        return byType.containsKey(primaryType);
+    }
+
     Contribution put(TypeInfo primaryType, G.Builder<Info> builder, Set<MethodInfo> recursive,
                      List<ByNameReference> byNameReferences, List<ByNameDangling> byNameDanglings,
                      int unresolvedSinkCalls, Set<TypeInfo> rejected, TypedEdges typedEdges, VertexKeys.InBodyTypes inBodyTypes) {
+        return put(primaryType, make(primaryType, builder, recursive, byNameReferences, byNameDanglings,
+                unresolvedSinkCalls, rejected, typedEdges, inBodyTypes));
+    }
+
+    Contribution put(TypeInfo primaryType, Contribution c) {
+        byType.put(primaryType, c);
+        computed.add(primaryType);
+        return c;
+    }
+
+    /* does not change this object: several threads may call it */
+    Contribution make(TypeInfo primaryType, G.Builder<Info> builder, Set<MethodInfo> recursive,
+                      List<ByNameReference> byNameReferences, List<ByNameDangling> byNameDanglings,
+                      int unresolvedSinkCalls, Set<TypeInfo> rejected, TypedEdges typedEdges, VertexKeys.InBodyTypes inBodyTypes) {
         Set<TypeInfo> targets = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Info vertex : builder.vertices()) {
             TypeInfo type = vertex instanceof TypeInfo ti ? ti : vertex.typeInfo();
@@ -230,12 +254,9 @@ public class CallGraphContributions {
             addOwner(targets, d.siteOwner(), primaryType);
             resolutions.computeIfAbsent(d.binaryName(), this::resolve);
         }
-        Contribution c = new Contribution(builder, Set.copyOf(recursive), targets, List.copyOf(byNameReferences),
+        return new Contribution(builder, Set.copyOf(recursive), targets, List.copyOf(byNameReferences),
                 List.copyOf(byNameDanglings), unresolvedSinkCalls, Map.copyOf(resolutions), rejected,
                 typedEdges, inBodyTypes);
-        byType.put(primaryType, c);
-        computed.add(primaryType);
-        return c;
     }
 
     private List<TypeInfo> resolve(String binaryName) {
