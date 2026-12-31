@@ -118,14 +118,14 @@ public class TestPartialReparseLombok {
         reparse();
     }
 
-    @DisplayName("a field is added to a @Getter class: it has the new getter, and its user is parsed again")
+    @DisplayName("a field is added to a @Getter class: it has the new getter; its user does not call it, and is not parsed again")
     @Test
     public void fieldAdded() throws IOException {
         write("Customer", CUSTOMER.replace("name;\n", "name;\n    private int age;\n"));
         Summary summary = reparse("a.Order");
         MethodInfo getAge = current.findType("a.Customer").findUniqueMethod("getAge", 0);
         assertTrue(getAge.isPublic());
-        assertEquals(Set.of("a.Order"), names(summary.dependentsParsedAgain()));
+        assertEquals(Set.of(), names(summary.dependentsParsedAgain()));
     }
 
     @DisplayName("a method is added to a class without Lombok: the class that delegates to it gets the method too")

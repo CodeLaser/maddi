@@ -1032,7 +1032,8 @@ public class JavaInspectorImpl implements JavaInspector {
             holdingRewire.addAll(affectedFiles.keySet());
             maxRounds += 2 * affectedFiles.values().stream().mapToInt(Set::size).sum();
             if (changed.isEmpty()) return;
-            for (TypeInfo typeInfo : dependentsOnAny(toRewire, changed, directDependencies)) {
+            ChangedMembers changedMembers = ChangedMembers.of(changed, replacedNow, now);
+            for (TypeInfo typeInfo : dependentsOnAny(toRewire, changed, changedMembers, directDependencies)) {
                 affectedFiles.computeIfAbsent(typeInfo.compilationUnit().sourceSet(), _ -> new HashSet<>())
                         .add(typeInfo.compilationUnit().uri());
             }
@@ -1041,7 +1042,8 @@ public class JavaInspectorImpl implements JavaInspector {
                         .collect(Collectors.groupingBy(t -> t.compilationUnit().uri()));
                 List<TypeInfo> scannedBefore = files.stream()
                         .flatMap(f -> typesByFile.getOrDefault(f, List.of()).stream()).toList();
-                Set<TypeInfo> dependents = dependentsOnAny(scannedBefore, changed, directDependencies);
+                Set<TypeInfo> dependents = dependentsOnAny(scannedBefore, changed, changedMembers,
+                        directDependencies);
                 for (URI file : files) {
                     List<TypeInfo> types = typesByFile.get(file);
                     if (types == null || types.stream().anyMatch(dependents::contains)) {
@@ -1338,23 +1340,73 @@ public class JavaInspectorImpl implements JavaInspector {
     }
 
     /*
-     Those of the types that rely on a declaration that moved, in the order given. The walks of the
+     Those of the types that rely on a declaration that moved and can notice, in the order given. The walks of the
      types' code, nearly all of the work, run on several threads: a walk reads its own type and writes only its own result.
      */
     private static Set<TypeInfo> dependentsOnAny(Collection<TypeInfo> types,
                                                  Set<String> moved,
+                                                 ChangedMembers changedMembers,
                                                  Map<TypeInfo, Optional<DeclarationDependencies.Direct>> direct) {
         List<TypeInfo> todo = types.stream().filter(t -> !direct.containsKey(t)).toList();
         List<Optional<DeclarationDependencies.Direct>> done = todo.parallelStream()
                 .map(t -> dependencies(t, DeclarationDependencies::direct)).toList();
         for (int i = 0; i < todo.size(); i++) direct.put(todo.get(i), done.get(i));
-        DeclarationDependencies.DependsOnAny dependsOnAny = new DeclarationDependencies.DependsOnAny(moved);
+        Set<String> asAWhole = new HashSet<>(moved);
+        asAWhole.removeAll(changedMembers.types);
+        DeclarationDependencies.DependsOnAny onWhole = new DeclarationDependencies.DependsOnAny(asAWhole);
+        DeclarationDependencies.DependsOnAny onMembers = new DeclarationDependencies.DependsOnAny(changedMembers.types);
         Set<TypeInfo> result = new LinkedHashSet<>();
         for (TypeInfo typeInfo : types) {
             // a walk that could not finish cannot clear the type: re-parse it
-            if (direct.get(typeInfo).map(dependsOnAny::test).orElse(true)) result.add(typeInfo);
+            if (direct.get(typeInfo).map(d -> onWhole.test(d) || onMembers.declaresSubtype(d)
+                                              || onMembers.test(d) && changedMembers.usedBy(typeInfo, d))
+                    .orElse(true)) result.add(typeInfo);
         }
         return result;
+    }
+
+    /*
+     The changed types of which only members changed that code must use to notice, and those uses.
+     */
+    private record ChangedMembers(Set<String> types, Set<String> uses) {
+
+        static ChangedMembers of(Set<String> changed,
+                                 Map<SourceSet, List<TypeInfo>> replaced,
+                                 Map<SourceSet, List<TypeInfo>> now) {
+            Set<String> types = new HashSet<>();
+            Set<String> others = new HashSet<>();
+            Set<String> uses = new HashSet<>();
+            replaced.forEach((sourceSet, before) -> {
+                Map<String, TypeInfo> current = new HashMap<>();
+                now.getOrDefault(sourceSet, List.of()).forEach(t -> current.put(t.fullyQualifiedName(), t));
+                for (TypeInfo old : before) {
+                    String name = old.fullyQualifiedName();
+                    if (!changed.contains(name)) continue;
+                    TypeInfo typeInfo = current.get(name);
+                    Optional<Set<String>> members = typeInfo == null || getterFieldGone(old, typeInfo)
+                            ? Optional.empty() : DeclarationSignature.usesConcerned(old, typeInfo);
+                    // two source sets can hold a type of this name; no uses: changed in another way, or the other one did
+                    if (members.isPresent() && !members.get().isEmpty()) {
+                        types.add(name);
+                        uses.addAll(members.get());
+                    } else if (members.isEmpty()) {
+                        others.add(name);
+                    }
+                }
+            });
+            types.removeAll(others);
+            return new ChangedMembers(types, uses);
+        }
+
+        boolean usedBy(TypeInfo typeInfo, DeclarationDependencies.Direct direct) {
+            // Kotlin: a new getSize() can take over the name 'size'
+            if (typeInfo.compilationUnit().language() == CompilationUnit.Language.KOTLIN) return true;
+            // Lombok's @Delegate makes a call to every method, also to a new one
+            return !Collections.disjoint(uses, direct.uses())
+                   || direct.types().stream().anyMatch(t -> LOMBOK_DELEGATE.contains(t.fullyQualifiedName()));
+        }
+
+        private static final Set<String> LOMBOK_DELEGATE = Set.of("lombok.Delegate", "lombok.experimental.Delegate");
     }
 
     /* empty when they cannot be computed */

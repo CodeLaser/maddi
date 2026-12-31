@@ -18,7 +18,14 @@
 package io.codelaser.maddi.inspection.api.util;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -31,6 +38,7 @@ import io.codelaser.maddi.cst.api.info.ParameterInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
+import io.codelaser.maddi.cst.api.type.TypeNature;
 
 /**
  * What another primary type's source can see of a primary type when javac attributes it: the declarations, as text
@@ -62,7 +70,86 @@ public final class DeclarationSignature {
         return sb.toString();
     }
 
+    /**
+     * What code must use to notice the difference between two generations of a type, when only methods, constructors and
+     * fields differ: one of these, as in {@link DeclarationDependencies.Direct#uses()}. Code of a subtype can notice it
+     * without. A method that is added can only be meant where its name is written, or where a statement or expression
+     * calls it unasked.
+     *
+     * @return empty when every type that relies on this one is concerned: its supertypes, modifiers or type parameters
+     * differ, or a member of a record or an annotation
+     */
+    public static Optional<Set<String>> usesConcerned(TypeInfo before, TypeInfo after) {
+        Declarations old = new Declarations(new ArrayList<>(), new HashMap<>(), new HashSet<>());
+        declarations(before, old);
+        Declarations current = new Declarations(new ArrayList<>(), new HashMap<>(), new HashSet<>());
+        declarations(after, current);
+        if (!old.headers.equals(current.headers)) return Optional.empty();
+        Set<String> uses = new TreeSet<>();
+        for (Declarations one : List.of(old, current)) {
+            Declarations other = one == old ? current : old;
+            for (Map.Entry<String, Set<String>> e : one.uses.entrySet()) {
+                if (other.uses.containsKey(e.getKey())) continue;
+                if (e.getValue().isEmpty()) return Optional.empty();
+                uses.addAll(e.getValue());
+            }
+        }
+        // in one of the two generations: an interface that gets a second abstract method was one for lambdas
+        old.lambdas.addAll(current.lambdas);
+        if (!Collections.disjoint(uses, old.lambdas)) uses.add(DeclarationDependencies.LAMBDA);
+        return Optional.of(uses);
+    }
+
+    /*
+     uses: of each member's text, what uses the member; empty when that cannot be said
+     lambdas: the use by a lambda, of each interface that one can implement
+     */
+    private record Declarations(List<String> headers, Map<String, Set<String>> uses, Set<String> lambdas) {
+    }
+
+    private static void declarations(TypeInfo type, Declarations result) {
+        result.headers.add(header(type));
+        String owner = type.fullyQualifiedName() + ' ';
+        TypeNature nature = type.typeNature();
+        if (type.isFunctionalInterface()) result.lambdas.add(DeclarationDependencies.implementation(type));
+        boolean known = nature.isClass() || nature.isInterface() || nature.isEnum();
+        for (FieldInfo field : type.fields()) {
+            if (field.access().isPrivate()) continue;
+            Set<String> uses = new HashSet<>();
+            if (known) {
+                uses.add(field.name());
+                uses.add(DeclarationDependencies.typeName(field.name()));
+                if (nature.isEnum()) uses.add(DeclarationDependencies.SWITCH);
+            }
+            result.uses.put(owner + field(field), uses);
+        }
+        type.constructorAndMethodStream().filter(DeclarationSignature::visible).forEach(method -> {
+            Set<String> uses = new HashSet<>();
+            if (known) {
+                // a constructor's simple name: in a javadoc link, Type#Type(int)
+                uses.add(method.isConstructor() ? type.simpleName() : method.name());
+                if (method.isConstructor()) uses.add(DeclarationDependencies.construction(type));
+                // it is the one abstract method, or implements that of a super-interface, or is one too many
+                if (nature.isInterface() && !method.isStatic()) uses.add(DeclarationDependencies.implementation(type));
+            }
+            result.uses.put(owner + method(method), uses);
+        });
+        nested(type).forEach(sub -> declarations(sub, result));
+    }
+
     private static void type(TypeInfo type, StringBuilder sb) {
+        sb.append(header(type)).append('\n');
+        TreeSet<String> members = new TreeSet<>();
+        for (FieldInfo field : type.fields()) {
+            if (!field.access().isPrivate()) members.add(field(field));
+        }
+        type.constructorAndMethodStream().filter(DeclarationSignature::visible).forEach(m -> members.add(method(m)));
+        members.forEach(m -> sb.append(m).append('\n'));
+        nested(type).forEach(sub -> type(sub, sb));
+    }
+
+    private static String header(TypeInfo type) {
+        StringBuilder sb = new StringBuilder();
         sb.append(sorted(type.typeModifiers())).append(' ').append(type.typeNature()).append(' ')
                 .append(type.fullyQualifiedName()).append(typeParameters(type.typeParameters()));
         if (type.parentClass() != null) sb.append(" extends ").append(text(type.parentClass()));
@@ -72,28 +159,26 @@ public final class DeclarationSignature {
             sb.append(" permits ").append(type.permittedWhenSealed().stream().map(TypeInfo::fullyQualifiedName)
                     .sorted().collect(Collectors.joining(",")));
         }
-        sb.append('\n');
-        TreeSet<String> members = new TreeSet<>();
-        for (FieldInfo field : type.fields()) {
-            if (field.access().isPrivate()) continue;
-            StringBuilder f = new StringBuilder("F ").append(sorted(field.modifiers())).append(' ')
-                    .append(text(field.type())).append(' ').append(field.name());
-            if (field.isFinal() && inlinable(field.type()) && field.initializer() != null
-                && !field.initializer().isEmpty()) {
-                f.append(" = ").append(constant(field.initializer()));
-            }
-            members.add(f.toString());
+        return sb.toString();
+    }
+
+    private static List<TypeInfo> nested(TypeInfo type) {
+        return type.subTypes().stream().filter(sub -> !sub.access().isPrivate())
+                .sorted(Comparator.comparing(TypeInfo::fullyQualifiedName)).toList();
+    }
+
+    private static boolean visible(MethodInfo method) {
+        return !method.access().isPrivate() && !method.isStaticInitializer() && !method.isInstanceInitializer();
+    }
+
+    private static String field(FieldInfo field) {
+        StringBuilder sb = new StringBuilder("F ").append(sorted(field.modifiers())).append(' ')
+                .append(text(field.type())).append(' ').append(field.name());
+        if (field.isFinal() && inlinable(field.type()) && field.initializer() != null
+            && !field.initializer().isEmpty()) {
+            sb.append(" = ").append(constant(field.initializer()));
         }
-        type.constructorAndMethodStream().forEach(method -> {
-            if (method.access().isPrivate() || method.isStaticInitializer() || method.isInstanceInitializer()) return;
-            members.add(method(method));
-        });
-        members.forEach(m -> sb.append(m).append('\n'));
-        List<TypeInfo> nested = new ArrayList<>(type.subTypes());
-        nested.sort((a, b) -> a.fullyQualifiedName().compareTo(b.fullyQualifiedName()));
-        for (TypeInfo sub : nested) {
-            if (!sub.access().isPrivate()) type(sub, sb);
-        }
+        return sb.toString();
     }
 
     private static String method(MethodInfo method) {
