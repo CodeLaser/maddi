@@ -52,7 +52,8 @@ public class InfoMapImpl implements InfoMap {
      An object that two primary types share gets a copy in each: what needs one copy of it (DetailedSources, a method's
      variable data) is within one primary type.
      A type declared in a body is made on demand, also by a primary type that is not its own. That happens under one
-     lock for all: a lock per primary type could deadlock, two types can need each other's.
+     lock for all: a lock per primary type could deadlock, two types can need each other's. Looking up a copy of such a
+     type, or of its members, takes the lock too: see finished.
      */
     private final InfoMapImpl parent;
     // filled for phase 3, emptied at the first use of the parent's rewiredObjects after it
@@ -225,7 +226,7 @@ public class InfoMapImpl implements InfoMap {
     public TypeInfo typeInfo(TypeInfo typeInfo) {
         Map<Info, Info> map = setOfPrimaryTypesToRewire.get(typeInfo.primaryType());
         if (map == null) return typeInfo;
-        TypeInfo result = (TypeInfo) map.get(typeInfo);
+        TypeInfo result = (TypeInfo) finished(map, typeInfo, typeInfo);
         if (result == null) {
             registerMethodEnclosedOnDemand(typeInfo); // or another thread did, meanwhile
             result = (TypeInfo) map.get(typeInfo);
@@ -332,7 +333,7 @@ public class InfoMapImpl implements InfoMap {
         TypeInfo owner = methodInfo.typeInfo();
         Map<Info, Info> map = setOfPrimaryTypesToRewire.get(owner.primaryType());
         if (map == null) return methodInfo;
-        MethodInfo result = (MethodInfo) map.get(methodInfo);
+        MethodInfo result = (MethodInfo) finished(map, methodInfo, owner);
         if (result == null) {
             registerMethodEnclosedOnDemand(owner); // or another thread did, meanwhile
             result = (MethodInfo) map.get(methodInfo);
@@ -386,7 +387,7 @@ public class InfoMapImpl implements InfoMap {
                 return withIdentityOf(fieldInfo, copy);
             });
         }
-        FieldInfo result = (FieldInfo) map.get(fieldInfo);
+        FieldInfo result = (FieldInfo) finished(map, fieldInfo, owner);
         if (result == null) {
             registerMethodEnclosedOnDemand(owner); // or another thread did, meanwhile
             result = (FieldInfo) map.get(fieldInfo);
@@ -435,7 +436,7 @@ public class InfoMapImpl implements InfoMap {
         TypeInfo owner = parameterInfo.typeInfo();
         Map<Info, Info> map = setOfPrimaryTypesToRewire.get(owner.primaryType());
         if (map == null) return parameterInfo;
-        ParameterInfo result = (ParameterInfo) map.get(parameterInfo);
+        ParameterInfo result = (ParameterInfo) finished(map, parameterInfo, owner);
         if (result == null) {
             registerMethodEnclosedOnDemand(owner); // or another thread did, meanwhile
             result = (ParameterInfo) map.get(parameterInfo);
@@ -454,6 +455,28 @@ public class InfoMapImpl implements InfoMap {
      */
     private boolean isRebuilt(TypeInfo primaryType) {
         return setOfPrimaryTypesToRewire.containsKey(primaryType) && !toRewire.contains(primaryType);
+    }
+
+    /*
+     The copy of an info, or null. In phase 3, what a body declares is copied while other threads look things up, and it
+     is in the map before it is finished: a method without its parameters or its return type, which a variable made for
+     it (a return variable) would keep. Whoever is making it holds the lock: wait. The maker itself has the lock already.
+     */
+    private Info finished(Map<Info, Info> map, Info info, TypeInfo owner) {
+        if (parent == null || !declaredInBody(owner)) return map.get(info);
+        synchronized (inBodyLock) {
+            return map.get(info);
+        }
+    }
+
+    // or made by the analysis: registerMethodEnclosedOnDemand copies both
+    private static boolean declaredInBody(TypeInfo typeInfo) {
+        TypeInfo t = typeInfo;
+        while (t.enclosingMethod() == null && !analysisMade(t)) {
+            if (t.compilationUnitOrEnclosingType().isLeft()) return false;
+            t = t.compilationUnitOrEnclosingType().getRight();
+        }
+        return true;
     }
 
     /**
