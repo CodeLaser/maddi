@@ -67,6 +67,18 @@ public class TestReparseJavaDocLink {
         assertEquals(List.of(), ReparseOracle.differences(warm, after, null, cold, coldResult, null));
     }
 
+    @DisplayName("a set without dependencies has the class path of the process: its links to a library there resolve")
+    @Test
+    public void testClassPathOfProcess() throws IOException {
+        SourceSet main = set("main", List.of(), "a/First",
+                "package a;\n/** see {@link org.slf4j.Logger} */\npublic class First {\n    org.slf4j.Logger logger;\n}\n");
+        JavaInspector inspector = inspector(new InputConfigurationImpl.Builder().addSourceSets(main)
+                .addClassPath(InputConfigurationImpl.DEFAULT_MODULES)
+                .addClassPath(JavaInspectorImpl.JAR_WITH_PATH_PREFIX + "org/slf4j").build());
+        TypeInfo first = inspector.parse(Map.of(), JavaInspectorImpl.DETAILED_SOURCES).parseResult().findType("a.First");
+        assertSame(first.getFieldByName("logger", true).type().typeInfo(), link(first));
+    }
+
     private static Info link(TypeInfo typeInfo) {
         List<JavaDoc.Tag> tags = typeInfo.javaDoc().tags();
         assertEquals(1, tags.size());

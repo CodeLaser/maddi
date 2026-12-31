@@ -2806,7 +2806,10 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
         if (typeInfo == null) return null;
         SourceSet sourceSet = typeInfo.compilationUnit().sourceSet();
         boolean outsideClassPath = sourceSet != null && sourceSet.externalLibrary() && !sourceSet.partOfJdk()
-                                   && !infoByFqn.reaches(sourceSetOfCurrentTask, sourceSet);
+                                   && !infoByFqn.reaches(sourceSetOfCurrentTask, sourceSet)
+                                   // a set without file dependencies has the class path of this process, and
+                                   // declares nothing (JavaInspectorImpl.setCompileClassPath): javac knows
+                                   && elements.getTypeElement(fullyQualifiedName) == null;
         return outsideClassPath ? null : typeInfo;
     }
 
