@@ -2796,6 +2796,20 @@ public class ClassSymbolScanner implements ConvertType, TypeData {
                && !infoByFqn.reaches(sourceSetOfCurrentTask, sourceSet);
     }
 
+    /**
+     * {@link #getType} for a name in a javadoc comment. javac says nothing about those, so the looser lookup for
+     * libraries would answer with whatever another source set has loaded: a class that this set does not have on its
+     * class path, in a re-parse but not in a cold parse, where that set comes later.
+     */
+    TypeInfo getTypeForJavaDoc(String fullyQualifiedName) {
+        TypeInfo typeInfo = getType(fullyQualifiedName);
+        if (typeInfo == null) return null;
+        SourceSet sourceSet = typeInfo.compilationUnit().sourceSet();
+        boolean outsideClassPath = sourceSet != null && sourceSet.externalLibrary() && !sourceSet.partOfJdk()
+                                   && !infoByFqn.reaches(sourceSetOfCurrentTask, sourceSet);
+        return outsideClassPath ? null : typeInfo;
+    }
+
     // the name, or the name of a type enclosing it ('.' for a member type, '$' for an anonymous one), is a top-level
     // type of this task's sources
     private boolean declaredByOwnSources(String fullyQualifiedName) {

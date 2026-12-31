@@ -3,6 +3,7 @@ package io.codelaser.maddi.java.openjdk;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
 
 import io.codelaser.maddi.cst.api.element.DetailedSources;
 import io.codelaser.maddi.cst.api.element.ImportStatement;
@@ -12,7 +13,10 @@ import io.codelaser.maddi.cst.api.info.*;
 import io.codelaser.maddi.cst.api.runtime.Runtime;
 import io.codelaser.maddi.cst.api.translate.TranslationMap;
 
-public record ResolveJavaDoc(Runtime runtime, TypeData typeData) {
+/**
+ * @param types the type of a fully qualified name, or null
+ */
+public record ResolveJavaDoc(Runtime runtime, Function<String, TypeInfo> types) {
 
     public JavaDoc resolve(TypeInfo currentType, MethodInfo currentMethod, JavaDoc javaDoc) {
         List<JavaDoc.Tag> tags = javaDoc.tags();
@@ -207,7 +211,7 @@ public record ResolveJavaDoc(Runtime runtime, TypeData typeData) {
         }
 
         // 1. Fully qualified — direct lookup
-        TypeInfo t = typeData.getType(name);
+        TypeInfo t = types.apply(name);
         if (t != null) {
             detailedSourcesOfType(name, source, dsb, t, offsetInSource);
             return t;
@@ -216,7 +220,7 @@ public record ResolveJavaDoc(Runtime runtime, TypeData typeData) {
         // 2. Simple name — check current package
         String pkg = currentType.packageName();
         String fqn = pkg + "." + name;
-        t = typeData.getType(fqn);
+        t = types.apply(fqn);
         if (t != null) {
             // the source holds the (possibly partially-qualified) name as written, not the fqn we resolved to;
             // stamping the detailed source with the fqn's length overshoots the token and overflows the line.
@@ -228,7 +232,7 @@ public record ResolveJavaDoc(Runtime runtime, TypeData typeData) {
         for (ImportStatement imp : currentType.primaryType().compilationUnit().importStatements()) {
             String imported = imp.importString();
             if (imported.endsWith("." + name)) {
-                t = typeData.getType(imported);
+                t = types.apply(imported);
                 if (t != null) {
                     detailedSourcesOfType(name, source, dsb, t, offsetInSource);
                     return t;
@@ -237,7 +241,7 @@ public record ResolveJavaDoc(Runtime runtime, TypeData typeData) {
             // wildcard import
             if (imported.endsWith(".*")) {
                 String qualified = imported.replace("*", name);
-                t = typeData.getType(qualified);
+                t = types.apply(qualified);
                 if (t != null) {
                     detailedSourcesOfType(name, source, dsb, t, offsetInSource);
                     return t;
@@ -293,7 +297,7 @@ public record ResolveJavaDoc(Runtime runtime, TypeData typeData) {
         }
 
         // 7. java.lang implicit import
-        t = typeData.getType("java.lang." + name);
+        t = types.apply("java.lang." + name);
         detailedSourcesOfType(name, source, dsb, t, offsetInSource);
         return t; // null if genuinely unresolvable
     }

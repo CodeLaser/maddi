@@ -120,7 +120,7 @@ public class ScanCompilationUnits {
         flagHelper = new FlagHelper(runtime);
         classSymbolScanner = new ClassSymbolScanner(runtime, inputConfiguration, infoByFqn, sourceSet,
                 flagHelper, types, elements, diagnosticCollector, parameterNameIndex, jdkInternals, syntheticListField);
-        resolveJavaDoc = new ResolveJavaDoc(runtime, classSymbolScanner);
+        resolveJavaDoc = new ResolveJavaDoc(runtime, classSymbolScanner::getTypeForJavaDoc);
     }
 
     /** The shared-JDK loader for platform types; see {@code ClassSymbolScanner#setSharedJdkLoader}. */
