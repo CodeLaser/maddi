@@ -108,6 +108,12 @@ public final class DeclarationDependencies {
     /** A switch, which may have to list all the constants of an enum. */
     public static final String SWITCH = "a switch";
 
+    /**
+     * An annotation with a value in a type, {@code List<@Size(max = Tool.LIMIT) String>}: it holds the value of the
+     * constant, and no longer says which constant that was.
+     */
+    public static final String TYPE_ANNOTATION = "an annotation of a type";
+
     /** A lambda or a method reference that implements this interface, or a sub-interface of it. */
     public static String implementation(TypeInfo functionalInterface) {
         return "a lambda of " + functionalInterface.fullyQualifiedName();
@@ -316,6 +322,7 @@ public final class DeclarationDependencies {
         private void add(ParameterizedType pt) {
             if (pt == null) return;
             add(pt.typeInfo());
+            if (pt.annotations().stream().anyMatch(ae -> !ae.keyValuePairs().isEmpty())) uses.add(TYPE_ANNOTATION);
             pt.parameters().forEach(this::add);
             TypeParameter tp = pt.typeParameter();
             if (tp != null && typeParameters.add(tp)) tp.typeBounds().forEach(this::add);

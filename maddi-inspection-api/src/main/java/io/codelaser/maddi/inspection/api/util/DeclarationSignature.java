@@ -120,6 +120,7 @@ public final class DeclarationSignature {
                 uses.add(field.name());
                 uses.add(DeclarationDependencies.typeName(field.name()));
                 if (nature.isEnum()) uses.add(DeclarationDependencies.SWITCH);
+                if (field.isFinal() && inlinable(field.type())) uses.add(DeclarationDependencies.TYPE_ANNOTATION);
             }
             result.uses.put(owner + field(field), uses);
         }
@@ -131,6 +132,11 @@ public final class DeclarationSignature {
                 if (method.isConstructor()) uses.add(DeclarationDependencies.construction(type));
                 // it is the one abstract method, or implements that of a super-interface, or is one too many
                 if (nature.isInterface() && !method.isStatic()) uses.add(DeclarationDependencies.implementation(type));
+                // one abstract method more or less, and a lambda can be a sub-interface that it could not be before
+                if (nature.isInterface() && !method.isStatic()
+                    && (method.isAbstract() || !type.interfacesImplemented().isEmpty())) {
+                    uses.add(DeclarationDependencies.LAMBDA);
+                }
             }
             result.uses.put(owner + method(method), uses);
         });

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import io.codelaser.maddi.cst.api.element.SourceSet;
+import io.codelaser.maddi.cst.api.expression.MethodCall;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.inspection.api.integration.JavaInspector;
 import io.codelaser.maddi.inspection.api.parser.ParseResult;
@@ -270,6 +272,60 @@ public class TestReparseMemberChange {
         write("main", "a/Action", ACTION);
         Summary summary = reparse(inspector, Map.of("a.Action", INVALID, "u.Takes", REWIRE, "u.Passes", REWIRE), false);
         assertParsedAgain(summary, before, "u.Passes");
+    }
+
+    @DisplayName("no lambda can be a Clock, before or after, but one can be its sub-interface now, which decides the overload")
+    @Test
+    public void overloadedWithLambdaOfSubInterface() throws IOException {
+        String clock = "package a;\npublic interface Clock {\n    int now(int i);\n    int then(int i);\n    int tick(int i);\n}\n";
+        Map<String, String> files = new TreeMap<>(Map.of("a/Clock", clock,
+                "u/SubClock", "package u;\npublic interface SubClock extends a.Clock, java.util.function.IntUnaryOperator {\n"
+                              + "    default int now(int i) { return i; }\n    default int then(int i) { return i; }\n}\n",
+                "u/Takes", "package u;\npublic class Takes {\n    static int take(SubClock c) { return 1; }\n"
+                           + "    static int take(java.util.function.IntUnaryOperator o) { return 2; }\n}\n",
+                "u/Passes", "package u;\npublic class Passes {\n    SubClock clock;\n"
+                            + "    int lambda() { return Takes.take(i -> i); }\n"
+                            + "    int reference() { return Takes.take(Math::abs); }\n}\n"));
+        SourceSet set = set("main", List.of(), files);
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        assertEquals("java.util.function.IntUnaryOperator", taken(before, "lambda"));
+        write("main", "a/Clock", clock.replace("    int tick(int i);\n", ""));
+        Summary summary = reparse(inspector, Map.of("a.Clock", INVALID, "u.SubClock", REWIRE, "u.Takes", REWIRE,
+                "u.Passes", REWIRE), true);
+        assertParsedAgain(summary, before, "u.Passes", "u.SubClock");
+        assertEquals("u.SubClock", taken(summary.parseResult(), "lambda"));
+        assertEquals("u.SubClock", taken(summary.parseResult(), "reference"));
+        assertAsCold(inspector, summary.parseResult(), set);
+    }
+
+    // the type of the parameter of the 'take' that is called: the printed text is the same for both
+    private static String taken(ParseResult parseResult, String method) {
+        List<String> types = new ArrayList<>();
+        parseResult.findType("u.Passes").findUniqueMethod(method, 0).methodBody().visit(e -> {
+            if (e instanceof MethodCall mc && "take".equals(mc.methodInfo().name())) {
+                types.add(mc.methodInfo().parameters().getFirst().parameterizedType().typeInfo().fullyQualifiedName());
+            }
+            return true;
+        });
+        assertEquals(1, types.size());
+        return types.getFirst();
+    }
+
+    @DisplayName("a constant in an annotation of a type, which holds its value and not its name")
+    @Test
+    public void typeAnnotation() throws IOException {
+        String tool = "package a;\nimport java.lang.annotation.*;\npublic class Tool {\n    public static final int LIMIT = 3;\n"
+                      + "    public int size() { return 2; }\n"
+                      + "    @Target(ElementType.TYPE_USE)\n    public @interface Max {\n        int value() default 1;\n    }\n}\n";
+        Map<String, String> files = new TreeMap<>();
+        files.put("a/Tool", tool);
+        files.put("u/OnField", user("OnField", "java.util.List<@Tool.Max(Tool.LIMIT) String> list;"));
+        files.put("u/InBody", user("InBody", "void use() { var l = new java.util.ArrayList<@Tool.Max(Tool.LIMIT) String>(); }"));
+        files.put("u/NoValue", user("NoValue", "java.util.List<@Tool.Max String> list;"));
+        check(files, "a.Tool", "a/Tool", tool, "LIMIT = 3", "LIMIT = 4", "u.InBody", "u.OnField");
+        // not a constant: nobody
+        check(files, "a.Tool", "a/Tool", tool, "int size() { return 2; }", "long size() { return 2; }");
     }
 
     @DisplayName("a static method of an interface: only who mentions it, and the subtypes")
