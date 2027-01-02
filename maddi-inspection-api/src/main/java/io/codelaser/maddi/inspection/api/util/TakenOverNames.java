@@ -19,6 +19,7 @@ package io.codelaser.maddi.inspection.api.util;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -37,7 +38,7 @@ import io.codelaser.maddi.cst.api.statement.LocalTypeDeclaration;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 
 /**
- * The class names that mean another class after a re-parse, in files that did not change and use nothing that changed.
+ * The names that mean something else after a re-parse, in files that did not change and use nothing that changed.
  * {@link DeclarationDependencies} cannot see these: the file relies on the class the name meant before.
  * <ul>
  *     <li>A new top-level class {@code a.Tool}. In a file of package {@code a}, {@code Tool} meant {@code b.Tool}
@@ -47,6 +48,9 @@ import io.codelaser.maddi.cst.api.type.ParameterizedType;
  *     <li>{@code Mid} has another member class {@code Inner} than before: its own instead of the one it inherited from
  *     {@code Root}, or that of a new superclass. {@code Mid.Inner} means another class, and so does {@code Inner} in
  *     the body of a subclass of {@code Mid}; {@code Root.Inner} does not.</li>
+ *     <li>{@code Tool} has a static method or field {@code fresh} that it did not have, and a file has
+ *     {@code import static a.Tool.*}, or that of a type that inherits from {@code Tool}. {@code fresh("a")} meant a
+ *     method of another import, and can mean this one; a field can take the place of a class name.</li>
  * </ul>
  * How a name was written comes from {@link Element.TypeReference#typeToImport()}, which needs detailed sources. Where
  * the model leaves it open, the file counts as affected: that costs a re-parse, where missing it keeps a wrong
@@ -61,9 +65,18 @@ public final class TakenOverNames {
     private record Member(String owner, String name, SourceSet sourceSet, Set<String> before, Set<String> heirs) {
     }
 
+    /**
+     * @param uses  the names of the static methods and fields that are new or differ, as in
+     *              {@link DeclarationDependencies.Direct#uses()}
+     * @param heirs the owner and the types that inherit from it, by fully qualified name
+     */
+    private record Statics(String owner, SourceSet sourceSet, Set<String> uses, Set<String> heirs) {
+    }
+
     private final boolean detailedSources;
     private final Map<String, List<TypeInfo>> newTopLevel = new HashMap<>(); // by simple name
     private final List<Member> members = new ArrayList<>();
+    private final List<Statics> statics = new ArrayList<>();
 
     /** @param detailedSources whether the types were parsed with detailed sources */
     public TakenOverNames(boolean detailedSources) {
@@ -92,8 +105,12 @@ public final class TakenOverNames {
             names.addAll(classesNow.keySet());
             names.removeIf(name -> classesBefore.getOrDefault(name, Set.of())
                     .equals(classesNow.getOrDefault(name, Set.of())));
-            if (names.isEmpty()) return;
+            Set<String> uses = DeclarationSignature.newStatics(previous, type);
+            if (names.isEmpty() && uses.isEmpty()) return;
             Set<String> heirs = heirs(type.fullyQualifiedName(), all);
+            if (!uses.isEmpty()) {
+                statics.add(new Statics(type.fullyQualifiedName(), type.compilationUnit().sourceSet(), uses, heirs));
+            }
             for (String name : names) {
                 members.add(new Member(type.fullyQualifiedName(), name, type.compilationUnit().sourceSet(),
                         classesBefore.getOrDefault(name, Set.of()), heirs));
@@ -102,7 +119,7 @@ public final class TakenOverNames {
     }
 
     public boolean isEmpty() {
-        return newTopLevel.isEmpty() && members.isEmpty();
+        return newTopLevel.isEmpty() && members.isEmpty() && statics.isEmpty();
     }
 
     /**
@@ -115,6 +132,14 @@ public final class TakenOverNames {
         SourceSet sourceSet = primaryType.compilationUnit().sourceSet();
         List<ImportStatement> imports = primaryType.compilationUnit().importStatements();
         Set<String> result = new TreeSet<>();
+        List<Statics> imported = statics.stream().filter(s -> sees(sourceSet, s.sourceSet, new HashSet<>())
+                && imports.stream().anyMatch(i -> i.isStatic() && i.isStar() && s.heirs.contains(withoutStar(i)))).toList();
+        if (!imported.isEmpty()) {
+            Set<String> uses = usesOf(primaryType);
+            imported.stream().filter(s -> uses == null || !Collections.disjoint(s.uses, uses))
+                    .forEach(s -> result.add(s.owner));
+        }
+        if (newTopLevel.isEmpty() && members.isEmpty()) return result;
         Set<TypeInfo> declared = new HashSet<>();
         declaredIn(primaryType, declared);
         List<Member> visible = members.stream().filter(m -> sees(sourceSet, m.sourceSet, new HashSet<>())).toList();
@@ -146,6 +171,15 @@ public final class TakenOverNames {
             }
         });
         return result;
+    }
+
+    /* null when they cannot be computed: the file may use any name */
+    private static Set<String> usesOf(TypeInfo primaryType) {
+        try {
+            return DeclarationDependencies.direct(primaryType).uses();
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     // ---- a new top-level class

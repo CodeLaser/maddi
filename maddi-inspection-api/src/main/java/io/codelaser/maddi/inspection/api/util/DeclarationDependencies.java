@@ -30,7 +30,9 @@ import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.element.ImportStatement;
 import io.codelaser.maddi.cst.api.element.JavaDoc;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
+import io.codelaser.maddi.cst.api.expression.EnclosedExpression;
 import io.codelaser.maddi.cst.api.expression.Expression;
+import io.codelaser.maddi.cst.api.expression.InlineConditional;
 import io.codelaser.maddi.cst.api.expression.Lambda;
 import io.codelaser.maddi.cst.api.expression.MethodCall;
 import io.codelaser.maddi.cst.api.expression.MethodReference;
@@ -41,6 +43,7 @@ import io.codelaser.maddi.cst.api.info.Info;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
+import io.codelaser.maddi.cst.api.statement.ExplicitConstructorInvocation;
 import io.codelaser.maddi.cst.api.statement.ForEachStatement;
 import io.codelaser.maddi.cst.api.statement.LocalTypeDeclaration;
 import io.codelaser.maddi.cst.api.statement.SwitchStatementNewStyle;
@@ -63,6 +66,8 @@ import io.codelaser.maddi.cst.api.variable.FieldReference;
  *     returns, which the source never names;</li>
  *     <li>the owner of every method, constructor and field used;</li>
  *     <li>the type arguments and type-parameter bounds of these types, recursively;</li>
+ *     <li>for a call with a lambda or a method reference as an argument, the parameter types of the other methods of
+ *     that name: whether the lambda can be one of those decides which method is called;</li>
  * </ul>
  * closed over the supertypes of every collected type (an inherited member resolves through its subtype; an
  * assignability that changed moves an overload resolution), and projected onto primary types.
@@ -272,6 +277,13 @@ public final class DeclarationDependencies {
                     add(mc.methodInfo().typeInfo());
                     uses.add(mc.methodInfo().name());
                     mc.typeArguments().forEach(this::add);
+                    if (mc.parameterExpressions().stream().anyMatch(Collector::isLambda)) {
+                        overloads(mc.methodInfo().typeInfo(), mc.methodInfo().name());
+                        // it can have overloads that the type of the method does not know
+                        if (mc.object() != null) {
+                            overloads(mc.object().parameterizedType().bestTypeInfo(), mc.methodInfo().name());
+                        }
+                    }
                 }
                 case MethodReference mr -> {
                     add(mr.methodInfo().typeInfo());
@@ -293,6 +305,7 @@ public final class DeclarationDependencies {
                     if (cc.constructor() != null) uses.add(construction(cc.constructor().typeInfo()));
                     if (cc.callsConstructorOfCreatedType()) add(cc.constructor().typeInfo());
                     cc.typeArguments().forEach(this::add);
+                    if (cc.constructor() != null) constructors(cc.constructor().typeInfo(), cc.parameterExpressions());
                     if (cc.anonymousClass() != null) {
                         // the visit does not descend into an anonymous body; its arguments are not part of it
                         type(cc.anonymousClass());
@@ -301,6 +314,8 @@ public final class DeclarationDependencies {
                         return false;
                     }
                 }
+                case ExplicitConstructorInvocation eci when eci.methodInfo() != null ->
+                        constructors(eci.methodInfo().typeInfo(), eci.parameterExpressions());
                 case LocalTypeDeclaration ltd -> {
                     type(ltd.typeInfo());
                     return false;
@@ -310,6 +325,40 @@ public final class DeclarationDependencies {
             }
             // a statement's own types (a local variable, a catch clause, a pattern): typesReferenced has them
             return true;
+        }
+
+        /* an argument whose type depends on the method that is called; a cast gives it one */
+        private static boolean isLambda(Expression argument) {
+            return switch (argument) {
+                case Lambda _, MethodReference _ -> true;
+                case EnclosedExpression ee -> isLambda(ee.inner());
+                case InlineConditional ic -> isLambda(ic.ifTrue()) || isLambda(ic.ifFalse());
+                case null, default -> false;
+            };
+        }
+
+        private void overloads(TypeInfo typeInfo, String name) {
+            if (typeInfo == null) return;
+            Set<TypeInfo> owners = new HashSet<>();
+            supertypes(typeInfo, owners);
+            for (TypeInfo owner : owners) {
+                if (isSource(owner)) owner.methodStream().filter(m -> name.equals(m.name())).forEach(this::parameters);
+            }
+        }
+
+        private void constructors(TypeInfo typeInfo, List<Expression> arguments) {
+            if (isSource(typeInfo) && arguments.stream().anyMatch(Collector::isLambda)) {
+                typeInfo.constructors().forEach(this::parameters);
+            }
+        }
+
+        private void parameters(MethodInfo method) {
+            method.parameters().forEach(pi -> add(pi.parameterizedType()));
+        }
+
+        // a library's methods do not have parameters of a source type; and its types may not be loaded yet
+        private static boolean isSource(TypeInfo typeInfo) {
+            return typeInfo.compilationUnit() != null && !typeInfo.compilationUnit().externalLibrary();
         }
 
         private void lambda(TypeInfo functionalInterface) {

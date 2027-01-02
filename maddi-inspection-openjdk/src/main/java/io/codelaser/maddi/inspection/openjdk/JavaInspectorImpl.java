@@ -993,7 +993,7 @@ public class JavaInspectorImpl implements JavaInspector {
      A type that does not rely on a changed declaration stays in toRewire: a write to an unrelated type must not cost it
      its analysis data.
      The sources stand still, so the declarations settle, and with them the loop; the bound is there for a defect.
-     The files in which a class name means another class now go along (TakenOverNames). They use nothing that changed, so
+     The files in which a name means something else now go along (TakenOverNames). They use nothing that changed, so
      they are among the types that the caller left UNCHANGED too.
      */
     private void parseAffectedDependentsAgain(Summary summary,
@@ -1106,8 +1106,8 @@ public class JavaInspectorImpl implements JavaInspector {
     }
 
     /*
-     Adds the files, other than those just scanned, in which a class name means another class now; returns the names of
-     the types that took a name over.
+     Adds the files, other than those just scanned, in which a class name means another class now, or a static import on
+     demand supplies another member; returns the names of the types that took a name over.
      */
     private static Set<String> filesWithTakenOverNames(Map<SourceSet, List<TypeInfo>> replaced,
                                                        Map<SourceSet, List<TypeInfo>> now,

@@ -100,6 +100,36 @@ public final class DeclarationSignature {
         return Optional.of(uses);
     }
 
+    /**
+     * The static methods and fields, its own and those it inherits, that a type did not have or that differ: what code
+     * uses that can mean one of them now through a static import on demand, as in
+     * {@link DeclarationDependencies.Direct#uses()}.
+     */
+    static Set<String> newStatics(TypeInfo before, TypeInfo after) {
+        Map<String, Set<String>> old = new HashMap<>();
+        statics(before, old, new HashSet<>());
+        Map<String, Set<String>> current = new HashMap<>();
+        statics(after, current, new HashSet<>());
+        Set<String> uses = new TreeSet<>();
+        current.forEach((text, by) -> {
+            if (!old.containsKey(text)) uses.addAll(by);
+        });
+        return uses;
+    }
+
+    private static void statics(TypeInfo type, Map<String, Set<String>> result, Set<TypeInfo> done) {
+        if (type == null || !done.add(type)) return;
+        String owner = type.fullyQualifiedName() + ' ';
+        for (FieldInfo field : type.fields()) {
+            if (!field.isStatic() || field.access().isPrivate()) continue;
+            result.put(owner + field(field), Set.of(field.name(), DeclarationDependencies.typeName(field.name())));
+        }
+        type.methodStream().filter(m -> m.isStatic() && visible(m))
+                .forEach(m -> result.put(owner + method(m), Set.of(m.name())));
+        if (type.parentClass() != null) statics(type.parentClass().typeInfo(), result, done);
+        type.interfacesImplemented().forEach(pt -> statics(pt.typeInfo(), result, done));
+    }
+
     /*
      uses: of each member's text, what uses the member; empty when that cannot be said
      lambdas: the use by a lambda, of each interface that one can implement

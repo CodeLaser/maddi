@@ -283,7 +283,7 @@ public class TestReparseMemberChange {
                               + "    default int now(int i) { return i; }\n    default int then(int i) { return i; }\n}\n",
                 "u/Takes", "package u;\npublic class Takes {\n    static int take(SubClock c) { return 1; }\n"
                            + "    static int take(java.util.function.IntUnaryOperator o) { return 2; }\n}\n",
-                "u/Passes", "package u;\npublic class Passes {\n    SubClock clock;\n"
+                "u/Passes", "package u;\npublic class Passes {\n"
                             + "    int lambda() { return Takes.take(i -> i); }\n"
                             + "    int reference() { return Takes.take(Math::abs); }\n}\n"));
         SourceSet set = set("main", List.of(), files);
@@ -296,6 +296,36 @@ public class TestReparseMemberChange {
         assertParsedAgain(summary, before, "u.Passes", "u.SubClock");
         assertEquals("u.SubClock", taken(summary.parseResult(), "lambda"));
         assertEquals("u.SubClock", taken(summary.parseResult(), "reference"));
+        assertAsCold(inspector, summary.parseResult(), set);
+    }
+
+    @DisplayName("CodeLaser/maddi#325: the other overloads of constructors, and of a method that a subclass overloads")
+    @Test
+    public void otherPlacesOfAnOverload() throws IOException {
+        String clock = "package a;\npublic interface Clock {\n    int now(int i);\n    int then(int i);\n    int tick(int i);\n}\n";
+        String operator = "java.util.function.IntUnaryOperator";
+        Map<String, String> files = new TreeMap<>(Map.of("a/Clock", clock,
+                "u/SubClock", "package u;\npublic interface SubClock extends a.Clock, " + operator + " {\n"
+                              + "    default int now(int i) { return i; }\n    default int then(int i) { return i; }\n}\n",
+                "u/Base", "package u;\npublic class Base {\n    public Base(" + operator + " o) { }\n"
+                          + "    public Base(SubClock c) { }\n    public int take(" + operator + " o) { return 2; }\n}\n",
+                "u/Low", "package u;\npublic class Low extends Base {\n    public Low() { super((" + operator + ") null); }\n"
+                         + "    public int take(SubClock c) { return 1; }\n}\n",
+                "u/OnLow", "package u;\npublic class OnLow {\n    int use(Low low, boolean b) { return low.take((b ? i -> i : i -> 2)); }\n}\n",
+                "u/Makes", "package u;\npublic class Makes {\n    Object use() { return new Base(i -> i); }\n}\n",
+                "u/Anonymous", "package u;\npublic class Anonymous {\n    Object use() { return new Base(i -> i) { }; }\n}\n",
+                "u/Super", "package u;\npublic class Super extends Base {\n    public Super() { super(i -> i); }\n}\n",
+                "u/Casts", "package u;\npublic class Casts {\n    Object use() { return new Base((" + operator + ") i -> i); }\n}\n",
+                "u/NoLambda", "package u;\npublic class NoLambda {\n    Object use(" + operator + " o) { return new Base(o); }\n}\n"));
+        SourceSet set = set("main", List.of(), files);
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        write("main", "a/Clock", clock.replace("    int tick(int i);\n", ""));
+        Map<String, JavaInspector.InvalidationState> states = new TreeMap<>();
+        files.keySet().forEach(f -> states.put(f.replace('/', '.'), REWIRE));
+        states.put("a.Clock", INVALID);
+        Summary summary = reparse(inspector, states, true);
+        assertParsedAgain(summary, before, "u.Anonymous", "u.Makes", "u.OnLow", "u.SubClock", "u.Super");
         assertAsCold(inspector, summary.parseResult(), set);
     }
 

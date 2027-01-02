@@ -27,7 +27,7 @@ import io.codelaser.maddi.inspection.resource.SourceSetImpl;
 import io.codelaser.maddi.run.rewire.ReparseOracle;
 
 /**
- * A re-parse after which a class name in an unchanged file means another class. The file uses nothing that changed, so
+ * A re-parse after which a name in an unchanged file means something else. The file uses nothing that changed, so
  * the caller leaves it UNCHANGED; the re-parse must find it and parse it again, and leave alone the files whose names
  * keep their meaning. Every case ends with {@link ReparseOracle}: the same code as a cold parse of the same files.
  */
@@ -231,6 +231,76 @@ public class TestReparseNameTakenOver {
         inspector.reloadSources(configuration(set), Map.of());
         Summary summary = reparse(inspector, Map.of(), true);
         assertParsedAgain(summary, before, "a.Low", "a.User", "c.User2");
+        assertAsCold(inspector, summary.parseResult(), set);
+    }
+
+    private static final String STATICS = "package a;\npublic class Tool {\n    public static int keep() { return 1; }\n}\n";
+    private static final String OTHER = "package b;\npublic class Other {\n"
+                                        + "    public static int fresh(Object o) { return 1; }\n}\n";
+
+    private Map<String, String> staticImports() {
+        String other = "import static b.Other.*;";
+        return new TreeMap<>(Map.of("a/Tool", STATICS, "b/Other", OTHER,
+                "a/Sub", "package a;\npublic class Sub extends Tool {\n}\n",
+                "c/Direct", uses("c", "Direct", "import static a.Tool.*;\n" + other, "fresh(\"x\")"),
+                "c/Inherited", uses("c", "Inherited", "import static a.Sub.*;\n" + other, "fresh(\"x\")"),
+                "c/Refers", "package c;\nimport static a.Sub.*;\n" + other
+                            + "\npublic class Refers {\n    Runnable r = () -> fresh(\"x\");\n}\n",
+                "c/NotImported", uses("c", "NotImported", other, "fresh(\"x\")"),
+                "c/AnotherName", uses("c", "AnotherName", "import static a.Tool.*;\n" + other, "\"\".hashCode()"),
+                "c/NotStatic", uses("c", "NotStatic", "import a.*;\n" + other, "fresh(\"x\")")));
+    }
+
+    @DisplayName("CodeLaser/maddi#325: a new static method, through a static import on demand of its class or a subclass")
+    @Test
+    public void staticMethodThroughStarImport() throws IOException {
+        SourceSet set = set("main", List.of(), staticImports());
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        write("main", "a/Tool", STATICS.replace("    public static int keep",
+                "    public static int fresh(String s) { return 2; }\n    public static int keep"));
+        // a.Sub uses a.Tool; the files of package c use neither
+        Summary summary = reparse(inspector, Map.of("a.Tool", INVALID, "a.Sub", REWIRE), true);
+        assertParsedAgain(summary, before, "a.Sub", "c.Direct", "c.Inherited", "c.Refers");
+        assertSame(before.findType("c.NotImported"), summary.parseResult().findType("c.NotImported"));
+        assertAsCold(inspector, summary.parseResult(), set);
+    }
+
+    @DisplayName("a method that is not static, or is private, is not imported")
+    @Test
+    public void notAStaticMethod() throws IOException {
+        for (String modifiers : List.of("public", "private static")) {
+            SourceSet set = set("main", List.of(), staticImports());
+            JavaInspector inspector = inspector(set);
+            ParseResult before = parse(inspector);
+            write("main", "a/Tool", STATICS.replace("    public static int keep",
+                    "    " + modifiers + " int fresh(String s) { return 2; }\n    public static int keep"));
+            Summary summary = reparse(inspector, Map.of("a.Tool", INVALID, "a.Sub", REWIRE), true);
+            assertTrue(summary.dependentsParsedAgain().stream().noneMatch(t -> t.packageName().equals("c")), modifiers);
+            assertAsCold(inspector, summary.parseResult(), set);
+        }
+    }
+
+    @DisplayName("a subclass gets a superclass with such a method; and the static field of a nested class takes a class name")
+    @Test
+    public void staticThroughNewSuperclassAndNested() throws IOException {
+        Map<String, String> files = staticImports();
+        files.put("a/Base", "package a;\npublic class Base {\n    public static int fresh(String s) { return 2; }\n}\n");
+        files.put("c/Text", "package c;\npublic class Text {\n    public static int length() { return 1; }\n}\n");
+        files.put("a/Outer", "package a;\npublic class Outer {\n    public static class Part {\n    }\n}\n");
+        files.put("c/UsesText", uses("c", "UsesText", "import static a.Outer.Part.*;", "Text.length()"));
+        SourceSet set = set("main", List.of(), files);
+        JavaInspector inspector = inspector(set);
+        ParseResult before = parse(inspector);
+        write("main", "a/Sub", "package a;\npublic class Sub extends Base {\n}\n");
+        Summary summary = reparse(inspector, Map.of("a.Sub", INVALID), true);
+        assertParsedAgain(summary, before, "c.Inherited", "c.Refers");
+        assertAsCold(inspector, summary.parseResult(), set);
+
+        before = summary.parseResult();
+        write("main", "a/Outer", files.get("a/Outer").replace("Part {\n", "Part {\n        public static String Text = \"\";\n"));
+        summary = reparse(inspector, Map.of("a.Outer", INVALID), true);
+        assertParsedAgain(summary, before, "c.UsesText");
         assertAsCold(inspector, summary.parseResult(), set);
     }
 
