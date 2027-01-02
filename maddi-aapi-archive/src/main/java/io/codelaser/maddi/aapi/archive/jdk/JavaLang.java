@@ -3033,8 +3033,9 @@ public class JavaLang {
         @Nullable java.lang.Package getPackage(@NotNull java.lang.String p0) { return null; }
         @NotModified @Nullable java.lang.ClassLoader getParent() { return null; }
         @NotModified @Nullable java.net.URL getResource(@NotNull java.lang.String p0) { return null; }
-        @NotModified @Nullable java.io.InputStream getResourceAsStream(@NotNull java.lang.String p0) { return null; }
-        @NotModified java.util.Enumeration<java.net.URL> getResources(@NotNull java.lang.String p0) { return null; }
+        @NotModified @Independent @Nullable java.io.InputStream getResourceAsStream(@NotNull java.lang.String p0) { return null; }
+        // a new enumeration at each call, as getResourceAsStream opens a new stream (#326)
+        @NotModified @Independent java.util.Enumeration<java.net.URL> getResources(@NotNull java.lang.String p0) { return null; }
         @Nullable static java.net.URL getSystemResource(@NotNull java.lang.String p0) { return null; }
         @Nullable static java.io.InputStream getSystemResourceAsStream(@NotNull java.lang.String p0) { return null; }
         static java.util.Enumeration<java.net.URL> getSystemResources(@NotNull java.lang.String p0) { return null; }
@@ -3204,7 +3205,7 @@ public class JavaLang {
         @NotModified @Nullable java.lang.module.ModuleDescriptor getDescriptor() { return null; }
         @NotModified @Nullable java.lang.ModuleLayer getLayer() { return null; }
         @NotModified @Nullable java.lang.String getName() { return null; }
-        @NotModified @Nullable java.io.InputStream getResourceAsStream(@NotNull java.lang.String p0) { return null; }
+        @NotModified @Independent @Nullable java.io.InputStream getResourceAsStream(@NotNull java.lang.String p0) { return null; }
         @NotModified boolean isExported(@NotNull java.lang.String p0) { return false; }
         @NotModified boolean isExported(@NotNull java.lang.String p0, @NotModified @NotNull java.lang.Module p1) { return false; }
         @NotModified boolean isOpen(@NotNull java.lang.String p0) { return false; }
@@ -3377,7 +3378,8 @@ public class JavaLang {
         }
 
         // a query of this object, not a change of it (java.lang audit, 2026-10-29: the unannotated default is modifying)
-        @ExternalEffects("process") @NotModified java.lang.Process start() { return null; }
+        // a new process: what is done to it or to its streams does not change the builder (#326)
+        @ExternalEffects("process") @NotModified @Independent java.lang.Process start() { return null; }
         @NotModified boolean redirectErrorStream() { return false; }
         @NotModified java.util.Map<java.lang.String, java.lang.String> environment() { return null; }
         @NotModified java.util.List<java.lang.String> command() { return null; }

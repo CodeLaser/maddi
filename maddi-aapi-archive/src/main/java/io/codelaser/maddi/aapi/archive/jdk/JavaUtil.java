@@ -3844,7 +3844,9 @@ public class JavaUtil {
         String getProperty(/*@Independent[M] @NotModified[O]*/ @NotNull String key, @Nullable String defaultValue) { return null; }
     
         // nullability from JSpecify's JDK (generated, jspecify-jdk-nullness.py)
-        Properties$(@Nullable java.util.Properties p0) { }
+        // Nothing that is done to the new object writes to the defaults (#326). The other direction does exist, and no annotation says
+        // so: a later change of the defaults is visible through the new object.
+        Properties$(@Nullable @Independent(hc = true) @NotModified java.util.Properties p0) { }
         @Modified java.lang.Object compute(@NotNull java.lang.Object p0, @NotNull(nullableArguments = 1) java.util.function.BiFunction<? super java.lang.Object, ? super java.lang.Object, ?> p1) { return null; }
         @Modified java.lang.Object computeIfAbsent(@NotNull java.lang.Object p0, @NotNull java.util.function.Function<? super java.lang.Object, ?> p1) { return null; }
         @Modified @Nullable java.lang.Object computeIfPresent(@NotNull java.lang.Object p0, @NotNull java.util.function.BiFunction<? super java.lang.Object, ? super java.lang.Object, ?> p1) { return null; }

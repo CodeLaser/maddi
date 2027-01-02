@@ -23,6 +23,7 @@ import java.nio.charset.Charset;
 import io.codelaser.maddi.annotation.NotModified;
 import io.codelaser.maddi.annotation.Modified;
 import io.codelaser.maddi.annotation.ImmutableContainer;
+import io.codelaser.maddi.annotation.Independent;
 import io.codelaser.maddi.annotation.Nullable;
 import io.codelaser.maddi.annotation.NotNull;
 
@@ -606,7 +607,7 @@ public class JavaNet {
         @Nullable java.net.URL findResource(@NotNull java.lang.String p0) { return null; }
         java.util.Enumeration<java.net.URL> findResources(@NotNull java.lang.String p0) { return null; }
         java.security.PermissionCollection getPermissions(@NotNull java.security.CodeSource p0) { return null; }
-        @Nullable java.io.InputStream getResourceAsStream(@NotNull java.lang.String p0) { return null; }
+        @Independent @Nullable java.io.InputStream getResourceAsStream(@NotNull java.lang.String p0) { return null; }
         static java.net.URLClassLoader newInstance(@NotNull java.net.URL[] p0) { return null; }
         static java.net.URLClassLoader newInstance(@NotNull java.net.URL[] p0, @Nullable java.lang.ClassLoader p1) { return null; }
 
