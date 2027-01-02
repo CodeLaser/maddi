@@ -22,21 +22,30 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import io.codelaser.maddi.cst.api.element.Element;
 import io.codelaser.maddi.cst.api.element.ImportStatement;
+import io.codelaser.maddi.cst.api.element.JavaDoc;
 import io.codelaser.maddi.cst.api.expression.ConstructorCall;
 import io.codelaser.maddi.cst.api.expression.Expression;
+import io.codelaser.maddi.cst.api.expression.Lambda;
 import io.codelaser.maddi.cst.api.expression.MethodCall;
 import io.codelaser.maddi.cst.api.expression.MethodReference;
+import io.codelaser.maddi.cst.api.expression.SwitchExpression;
 import io.codelaser.maddi.cst.api.expression.VariableExpression;
 import io.codelaser.maddi.cst.api.info.FieldInfo;
+import io.codelaser.maddi.cst.api.info.Info;
 import io.codelaser.maddi.cst.api.info.MethodInfo;
 import io.codelaser.maddi.cst.api.info.TypeInfo;
 import io.codelaser.maddi.cst.api.info.TypeParameter;
+import io.codelaser.maddi.cst.api.statement.ForEachStatement;
 import io.codelaser.maddi.cst.api.statement.LocalTypeDeclaration;
+import io.codelaser.maddi.cst.api.statement.SwitchStatementNewStyle;
+import io.codelaser.maddi.cst.api.statement.SwitchStatementOldStyle;
+import io.codelaser.maddi.cst.api.statement.TryStatement;
 import io.codelaser.maddi.cst.api.type.ParameterizedType;
 import io.codelaser.maddi.cst.api.variable.FieldReference;
 
@@ -79,15 +88,49 @@ public final class DeclarationDependencies {
     /**
      * What {@link #of} finds in the code of one primary type itself, before the supertypes are added: the types, and the
      * names of the imports. It reads only this primary type, so it can be computed for many at the same time.
+     *
+     * @param declared the primary type itself, and its nested, anonymous and local types
+     * @param uses     the names of the methods and fields that the code uses, static imports, annotations and javadoc
+     *                 links included. A javadoc link counts too when nothing has the name it gives. A statement or an
+     *                 expression can use a member without naming it: {@code close} for a try, {@code iterator},
+     *                 {@code hasNext} and {@code next} for a for-each, and {@link #LAMBDA}, {@link #SWITCH},
+     *                 {@link #construction}, {@link #implementation} and {@link #typeName}
      */
-    public record Direct(Set<TypeInfo> types, Set<String> importedNames) {
+    public record Direct(Set<TypeInfo> types, Set<String> importedNames, Set<TypeInfo> declared, Set<String> uses) {
+    }
+
+    // these have a space: no Java name is equal to one of them
+    /**
+     * Any lambda or method reference. Which method it is an argument of can depend on every interface that a lambda can
+     * implement, also on one it does not implement.
+     */
+    public static final String LAMBDA = "a lambda";
+    /** A switch, which may have to list all the constants of an enum. */
+    public static final String SWITCH = "a switch";
+
+    /** A lambda or a method reference that implements this interface, or a sub-interface of it. */
+    public static String implementation(TypeInfo functionalInterface) {
+        return "a lambda of " + functionalInterface.fullyQualifiedName();
+    }
+
+    /** A constructor call, or a reference to a constructor. */
+    public static String construction(TypeInfo typeInfo) {
+        return "new " + typeInfo.fullyQualifiedName();
+    }
+
+    /** A class name in a file that imports static members with a star: a field with that name takes its place. */
+    public static String typeName(String simpleName) {
+        return "class " + simpleName;
     }
 
     public static Direct direct(TypeInfo primaryType) {
         Collector collector = new Collector();
         collector.importsOf(primaryType);
         collector.type(primaryType);
-        return new Direct(collector.types, collector.names);
+        if (collector.staticStarImport) {
+            collector.types.forEach(t -> collector.uses.add(typeName(t.simpleName())));
+        }
+        return new Direct(collector.types, collector.names, collector.walked, collector.uses);
     }
 
     /**
@@ -106,6 +149,11 @@ public final class DeclarationDependencies {
         public boolean test(Direct direct) {
             return names.stream().anyMatch(direct.importedNames::contains)
                    || direct.types.stream().anyMatch(this::reaches);
+        }
+
+        /** Whether a type declared in the primary type is a subtype of one with a given name, or of a type nested in it. */
+        public boolean declaresSubtype(Direct direct) {
+            return direct.declared.stream().anyMatch(this::reaches);
         }
 
         private boolean reaches(TypeInfo start) {
@@ -144,12 +192,18 @@ public final class DeclarationDependencies {
         private final Set<TypeInfo> walked = new HashSet<>();
         private final Set<TypeParameter> typeParameters = new HashSet<>();
         private final Set<String> names = new HashSet<>();
+        private final Set<String> uses = new HashSet<>();
+        private boolean staticStarImport;
 
         void importsOf(TypeInfo primaryType) {
             if (primaryType.compilationUnit() == null) return;
             for (ImportStatement is : primaryType.compilationUnit().importStatements()) {
                 String s = is.importString();
                 if (s == null) continue;
+                if (is.isStatic()) {
+                    uses.add(s.substring(s.lastIndexOf('.') + 1));
+                    staticStarImport |= is.isStar();
+                }
                 if (s.endsWith(".*")) s = s.substring(0, s.length() - 2);
                 // 'a.C', 'a.C.Inner', 'a.C.member' (static), 'a' (on demand): each prefix may name a type
                 names.add(s);
@@ -162,6 +216,7 @@ public final class DeclarationDependencies {
         void type(TypeInfo typeInfo) {
             if (typeInfo == null || !walked.add(typeInfo)) return;
             add(typeInfo);
+            annotationsAndJavaDoc(typeInfo);
             typeInfo.typesReferenced(_ -> true).forEach(tr -> add(tr.typeInfo()));
             if (typeInfo.parentClass() != null) add(typeInfo.parentClass());
             typeInfo.interfacesImplemented().forEach(this::add);
@@ -171,11 +226,29 @@ public final class DeclarationDependencies {
             typeInfo.constructorAndMethodStream().forEach(this::method);
             for (FieldInfo fi : typeInfo.fields()) {
                 add(fi.type());
+                annotationsAndJavaDoc(fi);
                 if (fi.initializer() != null && !fi.initializer().isEmpty()) fi.initializer().visit(this::element);
             }
         }
 
+        private void annotationsAndJavaDoc(Info info) {
+            info.annotations().forEach(ae -> ae.visit(this::element));
+            JavaDoc javaDoc = info.javaDoc();
+            if (javaDoc == null) return;
+            for (JavaDoc.Tag tag : javaDoc.tags()) {
+                // 'Type#member(Parameter)'; by what is written, a link that resolves to nothing now may do so later
+                String content = tag.content();
+                int hash = content == null ? -1 : content.indexOf('#');
+                if (hash < 0) continue;
+                int end = hash + 1;
+                while (end < content.length() && Character.isJavaIdentifierPart(content.charAt(end))) ++end;
+                uses.add(content.substring(hash + 1, end));
+            }
+        }
+
         private void method(MethodInfo mi) {
+            annotationsAndJavaDoc(mi);
+            mi.parameters().forEach(pi -> pi.annotations().forEach(ae -> ae.visit(this::element)));
             if (mi.hasReturnValue()) add(mi.returnType());
             mi.parameters().forEach(pi -> add(pi.parameterizedType()));
             mi.exceptionTypes().forEach(this::add);
@@ -186,15 +259,32 @@ public final class DeclarationDependencies {
 
         private boolean element(Element e) {
             if (e instanceof Expression expression) add(expression.parameterizedType());
+            // those of a statement, such as a local variable's
+            if (!(e instanceof Info)) e.annotations().forEach(ae -> ae.visit(this::element));
             switch (e) {
                 case MethodCall mc -> {
                     add(mc.methodInfo().typeInfo());
+                    uses.add(mc.methodInfo().name());
                     mc.typeArguments().forEach(this::add);
                 }
-                case MethodReference mr -> add(mr.methodInfo().typeInfo());
-                case VariableExpression ve when ve.variable() instanceof FieldReference fr ->
-                        add(fr.fieldInfo().owner());
+                case MethodReference mr -> {
+                    add(mr.methodInfo().typeInfo());
+                    uses.add(mr.methodInfo().isConstructor() ? construction(mr.methodInfo().typeInfo())
+                            : mr.methodInfo().name());
+                    lambda(mr.parameterizedType().typeInfo());
+                }
+                case VariableExpression ve when ve.variable() instanceof FieldReference fr -> {
+                    add(fr.fieldInfo().owner());
+                    uses.add(fr.fieldInfo().name());
+                }
+                case Lambda lambda -> lambda(lambda.abstractFunctionalTypeInfo());
+                case SwitchExpression _ -> uses.add(SWITCH);
+                case SwitchStatementOldStyle _ -> uses.add(SWITCH);
+                case SwitchStatementNewStyle _ -> uses.add(SWITCH);
+                case TryStatement ts when !ts.resources().isEmpty() -> uses.add("close");
+                case ForEachStatement _ -> uses.addAll(List.of("iterator", "hasNext", "next"));
                 case ConstructorCall cc -> {
+                    if (cc.constructor() != null) uses.add(construction(cc.constructor().typeInfo()));
                     if (cc.callsConstructorOfCreatedType()) add(cc.constructor().typeInfo());
                     cc.typeArguments().forEach(this::add);
                     if (cc.anonymousClass() != null) {
@@ -214,6 +304,13 @@ public final class DeclarationDependencies {
             }
             // a statement's own types (a local variable, a catch clause, a pattern): typesReferenced has them
             return true;
+        }
+
+        private void lambda(TypeInfo functionalInterface) {
+            uses.add(LAMBDA);
+            Set<TypeInfo> interfaces = new HashSet<>();
+            supertypes(functionalInterface, interfaces);
+            interfaces.forEach(i -> uses.add(implementation(i)));
         }
 
         private void add(ParameterizedType pt) {
